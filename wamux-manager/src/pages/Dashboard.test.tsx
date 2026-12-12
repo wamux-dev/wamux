@@ -11,8 +11,6 @@ import type { Instance, InstanceOverview } from '@/types/instance';
 import type { LogEntry } from '@/utils/instanceLogs';
 import Dashboard from './Dashboard';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 vi.mock('@/services/api/server', async (original) => ({
   ...(await original<typeof serverApi>()),

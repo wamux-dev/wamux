@@ -71,8 +71,8 @@ export default function CloudSettingsCard({ instance }: Props) {
       setTemplates(tpls);
       setEvents(evts);
       setMarketing(mm);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      // Keep the last successfully loaded card state.
     }
   }, [token]);
 

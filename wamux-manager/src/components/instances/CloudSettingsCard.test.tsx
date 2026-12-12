@@ -7,7 +7,6 @@ import * as api from '@/services/api/instances';
 import type { CloudTemplate, Instance } from '@/types/instance';
 import CloudSettingsCard from './CloudSettingsCard';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 

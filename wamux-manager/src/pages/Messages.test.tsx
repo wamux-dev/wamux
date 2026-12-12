@@ -11,8 +11,6 @@ import type { ChatSummary, HistoryMessage } from '@/types/messages';
 import type { WsStatus } from '@/hooks/useInstanceEvents';
 import Messages from './Messages';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const CHAT = '100@s.whatsapp.net';
 

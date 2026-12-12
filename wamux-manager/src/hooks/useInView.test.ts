@@ -5,8 +5,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { useInView } from './useInView';
 
 // React 19 requires this flag for act() outside the test runner's own setup.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 // A component that renders the hook's current value into a data attribute so
 // the test can read it without a testing-library dependency.

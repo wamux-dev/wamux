@@ -49,7 +49,6 @@ const useAuthStore = create<AuthStore>()(
             isAuthenticated: true,
           });
         } catch (error: unknown) {
-          console.error('Login error:', error);
           const status = error instanceof ApiError ? error.status : undefined;
 
           // Make sure we do NOT mark the session as authenticated on failure.

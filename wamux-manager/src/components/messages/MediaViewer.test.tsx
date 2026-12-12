@@ -6,8 +6,6 @@ import { I18nProvider } from '@/i18n/I18nContext';
 import type { HistoryMessage } from '@/types/messages';
 import MediaViewer from './MediaViewer';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const download = vi.hoisted(() => vi.fn());
 

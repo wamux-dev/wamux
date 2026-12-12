@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import apiClient from '@/services/api/client';
 import useInstanceEvents, { ALL_INSTANCES, type WsStatus } from './useInstanceEvents';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const API_KEY = 'global-key-value';
 

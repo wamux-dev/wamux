@@ -60,8 +60,7 @@ function SendMessageModal({ open, onClose, instance }: SendMessageModalProps) {
       toast.success(t('sendMessage.success'));
       reset();
       onClose();
-    } catch (error) {
-      console.error('Send message error:', error);
+    } catch {
       toast.error(t('sendMessage.error'));
     }
   };

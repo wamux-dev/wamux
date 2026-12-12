@@ -206,8 +206,7 @@ export default function InstanceSettings() {
           .getInstanceHealth(instanceData.apikey || "")
           .then((h) => setHealth(h || null))
           .catch(() => {});
-      } catch (error) {
-        console.error("Erro ao buscar instância:", error);
+      } catch {
         toast.error(t('instanceSettings.toast.loadError'));
       } finally {
         setIsLoading(false);
@@ -328,7 +327,6 @@ export default function InstanceSettings() {
       const updatedInstance = await instancesApi.fetchInstance(instanceId);
       setInstance(updatedInstance);
     } catch (error) {
-      console.error("Erro ao atualizar webhook:", error);
       toast.error(
         error instanceof Error ? error.message : t('instanceSettings.toast.webhookUpdateError')
       );
@@ -363,7 +361,6 @@ export default function InstanceSettings() {
       const updatedInstance = await instancesApi.fetchInstance(instanceId);
       setInstance(updatedInstance);
     } catch (error) {
-      console.error("Erro ao atualizar configurações:", error);
       toast.error(
         error instanceof Error
           ? error.message
@@ -390,7 +387,6 @@ export default function InstanceSettings() {
 
       toast.success(t('instanceSettings.toast.disconnected', { name: instance.instanceName }));
     } catch (error) {
-      console.error("Erro ao desconectar instância:", error);
       toast.error(
         error instanceof Error ? error.message : t('instanceSettings.toast.disconnectError')
       );
@@ -409,7 +405,6 @@ export default function InstanceSettings() {
       toast.success(t('instanceSettings.toast.deleted', { name: instance.instanceName }));
       navigate("/manager/instances");
     } catch (error) {
-      console.error("Erro ao deletar instância:", error);
       toast.error(
         error instanceof Error ? error.message : t('instanceSettings.toast.deleteError')
       );
@@ -461,7 +456,6 @@ export default function InstanceSettings() {
       setPairingCode(pairData.pairingCode);
       toast.success(t('instanceSettings.connection.codeGenerated'));
     } catch (error) {
-      console.error('Erro ao gerar código de pareamento:', error);
       toast.error(
         error instanceof Error
           ? error.message
@@ -524,7 +518,6 @@ export default function InstanceSettings() {
       setNameDraft("");
       toast.success(t('instanceSettings.toast.renamed'));
     } catch (error) {
-      console.error("Erro ao renomear instância:", error);
       toast.error(
         error instanceof Error ? error.message : t('instanceSettings.toast.renameError')
       );

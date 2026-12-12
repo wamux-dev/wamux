@@ -57,8 +57,8 @@ apiClient.interceptors.request.use(
         if (apiKey && !config.headers.has('apikey')) {
           config.headers.set('apikey', apiKey);
         }
-      } catch (error) {
-        console.error('Error parsing auth data:', error);
+      } catch {
+        // No stored credentials to apply; the request proceeds without them.
       }
     }
 
@@ -85,7 +85,6 @@ apiClient.interceptors.response.use(
   (error: AxiosError) => {
     // Handle network errors
     if (!error.response) {
-      console.error('Network error:', error.message);
       useConnectionStore.getState().setReconnecting(true);
       return Promise.reject(
         new ApiError(translate('common.connectionError'), { originalError: error }),
@@ -101,12 +100,10 @@ apiClient.interceptors.response.use(
 
     // Handle 401 Unauthorized - clear credentials and go to login
     if (status === 401) {
-      console.error('Unauthorized - clearing auth data');
       clearStoredCredentials();
       window.location.href = '/manager/login';
     }
 
-    console.error('API Error:', errorMessage);
 
     return Promise.reject(new ApiError(errorMessage, { status, originalError: error }));
   }

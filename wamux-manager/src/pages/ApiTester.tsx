@@ -214,8 +214,7 @@ function ApiTester() {
         headers: { 'Cache-Control': 'no-cache' },
       });
       setSpec(res.data);
-    } catch (err) {
-      console.error('Failed to load swagger spec:', err);
+    } catch {
       setSpecError(t('apiTester.specError'));
     } finally {
       setLoadingSpec(false);

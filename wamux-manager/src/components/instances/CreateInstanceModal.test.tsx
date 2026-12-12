@@ -7,8 +7,6 @@ import { I18nProvider } from '@/i18n/I18nContext';
 import * as instancesApi from '@/services/api/instances';
 import CreateInstanceModal from './CreateInstanceModal';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 

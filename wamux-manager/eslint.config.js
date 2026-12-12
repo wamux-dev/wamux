@@ -18,6 +18,7 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     rules: {
+      'no-console': ['error', { allow: ['warn'] }],
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': [
         'warn',
@@ -36,6 +37,13 @@ export default tseslint.config(
           ignoreRestSiblings: true,
         },
       ],
+    },
+  },
+  {
+    // Tests stub and spy on console instead of reporting through toasts.
+    files: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-console': 'off',
     },
   },
 )

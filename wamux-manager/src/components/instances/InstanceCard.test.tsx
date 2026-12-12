@@ -7,8 +7,6 @@ import { I18nProvider } from '@/i18n/I18nContext';
 import type { Instance, InstanceOverview } from '@/types/instance';
 import InstanceCard from './InstanceCard';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const instance: Instance = {
   id: 'desk 1',

@@ -72,7 +72,6 @@ export const Login: React.FC = () => {
       toast.success(t('login.success'));
       navigate('/manager', { replace: true });
     } catch (error) {
-      console.error('Erro ao fazer login:', error);
       const errorMessage =
         error instanceof Error ? error.message : t('login.errorFallback');
 

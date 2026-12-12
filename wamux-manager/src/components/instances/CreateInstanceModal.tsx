@@ -150,7 +150,6 @@ export default function CreateInstanceModal({
       onOpenChange(false);
       reset();
     } catch (error) {
-      console.error('Erro ao criar instância:', error);
       toast.error(
         error instanceof Error
           ? error.message

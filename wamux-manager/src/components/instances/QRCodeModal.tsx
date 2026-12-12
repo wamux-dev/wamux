@@ -82,8 +82,8 @@ export default function QRCodeModal({
       if (!fn) return;
       checkInFlight.current = true;
       fn()
-        .catch((err) => {
-          console.error('Connection check failed:', err);
+        .catch(() => {
+          // Best-effort poll: the next tick retries.
         })
         .finally(() => {
           checkInFlight.current = false;
@@ -106,8 +106,7 @@ export default function QRCodeModal({
     try {
       await onRefresh();
       toast.success(t('messages.qrUpdated'));
-    } catch (error) {
-      console.error('Erro ao atualizar QR Code:', error);
+    } catch {
       toast.error(t('messages.qrUpdateError'));
     } finally {
       setIsRefreshing(false);
@@ -121,8 +120,8 @@ export default function QRCodeModal({
     const startedAt = Date.now();
     try {
       await onCheckConnection();
-    } catch (error) {
-      console.error('Erro ao verificar conexão:', error);
+    } catch {
+      // Best-effort check: polling continues on the next tick.
     } finally {
       // Keep the spinner visible long enough to feel like a real action.
       const elapsed = Date.now() - startedAt;
