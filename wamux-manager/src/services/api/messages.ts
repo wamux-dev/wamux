@@ -6,12 +6,8 @@
  * value is already present).
  */
 
-import apiClient from './client';
+import apiClient, { asInstance } from './client';
 import type { ChatContact, ChatSummary, HistoryMessage } from '@/types/messages';
-
-const asInstance = (instanceToken: string) => ({
-  headers: { apikey: instanceToken },
-});
 
 /** Keyset cursor for the next (older) history page. */
 export type HistoryCursor = {
@@ -207,7 +203,7 @@ export const fetchMediaObjectUrl = async (
   path: string
 ): Promise<string> => {
   const response = await apiClient.get(path, {
-    headers: { apikey: instanceToken },
+    ...asInstance(instanceToken),
     responseType: 'blob',
   });
   return URL.createObjectURL(response.data as Blob);

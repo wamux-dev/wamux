@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+// Raw axios on purpose: the tester targets arbitrary servers entered by the
+// user, so the shared client's stored-credential interceptor and 30s timeout
+// must not apply to spec fetches or executed requests.
 import axios, { AxiosHeaders } from 'axios';
 import { toast } from 'sonner';
 import {

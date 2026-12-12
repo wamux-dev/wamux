@@ -109,4 +109,7 @@ apiClient.interceptors.response.use(
   }
 );
 
+/** Per-instance apikey header config for instance-scoped endpoints. */
+export const asInstance = (instanceToken: string) => ({ headers: { apikey: instanceToken } });
+
 export default apiClient;
