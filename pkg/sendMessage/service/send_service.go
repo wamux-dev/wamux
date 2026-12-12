@@ -3199,12 +3199,17 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			} else if sticker != nil {
 				mediaBytes, err = s.clientPointer.Get(instance.Id).Download(context.Background(), sticker)
 
-				webpReader := bytes.NewReader(mediaBytes)
-				decoded, decErr := webp.Decode(webpReader)
-				if decErr == nil {
-					var pngBuffer bytes.Buffer
-					if encErr := png.Encode(&pngBuffer, decoded); encErr == nil {
-						mediaBytes = pngBuffer.Bytes()
+				// Static stickers ride the payload as PNG (the historical
+				// shape); animated ones keep their WebP bytes so the
+				// animation survives, matching stored history media.
+				if err == nil && !sticker.GetIsAnimated() && !isAnimatedWebP(mediaBytes) {
+					webpReader := bytes.NewReader(mediaBytes)
+					decoded, decErr := webp.Decode(webpReader)
+					if decErr == nil {
+						var pngBuffer bytes.Buffer
+						if encErr := png.Encode(&pngBuffer, decoded); encErr == nil {
+							mediaBytes = pngBuffer.Bytes()
+						}
 					}
 				}
 			}

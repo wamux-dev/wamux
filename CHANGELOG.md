@@ -62,6 +62,10 @@
   Also: Inter is now actually loaded (self-hosted variable font instead of
   per-OS fallbacks), the dashboard connection chart uses theme tokens, and
   message bubbles get more vertical breathing room.
+- **Animated stickers keep their animation.** Inbound stickers were
+  re-encoded to a first-frame PNG for storage (and outbound webhook
+  payloads likewise), freezing animations; animated WebP now stays WebP
+  end-to-end (static stickers keep the historical PNG form).
 - **Manager plays sticker-with-sound clips.** Sound stickers render their
   embedded audio with inline playback controls under the sticker image.
 - **Stickers with sound are sent and preserved.** `POST /send/sticker`

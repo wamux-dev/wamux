@@ -2133,6 +2133,38 @@ func hasDownloadableMedia(msg *waE2E.Message) bool {
 	return false
 }
 
+// isAnimatedWebPBytes detects an animated WebP (VP8X animation flag, with
+// an ANIM chunk scan as a belt-and-suspenders fallback).
+func isAnimatedWebPBytes(data []byte) bool {
+	if len(data) < 21 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return false
+	}
+	if string(data[12:16]) == "VP8X" && data[20]&0x02 != 0 {
+		return true
+	}
+	return bytes.Contains(data, []byte("ANIM"))
+}
+
+// stickerStoredForm decides the bytes/ext/mime a downloaded sticker is
+// stored and served as. Animated stickers keep their raw WebP — the PNG
+// re-encode below decodes only the first frame and would freeze the
+// animation. Static stickers keep the historical PNG conversion (with the
+// raw WebP kept when decoding/encoding fails; fellBack reports that).
+func stickerStoredForm(data []byte, animated bool) (out []byte, ext, mime string, fellBack bool) {
+	if animated || isAnimatedWebPBytes(data) {
+		return data, ".webp", "image/webp", false
+	}
+	img, decErr := webp.Decode(bytes.NewReader(data))
+	if decErr != nil {
+		return data, ".webp", "image/webp", true
+	}
+	var pngBuffer bytes.Buffer
+	if encErr := png.Encode(&pngBuffer, img); encErr != nil {
+		return data, ".webp", "image/webp", true
+	}
+	return pngBuffer.Bytes(), ".png", "image/png", false
+}
+
 // MediaFileLength is the declared size of a message's largest attachment.
 func MediaFileLength(msg *waE2E.Message) uint64 {
 	var largest uint64
@@ -2887,21 +2919,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 
 					if err == nil {
-						webpReader := bytes.NewReader(data)
-						img, decErr := webp.Decode(webpReader)
-						if decErr != nil {
-							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to decode webp sticker, keeping raw webp: %v", mycli.userID, decErr)
-							extension = ".webp"
-							mimeType = "image/webp"
-						} else {
-							var pngBuffer bytes.Buffer
-							if encErr := png.Encode(&pngBuffer, img); encErr != nil {
-								mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to encode png from sticker, keeping raw webp: %v", mycli.userID, encErr)
-								extension = ".webp"
-								mimeType = "image/webp"
-							} else {
-								data = pngBuffer.Bytes()
-							}
+						var fellBack bool
+						data, extension, mimeType, fellBack = stickerStoredForm(data, sticker.GetIsAnimated())
+						if fellBack {
+							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Keeping raw webp sticker bytes - ID: %s", mycli.userID, evt.Info.ID)
 						}
 					}
 					// Handle associated child media messages
@@ -2967,21 +2988,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Processing associated child sticker message", mycli.userID)
 
 					if err == nil {
-						webpReader := bytes.NewReader(data)
-						img, decErr := webp.Decode(webpReader)
-						if decErr != nil {
-							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to decode webp sticker, keeping raw webp: %v", mycli.userID, decErr)
-							extension = ".webp"
-							mimeType = "image/webp"
-						} else {
-							var pngBuffer bytes.Buffer
-							if encErr := png.Encode(&pngBuffer, img); encErr != nil {
-								mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to encode png from associated sticker, keeping raw webp: %v", mycli.userID, encErr)
-								extension = ".webp"
-								mimeType = "image/webp"
-							} else {
-								data = pngBuffer.Bytes()
-							}
+						var fellBack bool
+						data, extension, mimeType, fellBack = stickerStoredForm(data, associatedSticker.GetIsAnimated())
+						if fellBack {
+							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Keeping raw webp associated sticker bytes - ID: %s", mycli.userID, evt.Info.ID)
 						}
 					}
 				}
