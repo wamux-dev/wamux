@@ -16,6 +16,9 @@ Gateway de API WhatsApp construído em Go que fornece interface RESTful para com
 São bibliotecas diferentes (whatsmeow × Baileys), então os recursos e o formato
 de alguns eventos não são idênticos.
 
+Para o comparativo com WAHA, WuzAPI, WPPConnect e outros projetos open
+source, veja [Alternativas e ecossistema](./alternativas.md).
+
 ### Suporte a múltiplas instâncias?
 
 Sim. É possível gerenciar quantas instâncias forem necessárias, cada uma representando uma conta WhatsApp independente com sessão isolada.

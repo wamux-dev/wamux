@@ -128,6 +128,7 @@ Consulta rápida para desenvolvedores.
 | [**Audit Log**](./referencia/audit-log.md) | Ações administrativas registradas localmente |
 | [**Error Codes**](./referencia/error-codes.md) | Códigos HTTP e erros da aplicação |
 | [**FAQ**](./referencia/faq.md) | Perguntas frequentes e soluções |
+| [**Alternativas**](./referencia/alternativas.md) | Comparativo com outros gateways WhatsApp open source |
 
 ---
 
