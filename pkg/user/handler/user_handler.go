@@ -140,7 +140,7 @@ func (u *userHandler) CheckUser(ctx *gin.Context) {
 		return
 	}
 
-	uc, err := u.userService.CheckUser(data, instance)
+	uc, err := u.userService.CheckUser(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

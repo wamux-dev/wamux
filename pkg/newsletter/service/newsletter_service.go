@@ -14,12 +14,12 @@ import (
 )
 
 type NewsletterService interface {
-	CreateNewsletter(data *CreateNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
-	ListNewsletter(instance *instance_model.Instance) ([]*types.NewsletterMetadata, error)
-	GetNewsletter(data *GetNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
-	GetNewsletterInvite(data *GetNewsletterInviteStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
-	SubscribeNewsletter(data *GetNewsletterStruct, instance *instance_model.Instance) error
-	GetNewsletterMessages(data *GetNewsletterMessagesStruct, instance *instance_model.Instance) ([]*types.NewsletterMessage, error)
+	CreateNewsletter(ctx context.Context, data *CreateNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
+	ListNewsletter(ctx context.Context, instance *instance_model.Instance) ([]*types.NewsletterMetadata, error)
+	GetNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
+	GetNewsletterInvite(ctx context.Context, data *GetNewsletterInviteStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
+	SubscribeNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error
+	GetNewsletterMessages(ctx context.Context, data *GetNewsletterMessagesStruct, instance *instance_model.Instance) ([]*types.NewsletterMessage, error)
 }
 
 type newsletterService struct {
@@ -86,13 +86,13 @@ func (n *newsletterService) ensureClientConnected(instanceId string) (*whatsmeow
 	return client, nil
 }
 
-func (n *newsletterService) CreateNewsletter(data *CreateNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
+func (n *newsletterService) CreateNewsletter(ctx context.Context, data *CreateNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
 	client, err := n.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	newsletter, err := client.CreateNewsletter(context.Background(), whatsmeow.CreateNewsletterParams{
+	newsletter, err := client.CreateNewsletter(ctx, whatsmeow.CreateNewsletterParams{
 		Name:        data.Name,
 		Description: data.Description,
 	})
@@ -104,13 +104,13 @@ func (n *newsletterService) CreateNewsletter(data *CreateNewsletterStruct, insta
 	return newsletter, nil
 }
 
-func (n *newsletterService) ListNewsletter(instance *instance_model.Instance) ([]*types.NewsletterMetadata, error) {
+func (n *newsletterService) ListNewsletter(ctx context.Context, instance *instance_model.Instance) ([]*types.NewsletterMetadata, error) {
 	client, err := n.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	newsletters, err := client.GetSubscribedNewsletters(context.Background())
+	newsletters, err := client.GetSubscribedNewsletters(ctx)
 	if err != nil {
 		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error list newsletters: %v", instance.Id, err)
 		return nil, err
@@ -119,7 +119,7 @@ func (n *newsletterService) ListNewsletter(instance *instance_model.Instance) ([
 	// For each newsletter, fetch full info to get subscribers_count
 	fullNewsletters := make([]*types.NewsletterMetadata, 0, len(newsletters))
 	for _, newsletter := range newsletters {
-		fullInfo, err := client.GetNewsletterInfo(context.Background(), newsletter.ID)
+		fullInfo, err := client.GetNewsletterInfo(ctx, newsletter.ID)
 		if err != nil {
 			// If we can't get full info, use the basic one
 			n.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] error getting full info for newsletter %s: %v", instance.Id, newsletter.ID.String(), err)
@@ -132,13 +132,13 @@ func (n *newsletterService) ListNewsletter(instance *instance_model.Instance) ([
 	return fullNewsletters, nil
 }
 
-func (n *newsletterService) GetNewsletter(data *GetNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
+func (n *newsletterService) GetNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
 	client, err := n.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	newsletter, err := client.GetNewsletterInfo(context.Background(), data.JID)
+	newsletter, err := client.GetNewsletterInfo(ctx, data.JID)
 	if err != nil {
 		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error list newsletter: %v", instance.Id, err)
 		return nil, err
@@ -147,13 +147,13 @@ func (n *newsletterService) GetNewsletter(data *GetNewsletterStruct, instance *i
 	return newsletter, nil
 }
 
-func (n *newsletterService) GetNewsletterInvite(data *GetNewsletterInviteStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
+func (n *newsletterService) GetNewsletterInvite(ctx context.Context, data *GetNewsletterInviteStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
 	client, err := n.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	newsletter, err := client.GetNewsletterInfoWithInvite(context.Background(), data.Key)
+	newsletter, err := client.GetNewsletterInfoWithInvite(ctx, data.Key)
 	if err != nil {
 		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error list newsletter: %v", instance.Id, err)
 		return nil, err
@@ -162,13 +162,13 @@ func (n *newsletterService) GetNewsletterInvite(data *GetNewsletterInviteStruct,
 	return newsletter, nil
 }
 
-func (n *newsletterService) SubscribeNewsletter(data *GetNewsletterStruct, instance *instance_model.Instance) error {
+func (n *newsletterService) SubscribeNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error {
 	client, err := n.ensureClientConnected(instance.Id)
 	if err != nil {
 		return err
 	}
 
-	_, err = client.NewsletterSubscribeLiveUpdates(context.TODO(), data.JID)
+	_, err = client.NewsletterSubscribeLiveUpdates(ctx, data.JID)
 	if err != nil {
 		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error list newsletter: %v", instance.Id, err)
 		return err
@@ -177,13 +177,13 @@ func (n *newsletterService) SubscribeNewsletter(data *GetNewsletterStruct, insta
 	return nil
 }
 
-func (n *newsletterService) GetNewsletterMessages(data *GetNewsletterMessagesStruct, instance *instance_model.Instance) ([]*types.NewsletterMessage, error) {
+func (n *newsletterService) GetNewsletterMessages(ctx context.Context, data *GetNewsletterMessagesStruct, instance *instance_model.Instance) ([]*types.NewsletterMessage, error) {
 	client, err := n.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	messages, err := client.GetNewsletterMessages(context.Background(), data.JID,
+	messages, err := client.GetNewsletterMessages(ctx, data.JID,
 		&whatsmeow.GetNewsletterMessagesParams{
 			Count: data.Count, Before: data.BeforeID,
 		})

@@ -51,7 +51,7 @@ var ErrAvatarRateLimited = errors.New("avatar rate limit exceeded")
 
 type UserService interface {
 	GetUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*UserCollection, error)
-	CheckUser(data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error)
+	CheckUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error)
 	GetAvatar(ctx context.Context, data *GetAvatarStruct, instance *instance_model.Instance) (*types.ProfilePictureInfo, error)
 	GetContacts(instance *instance_model.Instance) ([]ContactInfo, error)
 	SaveContact(data *SaveContactStruct, instance *instance_model.Instance) error
@@ -302,7 +302,7 @@ func (u *userService) GetUser(ctx context.Context, data *CheckUserStruct, instan
 	return uc, nil
 }
 
-func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error) {
+func (u *userService) CheckUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error) {
 	client, err := u.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
@@ -315,7 +315,7 @@ func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.
 	}
 
 	// First attempt with the requested formatJid setting
-	uc, shouldRetry := u.performCheckUser(client, data.Number, formatJid, instance.Id)
+	uc, shouldRetry := u.performCheckUser(ctx, client, data.Number, formatJid, instance.Id)
 	if !shouldRetry {
 		return uc, nil
 	}
@@ -323,7 +323,7 @@ func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.
 	// If formatJid was true and we got false results, retry with formatJid=false
 	if formatJid {
 		u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Some users not found with formatJid=true, retrying with formatJid=false", instance.Id)
-		ucRetry, _ := u.performCheckUser(client, data.Number, false, instance.Id)
+		ucRetry, _ := u.performCheckUser(ctx, client, data.Number, false, instance.Id)
 
 		// Merge results: use retry results for users that weren't found in first attempt
 		return u.mergeCheckUserResults(uc, ucRetry), nil
@@ -333,7 +333,7 @@ func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.
 }
 
 // performCheckUser executes the actual user check with specified formatJid
-func (u *userService) performCheckUser(client *whatsmeow.Client, numbers []string, formatJid bool, instanceId string) (*CheckUserCollection, bool) {
+func (u *userService) performCheckUser(ctx context.Context, client *whatsmeow.Client, numbers []string, formatJid bool, instanceId string) (*CheckUserCollection, bool) {
 	// Use centralized function to prepare numbers for WhatsApp check
 	phoneNumbers, err := utils.PrepareNumbersForWhatsAppCheck(numbers, &formatJid)
 	if err != nil {
@@ -341,7 +341,7 @@ func (u *userService) performCheckUser(client *whatsmeow.Client, numbers []strin
 		return nil, false
 	}
 
-	resp, err := client.IsOnWhatsApp(context.Background(), phoneNumbers)
+	resp, err := client.IsOnWhatsApp(ctx, phoneNumbers)
 	if err != nil {
 		u.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to check users on WhatsApp: %v", instanceId, err)
 		return nil, false
@@ -354,7 +354,7 @@ func (u *userService) performCheckUser(client *whatsmeow.Client, numbers []strin
 		// Consultar LID Store para obter LID associado ao JID
 		var lidStr *string
 		if client.Store.LIDs != nil {
-			if lid, err := client.Store.LIDs.GetLIDForPN(context.TODO(), item.JID); err == nil && !lid.IsEmpty() {
+			if lid, err := client.Store.LIDs.GetLIDForPN(ctx, item.JID); err == nil && !lid.IsEmpty() {
 				lidString := fmt.Sprintf("%v", lid)
 				lidStr = &lidString
 			}

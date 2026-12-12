@@ -58,7 +58,7 @@ func (n *newsletterHandler) CreateNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	newsletter, err := n.newsletterService.CreateNewsletter(data, instance)
+	newsletter, err := n.newsletterService.CreateNewsletter(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -90,7 +90,7 @@ func (n *newsletterHandler) ListNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	newsletters, err := n.newsletterService.ListNewsletter(instance)
+	newsletters, err := n.newsletterService.ListNewsletter(ctx.Request.Context(), instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -131,7 +131,7 @@ func (n *newsletterHandler) GetNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	newsletter, err := n.newsletterService.GetNewsletter(data, instance)
+	newsletter, err := n.newsletterService.GetNewsletter(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -172,7 +172,7 @@ func (n *newsletterHandler) GetNewsletterInvite(ctx *gin.Context) {
 		return
 	}
 
-	newsletter, err := n.newsletterService.GetNewsletterInvite(data, instance)
+	newsletter, err := n.newsletterService.GetNewsletterInvite(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -213,7 +213,7 @@ func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	err = n.newsletterService.SubscribeNewsletter(data, instance)
+	err = n.newsletterService.SubscribeNewsletter(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -254,7 +254,7 @@ func (n *newsletterHandler) GetNewsletterMessages(ctx *gin.Context) {
 		return
 	}
 
-	messages, err := n.newsletterService.GetNewsletterMessages(data, instance)
+	messages, err := n.newsletterService.GetNewsletterMessages(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
