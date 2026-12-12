@@ -48,7 +48,7 @@ type messageHandler struct {
 
 // React a message
 // @Summary React a message
-// @Description React to a message with support for fromMe field and participant field for group messages
+// @Description React to a message with support for fromMe field and participant field for group messages. An empty reaction (or "remove") removes the existing reaction.
 // @Tags Message
 // @Accept json
 // @Produce json
@@ -75,10 +75,8 @@ func (m *messageHandler) React(ctx *gin.Context) {
 		return
 	}
 
-	if data.Reaction == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "message reaction is required"})
-		return
-	}
+	// An empty reaction removes the existing one (the service also accepts
+	// the literal "remove"); WhatsApp represents removal as an empty emoji.
 
 	message, err := m.messageService.React(data, instance)
 	if err != nil {
@@ -469,7 +467,7 @@ func (m *messageHandler) EditMessage(ctx *gin.Context) {
 
 // GetHistory reads a conversation back
 // @Summary Get chat message history
-// @Description Returns stored messages for one conversation, newest first. `chat` accepts a phone number or a full JID. Page backwards with `before` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES.
+// @Description Returns stored messages for one conversation, newest first. `chat` accepts a phone number or a full JID. Page backwards with `before` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES. Persistence is asynchronous (outbound messages are written after the WhatsApp send returns, inbound via the event pipeline), so a just-sent or just-received message can take a moment to appear — poll briefly instead of treating a first empty read as final.
 // @Tags Message
 // @Produce json
 // @Param chat query string true "Phone number or JID of the conversation"

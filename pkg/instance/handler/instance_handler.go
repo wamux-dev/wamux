@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/felipeestevanatto/wamux/pkg/audit"
 	"github.com/felipeestevanatto/wamux/pkg/channel"
@@ -525,6 +526,7 @@ func (i *instanceHandler) Inventory(ctx *gin.Context) {
 // @Param instanceId path string true "Instance Id"
 // @Success 200 {object} docmodels.Envelope{data=docmodels.Instance} "Instance"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 404 {object} docmodels.ErrorResponse "Instance not found"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/info/{instanceId} [get]
 func (i *instanceHandler) Info(ctx *gin.Context) {
@@ -534,9 +536,17 @@ func (i *instanceHandler) Info(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "instanceId is required"})
 		return
 	}
+	if _, err := uuid.Parse(instanceId); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid instanceId"})
+		return
+	}
 
 	instance, err := i.instanceService.Info(instanceId)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "instance not found"})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

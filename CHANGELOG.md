@@ -28,6 +28,22 @@
   (and their ephemeral timer reaches `ContextInfo` too). The forwarding and
   context switches lacked those three message types, so the score was
   silently dropped for them.
+- **Media-by-URL sends send a descriptive `User-Agent`.** Caller-supplied
+  fetches (media, album items, stickers, link previews/thumbnails, product
+  images) used Go's default agent, which some hosts (e.g. Wikimedia) answer
+  with 403; the downloads now carry `WaMux/1.0`.
+- **Reaction removal works with an empty reaction.** `POST /message/react`
+  rejected `reaction: ""` (and an omitted field) with 400; an empty reaction
+  now removes the existing one, like the literal `"remove"` already did.
+- **`GET /instance/info/{id}` returns 404 for a missing instance** (and 400
+  for a malformed id) instead of 500; other lookup failures stay 500.
+- **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
+  `POST /instance/connect` now clears the instance webhook; omitting the
+  field still leaves it untouched (previously no value could clear it).
+- **History reads are documented as eventually consistent.** Outbound
+  messages are persisted asynchronously after the WhatsApp send returns and
+  inbound ones via the event pipeline, so a just-sent message can take a
+  moment to appear in `GET /chat/history`.
 
 ### 🧹 Cleanup
 - Removed dead code superseded since the fork: duplicate `CreateAuthDB`, the

@@ -44,9 +44,9 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		updates["events"] = event_types.MESSAGE
 	}
 
-	if data.WebhookUrl != "" {
-		instance.Webhook = data.WebhookUrl
-		updates["webhook"] = data.WebhookUrl
+	if data.WebhookUrl != nil {
+		instance.Webhook = *data.WebhookUrl
+		updates["webhook"] = *data.WebhookUrl
 	}
 	if data.RabbitmqEnable != "" {
 		instance.RabbitmqEnable = data.RabbitmqEnable

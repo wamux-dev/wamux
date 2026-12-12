@@ -247,7 +247,7 @@ const docTemplate = `{
         },
         "/chat/history": {
             "get": {
-                "description": "Returns stored messages for one conversation, newest first. ` + "`" + `chat` + "`" + ` accepts a phone number or a full JID. Page backwards with ` + "`" + `before` + "`" + ` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES.",
+                "description": "Returns stored messages for one conversation, newest first. ` + "`" + `chat` + "`" + ` accepts a phone number or a full JID. Page backwards with ` + "`" + `before` + "`" + ` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES. Persistence is asynchronous (outbound messages are written after the WhatsApp send returns, inbound via the event pipeline), so a just-sent or just-received message can take a moment to appear — poll briefly instead of treating a first empty read as final.",
                 "produces": [
                     "application/json"
                 ],
@@ -6995,6 +6995,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
+                    "404": {
+                        "description": "Instance not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
@@ -8514,7 +8520,7 @@ const docTemplate = `{
         },
         "/message/react": {
             "post": {
-                "description": "React to a message with support for fromMe field and participant field for group messages",
+                "description": "React to a message with support for fromMe field and participant field for group messages. An empty reaction (or \"remove\") removes the existing reaction.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14904,6 +14910,7 @@ const docTemplate = `{
                     }
                 },
                 "webhookUrl": {
+                    "description": "WebhookUrl is a pointer so an explicit \"\" clears the webhook while an\nomitted field leaves the current value untouched. \"disabled\" also\ndisables delivery (see the dispatch check in the whatsmeow service).",
                     "type": "string"
                 },
                 "websocketEnable": {

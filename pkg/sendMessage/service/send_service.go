@@ -205,6 +205,11 @@ func quotedMessageContent(text string) *waE2E.Message {
 // link-local (cloud metadata) or multicast addresses. See pkg/ssrf.
 var mediaHTTPClient = ssrf.DefaultClient(60 * time.Second)
 
+// outboundUserAgent is sent on every caller-supplied URL fetch. Go's default
+// "Go-http-client/1.1" gets a 403 from some hosts (e.g. Wikimedia) that
+// require a descriptive agent, which silently broke media-by-URL sends.
+const outboundUserAgent = "WaMux/1.0"
+
 // largeMediaHTTPClient downloads media by URL, which can run far past the timeout
 // above. Each request carries its own deadline instead.
 var largeMediaHTTPClient = ssrf.DefaultClient(0)
@@ -901,7 +906,12 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 }
 
 func fetchLinkMetadata(url string) (string, string, string, error) {
-	resp, err := mediaHTTPClient.Get(url)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	if err != nil {
+		return "", "", "", err
+	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	resp, err := mediaHTTPClient.Do(req)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -1288,6 +1298,7 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
 		if err != nil {
 			return nil, err
 		}
+		req.Header.Set("User-Agent", outboundUserAgent)
 		resp, err := largeMediaHTTPClient.Do(req)
 		if err != nil {
 			return nil, err
@@ -1455,7 +1466,12 @@ func fetchRemoteMedia(rawURL string) ([]byte, error) {
 		return nil, err
 	}
 	defer release()
-	resp, err := mediaHTTPClient.Get(rawURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to download media: %w", err)
+	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	resp, err := mediaHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download media: %w", err)
 	}
@@ -1528,6 +1544,7 @@ func fetchStickerData(ctx context.Context, rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sticker request: %w", err)
 	}
+	req.Header.Set("User-Agent", outboundUserAgent)
 	resp, err := stickerHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch sticker from URL: %w", err)
@@ -2486,7 +2503,12 @@ func applyVideoMeta(vid *waE2E.VideoMessage, meta videoMetadata, ok bool, thumb 
 // is not a 2xx, or the payload cannot be decoded as an image — the caller then
 // sends the link without a preview rather than failing the request.
 func fetchLinkThumbnail(rawURL string) ([]byte, uint32, uint32) {
-	resp, err := mediaHTTPClient.Get(rawURL)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, 0, 0
+	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	resp, err := mediaHTTPClient.Do(req)
 	if err != nil {
 		return nil, 0, 0
 	}
@@ -3471,7 +3493,7 @@ func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *inst
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "WaMux/1.0")
+	req.Header.Set("User-Agent", outboundUserAgent)
 
 	httpClient := mediaHTTPClient
 	resp, err := httpClient.Do(req)

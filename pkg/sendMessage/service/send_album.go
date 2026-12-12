@@ -262,6 +262,7 @@ func fetchAlbumMedia(rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", outboundUserAgent)
 	release, err := acquireMedia(ctx)
 	if err != nil {
 		return nil, err

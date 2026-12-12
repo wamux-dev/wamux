@@ -12,6 +12,8 @@ import (
 )
 
 func TestApplyConnectSettings(t *testing.T) {
+	webhookDisabled := "disabled"
+	webhookEmpty := ""
 	tests := []struct {
 		name            string
 		instance        instance_model.Instance
@@ -94,10 +96,22 @@ func TestApplyConnectSettings(t *testing.T) {
 				Webhook: "https://example.com/hook",
 			},
 			data: ConnectStruct{
-				WebhookUrl: "disabled",
+				WebhookUrl: &webhookDisabled,
 			},
 			wantEvents:      "MESSAGE",
 			wantWebhook:     "disabled",
+			wantUpdatesKeys: []string{"webhook"},
+		},
+		{
+			name: "explicit empty webhookUrl clears the webhook",
+			instance: instance_model.Instance{
+				Events:  "MESSAGE",
+				Webhook: "https://example.com/hook",
+			},
+			data: ConnectStruct{
+				WebhookUrl: &webhookEmpty,
+			},
+			wantEvents:      "MESSAGE",
 			wantUpdatesKeys: []string{"webhook"},
 		},
 	}
@@ -113,7 +127,7 @@ func TestApplyConnectSettings(t *testing.T) {
 			if tt.wantRabbitmq != "" && inst.RabbitmqEnable != tt.wantRabbitmq {
 				t.Fatalf("RabbitmqEnable = %q, want %q", inst.RabbitmqEnable, tt.wantRabbitmq)
 			}
-			if tt.wantWebhook != "" && inst.Webhook != tt.wantWebhook {
+			if _, written := updates["webhook"]; written && inst.Webhook != tt.wantWebhook {
 				t.Fatalf("Webhook = %q, want %q", inst.Webhook, tt.wantWebhook)
 			}
 			for _, key := range tt.wantUpdatesKeys {

@@ -84,7 +84,12 @@ func productImageBytes(data *ProductStruct) ([]byte, error) {
 		return img, nil
 	}
 	if data.ImageURL != "" {
-		resp, err := productImageHTTPClient.Get(data.ImageURL)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, data.ImageURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to download imageUrl: %w", err)
+		}
+		req.Header.Set("User-Agent", outboundUserAgent)
+		resp, err := productImageHTTPClient.Do(req)
 		if err != nil {
 			return nil, fmt.Errorf("failed to download imageUrl: %w", err)
 		}

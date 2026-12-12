@@ -206,7 +206,10 @@ type CreateStruct struct {
 }
 
 type ConnectStruct struct {
-	WebhookUrl      string   `json:"webhookUrl"`
+	// WebhookUrl is a pointer so an explicit "" clears the webhook while an
+	// omitted field leaves the current value untouched. "disabled" also
+	// disables delivery (see the dispatch check in the whatsmeow service).
+	WebhookUrl      *string  `json:"webhookUrl,omitempty"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`

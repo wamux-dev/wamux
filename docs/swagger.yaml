@@ -1545,6 +1545,10 @@ definitions:
           type: string
         type: array
       webhookUrl:
+        description: |-
+          WebhookUrl is a pointer so an explicit "" clears the webhook while an
+          omitted field leaves the current value untouched. "disabled" also
+          disables delivery (see the dispatch check in the whatsmeow service).
         type: string
       websocketEnable:
         type: string
@@ -10638,7 +10642,11 @@ paths:
     get:
       description: Returns stored messages for one conversation, newest first. `chat`
         accepts a phone number or a full JID. Page backwards with `before` (the timestamp
-        of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES.
+        of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES. Persistence
+        is asynchronous (outbound messages are written after the WhatsApp send returns,
+        inbound via the event pipeline), so a just-sent or just-received message can
+        take a moment to appear — poll briefly instead of treating a first empty read
+        as final.
       parameters:
       - description: Phone number or JID of the conversation
         in: query
@@ -15114,6 +15122,10 @@ paths:
           description: Error on validation
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Instance not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
         "500":
           description: Internal server error
           schema:
@@ -16012,7 +16024,8 @@ paths:
       consumes:
       - application/json
       description: React to a message with support for fromMe field and participant
-        field for group messages
+        field for group messages. An empty reaction (or "remove") removes the existing
+        reaction.
       parameters:
       - description: React to a message with fromMe and participant fields
         in: body
