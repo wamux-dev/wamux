@@ -73,6 +73,7 @@ import {
   formatDay,
   formatShort,
   nowDbTimestamp,
+  optimisticReactionMessage,
   removeMessage,
   upsertChatSummary,
 } from '@/utils/chatThread';
@@ -808,6 +809,18 @@ export default function Messages() {
 
   const handleReact = async (message: HistoryMessage, reaction: string) => {
     if (!token || !selectedChat) return;
+
+    // Optimistic: show (or clear) my chip immediately; the persisted server
+    // row replaces the temp one after refresh, and a failure rolls back.
+    const threadKey = messageKeys.thread(instanceId, selectedChat);
+    await queryClient.cancelQueries({ queryKey: threadKey });
+    const previous = queryClient.getQueryData<ThreadData>(threadKey);
+    const temp = optimisticReactionMessage(message, reaction);
+    const tempId = temp.message_id;
+    if (previous) {
+      queryClient.setQueryData<ThreadData>(threadKey, (old) => addOptimisticMessage(old, temp));
+    }
+
     try {
       await messagesApi.reactToMessage(token, {
         // Cloud rows can key the chat by BSUID ("bsuid:US.…"); the react
@@ -824,7 +837,9 @@ export default function Messages() {
             : undefined,
       });
       await refreshNewestPage(instanceId, selectedChat, token);
+      queryClient.setQueryData<ThreadData>(threadKey, (old) => removeMessage(old, tempId));
     } catch (error) {
+      if (previous) queryClient.setQueryData(threadKey, previous);
       toast.error(
         (error as { message?: string })?.message || t('messages.errorSend')
       );

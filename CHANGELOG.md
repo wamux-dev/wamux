@@ -50,7 +50,11 @@
 - **Manager: message reactions.** Bubbles gained a hover react button with
   a preset emoji picker (picking your current emoji again removes it), and
   incoming reactions render as chips on the reacted message instead of
-  thread rows of their own.
+  thread rows of their own. Own reactions are now also persisted to
+  history (Baileys `React` previously never wrote a row, and Cloud
+  reaction rows carried no target id), and the manager applies them
+  optimistically so the chip appears/clears instantly with rollback on
+  error.
 - **Manager appearance preferences.** The header gained an appearance menu:
   accent color presets (green/blue/violet/amber, token-driven so bubbles,
   charts and sidebar follow) and a comfortable/compact density toggle for

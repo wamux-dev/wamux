@@ -53,6 +53,31 @@ export function nowDbTimestamp(): string {
   )}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/**
+ * The optimistic row for my own reaction: a "reaction" message pointing at
+ * the target, so the thread's chip aggregation shows (or, with an empty
+ * emoji, clears) my chip before the server row replaces it.
+ */
+export function optimisticReactionMessage(target: HistoryMessage, emoji: string): HistoryMessage {
+  const tempId = `local-reaction-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return {
+    id: tempId,
+    message_id: tempId,
+    instance_id: target.instance_id,
+    timestamp: nowDbTimestamp(),
+    status: 'Sent',
+    source: target.chat_jid.split('@')[0].split(':')[0],
+    chat_jid: target.chat_jid,
+    sender_jid: '',
+    message_type: 'reaction',
+    text_content: emoji,
+    media_url: '',
+    media_mimetype: '',
+    quoted_message_id: target.message_id,
+    is_from_me: true,
+  };
+}
+
 export function addOptimisticMessage(
   data: ThreadData | undefined,
   message: HistoryMessage
