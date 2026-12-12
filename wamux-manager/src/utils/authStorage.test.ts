@@ -1,7 +1,7 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import apiClient from '@/services/api/client';
+import apiClient, { ApiError } from '@/services/api/client';
 import useAuthStore from '@/store/authStore';
 import { AUTH_STORAGE_KEY } from './authStorage';
 
@@ -37,7 +37,9 @@ describe('stored credentials', () => {
       },
     });
 
-    await expect(rejected).rejects.toBeInstanceOf(AxiosError);
+    const error = await rejected.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401 });
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
   });
 
