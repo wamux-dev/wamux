@@ -47,6 +47,13 @@
   live waveform while talking, pause to preview what was recorded (with
   seekable playback), resume to continue the same take, or trash to
   discard it; the timer excludes paused time.
+- **Manager: global palette search and chat media gallery.** Ctrl/Cmd+K
+  now searches message text across every instance/conversation (debounced,
+  deep-links into the thread at the exact hit via `?instance=&chat=&jump=`,
+  also used by notification clicks), and the thread header gained a media
+  gallery grid fed by per-type history queries. Opening a gallery item
+  older than the loaded pages now shows just that item instead of the
+  wrong viewer position.
 - **Manager: browser notifications and installable PWA.** An opt-in header
   bell requests Notification permission and alerts on inbound messages
   while the tab is hidden (clicking opens the conversation). The manager

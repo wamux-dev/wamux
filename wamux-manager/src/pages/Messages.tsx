@@ -23,6 +23,7 @@ import {
   BellOff,
   FlaskConical,
   History,
+  Images,
   Loader2,
   MessageSquare,
   MessageSquarePlus,
@@ -53,6 +54,7 @@ import TestMessageModal from '@/components/instances/TestMessageModal';
 import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
 import ThreadSearch from '@/components/messages/ThreadSearch';
+import MediaGallery from '@/components/messages/MediaGallery';
 import { loadDraft, saveDraft } from '@/utils/drafts';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
 import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
@@ -146,6 +148,8 @@ export default function Messages() {
   // not a field off the instance object, so later memos can depend on it.
   // Fall back to the first connected instance when the link does not name one.
   const requestedId = searchParams.get('instance') || '';
+  const chatParam = searchParams.get('chat') || '';
+  const jumpParam = searchParams.get('jump') || '';
   const requested = instances.find((i) => i.id === requestedId);
   const instanceId = requested?.connected ? requestedId : connected[0]?.id || '';
   const instance = useMemo(
@@ -246,6 +250,9 @@ export default function Messages() {
   // reader keeps their place after the badge has cleared.
   const [unreadMark, setUnreadMark] = useState<{ chat: string; readAt: string } | null>(null);
   const justOpenedRef = useRef(false);
+  const appliedChatRef = useRef('');
+  const appliedJumpRef = useRef('');
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const scrollToUnreadRef = useRef(false);
   const [pageVisible, setPageVisible] = useState(!document.hidden);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -627,6 +634,23 @@ export default function Messages() {
     const timer = window.setTimeout(() => setJumpTarget(''), JUMP_HIGHLIGHT_MS);
     return () => window.clearTimeout(timer);
   }, [jumpTarget, ordered.length]);
+
+  // Deep links (palette search, notifications): ?chat= opens the
+  // conversation, ?jump= then scrolls to the hit once it is selected.
+  useEffect(() => {
+    if (!chatParam || !instanceId) return;
+    const key = `${instanceId}|${chatParam}`;
+    if (appliedChatRef.current === key) return;
+    appliedChatRef.current = key;
+    openChat(chatParam);
+  }, [chatParam, instanceId, openChat]);
+
+  useEffect(() => {
+    if (!jumpParam || !chatParam || selectedChat !== chatParam) return;
+    if (appliedJumpRef.current === jumpParam) return;
+    appliedJumpRef.current = jumpParam;
+    void jumpToMessage(jumpParam);
+  }, [jumpParam, chatParam, selectedChat, jumpToMessage]);
 
   const loadOlder = () => {
     if (threadQuery.hasNextPage && !threadQuery.isFetchingNextPage) {
@@ -1085,7 +1109,13 @@ export default function Messages() {
     const index = mediaMessages.findIndex(
       (m) => m.message_id === message.message_id
     );
-    setViewer({ items: mediaMessages, index: Math.max(0, index) });
+    // Gallery hits may be older than the loaded pages: show the item alone
+    // rather than pointing the viewer at the wrong message.
+    setViewer(
+      index >= 0
+        ? { items: mediaMessages, index }
+        : { items: [message], index: 0 }
+    );
   };
 
   const handleDrop = (e: DragEvent) => {
@@ -1441,6 +1471,15 @@ export default function Messages() {
                       .join(' · ')}
                   </p>
                 </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setGalleryOpen(true)}
+                  title={t('messages.mediaGallery')}
+                  aria-label={t('messages.mediaGallery')}
+                >
+                  <Images />
+                </Button>
                 <Button
                   variant="outline"
                   size="icon"
@@ -1875,6 +1914,14 @@ export default function Messages() {
         destructive
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <MediaGallery
+        open={galleryOpen}
+        onOpenChange={setGalleryOpen}
+        token={token}
+        chat={selectedChat}
+        onOpen={openMedia}
       />
 
       <MediaViewer

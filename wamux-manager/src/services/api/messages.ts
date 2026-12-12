@@ -57,7 +57,8 @@ export const searchHistory = async (
     has_more?: boolean;
   }>('/chat/history/search', {
     ...asInstance(instanceToken),
-    params: { chat, q, limit, ...cursorParams(cursor) },
+    // An empty chat searches every conversation of the instance.
+    params: { ...(chat ? { chat } : {}), q, limit, ...cursorParams(cursor) },
   });
   const data = response.data.data ?? [];
   return Object.assign(data, {
