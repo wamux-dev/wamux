@@ -309,7 +309,7 @@ export default function Bubble({
                   {menuOpen && (
                     <div
                       role="menu"
-                      className={`absolute top-8 z-40 w-44 rounded-md border border-border bg-popover p-1 shadow-md ${mine ? 'right-0' : 'left-0'}`}
+                      className={`absolute top-8 z-40 w-44 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md ${mine ? 'right-0' : 'left-0'}`}
                     >
                       {onReply && (
                         <button
@@ -380,7 +380,7 @@ export default function Bubble({
             </div>
             {pickerOpen && (
               <div
-                className={`absolute -top-10 z-30 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 shadow-md ${mine ? 'right-0' : 'left-0'}`}
+                className={`absolute -top-10 z-30 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 text-popover-foreground shadow-md ${mine ? 'right-0' : 'left-0'}`}
               >
                 {REACTION_CHOICES.map((emoji) => (
                   <button

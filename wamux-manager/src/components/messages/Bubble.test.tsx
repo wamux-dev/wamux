@@ -167,6 +167,10 @@ describe('Bubble sticker with sound', () => {
       toggle?.click();
     });
 
+    // The menu must carry its own foreground token: items would otherwise
+    // inherit the bubble's white-on-accent text onto the white popover.
+    expect(document.querySelector('[role="menu"]')?.className).toContain('text-popover-foreground');
+
     const byLabel = (label: string) =>
       [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
     await act(async () => {
