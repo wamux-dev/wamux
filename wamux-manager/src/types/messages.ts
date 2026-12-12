@@ -54,6 +54,9 @@ export interface HistoryMessage {
   text_content: string;
   media_url: string;
   media_mimetype: string;
+  /** Clip embedded in a sticker-with-sound, when one was stored. */
+  audio_media_url?: string;
+  audio_mimetype?: string;
   quoted_message_id: string;
   is_from_me: boolean;
   /** Empty on messages stored before these were recorded. */

@@ -59,6 +59,9 @@ function MediaContent({
   const { t } = useI18n();
   const inline = showsInline(message);
   const { src, loading, failed } = useMediaSrc(inline ? message.media_url : '', token);
+  // A sticker-with-sound carries its clip beside the image; fetch it the
+  // same authenticated way and offer playback under the sticker.
+  const audio = useMediaSrc(message.audio_media_url || '', token);
 
   if (!inline && (message.media_url || message.file_name)) {
     return <FileCard message={message} token={token} mine={mine} />;
@@ -97,19 +100,24 @@ function MediaContent({
   const mime = message.media_mimetype || '';
   if (mime.startsWith('image/')) {
     return (
-      <button
-        type="button"
-        onClick={() => onOpenMedia?.(message)}
-        className="mb-1 block max-w-full overflow-hidden rounded-md"
-        title={t('messages.mediaViewerTitle')}
-      >
-        <img
-          src={src}
-          alt={message.message_type}
-          className="max-h-72 w-auto max-w-full object-cover transition-opacity hover:opacity-90"
-          loading="lazy"
-        />
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() => onOpenMedia?.(message)}
+          className="mb-1 block max-w-full overflow-hidden rounded-md"
+          title={t('messages.mediaViewerTitle')}
+        >
+          <img
+            src={src}
+            alt={message.message_type}
+            className="max-h-72 w-auto max-w-full object-cover transition-opacity hover:opacity-90"
+            loading="lazy"
+          />
+        </button>
+        {audio.src && (
+          <audio src={audio.src} controls className="mb-1 w-64 max-w-full" />
+        )}
+      </>
     );
   }
   if (mime.startsWith('video/')) {
