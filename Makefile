@@ -70,6 +70,8 @@ build-cli: ## Compila o CLI wamuxctl separado do servidor
 	@mkdir -p $(BUILD_DIR)
 	$(GO) build $(GOFLAGS) $(LDFLAGS) -o $(BUILD_DIR)/wamuxctl ./cmd/wamuxctl
 	@echo "$(GREEN)✅ Build completo: $(BUILD_DIR)/wamuxctl$(NC)"
+	$(GO) build $(GOFLAGS) $(LDFLAGS) -o $(BUILD_DIR)/wamux-mcp ./cmd/wamux-mcp
+	@echo "$(GREEN)✅ Build completo: $(BUILD_DIR)/wamux-mcp$(NC)"
 
 build-all: build build-cli build-linux build-windows ## Compila para todas as plataformas
 	@echo "$(GREEN)✅ Todos os builds completos$(NC)"

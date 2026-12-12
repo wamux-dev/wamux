@@ -51,7 +51,8 @@ ARG GO_JSON_TAG=
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 go build -tags "${GO_JSON_TAG}" -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o server ./cmd/wamux && \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-replay-webhook ./cmd/wamux-replay-webhook
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-replay-webhook ./cmd/wamux-replay-webhook && \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-mcp ./cmd/wamux-mcp
 
 # Runtime base is kept on the same Alpine major.minor as the build stage
 # (golang:1.27.5-alpine is Alpine 3.25.x). The CGO binary links dynamically against
@@ -81,6 +82,7 @@ WORKDIR /app
 
 COPY --from=build /build/server .
 COPY --from=build /build/wamux-replay-webhook .
+COPY --from=build /build/wamux-mcp .
 COPY --from=build /build/manager/dist ./manager/dist
 COPY --from=build /build/VERSION ./VERSION
 

@@ -80,6 +80,7 @@ Referência completa de todos os endpoints disponíveis.
 | [**Envio Seguro**](./guias-api/envio-seguro.md) | - | Aquecimento de números, pacing e jitter entre envios |
 | [**Envio Assíncrono**](./guias-api/envio-assincrono.md) | - | Fila durável de envios com status e retry |
 | [**Transcrição de Áudio**](./guias-api/transcricao.md) | - | Áudio para texto via OpenAI-compatível |
+| [**MCP**](./guias-api/mcp.md) | - | Servidor MCP (tools) sobre a API HTTP |
 | [**Usuários**](./guias-api/api-user.md) | 13 | Perfil, contatos, privacidade, bloqueio |
 | [**Grupos**](./guias-api/api-groups.md) | 11 | Criar e administrar grupos |
 | [**Chats**](./guias-api/api-chats.md) | 7 | Pin, archive, mute, histórico |
