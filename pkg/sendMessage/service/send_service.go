@@ -2358,6 +2358,15 @@ func contextInfoFor(msg *waE2E.Message, messageType string) *waE2E.ContextInfo {
 		return msg.GetViewOnceMessage().GetMessage().GetInteractiveMessage().GetContextInfo()
 	case "ListMessage":
 		return msg.GetListMessage().GetContextInfo()
+	case "ButtonsMessage":
+		if ctx := msg.GetButtonsMessage().GetContextInfo(); ctx != nil {
+			return ctx
+		}
+		return msg.GetDocumentWithCaptionMessage().GetMessage().GetButtonsMessage().GetContextInfo()
+	case "ProductMessage":
+		return msg.GetProductMessage().GetContextInfo()
+	case "EventMessage":
+		return msg.GetEventMessage().GetContextInfo()
 	}
 	return nil
 }
@@ -2945,6 +2954,24 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			if msg.ListMessage != nil && msg.ListMessage.ContextInfo != nil {
 				msg.ListMessage.ContextInfo.ForwardingScore = data.ForwardingScore
 				msg.ListMessage.ContextInfo.IsForwarded = proto.Bool(true)
+			}
+		case "ButtonsMessage":
+			if msg.ButtonsMessage != nil && msg.ButtonsMessage.ContextInfo != nil {
+				msg.ButtonsMessage.ContextInfo.ForwardingScore = data.ForwardingScore
+				msg.ButtonsMessage.ContextInfo.IsForwarded = proto.Bool(true)
+			} else if msg.DocumentWithCaptionMessage != nil && msg.DocumentWithCaptionMessage.Message != nil && msg.DocumentWithCaptionMessage.Message.ButtonsMessage != nil && msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo != nil {
+				msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo.ForwardingScore = data.ForwardingScore
+				msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo.IsForwarded = proto.Bool(true)
+			}
+		case "ProductMessage":
+			if msg.ProductMessage != nil && msg.ProductMessage.ContextInfo != nil {
+				msg.ProductMessage.ContextInfo.ForwardingScore = data.ForwardingScore
+				msg.ProductMessage.ContextInfo.IsForwarded = proto.Bool(true)
+			}
+		case "EventMessage":
+			if msg.EventMessage != nil && msg.EventMessage.ContextInfo != nil {
+				msg.EventMessage.ContextInfo.ForwardingScore = data.ForwardingScore
+				msg.EventMessage.ContextInfo.IsForwarded = proto.Bool(true)
 			}
 		}
 	}

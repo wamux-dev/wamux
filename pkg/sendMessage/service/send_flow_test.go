@@ -275,6 +275,25 @@ func TestSendMarksForwardedMessages(t *testing.T) {
 	}
 }
 
+func TestContextInfoForCoversButtonsProductEvent(t *testing.T) {
+	cases := []struct {
+		messageType string
+		msg         *waE2E.Message
+	}{
+		{"ButtonsMessage", &waE2E.Message{ButtonsMessage: &waE2E.ButtonsMessage{ContextInfo: &waE2E.ContextInfo{}}}},
+		{"ProductMessage", &waE2E.Message{ProductMessage: &waE2E.ProductMessage{ContextInfo: &waE2E.ContextInfo{}}}},
+		{"EventMessage", &waE2E.Message{EventMessage: &waE2E.EventMessage{ContextInfo: &waE2E.ContextInfo{}}}},
+		{"ButtonsMessage", &waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{
+			Message: &waE2E.Message{ButtonsMessage: &waE2E.ButtonsMessage{ContextInfo: &waE2E.ContextInfo{}}},
+		}}},
+	}
+	for _, tc := range cases {
+		if contextInfoFor(tc.msg, tc.messageType) == nil {
+			t.Errorf("%s: contextInfoFor returned nil", tc.messageType)
+		}
+	}
+}
+
 func TestSendShowsTypingBeforeADelayedMessage(t *testing.T) {
 	h := newSendHarness(t)
 
