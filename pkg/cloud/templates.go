@@ -78,7 +78,12 @@ func (s *Service) CreateTemplate(instance *instance_model.Instance, in TemplateI
 		return nil, MapGraphError(err)
 	}
 	now := time.Now()
+	// The create response may omit components; keep the caller's instead of
+	// caching "null" over what was just sent.
 	components, _ := json.Marshal(item.Components)
+	if item.Components == nil && in.Components != nil {
+		components, _ = json.Marshal(in.Components)
+	}
 	t := &cloud_model.Template{
 		InstanceID: instance.Id, TemplateID: item.ID, Name: firstNonEmpty(item.Name, in.Name),
 		Language: firstNonEmpty(item.Language, in.Language), Category: firstNonEmpty(item.Category, in.Category),
@@ -112,10 +117,13 @@ func (s *Service) UpdateTemplate(instance *instance_model.Instance, name, langua
 		return nil, MapGraphError(err)
 	}
 	now := time.Now()
-	components, _ := json.Marshal(item.Components)
 	local.Category = firstNonEmpty(item.Category, local.Category)
 	local.Status = firstNonEmpty(item.Status, local.Status)
-	local.Components = string(components)
+	// An update response without components must not wipe the cached ones.
+	if item.Components != nil {
+		components, _ := json.Marshal(item.Components)
+		local.Components = string(components)
+	}
 	local.RejectedReason = item.RejectedReason
 	local.LastSyncedAt = &now
 	if err := s.repo.UpsertTemplate(local); err != nil {

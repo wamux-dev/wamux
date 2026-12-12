@@ -692,3 +692,155 @@ func TestGraphErrorRetryableCodesAndMappedDetails(t *testing.T) {
 		t.Fatalf("details = %v", apiErr.Details)
 	}
 }
+
+func TestSendMediaIDPassthroughSkipsUpload(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/media":    `{"id":"should-not-be-used"}`,
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.media"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendMedia(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "image", MediaID: "media-xyz", Caption: "cap",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls := graph.find(http.MethodPost, "/phone-1/media"); len(calls) != 0 {
+		t.Fatal("media was re-uploaded although a media id was supplied")
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/messages")
+	if len(calls) != 1 {
+		t.Fatalf("messages calls = %d", len(calls))
+	}
+	img := bodyOf(t, calls[0])["image"].(map[string]any)
+	if img["id"] != "media-xyz" || img["caption"] != "cap" {
+		t.Fatalf("image = %v", img)
+	}
+	if _, ok := bodyOf(t, calls[0])["recipient"]; ok {
+		t.Fatal("recipient sent alongside to")
+	}
+}
+
+func TestStickerCaptionDroppedAndStaticSizeCap(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/media":    `{"id":"up-1"}`,
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.st"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	webp := func(size int, animated bool) []byte {
+		b := make([]byte, size)
+		copy(b, []byte("RIFF\x00\x00\x00\x00WEBP"))
+		if animated {
+			copy(b[12:], []byte("VP8X"))
+			b[20] = 0x02
+		}
+		return b
+	}
+
+	// Static sticker over Meta's 100KB cap is refused before any upload.
+	if _, err := svc.SendMedia(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "sticker", Data: webp(200<<10, false), MIME: "image/webp",
+	}); err == nil {
+		t.Fatal("static sticker over 100KB was accepted")
+	}
+	// Animated stickers keep the 500KB cap.
+	if _, err := svc.SendMedia(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "sticker", Data: webp(200<<10, true), MIME: "image/webp", Caption: "drop me",
+	}); err != nil {
+		t.Fatalf("animated sticker: %v", err)
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/messages")
+	if len(calls) != 1 {
+		t.Fatalf("messages calls = %d", len(calls))
+	}
+	sticker := bodyOf(t, calls[0])["sticker"].(map[string]any)
+	if _, ok := sticker["caption"]; ok {
+		t.Fatalf("sticker caption leaked into payload: %v", sticker)
+	}
+}
+
+func TestMixedURLButtonAndCommerceTextRules(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.i"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendInteractive(context.Background(), inst, channel.InteractiveMessage{
+		To: "5511888888888", Body: "pick",
+		Buttons: []channel.InteractiveButton{
+			{Type: "reply", ID: "a", Text: "A"},
+			{Type: "url", URL: "https://example.com", Text: "Go"},
+		},
+	}); err == nil {
+		t.Fatal("mixed reply+URL buttons were accepted")
+	}
+
+	if _, err := svc.SendProduct(context.Background(), inst, channel.ProductMessage{
+		To: "5511888888888", CatalogID: "cat-1", ProductRetailerID: "sku-1",
+	}); err == nil {
+		t.Fatal("product without body text was accepted")
+	}
+	if _, err := svc.SendProduct(context.Background(), inst, channel.ProductMessage{
+		To: "5511888888888", CatalogID: "cat-1", ProductRetailerID: "sku-1", Body: "Buy",
+		Header: strings.Repeat("x", 61),
+	}); err == nil {
+		t.Fatal("product with 61-char header was accepted")
+	}
+	if calls := graph.find(http.MethodPost, "/phone-1/messages"); len(calls) != 0 {
+		t.Fatalf("rejected sends reached Graph (%d calls)", len(calls))
+	}
+}
+
+func TestContactOmitsEmptyFieldsAndSplitsFirstName(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.c"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendContact(context.Background(), inst, channel.ContactMessage{
+		To:       "5511888888888",
+		Contacts: []channel.Contact{{Name: "Ana Souza", Phones: []string{"5511777777777"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/messages")
+	contact := bodyOf(t, calls[0])["contacts"].([]any)[0].(map[string]any)
+	name := contact["name"].(map[string]any)
+	if name["formatted_name"] != "Ana Souza" || name["first_name"] != "Ana" {
+		t.Fatalf("name = %v", name)
+	}
+	if _, ok := contact["emails"]; ok {
+		t.Fatalf("empty emails key present: %v", contact)
+	}
+	if phones, ok := contact["phones"].([]any); !ok || len(phones) != 1 {
+		t.Fatalf("phones = %v", contact["phones"])
+	}
+}
+
+func TestTemplateComponentsSurviveResponsesWithoutThem(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /waba-1/message_templates": `{"id":"tpl-1","status":"APPROVED","category":"UTILITY"}`,
+		"POST /tpl-1":                    `{"id":"tpl-1","status":"APPROVED"}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	created, err := svc.CreateTemplate(inst, TemplateInput{
+		Name: "hello", Language: "pt_BR", Category: "UTILITY",
+		Components: []any{map[string]any{"type": "BODY", "text": "hi"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(created.Components, "BODY") {
+		t.Fatalf("created components = %q, want caller's input kept", created.Components)
+	}
+
+	updated, err := svc.UpdateTemplate(inst, "hello", "pt_BR", TemplateInput{Category: "MARKETING"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(updated.Components, "BODY") {
+		t.Fatalf("updated components = %q, want cached components kept", updated.Components)
+	}
+}

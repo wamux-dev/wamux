@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -175,7 +176,10 @@ func (s *Service) VerifyTokenForApp(appID, token string) bool {
 		return false
 	}
 	app, err := s.repo.GetApp(appID)
-	return err == nil && app.VerifyTokenHash == s.codec.Hash(token)
+	if err != nil {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(app.VerifyTokenHash), []byte(s.codec.Hash(token))) == 1
 }
 
 func (s *Service) DeleteApp(appID string) error {
@@ -566,6 +570,32 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 	if !validMediaKind(kind) {
 		return channel.Result{}, &APIError{Status: http.StatusUnprocessableEntity, Code: "unsupported_on_channel", Message: "media type is not supported by Cloud API"}
 	}
+	// An already-uploaded Meta media id is sent as-is: no download, no
+	// re-upload. Link sending stays download+upload so the bytes are
+	// validated (size, format, SSRF) before Meta sees them.
+	if mediaID := strings.TrimSpace(msg.MediaID); mediaID != "" {
+		body := map[string]any{"id": mediaID}
+		if msg.Caption != "" && kind != "audio" && kind != "sticker" {
+			body["caption"] = msg.Caption
+		}
+		if kind == "document" && msg.Filename != "" {
+			body["filename"] = msg.Filename
+		}
+		payload := map[string]any{
+			"messaging_product": "whatsapp",
+			"recipient_type":    recipientType(msg.RecipientType),
+			"type":              kind,
+			kind:                body,
+		}
+		addTarget(payload, to, recipient)
+		addReply(payload, msg.ReplyTo)
+		addOperation(payload, msg.OperationID)
+		resp, err := s.sendPayload(ctx, token, c.PhoneNumberID, payload)
+		if err != nil {
+			return channel.Result{}, s.sendError(err)
+		}
+		return s.recordOutbound(instance, c, resp, to, recipient, kind, msg.Caption, "", msg.MIME, msg.Filename, msg.OperationID)
+	}
 	data := msg.Data
 	mime := msg.MIME
 	filename := msg.Filename
@@ -591,6 +621,9 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 	case "sticker":
 		limit = 500 << 10
 	}
+	if kind == "sticker" && !isAnimatedWebP(data) {
+		limit = 100 << 10 // Meta caps static stickers at 100KB (animated: 500KB).
+	}
 	if int64(len(data)) > limit {
 		return channel.Result{}, &APIError{Status: http.StatusRequestEntityTooLarge, Code: "media_too_large", Message: "media exceeds the Cloud API limit for " + kind}
 	}
@@ -605,7 +638,7 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 		return channel.Result{}, s.sendError(err)
 	}
 	body := map[string]any{"id": mediaID}
-	if msg.Caption != "" && kind != "audio" {
+	if msg.Caption != "" && kind != "audio" && kind != "sticker" {
 		body["caption"] = msg.Caption
 	}
 	if kind == "document" && msg.Filename != "" {
@@ -732,19 +765,33 @@ func (s *Service) SendContact(ctx context.Context, instance *instance_model.Inst
 	}
 	contacts := make([]map[string]any, 0, len(msg.Contacts))
 	for _, in := range msg.Contacts {
-		name := map[string]any{"formatted_name": in.Name}
-		if in.Name != "" {
-			name["first_name"] = in.Name
+		if strings.TrimSpace(in.Name) == "" {
+			return channel.Result{}, &APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_request", Message: "contact name is required"}
 		}
+		name := map[string]any{"formatted_name": in.Name}
+		if fields := strings.Fields(in.Name); len(fields) > 0 {
+			name["first_name"] = fields[0]
+		}
+		contact := map[string]any{"name": name}
 		phones := make([]map[string]any, 0, len(in.Phones))
 		for _, p := range in.Phones {
-			phones = append(phones, map[string]any{"phone": p})
+			if strings.TrimSpace(p) != "" {
+				phones = append(phones, map[string]any{"phone": p})
+			}
+		}
+		if len(phones) > 0 {
+			contact["phones"] = phones
 		}
 		emails := make([]map[string]any, 0, len(in.Emails))
 		for _, e := range in.Emails {
-			emails = append(emails, map[string]any{"email": e})
+			if strings.TrimSpace(e) != "" {
+				emails = append(emails, map[string]any{"email": e})
+			}
 		}
-		contacts = append(contacts, map[string]any{"name": name, "phones": phones, "emails": emails})
+		if len(emails) > 0 {
+			contact["emails"] = emails
+		}
+		contacts = append(contacts, contact)
 	}
 	payload := map[string]any{
 		"messaging_product": "whatsapp",
@@ -808,7 +855,10 @@ func (s *Service) SendInteractive(ctx context.Context, instance *instance_model.
 			case "", "reply":
 				buttons = append(buttons, map[string]any{"type": "reply", "reply": map[string]any{"id": b.ID, "title": b.Text}})
 			case "url":
-				buttons = append(buttons, map[string]any{"type": "cta_url", "cta_url": map[string]any{"url": b.URL, "display_text": b.Text}})
+				// A button interactive only carries reply buttons; a URL
+				// button is its own cta_url message (handled above when it
+				// is the only button). Mixing them only earns a Meta error.
+				return channel.Result{}, &APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_request", Message: "Cloud button messages cannot mix URL buttons; send a single URL button instead"}
 			default:
 				return channel.Result{}, &APIError{Status: http.StatusNotImplemented, Code: "not_implemented_on_channel", Message: "this interactive button type is not implemented for Cloud API"}
 			}
@@ -1180,8 +1230,11 @@ func recipientType(v string) string {
 }
 
 func addTarget(payload map[string]any, to, recipient string) {
+	// Meta takes one target: sending both `to` and `recipient` (a BSUID) is
+	// rejected/confusing, so the phone target wins when both are set.
 	if to != "" {
 		payload["to"] = to
+		return
 	}
 	if recipient != "" {
 		payload["recipient"] = recipient
@@ -1198,6 +1251,33 @@ func addOperation(payload map[string]any, id string) {
 	if strings.TrimSpace(id) != "" {
 		payload["biz_opaque_callback_data"] = strings.TrimSpace(id)
 	}
+}
+
+// isAnimatedWebP reports whether data is an animated WebP (VP8X animation
+// flag, with an ANIM-chunk scan as a belt-and-suspenders fallback).
+func isAnimatedWebP(data []byte) bool {
+	if len(data) < 21 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return false
+	}
+	if string(data[12:16]) == "VP8X" && data[20]&0x02 != 0 {
+		return true
+	}
+	return strings.Contains(string(data), "ANIM")
+}
+
+// validateCommerceText enforces Meta's interactive commerce rules: the body
+// text is required and header/footer text is capped at 60 characters.
+func validateCommerceText(body, header, footer string) error {
+	if strings.TrimSpace(body) == "" {
+		return &APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_request", Message: "body text is required for Cloud product messages"}
+	}
+	if len([]rune(header)) > 60 {
+		return &APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_request", Message: "header text exceeds 60 characters"}
+	}
+	if len([]rune(footer)) > 60 {
+		return &APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_request", Message: "footer text exceeds 60 characters"}
+	}
+	return nil
 }
 
 func validMediaKind(kind string) bool {
@@ -1516,6 +1596,9 @@ func (s *Service) SendProduct(ctx context.Context, instance *instance_model.Inst
 	if strings.TrimSpace(msg.CatalogID) == "" || strings.TrimSpace(msg.ProductRetailerID) == "" {
 		return channel.Result{}, &APIError{Status: http.StatusBadRequest, Code: "invalid_request", Message: "catalogId and productRetailerId are required"}
 	}
+	if err := validateCommerceText(msg.Body, msg.Header, msg.Footer); err != nil {
+		return channel.Result{}, err
+	}
 	c, token, err := s.credentialsToken(instance.Id)
 	if err != nil {
 		return channel.Result{}, err
@@ -1579,6 +1662,9 @@ func (s *Service) SendProductList(ctx context.Context, instance *instance_model.
 	}
 	if total == 0 || total > 30 {
 		return channel.Result{}, &APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_request", Message: "product lists require 1 to 30 products"}
+	}
+	if err := validateCommerceText(msg.Body, msg.Header, msg.Footer); err != nil {
+		return channel.Result{}, err
 	}
 	c, token, err := s.credentialsToken(instance.Id)
 	if err != nil {

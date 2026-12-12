@@ -40,6 +40,17 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Cloud API send builders match Meta's rules.** Stickers no longer carry
+  a caption and static stickers are capped at Meta's 100KB (animated keep
+  500KB); mixed reply+URL button sets are rejected locally instead of
+  earning a Meta error; product/product-list messages require body text
+  and cap header/footer at 60 characters; contacts omit empty phone/email
+  lists and derive `first_name` from the first name token; only one target
+  (`to` or `recipient`) is sent per payload; an already-uploaded Meta
+  media id (`MediaID` on the channel message) is sent as-is without a
+  re-upload; template create/update keep the known components when Meta's
+  response omits them instead of caching `null`; the app verify-token
+  comparison is constant-time.
 - **Cloud API media upload now sends the fields Meta requires.**
   `messaging_product=whatsapp` was missing and the file part was labelled
   `application/octet-stream` instead of the media MIME type. Template
