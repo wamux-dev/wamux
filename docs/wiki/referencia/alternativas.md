@@ -83,6 +83,72 @@ A escolha que mais importa é a de baixo nível:
   por passkey, limites por instância e operação em frota (leases no Postgres),
   sem ativação nem telemetria.
 
+## Onde o WaMux se encaixa
+
+**Performance e footprint.** O custo por sessão é determinado pela classe do
+engine, não pelo wrapper: engines de browser (WAHA WEBJS/WPP, WPPConnect
+Server, whatsapp-web.js) rodam um Chromium por sessão — a pesquisa de scaling
+de 2026 cita 300–500 MB por instância browser contra 50–100 MB em Baileys
+(WebSocket), e os tetos documentados do WAHA são ~50 sessões WEBJS ou
+~500 NOWEB por servidor. WaMux, WuzAPI, Evolution Go, ApiMe, WhatsGoAPI e
+ZapMeow ficam na classe de protocolo (whatsmeow): a wiki do WaMux cita
+50–100 MB conservadores por instância conectada, e os benchmarks locais
+mostram que o pipeline HTTP é ~0,1% de um envio real — o round-trip do
+WhatsApp domina. Em mídia grande, o WuzAPI publica medições próprias de
+preparação file-backed com alocação quase constante (~70 KB de heap para
+1–100 MiB); o WaMux faz streaming para disco acima de 64 MiB, mas sem a mesma
+disciplina de preparação — é um ponto onde ele está à frente.
+
+**Envio síncrono vs. outbox.** O WaMux envia de forma síncrona (a requisição
+espera o ACK do WhatsApp). O ApiMe expõe também um outbox assíncrono
+(`202` + fila + workers): o benchmark comparativo em `benchmarks/` deste
+repo modela isso com RTT de 20 ms — a requisição cai de ~20 ms para
+~23 ns no enqueue, mas a vazão por cliente **não muda**, porque o lock de
+envio do whatsmeow serializa por cliente. O outbox é um recurso de
+latência/durabilidade (sobrevive a crash, retenta), não de throughput.
+
+**UI.** O manager do WaMux é um SPA React embarcado e completo (instâncias,
+pareamento, tela de mensagens ao vivo, feed de eventos, API tester, PT/EN).
+Evolution API tem o Evolution Manager; WAHA tem dashboard voltado a sessões
++ Swagger; WuzAPI tem dashboard e um cliente web em Svelte; ApiMe tem
+dashboard renderizado no servidor Go; ZapMeow e WhatsGoAPI expõem só
+Swagger/scripts.
+
+**Operação.** WaMux e Evolution API são plataformas (Postgres, filas,
+histórico, métricas); WuzAPI, WPPConnect Server Go e ZapMeow são serviços
+de sessão única mais simples. Para múltiplos servidores compartilhando o
+mesmo banco, o WaMux usa leases de ownership no Postgres — modelos com
+Redis/filas (ApiMe) ou sessões sticky por servidor (WAHA) também resolvem,
+cada um com seus trade-offs.
+
+**Licença e governança.** WaMux é Apache-2.0 limpa, sem ativação nem
+telemetria. Evolution Go exige ativação por licença; Evolution API soma
+condições de marca ao Apache-2.0; ZapMeow e WhatsGoAPI não incluem arquivo
+de licença (todos os direitos reservados por padrão).
+
+**Maturidade.** Evolution API e WAHA lideram em comunidade e integrações
+prontas (Chatwoot, n8n, Dify, OpenAI, Kafka/SQS na Evolution). O WaMux é o
+mais jovem dos três "completos" (1.2.0, fork do Evolution Go 0.7.2 muito
+modificado): seu diferencial é combinar a classe de performance do
+whatsmeow com canal oficial Cloud completo — coexistence, identidade
+BSUID, Embedded Signup, programas opt-in de grupos/calling/flows — e
+pareamento por passkey, num único gateway sem gate de licença.
+
+## Limitações relativas do WaMux
+
+- **Ecossistema de integrações**: só Typebot de forma nativa; Chatwoot,
+  n8n, Dify, OpenAI e Kafka/SQS são território da Evolution API. Não há
+  SDK oficial (o ApiMe publica um SDK TypeScript).
+- **Sem engine de browser**: se o protocolo mudar, o WaMux espera o
+  whatsmeow atualizar — WAHA/WPPConnect podem trocar para o engine browser
+  na mesma instalação.
+- **Envio síncrono**: sem outbox durável equivalente ao do ApiMe (a
+  idempotência por `Idempotency-Key` cobre retry do cliente, não crash
+  no meio do envio).
+- **Deploy Postgres-centrado**: instalações mínimas são mais simples com
+  binários SQLite (WuzAPI, WPPConnect Server Go, ZapMeow); no WaMux o
+  SQLite é fallback de desenvolvimento.
+
 ## Ressalva comum
 
 Nenhum engine não oficial é a API oficial: usar WhatsApp Web via automação ou
