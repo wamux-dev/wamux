@@ -262,6 +262,11 @@ func fetchAlbumMedia(rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	resp, err := largeMediaHTTPClient.Do(req)
 	if err != nil {
 		return nil, err

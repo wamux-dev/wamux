@@ -173,6 +173,11 @@ type Config struct {
 	WebhookBase64MaxBytes int64
 	// MaxUploadBytes is the largest file /send/media accepts.
 	MaxUploadBytes int64
+	// MediaConcurrency bounds concurrent heavy media operations
+	// (downloads, uploads, ffmpeg conversions).
+	MediaConcurrency int
+	// MediaTmpDir is the temp dir for media work files ("" = OS default).
+	MediaTmpDir string
 
 	// WhatsApp Cloud API (official WABA transport).
 	CloudAPIEnabled             bool
@@ -839,6 +844,8 @@ func Load() *Config {
 		MediaRetentionDays:          mediaRetentionDays(messageRetentionDays),
 		WebhookBase64MaxBytes:       webhookBase64MaxBytes(),
 		MaxUploadBytes:              maxUploadBytes(),
+		MediaConcurrency:            mediaConcurrency(),
+		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
 		CloudAPIEnabled:             cloudAPIEnabled,
 		CloudAPIGraphBaseURL:        cloudGraphBase,
 		CloudAPIGraphVersion:        cloudGraphVersion,
@@ -996,6 +1003,15 @@ func mediaRetentionDays(messageDays int) int {
 		return messageDays
 	}
 	return days
+}
+
+// mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a
+// burst of large attachments cannot monopolise the process.
+func mediaConcurrency() int {
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_CONCURRENCY))); err == nil && n > 0 {
+		return n
+	}
+	return 4
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,

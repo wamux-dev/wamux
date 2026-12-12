@@ -227,6 +227,22 @@ var (
 	pdftoppmBin = lookPathOrEmpty("pdftoppm")
 )
 
+// Media concurrency: bounds heavy downloads/uploads/conversions so a burst
+// of large attachments cannot crowd out everything else. Reconfigured from
+// WAMUX_MEDIA_CONCURRENCY at service construction.
+var (
+	mediaSem    = localmedia.NewSemaphore(4)
+	mediaTmpDir string
+)
+
+func acquireMedia(ctx context.Context) (func(), error) {
+	release, err := mediaSem.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("media busy: %w", err)
+	}
+	return release, nil
+}
+
 // Limits for the external media tools. A malformed file can leave ffmpeg or
 // pdftoppm running forever, which pins the send request and the process with it.
 // Variables so a test can shorten them.
@@ -1115,6 +1131,13 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 }
 
 func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
+	ctx, actxCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer actxCancel()
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer release()
 	cmd, cancel := mediaCommand(mediaConvertTimeout, ffmpegBin, "-i", "pipe:0",
 		"-f",
 		"ogg",
@@ -1158,7 +1181,7 @@ func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
 	cmd.Stdout = &outBuffer
 	cmd.Stderr = &errBuffer
 
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil {
 		return nil, 0, fmt.Errorf("error during conversion: %v, details: %s", err, errBuffer.String())
 	}
@@ -1417,6 +1440,13 @@ func jpegFromWebP(data []byte) ([]byte, error) {
 // fetchRemoteMedia downloads a caller-supplied URL. A non-2xx response is an
 // error: the body of an error page must not be uploaded as the attachment.
 func fetchRemoteMedia(rawURL string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	resp, err := mediaHTTPClient.Get(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download media: %w", err)
@@ -2110,7 +2140,14 @@ func gifRequested(data *MediaStruct, fileData []byte, mimeType string) bool {
 // need a seekable input file (a pipe does not work for MP4/MOV); errors from
 // creating or writing the file are returned as-is.
 func withTempBytes(pattern string, data []byte, fn func(path string) error) error {
-	tmp, err := os.CreateTemp("", pattern)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	tmp, err := os.CreateTemp(mediaTmpDir, pattern)
 	if err != nil {
 		return err
 	}
@@ -2132,7 +2169,7 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 	// piping to stdout ("muxer does not support non seekable output").
 	var mp4 []byte
 	err := withTempBytes("wamux-gif-in-*", fileData, func(inPath string) error {
-		out, err := os.CreateTemp("", "wamux-gif-out-*.mp4")
+		out, err := os.CreateTemp(mediaTmpDir, "wamux-gif-out-*.mp4")
 		if err != nil {
 			return err
 		}
@@ -3563,6 +3600,14 @@ func NewSendService(
 	messageRepository message_repository.MessageRepository,
 	observer SendObserver,
 ) SendService {
+	if config != nil {
+		if config.MediaConcurrency > 0 {
+			mediaSem = localmedia.NewSemaphore(config.MediaConcurrency)
+		}
+		if config.MediaTmpDir != "" {
+			mediaTmpDir = config.MediaTmpDir
+		}
+	}
 	return &sendService{
 		clientPointer:     clientPointer,
 		whatsmeowService:  whatsmeowService,
@@ -3576,6 +3621,11 @@ func NewSendService(
 			return client.SendMessage(ctx, to, msg, extra)
 		},
 		upload: func(ctx context.Context, client *whatsmeow.Client, data []byte, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.Upload(ctx, data, mediaType)
 		},
 		chatPresence: func(ctx context.Context, client *whatsmeow.Client, to types.JID, state types.ChatPresence, media types.ChatPresenceMedia) error {
@@ -3584,12 +3634,27 @@ func NewSendService(
 		isConnected: func(client *whatsmeow.Client) bool { return client.IsConnected() },
 		// nil: whatsmeow creates the temporary file the encryption needs, and removes it.
 		uploadReader: func(ctx context.Context, client *whatsmeow.Client, data io.Reader, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.UploadReader(ctx, data, nil, mediaType)
 		},
 		uploadNewsletterReader: func(ctx context.Context, client *whatsmeow.Client, data io.ReadSeeker, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.UploadNewsletterReader(ctx, data, mediaType)
 		},
 		uploadNewsletter: func(ctx context.Context, client *whatsmeow.Client, data []byte, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.UploadNewsletter(ctx, data, mediaType)
 		},
 		isOnWhatsApp: func(ctx context.Context, client *whatsmeow.Client, phones []string) ([]types.IsOnWhatsAppResponse, error) {

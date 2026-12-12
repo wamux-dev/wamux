@@ -29,7 +29,13 @@ const (
 	// MEDIA_LOCAL_STORE keeps a copy of message attachments on the data volume
 	// so the manager can preview them without MinIO/S3. Disable to restore the
 	// previous behaviour (no local copies written).
-	MEDIA_LOCAL_STORE    = "MEDIA_LOCAL_STORE"
+	MEDIA_LOCAL_STORE = "MEDIA_LOCAL_STORE"
+	// WAMUX_MEDIA_CONCURRENCY bounds concurrent heavy media operations
+	// (downloads, uploads, ffmpeg conversions). Defaults to 4.
+	WAMUX_MEDIA_CONCURRENCY = "WAMUX_MEDIA_CONCURRENCY"
+	// WAMUX_MEDIA_TMPDIR is the directory for media temp files (probing,
+	// thumbnails, GIF conversion). Empty means the OS temp dir.
+	WAMUX_MEDIA_TMPDIR   = "WAMUX_MEDIA_TMPDIR"
 	CONNECT_ON_STARTUP   = "CONNECT_ON_STARTUP"
 	REREQUEST_FROM_PHONE = "REREQUEST_FROM_PHONE"
 	OS_NAME              = "OS_NAME"
