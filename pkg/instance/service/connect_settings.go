@@ -56,6 +56,10 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		instance.NatsEnable = data.NatsEnable
 		updates["nats_enable"] = data.NatsEnable
 	}
+	if data.KafkaEnable != "" {
+		instance.KafkaEnable = data.KafkaEnable
+		updates["kafka_enable"] = data.KafkaEnable
+	}
 	if data.WebSocketEnable != "" {
 		instance.WebSocketEnable = data.WebSocketEnable
 		updates["web_socket_enable"] = data.WebSocketEnable

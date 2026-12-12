@@ -202,6 +202,7 @@ type CreateStruct struct {
 	WebSocketEnable string `json:"websocketEnable"`
 	SendDelayMs     *int   `json:"sendDelayMs,omitempty"`
 	SendJitterMs    *int   `json:"sendJitterMs,omitempty"`
+	KafkaEnable     string `json:"kafkaEnable"`
 }
 
 type ConnectStruct struct {
@@ -214,6 +215,7 @@ type ConnectStruct struct {
 	NatsEnable      string   `json:"natsEnable"`
 	SendDelayMs     *int     `json:"sendDelayMs,omitempty"`
 	SendJitterMs    *int     `json:"sendJitterMs,omitempty"`
+	KafkaEnable     string   `json:"kafkaEnable"`
 }
 
 type StatusStruct struct {
@@ -364,6 +366,7 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		WebSocketEnable: data.WebSocketEnable,
 		SendDelayMs:     sendDelayMs,
 		SendJitterMs:    sendJitterMs,
+		KafkaEnable:     data.KafkaEnable,
 	}
 
 	// Set advanced settings if provided (nil pointers are left as defaults).

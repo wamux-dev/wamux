@@ -61,9 +61,11 @@ type Config struct {
 	ProxyPassword        string
 	AmqpGlobalEvents     []string
 	AmqpSpecificEvents   []string
-	NatsUrl              string
-	NatsGlobalEnabled    bool
-	NatsGlobalEvents     []string
+	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
+	KafkaBrokers      string
+	NatsUrl           string
+	NatsGlobalEnabled bool
+	NatsGlobalEvents  []string
 	// NatsJetStream publishes through NATS_STREAM instead of core NATS. The
 	// stream must already exist; a missing stream falls back to core NATS.
 	NatsJetStream     bool
@@ -828,6 +830,7 @@ func Load() *Config {
 		RerequestFromPhone:          rerequestFromPhone,
 		AmqpGlobalEvents:            amqpGlobalEvents,
 		AmqpSpecificEvents:          amqpSpecificEvents,
+		KafkaBrokers:                strings.TrimSpace(os.Getenv(config_env.KAFKA_BROKERS)),
 		NatsUrl:                     natsUrl,
 		NatsGlobalEnabled:           natsGlobalEnabled,
 		NatsGlobalEvents:            natsGlobalEvents,

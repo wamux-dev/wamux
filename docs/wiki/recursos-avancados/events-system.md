@@ -1,6 +1,6 @@
 # Sistema de Eventos
 
-Sistema completo de notificações em tempo real do WaMux. Receba eventos do WhatsApp através de múltiplos canais: Webhooks, RabbitMQ, NATS e WebSocket.
+Sistema completo de notificações em tempo real do WaMux. Receba eventos do WhatsApp através de múltiplos canais: Webhooks, RabbitMQ, NATS, Kafka e WebSocket.
 
 ## 📋 Índice
 
@@ -9,6 +9,7 @@ Sistema completo de notificações em tempo real do WaMux. Receba eventos do Wha
 - [Webhook](#webhook)
 - [RabbitMQ](#rabbitmq)
 - [NATS](#nats)
+- [Kafka](#kafka)
 - [WebSocket](#websocket)
 - [Configuração](#configuração)
 - [Tipos de Eventos](#tipos-de-eventos)
@@ -75,6 +76,7 @@ Você pode ativar múltiplos canais simultaneamente - os eventos serão enviados
 | **Webhook** | Baixa | Média | Não | Baixa | Integração simples com APIs |
 | **RabbitMQ** | Média | Alta | Sim | Alta | Arquiteturas distribuídas, filas |
 | **NATS** | Muito Baixa | Muito Alta | Opcional | Média | Real-time, pub/sub, microserviços |
+| **Kafka** | Baixa | Alta | Sim | Alta | Streaming e engenharia de dados em escala |
 | **WebSocket** | Muito Baixa | Alta | Não | Média | Aplicações web, dashboards |
 
 ---
@@ -441,6 +443,29 @@ func main() {
 ```
 
 ---
+
+
+## Kafka
+
+### Visão Geral
+
+Transporte de eventos para Apache Kafka, no mesmo contrato dos demais
+produtores: cada evento é publicado no tópico `<instanceId>.<evento>`
+(ex.: `inst-1.MESSAGE`), com a chave sendo o ID da instância e o payload o
+mesmo JSON enviado ao webhook.
+
+### Configuração
+
+```env
+KAFKA_BROKERS=localhost:9092
+```
+
+E, por instância, `kafkaEnable: "enabled"` (na criação ou via
+`POST /instance/connect`). Tópicos são criados automaticamente pelo broker;
+a publicação é síncrona com `acks=all`. Diferente do RabbitMQ, o Kafka não
+aplica a lista global de eventos (`AMQP_GLOBAL_EVENTS`) nesta versão —
+vale o `kafkaEnable` da instância. Sem brokers configurados, publicar falha
+com erro registrado no log em vez de descartar silenciosamente.
 
 ## WebSocket
 

@@ -40,6 +40,7 @@ import (
 	community_service "github.com/felipeestevanatto/wamux/pkg/community/service"
 	config "github.com/felipeestevanatto/wamux/pkg/config"
 	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
+	kafka_producer "github.com/felipeestevanatto/wamux/pkg/events/kafka"
 	nats_producer "github.com/felipeestevanatto/wamux/pkg/events/nats"
 	rabbitmq_producer "github.com/felipeestevanatto/wamux/pkg/events/rabbitmq"
 	webhook_producer "github.com/felipeestevanatto/wamux/pkg/events/webhook"
@@ -163,6 +164,14 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		)
 	}
 
+	var kafkaProducer producer_interfaces.Producer
+	if config.KafkaBrokers != "" {
+		applog.Logger.LogInfo("Kafka enabled")
+		kafkaProducer = kafka_producer.NewKafkaProducer(config.KafkaBrokers, loggerWrapper)
+	} else {
+		kafkaProducer = kafka_producer.NewKafkaProducer("", loggerWrapper)
+	}
+
 	// Permanently failed webhooks go to a dead-letter queue, but only when
 	// RabbitMQ is configured (there is nowhere to publish them otherwise).
 	var webhookOpts []webhook_producer.Option
@@ -253,6 +262,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		exPath,
 		mediaStorage,
 		natsProducer,
+		kafkaProducer,
 		loggerWrapper,
 		ownershipGuard,
 		ownershipStore,

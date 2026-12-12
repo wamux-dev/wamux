@@ -937,6 +937,15 @@ var steps = []migration{
 			`ALTER TABLE instances ADD COLUMN send_jitter_ms INTEGER NOT NULL DEFAULT 0`,
 		},
 	},
+	{
+		Name: "0037_instance_kafka_enable",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS kafka_enable TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN kafka_enable TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 const createMigrationsTable = `

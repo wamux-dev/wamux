@@ -116,6 +116,7 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | Variável | Descrição |
 |----------|-----------|
 | `AMQP_URL` | URL de conexão RabbitMQ |
+| `KAFKA_BROKERS` | _(vazio)_ | Lista separada por vírgulas | Brokers Kafka para o transporte de eventos por instância (`kafkaEnable`); vazio desabilita |
 | `AMQP_GLOBAL_ENABLED` | Habilitar filas globais |
 | `AMQP_GLOBAL_EVENTS` | Eventos a publicar (separados por vírgula) |
 | `AMQP_SPECIFIC_EVENTS` | Eventos específicos por instância |

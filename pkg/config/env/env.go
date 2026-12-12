@@ -47,7 +47,10 @@ const (
 	AMQP_GLOBAL_ENABLED  = "AMQP_GLOBAL_ENABLED"
 	AMQP_GLOBAL_EVENTS   = "AMQP_GLOBAL_EVENTS"
 	AMQP_SPECIFIC_EVENTS = "AMQP_SPECIFIC_EVENTS"
-	WEBHOOK_URL          = "WEBHOOK_URL"
+	// KAFKA_BROKERS is the comma-separated Kafka broker list for the
+	// per-instance Kafka event transport (kafkaEnable). Empty disables it.
+	KAFKA_BROKERS = "KAFKA_BROKERS"
+	WEBHOOK_URL   = "WEBHOOK_URL"
 	// WEBHOOK_HMAC_KEY is a process-global webhook signing key. It is used for
 	// instances that have no per-instance key configured.
 	WEBHOOK_HMAC_KEY = "WEBHOOK_HMAC_KEY"

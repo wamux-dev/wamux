@@ -29,6 +29,7 @@ type Instance struct {
 	RabbitmqEnable  string `json:"rabbitmqEnable"`
 	WebSocketEnable string `json:"websocketEnable"`
 	NatsEnable      string `json:"natsEnable"`
+	KafkaEnable     string `json:"kafkaEnable"`
 	Jid             string `json:"jid" gorm:"column:jid"`
 	Qrcode          string `json:"qrcode" gorm:"type:text"`
 	Connected       bool   `json:"connected"`
