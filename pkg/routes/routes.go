@@ -56,6 +56,9 @@ func serveManager() gin.HandlerFunc {
 			c.File("./manager/dist/sw.js")
 			return
 		case rest == "manifest.webmanifest":
+			// Go's mime table has no .webmanifest entry (serves text/plain);
+			// installability checks want the manifest type explicitly.
+			c.Header("Content-Type", "application/manifest+json")
 			c.File("./manager/dist/manifest.webmanifest")
 			return
 		case strings.HasPrefix(rest, "icons/") && !strings.Contains(rest, ".."):
