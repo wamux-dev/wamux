@@ -183,7 +183,7 @@ export default function Bubble({
       className={`density-gap mb-3 flex last:mb-0 ${mine ? 'justify-end' : 'justify-start'}`}
     >
       <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
+        className={`density-pad max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
           mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
         } ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
       >

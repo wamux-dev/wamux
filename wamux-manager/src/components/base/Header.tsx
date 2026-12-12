@@ -1,10 +1,29 @@
-import { Languages, LogOut, Menu, Moon, Sun } from 'lucide-react';
+import { Check, Languages, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useAuth from '@/hooks/useAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
+import type { Accent, Density } from '@/contexts/theme-context';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { PRODUCT_NAME } from '@/constants/branding';
 import { useI18n } from '@/i18n/I18nContext';
 import { LANGUAGES } from '@/i18n/translations';
+
+const ACCENTS: { id: Accent; labelKey: string; swatch: string }[] = [
+  { id: 'green', labelKey: 'header.accentGreen', swatch: 'oklch(0.67 0.153 159.64)' },
+  { id: 'blue', labelKey: 'header.accentBlue', swatch: 'oklch(0.55 0.17 255)' },
+  { id: 'violet', labelKey: 'header.accentViolet', swatch: 'oklch(0.55 0.22 295)' },
+  { id: 'amber', labelKey: 'header.accentAmber', swatch: 'oklch(0.68 0.16 75)' },
+];
 
 /**
  * Top bar. API Tester and Swagger now live in the sidebar (they are separate
@@ -13,7 +32,7 @@ import { LANGUAGES } from '@/i18n/translations';
  */
 function Header({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const { logout } = useAuth();
-  const { theme, toggleTheme } = useDarkMode();
+  const { theme, toggleTheme, accent, setAccent, density, setDensity } = useDarkMode();
   const { lang, setLang, t } = useI18n();
 
   const nextLang = LANGUAGES[(LANGUAGES.findIndex((l) => l.id === lang) + 1) % LANGUAGES.length];
@@ -53,6 +72,51 @@ function Header({ onOpenMenu }: { onOpenMenu?: () => void }) {
           <Languages className="h-4 w-4" />
           <span className="hidden text-xs uppercase sm:inline">{lang}</span>
         </button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={iconButton}
+              title={t('header.appearance')}
+              aria-label={t('header.appearance')}
+            >
+              <Palette className="h-5 w-5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel>{t('header.accent')}</DropdownMenuLabel>
+            <DropdownMenuGroup>
+              {ACCENTS.map((option) => (
+                <DropdownMenuItem
+                  key={option.id}
+                  onSelect={() => setAccent(option.id)}
+                  className="gap-2"
+                >
+                  <span
+                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-border"
+                    style={{ backgroundColor: option.swatch }}
+                  />
+                  {t(option.labelKey)}
+                  {accent === option.id && <Check className="ml-auto h-4 w-4" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t('header.density')}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={density}
+              onValueChange={(value) => setDensity(value as Density)}
+            >
+              <DropdownMenuRadioItem value="comfortable">
+                {t('header.densityComfortable')}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="compact">
+                {t('header.densityCompact')}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <button
           type="button"

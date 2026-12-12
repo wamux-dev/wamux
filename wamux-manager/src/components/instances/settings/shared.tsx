@@ -3,7 +3,7 @@ import { cn } from "@/utils/cn";
 
 export function sectionClass(dirty: boolean) {
   return cn(
-    "scroll-mt-16 rounded-lg border bg-card p-6",
+    "density-pad scroll-mt-16 rounded-lg border bg-card p-6",
     dirty ? "border-amber-500/60" : "border-sidebar-border"
   );
 }

@@ -37,6 +37,10 @@
           var el = document.documentElement;
           el.classList.toggle('dark', t === 'dark');
           el.style.colorScheme = t;
+          var a = localStorage.getItem('wamux-accent');
+          if (a) el.dataset.accent = a;
+          var d = localStorage.getItem('wamux-density');
+          if (d) el.dataset.density = d;
         } catch (e) {
           /* ignore */
         }
