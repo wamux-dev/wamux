@@ -637,7 +637,7 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 
 	db, err := sql.Open("postgres", config.PostgresAuthDB)
 	if err != nil {
-		return nil, fmt.Errorf("erro ao conectar ao banco AUTH PostgreSQL: %v", err)
+		return nil, fmt.Errorf("failed to connect to AUTH PostgreSQL DB: %v", err)
 	}
 
 	// One source of truth for pool sizing: DB_MAX_OPEN_CONNS / DB_MAX_IDLE_CONNS,
@@ -656,7 +656,7 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 
 	err = db.Ping()
 	if err != nil {
-		return nil, fmt.Errorf("erro ao pingar banco AUTH PostgreSQL: %v", err)
+		return nil, fmt.Errorf("failed to ping AUTH PostgreSQL DB: %v", err)
 	}
 
 	applog.Logger.LogInfo("Conectado ao banco AUTH PostgreSQL com pool configurado")

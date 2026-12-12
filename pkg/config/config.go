@@ -359,7 +359,7 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	// Configurar pool de conexões no GORM
 	sqlDB, err := db.DB()
 	if err != nil {
-		return nil, fmt.Errorf("erro ao obter sql.DB do GORM: %v", err)
+		return nil, fmt.Errorf("failed to get GORM sql.DB: %v", err)
 	}
 
 	// Configurar pool de conexões para evitar conexões ociosas não fechadas

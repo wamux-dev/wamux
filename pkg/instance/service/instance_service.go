@@ -1425,7 +1425,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 
 	// Garante que a data inicial não seja posterior à data final
 	if startDate.After(endDate) {
-		return logs, fmt.Errorf("data inicial não pode ser posterior à data final")
+		return logs, fmt.Errorf("start date cannot be after end date")
 	}
 
 	// Níveis de log válidos
@@ -1445,7 +1445,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 		for _, l := range strings.Split(level, ",") {
 			l = strings.TrimSpace(strings.ToUpper(l))
 			if !validLevels[l] {
-				return logs, fmt.Errorf("nível de log inválido: %s", l)
+				return logs, fmt.Errorf("invalid log level: %s", l)
 			}
 			levelArray = append(levelArray, l)
 		}
@@ -1461,7 +1461,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 		if os.IsNotExist(err) {
 			return logs, nil // Retorna array vazio se arquivo não existir
 		}
-		return logs, fmt.Errorf("erro ao abrir arquivo de log: %v", err)
+		return logs, fmt.Errorf("failed to open log file: %v", err)
 	}
 	defer file.Close()
 
@@ -1470,7 +1470,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 	// `limit` matches both read the whole file and returned the OLDEST entries.
 	size, err := file.Seek(0, io.SeekEnd)
 	if err != nil {
-		return logs, fmt.Errorf("erro ao posicionar no arquivo de log: %v", err)
+		return logs, fmt.Errorf("failed to seek in log file: %v", err)
 	}
 
 	return readLogTail(file, size, startDate, endDate, levelArray, limit)

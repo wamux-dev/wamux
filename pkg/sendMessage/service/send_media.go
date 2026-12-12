@@ -103,7 +103,7 @@ func (s *sendService) deliverMedia(
 
 	// Validar se é documento em newsletter (não suportado)
 	if isNewsletter && data.Type == "document" {
-		return nil, errors.New("documentos não são suportados em canais do WhatsApp. Use imagem, vídeo ou áudio")
+		return nil, errors.New("documents are not supported on WhatsApp channels; use image, video or audio")
 	}
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMediaFile - Upload iniciado (Newsletter: %v)...", instance.Id, isNewsletter)

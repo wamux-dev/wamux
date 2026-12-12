@@ -1058,7 +1058,7 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 	if convertData.Url != "" {
 		err := writer.WriteField("url", convertData.Url)
 		if err != nil {
-			return nil, 0, fmt.Errorf("erro ao adicionar a URL no form-data: %v", err)
+			return nil, 0, fmt.Errorf("failed to add URL to form-data: %v", err)
 		}
 	}
 
@@ -1066,19 +1066,19 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 	if convertData.Base64 != "" {
 		err := writer.WriteField("base64", convertData.Base64)
 		if err != nil {
-			return nil, 0, fmt.Errorf("erro ao adicionar o base64 no form-data: %v", err)
+			return nil, 0, fmt.Errorf("failed to add base64 to form-data: %v", err)
 		}
 	}
 
 	// Fecha o writer multipart
 	err := writer.Close()
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao finalizar o form-data: %v", err)
+		return nil, 0, fmt.Errorf("failed to finalize form-data: %v", err)
 	}
 
 	req, err := http.NewRequest("POST", apiUrl, &requestBody)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao criar a requisição: %v", err)
+		return nil, 0, fmt.Errorf("failed to create request: %v", err)
 	}
 
 	req.Header.Set("Content-Type", writer.FormDataContentType())
@@ -1087,28 +1087,28 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 	client := mediaHTTPClient
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao enviar a requisição: %v", err)
+		return nil, 0, fmt.Errorf("failed to send request: %v", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := readAllLimited(resp.Body)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao ler a resposta: %v", err)
+		return nil, 0, fmt.Errorf("failed to read response: %v", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, 0, fmt.Errorf("requisição falhou com status: %d, resposta: %s", resp.StatusCode, string(body))
+		return nil, 0, fmt.Errorf("request failed with status: %d, response: %s", resp.StatusCode, string(body))
 	}
 
 	var apiResponse ApiResponse
 	err = json.Unmarshal(body, &apiResponse)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao deserializar a resposta: %v", err)
+		return nil, 0, fmt.Errorf("failed to unmarshal response: %v", err)
 	}
 
 	base64ToBytes, err := base64.StdEncoding.DecodeString(apiResponse.Audio)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao decodificar o áudio: %v", err)
+		return nil, 0, fmt.Errorf("failed to decode audio: %v", err)
 	}
 
 	return base64ToBytes, apiResponse.Duration, nil
@@ -1170,7 +1170,7 @@ func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
 	splitTime := strings.Split(outputText, "time=")
 
 	if len(splitTime) < 2 {
-		return nil, 0, errors.New("duração não encontrada")
+		return nil, 0, errors.New("duration not found")
 	}
 
 	// Use the last occurrence of time= in case there are multiple
@@ -1179,7 +1179,7 @@ func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
 	re := regexp.MustCompile(`(\d+):(\d+):(\d+\.\d+)`)
 	matches := re.FindStringSubmatch(timeString)
 	if len(matches) != 4 {
-		return nil, 0, errors.New("formato de duração não encontrado")
+		return nil, 0, errors.New("duration format not found")
 	}
 
 	hours, _ := strconv.ParseFloat(matches[1], 64)
@@ -1333,7 +1333,7 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 	// whatsmeow sends channel messages without the poll marker, and the server
 	// answers 479. Say so instead of retrying a request that cannot work.
 	if strings.Contains(data.Number, "@newsletter") {
-		return nil, errors.New("enquetes não são suportadas em canais do WhatsApp")
+		return nil, errors.New("polls are not supported on WhatsApp channels")
 	}
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
@@ -1682,22 +1682,22 @@ func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.In
 
 	if hasReply {
 		if replyCount > 3 {
-			return nil, errors.New("máximo de 3 botões do tipo 'reply' permitidos")
+			return nil, errors.New("at most 3 'reply' buttons are allowed")
 		}
 		if hasOtherTypes {
-			return nil, errors.New("botões do tipo 'reply' não podem ser misturados com outros tipos")
+			return nil, errors.New("'reply' buttons cannot be mixed with other types")
 		}
 	}
 
 	// The WhatsApp Business contract allows at most 2 call-to-action buttons.
 	// More than that is accepted by the API but is not guaranteed to render.
 	if ctaCount > 2 {
-		return nil, errors.New("máximo de 2 botões de ação (url/copy/call) permitidos")
+		return nil, errors.New("at most 2 call-to-action buttons (url/copy/call) are allowed")
 	}
 
 	if hasPix {
 		if len(data.Buttons) > 1 {
-			return nil, errors.New("botão do tipo 'pix' não pode ser combinado com outros botões")
+			return nil, errors.New("a 'pix' button cannot be combined with other buttons")
 		}
 	}
 

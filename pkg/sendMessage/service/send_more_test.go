@@ -181,7 +181,7 @@ func TestSendPollRefusesChannels(t *testing.T) {
 	h := newSendHarness(t)
 
 	_, err := h.SendPoll(&PollStruct{Number: testNewsletter, Question: "Q", MaxAnswer: 1, Options: []string{"A", "B"}, FormatJid: raw()}, h.instance)
-	if err == nil || !strings.Contains(err.Error(), "canais") {
+	if err == nil || !strings.Contains(err.Error(), "channels") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(h.sent) != 0 {

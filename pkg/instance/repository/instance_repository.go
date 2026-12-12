@@ -236,18 +236,18 @@ func (i *instanceRepository) Delete(instanceId string) error {
 	return i.db.Transaction(func(tx *gorm.DB) error {
 		// Deleta todas as labels associadas à instância
 		if err := tx.Where("instance_id = ?", instanceId).Delete(&label_model.Label{}).Error; err != nil {
-			return fmt.Errorf("erro ao deletar labels: %v", err)
+			return fmt.Errorf("failed to delete labels: %v", err)
 		}
 
 		// Deleta todas as mensagens associadas à instância. (This used to filter
 		// on source, which holds the contact number, so it never matched.)
 		if err := tx.Where("instance_id = ?", instanceId).Delete(&message_model.Message{}).Error; err != nil {
-			return fmt.Errorf("erro ao deletar mensagens: %v", err)
+			return fmt.Errorf("failed to delete messages: %v", err)
 		}
 
 		// Deleta a instância
 		if err := tx.Where("id = ?", instanceId).Delete(&instance_model.Instance{}).Error; err != nil {
-			return fmt.Errorf("erro ao deletar instância: %v", err)
+			return fmt.Errorf("failed to delete instance: %v", err)
 		}
 
 		return nil

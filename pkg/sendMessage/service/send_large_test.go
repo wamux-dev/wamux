@@ -180,7 +180,7 @@ func TestStreamRefusesDocumentsInChannels(t *testing.T) {
 	h := newSendHarness(t)
 
 	_, err := h.SendMediaStream(&MediaStruct{Number: testNewsletter, Type: "document", FormatJid: raw()}, largeFile(t, []byte("x")), h.instance)
-	if err == nil || !strings.Contains(err.Error(), "canais") {
+	if err == nil || !strings.Contains(err.Error(), "channels") {
 		t.Fatalf("err = %v", err)
 	}
 }

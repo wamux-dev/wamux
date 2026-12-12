@@ -395,5 +395,5 @@ func (l *Logger) Close() error {
 // GetLogs retorna os logs da instância com filtros opcionais
 func (l *Logger) GetLogs(startDate, endDate time.Time, level string, limit int) ([]LogEntry, error) {
 	// Implementação movida para o service
-	return nil, fmt.Errorf("método movido para instance_service")
+	return nil, fmt.Errorf("method moved to instance_service")
 }

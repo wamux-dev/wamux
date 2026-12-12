@@ -62,7 +62,7 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 	switch data.Type {
 	case "document":
 		if isNewsletter {
-			return nil, errors.New("documentos não são suportados em canais do WhatsApp. Use imagem, vídeo ou áudio")
+			return nil, errors.New("documents are not supported on WhatsApp channels; use image, video or audio")
 		}
 		uploadType = whatsmeow.MediaDocument
 	case "video":
