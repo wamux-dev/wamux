@@ -40,6 +40,12 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **MCP server grew tools and an HTTP transport.** `wamux-mcp` now also
+  offers templates (list/send), polls, groups (list/info), and chat
+  listings, and can serve a stateless `POST /mcp` endpoint (`-http` /
+  `WAMUX_MCP_HTTP`, optional `WAMUX_MCP_HTTP_TOKEN` bearer auth) alongside
+  stdio. Malformed Cloud webhook timestamps are now logged instead of
+  silently falling back to the current time.
 - **Cloud-only routes refuse WhatsApp Web instances cleanly.** Credentials,
   templates and business-asset routes now sit behind `cloudOnly()`, the
   inverse of `whatsAppWebOnly()`: a Baileys token gets 422

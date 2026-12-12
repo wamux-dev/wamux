@@ -1,13 +1,17 @@
-// Command wamux-mcp is a Model Context Protocol (MCP) server over stdio
-// that exposes a subset of the WaMux HTTP API as tools for MCP clients
-// (Claude Desktop, Cursor, agents). It talks only to the HTTP API with the
-// configured tokens; it never opens the database or holds WhatsApp sessions.
+// Command wamux-mcp is a Model Context Protocol (MCP) server that exposes
+// a subset of the WaMux HTTP API as tools for MCP clients (Claude Desktop,
+// Cursor, agents). Transports: stdio (default, for local clients) and a
+// stateless HTTP endpoint (POST /mcp, -http flag or WAMUX_MCP_HTTP) for
+// remote agents. It talks only to the HTTP API with the configured tokens;
+// it never opens the database or holds WhatsApp sessions.
 package main
 
 import (
 	"bufio"
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,12 +23,73 @@ import (
 
 const (
 	serverName    = "wamux-mcp"
-	serverVersion = "0.1.0"
+	serverVersion = "0.2.0"
 	protocolDate  = "2024-11-05"
 )
 
 func main() {
+	httpAddr := flag.String("http", strings.TrimSpace(os.Getenv("WAMUX_MCP_HTTP")),
+		"listen address for the stateless HTTP MCP transport (e.g. :8080); empty = stdio")
+	flag.Parse()
+	if *httpAddr != "" {
+		os.Exit(runHTTP(*httpAddr))
+	}
 	os.Exit(run(os.Stdin, os.Stdout))
+}
+
+// runHTTP serves the stateless HTTP transport: one JSON-RPC request per
+// POST /mcp, no sessions or server-sent events. Notifications get a bare
+// 202. When WAMUX_MCP_HTTP_TOKEN is set, requests must carry it as a bearer
+// token; without it anyone who can reach the port can use the configured
+// WaMux credentials, so bind it to loopback or a private network only.
+func runHTTP(addr string) int {
+	token := strings.TrimSpace(os.Getenv("WAMUX_MCP_HTTP_TOKEN"))
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mcpHTTPHandler(newAPIClient(), token),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	fmt.Fprintf(os.Stderr, "wamux-mcp HTTP listening on %s (POST /mcp%s)\n", addr,
+		map[bool]string{true: ", bearer auth required", false: ", no auth configured"}[token != ""])
+	if err := srv.ListenAndServe(); err != nil {
+		fmt.Fprintf(os.Stderr, "wamux-mcp HTTP: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func mcpHTTPHandler(c *apiClient, token string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if token != "" {
+			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 10<<20))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		resp, handled := handleLine(c, bytes.TrimSpace(body))
+		if !handled {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	})
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	return mux
 }
 
 // apiClient is the WaMux HTTP surface the tools call.
@@ -219,6 +284,18 @@ func toolDefinitions() []toolDef {
 			schema(instanceToken)},
 		{"chat_history", "Read stored message history for one chat (newest first)",
 			schema(instanceToken+`,"chat":{"type":"string"},"limit":{"type":"integer"}`, "chat")},
+		{"list_templates", "List approved message templates (Cloud API instances)",
+			schema(instanceToken)},
+		{"send_template", "Send a template message (number, template name and language; components passed through)",
+			schema(instanceToken+`,"number":{"type":"string"},"name":{"type":"string"},"language":{"type":"string"},"components":{"description":"Template components array, passed through verbatim"}`, "number", "name", "language")},
+		{"send_poll", "Send a poll (number, question, options; maxAnswer defaults to 1)",
+			schema(instanceToken+`,"number":{"type":"string"},"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}},"maxAnswer":{"type":"integer"}`, "number", "question", "options")},
+		{"list_groups", "List the instance's WhatsApp groups (WhatsApp Web instances)",
+			schema(instanceToken)},
+		{"get_group_info", "Get one group's info and participants by group JID",
+			schema(instanceToken+`,"groupJid":{"type":"string"}`, "groupJid")},
+		{"list_chats", "List conversations with stored messages (newest first)",
+			schema(instanceToken + `,"limit":{"type":"integer"}`)},
 	}
 }
 
@@ -299,6 +376,63 @@ func callTool(c *apiClient, params json.RawMessage) (string, bool) {
 			q.Set("limit", fmt.Sprintf("%d", int(limit)))
 		}
 		return c.unwrap(c.do(http.MethodGet, "/chat/history?"+q.Encode(), token, nil))
+	case "list_templates":
+		token, err := c.tokenFor(args)
+		if err != nil {
+			return err.Error(), true
+		}
+		return c.unwrap(c.do(http.MethodGet, "/cloud/templates", token, nil))
+	case "send_template":
+		token, err := c.tokenFor(args)
+		if err != nil {
+			return err.Error(), true
+		}
+		payload := map[string]any{
+			"number": str("number"), "name": str("name"), "language": str("language"),
+		}
+		if components, ok := args["components"]; ok && components != nil {
+			payload["components"] = components
+		}
+		return c.unwrap(c.postJSON("/send/template", token, payload))
+	case "send_poll":
+		token, err := c.tokenFor(args)
+		if err != nil {
+			return err.Error(), true
+		}
+		payload := map[string]any{
+			"number": str("number"), "question": str("question"), "options": args["options"],
+			"maxAnswer": 1,
+		}
+		if max, ok := args["maxAnswer"].(float64); ok && max > 0 {
+			payload["maxAnswer"] = int(max)
+		}
+		return c.unwrap(c.postJSON("/send/poll", token, payload))
+	case "list_groups":
+		token, err := c.tokenFor(args)
+		if err != nil {
+			return err.Error(), true
+		}
+		return c.unwrap(c.do(http.MethodGet, "/group/list", token, nil))
+	case "get_group_info":
+		token, err := c.tokenFor(args)
+		if err != nil {
+			return err.Error(), true
+		}
+		groupJID := str("groupJid")
+		if groupJID == "" {
+			return "groupJid is required", true
+		}
+		return c.unwrap(c.postJSON("/group/info", token, map[string]any{"number": groupJID}))
+	case "list_chats":
+		token, err := c.tokenFor(args)
+		if err != nil {
+			return err.Error(), true
+		}
+		path := "/chat/chats"
+		if limit, ok := args["limit"].(float64); ok && limit > 0 {
+			path += fmt.Sprintf("?limit=%d", int(limit))
+		}
+		return c.unwrap(c.do(http.MethodGet, path, token, nil))
 	default:
 		return "unknown tool: " + call.Name, true
 	}

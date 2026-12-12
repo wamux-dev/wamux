@@ -1,10 +1,19 @@
 # MCP (Model Context Protocol)
 
-O binário `wamux-mcp` é um servidor MCP sobre stdio: expõe um subconjunto
-da API HTTP do WaMux como *tools* para clientes MCP (Claude Desktop, Cursor
-e outros agentes). Ele fala somente com a API HTTP — nunca com o banco —
-então roda na sua máquina, com as suas credenciais, apontando para o seu
-WaMux.
+O binário `wamux-mcp` é um servidor MCP: expõe um subconjunto da API HTTP
+do WaMux como *tools* para clientes MCP (Claude Desktop, Cursor e outros
+agentes). Ele fala somente com a API HTTP — nunca com o banco — então roda
+na sua máquina, com as suas credenciais, apontando para o seu WaMux.
+
+Dois transportes, mesmo protocolo:
+
+- **stdio** (padrão): o cliente lança o binário como subprocesso.
+- **HTTP stateless**: `wamux-mcp -http :8080` (ou `WAMUX_MCP_HTTP=:8080`)
+  serve `POST /mcp` — um JSON-RPC por requisição, sem sessões nem SSE,
+  para agentes remotos. Com `WAMUX_MCP_HTTP_TOKEN` definido, exige
+  `Authorization: Bearer <token>`; sem ele, qualquer um que alcance a
+  porta usa as credenciais configuradas — ligue só em loopback/rede
+  privada. `GET /healthz` responde `ok`.
 
 ## Configuração
 
@@ -47,6 +56,12 @@ O binário vem da imagem Docker (`/app/wamux-mcp`), de `make build-cli`
 | `check_numbers` | Quais números têm WhatsApp (`numbers[]`) | instância |
 | `list_contacts` | Contatos da instância | instância |
 | `chat_history` | Histórico persistido de um chat (`chat`, `limit?`) | instância |
+| `list_templates` | Templates aprovados da WABA (instâncias Cloud) | instância |
+| `send_template` | Envia template (`number`, `name`, `language`, `components?` repassado verbatim) | instância |
+| `send_poll` | Envia enquete (`number`, `question`, `options[]`, `maxAnswer?`) | instância |
+| `list_groups` | Grupos da instância (WhatsApp Web) | instância |
+| `get_group_info` | Info e participantes de um grupo (`groupJid`) | instância |
+| `list_chats` | Conversas com mensagens persistidas (`limit?`) | instância |
 
 Erros da API voltam como resultado com `isError: true` e o corpo do erro —
 o modelo lê a mensagem, não um código opaco.
@@ -57,4 +72,6 @@ o modelo lê a mensagem, não um código opaco.
 - Dê ao agente somente o token da instância com que ele deve operar; as
   tools administrativas exigem a chave global separadamente.
 - Nada é enviado sem a chamada explícita da tool: o servidor MCP é
-  reativo (stdio), não faz polling.
+  reativo (stdio ou HTTP), não faz polling.
+- No transporte HTTP, proteja a porta: sem `WAMUX_MCP_HTTP_TOKEN` o acesso
+  é livre para quem alcança o servidor.
