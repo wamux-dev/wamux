@@ -40,6 +40,14 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Manager: Kafka toggle and send pacing in instance settings.** The
+  webhook/producers card gained the Kafka producer select (parity with
+  RabbitMQ/NATS/WebSocket) and per-instance send delay/jitter inputs
+  (`sendDelayMs`/`sendJitterMs`, 0 = server default). Also fixed: the
+  manager's connect helper synthesised `webhookUrl: ""` on every connect,
+  which — since the API learned to treat an explicit empty string as
+  "clear" — wiped the webhook on plain QR connects; only explicitly set
+  fields are sent now.
 - **MCP server grew tools and an HTTP transport.** `wamux-mcp` now also
   offers templates (list/send), polls, groups (list/info), and chat
   listings, and can serve a stateless `POST /mcp` endpoint (`-http` /

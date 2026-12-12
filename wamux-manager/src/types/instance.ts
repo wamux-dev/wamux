@@ -15,6 +15,9 @@ export interface RawInstance {
   rabbitmqEnable: string;
   websocketEnable: string;
   natsEnable: string;
+  kafkaEnable?: string;
+  sendDelayMs?: number;
+  sendJitterMs?: number;
   jid: string;
   qrcode: string;
   connected: boolean;
@@ -54,6 +57,9 @@ export interface Instance {
   rabbitmqEnable?: string;
   websocketEnable?: string;
   natsEnable?: string;
+  kafkaEnable?: string;
+  sendDelayMs?: number;
+  sendJitterMs?: number;
   events?: string;
   connected: boolean;
   disconnectReason?: string;
@@ -131,6 +137,9 @@ export interface CreateInstancePayload {
   integration?: 'WHATSAPP-BAILEYS' | 'WHATSAPP-BUSINESS';
   cloud?: CloudCredentialsInput;
   websocketEnable?: string;
+  kafkaEnable?: string;
+  sendDelayMs?: number;
+  sendJitterMs?: number;
   proxy?: {
     host: string;
     port: string;

@@ -33,6 +33,9 @@ const instance = {
   rabbitmqEnable: '',
   websocketEnable: 'enabled',
   natsEnable: '',
+  kafkaEnable: 'enabled',
+  sendDelayMs: 3000,
+  sendJitterMs: 9000,
   alwaysOnline: false,
   rejectCall: false,
   readMessages: false,
@@ -133,5 +136,41 @@ describe('Instance settings sections', () => {
     expect(section('events')?.getAttribute('data-unsaved')).toBe('true');
     expect(document.getElementById('events')?.textContent).toContain('Não salvo');
     expect(saveEvents.disabled).toBe(false);
+  });
+
+  it('shows kafka and pacing from the instance and saves them with the webhook form', async () => {
+    const connect = vi
+      .spyOn(instancesApi, 'connectInstance')
+      .mockResolvedValue({ jid: '', webhookUrl: '', eventString: '' });
+    await render();
+
+    const kafka = document.querySelector<HTMLSelectElement>('#kafkaEnable');
+    expect(kafka?.value).toBe('enabled');
+    const delay = document.querySelector<HTMLInputElement>('#sendDelayMs');
+    const jitter = document.querySelector<HTMLInputElement>('#sendJitterMs');
+    expect(delay?.value).toBe('3000');
+    expect(jitter?.value).toBe('9000');
+
+    await typeInto(delay as HTMLInputElement, '4500');
+    const save = [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Salvar Webhook')
+    ) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    await act(async () => {
+      save.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(connect).toHaveBeenCalledWith(
+      'token',
+      expect.objectContaining({
+        kafkaEnable: 'enabled',
+        sendDelayMs: 4500,
+        sendJitterMs: 9000,
+      })
+    );
+    connect.mockRestore();
   });
 });

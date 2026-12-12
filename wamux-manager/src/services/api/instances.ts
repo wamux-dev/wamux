@@ -54,6 +54,9 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     rabbitmqEnable: raw.rabbitmqEnable || undefined,
     websocketEnable: raw.websocketEnable || undefined,
     natsEnable: raw.natsEnable || undefined,
+    kafkaEnable: raw.kafkaEnable || undefined,
+    sendDelayMs: raw.sendDelayMs ?? undefined,
+    sendJitterMs: raw.sendJitterMs ?? undefined,
     events: raw.events || undefined,
     disconnectReason: raw.disconnect_reason || undefined,
     createdAt: raw.createdAt,
@@ -155,6 +158,9 @@ export interface ConnectConfig {
   rabbitmqEnable?: string;
   websocketEnable?: string;
   natsEnable?: string;
+  kafkaEnable?: string;
+  sendDelayMs?: number;
+  sendJitterMs?: number;
   alwaysOnline?: boolean;
   rejectCall?: boolean;
   readMessages?: boolean;
@@ -184,13 +190,20 @@ export const connectInstance = async (
   instanceToken: string,
   config?: ConnectConfig
 ): Promise<{ jid: string; webhookUrl: string; eventString: string }> => {
-  const payload = {
-    webhookUrl: config?.webhookUrl || '',
-    subscribe: config?.subscribe || [],
-    rabbitmqEnable: config?.rabbitmqEnable || '',
-    websocketEnable: config?.websocketEnable || '',
-    natsEnable: config?.natsEnable || '',
-  };
+  // Only fields the caller actually set go on the wire. The connect
+  // endpoint treats an explicit webhookUrl:"" as "clear the webhook" and
+  // sendDelayMs/sendJitterMs as pointers, so synthesising empty defaults
+  // here would wipe settings on a plain QR connect (config {} must keep
+  // every persisted setting untouched).
+  const payload: Record<string, unknown> = {};
+  if (config?.webhookUrl !== undefined) payload.webhookUrl = config.webhookUrl;
+  if (config?.subscribe !== undefined) payload.subscribe = config.subscribe;
+  if (config?.rabbitmqEnable !== undefined) payload.rabbitmqEnable = config.rabbitmqEnable;
+  if (config?.websocketEnable !== undefined) payload.websocketEnable = config.websocketEnable;
+  if (config?.natsEnable !== undefined) payload.natsEnable = config.natsEnable;
+  if (config?.kafkaEnable !== undefined) payload.kafkaEnable = config.kafkaEnable;
+  if (config?.sendDelayMs !== undefined) payload.sendDelayMs = config.sendDelayMs;
+  if (config?.sendJitterMs !== undefined) payload.sendJitterMs = config.sendJitterMs;
 
   const response = await apiClient.post<{
     message: string;

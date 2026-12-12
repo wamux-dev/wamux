@@ -29,6 +29,9 @@ const webhookSchema = z.object({
   rabbitmqEnable: z.string().optional(),
   websocketEnable: z.string().optional(),
   natsEnable: z.string().optional(),
+  kafkaEnable: z.string().optional(),
+  sendDelayMs: z.number().int("instanceSettings.validation.pacingInvalid").min(0, "instanceSettings.validation.pacingInvalid").max(60000, "instanceSettings.validation.pacingInvalid").optional(),
+  sendJitterMs: z.number().int("instanceSettings.validation.pacingInvalid").min(0, "instanceSettings.validation.pacingInvalid").max(60000, "instanceSettings.validation.pacingInvalid").optional(),
 });
 
 const advancedSchema = z.object({
@@ -168,6 +171,9 @@ export default function InstanceSettings() {
       rabbitmqEnable: instance.rabbitmqEnable || "",
       websocketEnable: instance.websocketEnable || "",
       natsEnable: instance.natsEnable || "",
+      kafkaEnable: instance.kafkaEnable || "",
+      sendDelayMs: instance.sendDelayMs ?? 0,
+      sendJitterMs: instance.sendJitterMs ?? 0,
     });
 
     // Populate advanced settings form
@@ -251,6 +257,9 @@ export default function InstanceSettings() {
         rabbitmqEnable: data.rabbitmqEnable || "",
         websocketEnable: data.websocketEnable || "",
         natsEnable: data.natsEnable || "",
+        kafkaEnable: data.kafkaEnable || "",
+        sendDelayMs: data.sendDelayMs ?? 0,
+        sendJitterMs: data.sendJitterMs ?? 0,
       };
 
       await instancesApi.connectInstance(instance.apikey, config);
@@ -259,6 +268,9 @@ export default function InstanceSettings() {
         rabbitmqEnable: data.rabbitmqEnable || "",
         websocketEnable: data.websocketEnable || "",
         natsEnable: data.natsEnable || "",
+        kafkaEnable: data.kafkaEnable || "",
+        sendDelayMs: data.sendDelayMs ?? 0,
+        sendJitterMs: data.sendJitterMs ?? 0,
       });
       setEditedEvents(null);
       toast.success(t('instanceSettings.toast.webhookUpdated'));
@@ -865,7 +877,7 @@ export default function InstanceSettings() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                   <div>
                     <label
                       htmlFor="rabbitmqEnable"
@@ -919,6 +931,79 @@ export default function InstanceSettings() {
                       <option value="disabled">{t('instanceSettings.option.disabled')}</option>
                     </select>
                   </div>
+
+                  <div>
+                    <label
+                      htmlFor="kafkaEnable"
+                      className="block text-sm font-medium text-foreground mb-1"
+                    >
+                      Kafka
+                    </label>
+                    <select
+                      id="kafkaEnable"
+                      {...registerWebhook("kafkaEnable")}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      <option value="">{t('instanceSettings.option.default')}</option>
+                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
+                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-medium text-foreground mb-1">
+                    {t('instanceSettings.webhook.pacingTitle')}
+                  </h3>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="sendDelayMs"
+                        className="block text-sm font-medium text-foreground mb-1"
+                      >
+                        {t('instanceSettings.webhook.pacingDelay')}
+                      </label>
+                      <input
+                        id="sendDelayMs"
+                        type="number"
+                        min={0}
+                        max={60000}
+                        step={100}
+                        {...registerWebhook("sendDelayMs", { valueAsNumber: true })}
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      {webhookErrors.sendDelayMs && (
+                        <p className="mt-1 text-sm text-destructive">
+                          {t(webhookErrors.sendDelayMs.message ?? '')}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="sendJitterMs"
+                        className="block text-sm font-medium text-foreground mb-1"
+                      >
+                        {t('instanceSettings.webhook.pacingJitter')}
+                      </label>
+                      <input
+                        id="sendJitterMs"
+                        type="number"
+                        min={0}
+                        max={60000}
+                        step={100}
+                        {...registerWebhook("sendJitterMs", { valueAsNumber: true })}
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      {webhookErrors.sendJitterMs && (
+                        <p className="mt-1 text-sm text-destructive">
+                          {t(webhookErrors.sendJitterMs.message ?? '')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t('instanceSettings.webhook.pacingHelp')}
+                  </p>
                 </div>
 
                 <div className="flex justify-end">
