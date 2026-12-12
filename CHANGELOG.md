@@ -62,6 +62,11 @@
   Also: Inter is now actually loaded (self-hosted variable font instead of
   per-OS fallbacks), the dashboard connection chart uses theme tokens, and
   message bubbles get more vertical breathing room.
+- **Manager stickers and reactions look like WhatsApp.** Stickers render
+  borderless (no bubble background/padding) at sticker size, sound
+  stickers carry a speaker badge that toggles the clip instead of a
+  separate player, and reaction chips now overlap the bubble's bottom
+  corner with per-emoji sender counts instead of sitting inline.
 - **Animated stickers keep their animation.** Inbound stickers were
   re-encoded to a first-frame PNG for storage (and outbound webhook
   payloads likewise), freezing animations; animated WebP now stays WebP

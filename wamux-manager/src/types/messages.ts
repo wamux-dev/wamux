@@ -39,6 +39,12 @@ export interface ChatContact {
   is_group: boolean;
 }
 
+/** One active reaction kind on a message, with how many senders chose it. */
+export interface ReactionSummary {
+  emoji: string;
+  count: number;
+}
+
 export interface HistoryMessage {
   id: string;
   message_id: string;

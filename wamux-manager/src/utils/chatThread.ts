@@ -1,4 +1,4 @@
-import type { ChatSummary, HistoryMessage } from '@/types/messages';
+import type { ChatSummary, HistoryMessage, ReactionSummary } from '@/types/messages';
 
 const MAX_IN_MEMORY_BYTES = 64 * 1024 * 1024;
 import type { InfiniteData } from '@tanstack/react-query';
@@ -76,6 +76,45 @@ export function optimisticReactionMessage(target: HistoryMessage, emoji: string)
     quoted_message_id: target.message_id,
     is_from_me: true,
   };
+}
+
+export interface TargetReactions {
+  reactions: ReactionSummary[];
+  mine?: string;
+}
+
+/**
+ * Aggregate reaction rows into per-target chips: latest emoji per sender
+ * wins (walk oldest first), an empty emoji clears that sender, counts
+ * tally senders per emoji. Input order is the thread's (newest first).
+ */
+export function aggregateReactions(messages: HistoryMessage[]): Map<string, TargetReactions> {
+  const byTarget = new Map<string, Map<string, string>>();
+  for (const m of [...messages].reverse()) {
+    if (m.message_type !== 'reaction' || !m.quoted_message_id) continue;
+    const sender = m.is_from_me ? 'me' : m.sender_jid || m.source;
+    let perSender = byTarget.get(m.quoted_message_id);
+    if (!perSender) {
+      perSender = new Map();
+      byTarget.set(m.quoted_message_id, perSender);
+    }
+    const emoji = m.text_content.trim();
+    if (!emoji || emoji === 'remove') perSender.delete(sender);
+    else perSender.set(sender, emoji);
+  }
+  const out = new Map<string, TargetReactions>();
+  for (const [target, perSender] of byTarget) {
+    if (perSender.size === 0) continue;
+    const counts = new Map<string, number>();
+    for (const emoji of perSender.values()) {
+      counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+    }
+    out.set(target, {
+      reactions: [...counts.entries()].map(([emoji, count]) => ({ emoji, count })),
+      mine: perSender.get('me'),
+    });
+  }
+  return out;
 }
 
 export function addOptimisticMessage(

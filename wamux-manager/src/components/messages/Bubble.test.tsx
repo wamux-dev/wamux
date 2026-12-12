@@ -69,6 +69,27 @@ describe('Bubble sticker with sound', () => {
 
     expect(document.querySelector('img')).toBeTruthy();
     expect(document.querySelector('audio')).toBeNull();
+    expect(document.querySelector('[data-testid="sticker-sound-toggle"]')).toBeNull();
+  });
+
+  it('renders a sound sticker borderless with a speaker badge that toggles playback', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    await render(
+      stickerMessage({ audio_media_url: 'https://example.com/clip.ogg', audio_mimetype: 'audio/ogg' })
+    );
+
+    const bubble = document.querySelector('[data-message-id="MSG1"] > div');
+    expect(bubble?.className).toContain('bg-transparent');
+    expect(bubble?.className).not.toContain('bg-primary');
+    expect(bubble?.className).not.toContain('bg-muted');
+
+    const badge = document.querySelector<HTMLButtonElement>('[data-testid="sticker-sound-toggle"]');
+    expect(badge).toBeTruthy();
+    await act(async () => {
+      badge?.click();
+    });
+    expect(play).toHaveBeenCalled();
+    play.mockRestore();
   });
 
   it('shows reaction chips and sends the picked emoji (again to remove)', async () => {
@@ -81,7 +102,10 @@ describe('Bubble sticker with sound', () => {
             token="tok"
             mediaLocal
             showSender={false}
-            reactions={['👍', '❤️']}
+            reactions={[
+              { emoji: '👍', count: 2 },
+              { emoji: '❤️', count: 1 },
+            ]}
             myReaction="👍"
             onReact={onReact}
           />
@@ -89,8 +113,10 @@ describe('Bubble sticker with sound', () => {
       );
     });
 
-    expect(document.body.textContent).toContain('👍');
-    expect(document.body.textContent).toContain('❤️');
+    const chips = document.querySelector('[data-testid="reaction-chips"]');
+    expect(chips?.textContent).toContain('👍2');
+    expect(chips?.textContent).toContain('❤️');
+    expect(chips?.className).toContain('-bottom-2.5');
 
     const toggle = document.querySelector<HTMLButtonElement>('[data-testid="reaction-toggle"]');
     expect(toggle).toBeTruthy();

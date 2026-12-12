@@ -69,6 +69,7 @@ import { humanSize, showsInline } from '@/utils/fileInfo';
 import { mergeNewestPage } from '@/utils/threadMerge';
 import {
   addOptimisticMessage,
+  aggregateReactions,
   fileKind,
   formatDay,
   formatShort,
@@ -197,7 +198,7 @@ export default function Messages() {
     const audio = previewAudioRef.current;
     if (!audio) return;
     if (previewPlaying) audio.pause();
-    else void audio.play().catch(() => undefined);
+    else void audio.play()?.catch(() => undefined);
   };
 
   const seekPreview = (fraction: number) => {
@@ -413,28 +414,7 @@ export default function Messages() {
   }, [threadQuery.data]);
 
   // Reactions render as chips on their target bubble, not as thread rows.
-  // Latest per sender wins (walk oldest first); an empty emoji clears.
-  const reactionsByTarget = useMemo(() => {
-    const byTarget = new Map<string, Map<string, string>>();
-    for (const m of [...messages].reverse()) {
-      if (m.message_type !== 'reaction' || !m.quoted_message_id) continue;
-      const sender = m.is_from_me ? 'me' : m.sender_jid || m.source;
-      let perSender = byTarget.get(m.quoted_message_id);
-      if (!perSender) {
-        perSender = new Map();
-        byTarget.set(m.quoted_message_id, perSender);
-      }
-      const emoji = m.text_content.trim();
-      if (!emoji || emoji === 'remove') perSender.delete(sender);
-      else perSender.set(sender, emoji);
-    }
-    const out = new Map<string, { emojis: string[]; mine?: string }>();
-    for (const [target, perSender] of byTarget) {
-      if (perSender.size === 0) continue;
-      out.set(target, { emojis: [...new Set(perSender.values())], mine: perSender.get('me') });
-    }
-    return out;
-  }, [messages]);
+  const reactionsByTarget = useMemo(() => aggregateReactions(messages), [messages]);
 
   const ordered = useMemo(
     () => [...messages].reverse().filter((m) => m.message_type !== 'reaction'),
@@ -1485,7 +1465,7 @@ export default function Messages() {
                                 quotedMessage={quoted}
                                 highlighted={item.message_id === jumpTarget}
                                 onOpenMedia={openMedia}
-                                reactions={reactionsByTarget.get(item.message_id)?.emojis}
+                                reactions={reactionsByTarget.get(item.message_id)?.reactions}
                                 myReaction={reactionsByTarget.get(item.message_id)?.mine}
                                 onReact={(emoji) => void handleReact(item, emoji)}
                               />

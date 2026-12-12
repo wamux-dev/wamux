@@ -1,10 +1,10 @@
-import { Fragment, useState } from 'react';
-import { AlertCircle, Check, CheckCheck, Forward, Maximize2, Smile } from 'lucide-react';
+import { Fragment, useRef, useState } from 'react';
+import { AlertCircle, Check, CheckCheck, Forward, Maximize2, Smile, Volume2, VolumeX } from 'lucide-react';
 
 import FileCard from '@/components/messages/FileCard';
 import { useI18n } from '@/i18n/I18nContext';
 import { useMediaSrc } from '@/hooks/useMediaSrc';
-import type { HistoryMessage } from '@/types/messages';
+import type { HistoryMessage, ReactionSummary } from '@/types/messages';
 import { jidUser } from '@/utils/chatTitle';
 import { captionOf, showsInline } from '@/utils/fileInfo';
 import { formatTime, senderColor } from '@/utils/chatThread';
@@ -60,8 +60,18 @@ function MediaContent({
   const inline = showsInline(message);
   const { src, loading, failed } = useMediaSrc(inline ? message.media_url : '', token);
   // A sticker-with-sound carries its clip beside the image; fetch it the
-  // same authenticated way and offer playback under the sticker.
+  // same authenticated way. Stickers play it from the corner badge
+  // (WhatsApp-style); other media keep the plain controls below.
   const audio = useMediaSrc(message.audio_media_url || '', token);
+  const isSticker = message.message_type === 'sticker';
+  const soundRef = useRef<HTMLAudioElement | null>(null);
+  const [soundPlaying, setSoundPlaying] = useState(false);
+  const toggleSound = () => {
+    const el = soundRef.current;
+    if (!el) return;
+    if (soundPlaying) el.pause();
+    else void el.play()?.catch(() => undefined);
+  };
 
   if (!inline && (message.media_url || message.file_name)) {
     return <FileCard message={message} token={token} mine={mine} />;
@@ -99,25 +109,60 @@ function MediaContent({
 
   const mime = message.media_mimetype || '';
   if (mime.startsWith('image/')) {
+    const imageButton = (
+      <button
+        type="button"
+        onClick={() => onOpenMedia?.(message)}
+        className="block max-w-full overflow-hidden rounded-md"
+        title={t('messages.mediaViewerTitle')}
+      >
+        <img
+          src={src}
+          alt={message.message_type}
+          className={`w-auto max-w-full object-cover transition-opacity hover:opacity-90 ${isSticker ? 'max-h-64' : 'max-h-72'}`}
+          loading="lazy"
+        />
+      </button>
+    );
+    if (!isSticker) {
+      return (
+        <>
+          <span className="mb-1 block">{imageButton}</span>
+          {audio.src && (
+            <audio src={audio.src} controls className="mb-1 w-64 max-w-full" />
+          )}
+        </>
+      );
+    }
+    // Stickers render borderless like WhatsApp; a sound sticker carries a
+    // speaker badge that toggles its clip instead of a separate player.
     return (
-      <>
-        <button
-          type="button"
-          onClick={() => onOpenMedia?.(message)}
-          className="mb-1 block max-w-full overflow-hidden rounded-md"
-          title={t('messages.mediaViewerTitle')}
-        >
-          <img
-            src={src}
-            alt={message.message_type}
-            className="max-h-72 w-auto max-w-full object-cover transition-opacity hover:opacity-90"
-            loading="lazy"
-          />
-        </button>
+      <div className="relative inline-block max-w-full">
+        {imageButton}
         {audio.src && (
-          <audio src={audio.src} controls className="mb-1 w-64 max-w-full" />
+          <>
+            <button
+              type="button"
+              data-testid="sticker-sound-toggle"
+              onClick={toggleSound}
+              title={soundPlaying ? t('messages.voicePausePreview') : t('messages.voicePlayPreview')}
+              aria-label={soundPlaying ? t('messages.voicePausePreview') : t('messages.voicePlayPreview')}
+              className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white shadow-sm transition-colors hover:bg-black/60"
+            >
+              {soundPlaying ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            </button>
+            <audio
+              ref={soundRef}
+              src={audio.src}
+              preload="metadata"
+              className="hidden"
+              onPlay={() => setSoundPlaying(true)}
+              onPause={() => setSoundPlaying(false)}
+              onEnded={() => setSoundPlaying(false)}
+            />
+          </>
         )}
-      </>
+      </div>
     );
   }
   if (mime.startsWith('video/')) {
@@ -165,8 +210,8 @@ export default function Bubble({
   quotedMessage?: HistoryMessage;
   highlighted?: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
-  /** Distinct active reaction emojis on this message (from reaction rows). */
-  reactions?: string[];
+  /** Active reactions on this message with sender counts (from reaction rows). */
+  reactions?: ReactionSummary[];
   /** My own active reaction, if any — picking it again removes it. */
   myReaction?: string;
   onReact?: (emoji: string) => void;
@@ -186,6 +231,7 @@ export default function Bubble({
     t('messages.unknownSender');
   const caption = captionOf(message);
   const hasBody = Boolean(caption) || isMedia;
+  const isSticker = message.message_type === 'sticker';
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickReaction = (emoji: string) => {
     setPickerOpen(false);
@@ -195,11 +241,15 @@ export default function Bubble({
   return (
     <div
       data-message-id={message.message_id}
-      className={`density-gap group mb-3 flex ${mine ? 'justify-end' : 'justify-start'}`}
+      className={`density-gap group mb-3 flex ${reactions && reactions.length > 0 ? 'pb-2' : ''} ${mine ? 'justify-end' : 'justify-start'}`}
     >
       <div
-        className={`density-pad relative max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
-          mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
+        className={`relative max-w-[85%] sm:max-w-[75%] ${
+          isSticker
+            ? 'w-fit bg-transparent shadow-none'
+            : `density-pad rounded-lg px-3 py-2 text-sm shadow-xs ${
+                mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
+              }`
         } ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
       >
         {onReact && (
@@ -308,13 +358,17 @@ export default function Bubble({
         ) : null}
 
         {reactions && reactions.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {reactions.map((emoji) => (
+          <div
+            className={`absolute -bottom-2.5 z-10 flex gap-1 ${mine ? 'right-1' : 'left-1'}`}
+            data-testid="reaction-chips"
+          >
+            {reactions.map(({ emoji, count }) => (
               <span
                 key={emoji}
-                className="rounded-full border border-border/60 bg-background/70 px-1.5 text-xs leading-5"
+                className="flex items-center gap-0.5 rounded-full border border-border bg-background px-1.5 py-0.5 text-xs leading-none shadow-sm"
               >
                 {emoji}
+                {count > 1 && <span className="text-[10px] font-semibold">{count}</span>}
               </span>
             ))}
           </div>
@@ -322,7 +376,7 @@ export default function Bubble({
 
         <span
           className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-            mine ? 'text-primary-foreground/70' : 'text-muted-foreground'
+            isSticker ? 'text-muted-foreground' : mine ? 'text-primary-foreground/70' : 'text-muted-foreground'
           }`}
           title={message.timestamp}
         >
