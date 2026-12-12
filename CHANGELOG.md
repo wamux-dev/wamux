@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### 📦 Dependencies
+- Bumped `github.com/klauspost/compress` (indirect, via minio-go) from v1.20.0
+  to v1.20.2, fixing CVE-2026-116591 (HIGH, denial of service via crafted zstd
+  compressed input in `compress/zstd`) that failed the Trivy image scan.
+- Image bases moved to `alpine:3.25.0` and `golang:1.27.5-alpine` (Go 1.27.5),
+  which carries **FFmpeg 9.1** instead of 8.1.4. Alpine stable branches never
+  take major version bumps, so this requires the base move; the build and
+  runtime stages stay on the same Alpine major.minor (musl). All FFmpeg/ffprobe
+  command shapes used for media sends (Opus conversion, GIF to MP4, video
+  thumbnails and probing) verified against FFmpeg 9.1.
+- Bumped direct Go dependencies: `golang.org/x/net` v0.62.0 → v0.65.0 (fixes
+  GO-2026-7051, reachable through outbound HTTP calls; `govulncheck` reports 0
+  vulnerabilities again), `gabriel-vasile/mimetype` v1.4.15 (retracted) →
+  v1.4.16, `minio-go/v7` v7.4.1, `nats.go` v1.56.0, `amqp091-go` v1.17.0,
+  `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
+
+### 🐛 Fixes
+- **Manager shows the server's error message again.** The API client rejected
+  with plain objects, so the `error instanceof Error` checks used across the
+  manager never matched and every failure showed a generic fallback (login
+  also misclassified 403s). Rejections are now an `ApiError` carrying the
+  HTTP status.
+- **`forwardingScore` now applies to Buttons, Product and Event messages**
+  (and their ephemeral timer reaches `ContextInfo` too). The forwarding and
+  context switches lacked those three message types, so the score was
+  silently dropped for them.
+
 ## 1.2.0 — the official Cloud API, faster events, and accurate docs
 
 Read [the release notes](.github/release-notes/1.2.0.md) first: some webhook
