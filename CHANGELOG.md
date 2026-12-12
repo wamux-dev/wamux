@@ -40,6 +40,10 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Cloud-only routes refuse WhatsApp Web instances cleanly.** Credentials,
+  templates and business-asset routes now sit behind `cloudOnly()`, the
+  inverse of `whatsAppWebOnly()`: a Baileys token gets 422
+  `unsupported_on_channel` instead of an opaque missing-credentials error.
 - **Cloud API send builders match Meta's rules.** Stickers no longer carry
   a caption and static stickers are capped at Meta's 100KB (animated keep
   500KB); mixed reply+URL button sets are rejected locally instead of
