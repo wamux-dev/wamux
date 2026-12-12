@@ -2609,6 +2609,93 @@ func (s *sendService) SendList(data *ListStruct, instance *instance_model.Instan
 	return message, nil
 }
 
+// contextInfoSlot returns a pointer to the ContextInfo field of the message
+// part named by messageType, unwrapping the DocumentWithCaption container for
+// the types that can live inside it. known reports whether messageType is a
+// ContextInfo-carrying type at all; the slot is nil when the concrete part is
+// absent from msg. It is the one mapping the quoted, unquoted and forwarding
+// paths in SendMessage share; contextInfoFor (ephemeral stamping) keeps its
+// own unwrapping, which also handles the ViewOnce container.
+func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.ContextInfo, known bool) {
+	switch messageType {
+	case "ExtendedTextMessage":
+		if m := msg.GetExtendedTextMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ImageMessage":
+		if m := msg.GetImageMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "VideoMessage":
+		if m := msg.GetVideoMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "PtvMessage":
+		if m := msg.GetPtvMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "AudioMessage":
+		if m := msg.GetAudioMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "DocumentMessage":
+		if m := msg.GetDocumentMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetDocumentMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "PollCreationMessage":
+		if m := msg.GetPollCreationMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "StickerMessage":
+		if m := msg.GetStickerMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "LocationMessage":
+		if m := msg.GetLocationMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ContactMessage":
+		if m := msg.GetContactMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "InteractiveMessage":
+		if m := msg.GetInteractiveMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetInteractiveMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ListMessage":
+		if m := msg.GetListMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetListMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ButtonsMessage":
+		if m := msg.GetButtonsMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetButtonsMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ProductMessage":
+		if m := msg.GetProductMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "EventMessage":
+		if m := msg.GetEventMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
 func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
 	start := time.Now()
 	// Report the outcome once, on every return path, without touching each one.
@@ -2661,283 +2748,46 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 	isMedia := false
 
 	if data.Quoted.MessageID != "" {
-		switch messageType {
-		case "ExtendedTextMessage":
-			msg.ExtendedTextMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "ImageMessage":
-			msg.ImageMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "VideoMessage":
-			msg.VideoMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "PtvMessage":
-			msg.PtvMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "AudioMessage":
-			msg.AudioMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "DocumentMessage":
-			if msg.DocumentMessage != nil {
-				msg.DocumentMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-			isMedia = true
-		case "PollCreationMessage":
-			msg.PollCreationMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "StickerMessage":
-			msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "LocationMessage":
-			msg.LocationMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "ContactMessage":
-			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "InteractiveMessage":
-			if msg.InteractiveMessage != nil {
-				msg.InteractiveMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil &&
-				msg.DocumentWithCaptionMessage.Message != nil &&
-				msg.DocumentWithCaptionMessage.Message.InteractiveMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.InteractiveMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "ListMessage":
-			if msg.ListMessage != nil {
-				msg.ListMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil &&
-				msg.DocumentWithCaptionMessage.Message != nil &&
-				msg.DocumentWithCaptionMessage.Message.ListMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.ListMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "ButtonsMessage":
-			if msg.ButtonsMessage != nil {
-				msg.ButtonsMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil &&
-				msg.DocumentWithCaptionMessage.Message != nil &&
-				msg.DocumentWithCaptionMessage.Message.ButtonsMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "ProductMessage":
-			if msg.ProductMessage != nil {
-				msg.ProductMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "EventMessage":
-			if msg.EventMessage != nil {
-				msg.EventMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		default:
+		slot, known := contextInfoSlot(msg, messageType)
+		if !known {
 			return nil, fmt.Errorf("invalid messageType: %s", messageType)
+		}
+		if slot != nil {
+			*slot = &waE2E.ContextInfo{
+				StanzaID:      proto.String(data.Quoted.MessageID),
+				Participant:   proto.String(data.Quoted.Participant),
+				QuotedMessage: quotedMessageContent(data.Quoted.Message),
+			}
+		}
+		switch messageType {
+		case "ImageMessage", "VideoMessage", "PtvMessage", "AudioMessage", "DocumentMessage", "StickerMessage":
+			isMedia = true
 		}
 	} else {
 		switch messageType {
-		case "ExtendedTextMessage":
-			msg.ExtendedTextMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "ImageMessage":
-			msg.ImageMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "VideoMessage":
-			msg.VideoMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "PtvMessage":
-			msg.PtvMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "AudioMessage":
-			msg.AudioMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "DocumentMessage":
-			if msg.DocumentMessage != nil {
-				msg.DocumentMessage.ContextInfo = &waE2E.ContextInfo{}
-			} else if msg.DocumentWithCaptionMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
-			isMedia = true
-		case "PollCreationMessage":
-			msg.PollCreationMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "StickerMessage":
-			msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "LocationMessage":
-			msg.LocationMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "ContactMessage":
-			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "InteractiveMessage":
+		case "InteractiveMessage", "ListMessage", "ButtonsMessage":
 			// ContextInfo already set in SendCarousel/SendButton/SendList
-		case "ListMessage":
-			// ContextInfo already set in SendList
-		case "ButtonsMessage":
-			// Reply-only buttons: ContextInfo already set in SendButton
-		case "ProductMessage":
-			if msg.ProductMessage != nil {
-				msg.ProductMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
-		case "EventMessage":
-			if msg.EventMessage != nil {
-				msg.EventMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
 		default:
-			return nil, fmt.Errorf("invalid messageType: %s", messageType)
+			slot, known := contextInfoSlot(msg, messageType)
+			if !known {
+				return nil, fmt.Errorf("invalid messageType: %s", messageType)
+			}
+			if slot != nil {
+				*slot = &waE2E.ContextInfo{}
+			}
+		}
+		switch messageType {
+		case "ImageMessage", "VideoMessage", "PtvMessage", "AudioMessage", "DocumentMessage":
+			isMedia = true
 		}
 	}
 
 	// Apply ForwardingScore to whichever ContextInfo was set above.
 	// WhatsApp renders "Encaminhada" when ContextInfo.ForwardingScore > 0.
 	if data.ForwardingScore != nil && *data.ForwardingScore > 0 {
-		switch messageType {
-		case "ExtendedTextMessage":
-			if msg.ExtendedTextMessage != nil && msg.ExtendedTextMessage.ContextInfo != nil {
-				msg.ExtendedTextMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ExtendedTextMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ImageMessage":
-			if msg.ImageMessage != nil && msg.ImageMessage.ContextInfo != nil {
-				msg.ImageMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ImageMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "VideoMessage":
-			if msg.VideoMessage != nil && msg.VideoMessage.ContextInfo != nil {
-				msg.VideoMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.VideoMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "PtvMessage":
-			if msg.PtvMessage != nil && msg.PtvMessage.ContextInfo != nil {
-				msg.PtvMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.PtvMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "AudioMessage":
-			if msg.AudioMessage != nil && msg.AudioMessage.ContextInfo != nil {
-				msg.AudioMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.AudioMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "DocumentMessage":
-			if msg.DocumentMessage != nil && msg.DocumentMessage.ContextInfo != nil {
-				msg.DocumentMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.DocumentMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			} else if msg.DocumentWithCaptionMessage != nil && msg.DocumentWithCaptionMessage.Message != nil && msg.DocumentWithCaptionMessage.Message.DocumentMessage != nil && msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo != nil {
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "PollCreationMessage":
-			if msg.PollCreationMessage != nil && msg.PollCreationMessage.ContextInfo != nil {
-				msg.PollCreationMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.PollCreationMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "StickerMessage":
-			if msg.StickerMessage != nil && msg.StickerMessage.ContextInfo != nil {
-				msg.StickerMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.StickerMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "LocationMessage":
-			if msg.LocationMessage != nil && msg.LocationMessage.ContextInfo != nil {
-				msg.LocationMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.LocationMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ContactMessage":
-			if msg.ContactMessage != nil && msg.ContactMessage.ContextInfo != nil {
-				msg.ContactMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ContactMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "InteractiveMessage":
-			if msg.InteractiveMessage != nil && msg.InteractiveMessage.ContextInfo != nil {
-				msg.InteractiveMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.InteractiveMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ListMessage":
-			if msg.ListMessage != nil && msg.ListMessage.ContextInfo != nil {
-				msg.ListMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ListMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ButtonsMessage":
-			if msg.ButtonsMessage != nil && msg.ButtonsMessage.ContextInfo != nil {
-				msg.ButtonsMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ButtonsMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			} else if msg.DocumentWithCaptionMessage != nil && msg.DocumentWithCaptionMessage.Message != nil && msg.DocumentWithCaptionMessage.Message.ButtonsMessage != nil && msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo != nil {
-				msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ProductMessage":
-			if msg.ProductMessage != nil && msg.ProductMessage.ContextInfo != nil {
-				msg.ProductMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ProductMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "EventMessage":
-			if msg.EventMessage != nil && msg.EventMessage.ContextInfo != nil {
-				msg.EventMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.EventMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
+		if slot, known := contextInfoSlot(msg, messageType); known && slot != nil && *slot != nil {
+			(*slot).ForwardingScore = data.ForwardingScore
+			(*slot).IsForwarded = proto.Bool(true)
 		}
 	}
 
