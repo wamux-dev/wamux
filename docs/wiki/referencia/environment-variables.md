@@ -72,6 +72,8 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | `WAMUX_MEDIA_TMPDIR` | _(temp do SO)_ | Caminho | Diretório dos arquivos temporários de mídia (sondagem, miniaturas, conversão de GIF) |
 | `WAMUX_SEND_DELAY_MS` | `0` | Inteiro não-negativo (ms) | Atraso base entre envios quando a instância não define `sendDelayMs` (máx. 60s) |
 | `WAMUX_SEND_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Jitter uniforme somado ao atraso entre envios quando a instância não define `sendJitterMs` |
+| `WAMUX_OUTBOX_WORKERS` | `2` | Inteiro positivo | Workers do outbox de envios assíncronos (`/send/async/*`) |
+| `WAMUX_OUTBOX_POLL_MS` | `1000` | Inteiro positivo (ms) | Intervalo de polling dos workers do outbox |
 | `LOG_TYPE` | `console` | `console`, `file` | Destino de saída |
 | `LOG_DIRECTORY` | `/app/logs` | - | Diretório de arquivos de log |
 | `LOG_MAX_SIZE` | `100` | - | Tamanho máximo por arquivo (MB) |

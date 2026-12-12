@@ -40,6 +40,10 @@ const (
 	// defaults for per-instance send pacing; instance fields win when set.
 	WAMUX_SEND_DELAY_MS  = "WAMUX_SEND_DELAY_MS"
 	WAMUX_SEND_JITTER_MS = "WAMUX_SEND_JITTER_MS"
+	// WAMUX_OUTBOX_WORKERS / WAMUX_OUTBOX_POLL_MS tune the async send
+	// outbox workers (POST /send/async/*).
+	WAMUX_OUTBOX_WORKERS = "WAMUX_OUTBOX_WORKERS"
+	WAMUX_OUTBOX_POLL_MS = "WAMUX_OUTBOX_POLL_MS"
 	CONNECT_ON_STARTUP   = "CONNECT_ON_STARTUP"
 	REREQUEST_FROM_PHONE = "REREQUEST_FROM_PHONE"
 	OS_NAME              = "OS_NAME"

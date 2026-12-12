@@ -184,6 +184,9 @@ type Config struct {
 	// (per-instance values win when set). See the envio-seguro guide.
 	SendDelayMs  int
 	SendJitterMs int
+	// OutboxWorkers/OutboxPollMs tune the async send outbox workers.
+	OutboxWorkers int
+	OutboxPollMs  int
 
 	// WhatsApp Cloud API (official WABA transport).
 	CloudAPIEnabled             bool
@@ -855,6 +858,8 @@ func Load() *Config {
 		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
 		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
 		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
+		OutboxWorkers:               positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_WORKERS), 2),
+		OutboxPollMs:                positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_POLL_MS), 1000),
 		CloudAPIEnabled:             cloudAPIEnabled,
 		CloudAPIGraphBaseURL:        cloudGraphBase,
 		CloudAPIGraphVersion:        cloudGraphVersion,
@@ -1021,6 +1026,15 @@ func nonNegativeIntEnv(raw string) int {
 		return n
 	}
 	return 0
+}
+
+// positiveIntOr parses a positive integer env value, falling back when
+// unset, invalid or non-positive.
+func positiveIntOr(raw string, fallback int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n > 0 {
+		return n
+	}
+	return fallback
 }
 
 // mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a

@@ -23,6 +23,7 @@ import (
 	message_handler "github.com/felipeestevanatto/wamux/pkg/message/handler"
 	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	newsletter_handler "github.com/felipeestevanatto/wamux/pkg/newsletter/handler"
+	"github.com/felipeestevanatto/wamux/pkg/outbox"
 	poll_handler "github.com/felipeestevanatto/wamux/pkg/poll/handler"
 	send_handler "github.com/felipeestevanatto/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/felipeestevanatto/wamux/pkg/server/handler"
@@ -67,6 +68,7 @@ type Routes struct {
 	typebotHandler          typebot_handler.TypebotHandler
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
+	outbox                  *outbox.Handler
 	cloudHandler            *cloud_handler.Handler
 }
 
@@ -74,6 +76,12 @@ type Routes struct {
 // status route. It is called before AssignRoutes; nil keeps the old behaviour.
 func (r *Routes) SetIdempotency(h *idempotency.Handler) {
 	r.idempotency = h
+}
+
+// SetOutbox registers the async-send outbox handler; without it the
+// /send/async/* routes are not registered.
+func (r *Routes) SetOutbox(h *outbox.Handler) {
+	r.outbox = h
 }
 
 // withIdempotency runs the Idempotency-Key middleware in front of a JSON send.
@@ -368,6 +376,11 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/address", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAddress)...)
 			routes.POST("/status/text", r.withIdempotency(r.sendHandler.SendStatusText)...)
 			routes.POST("/status/media", r.withIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
+			if r.outbox != nil {
+				routes.POST("/async/text", r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateText)
+				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)
+				routes.GET("/async/:jobId", r.outbox.GetJob)
+			}
 		}
 	}
 	routes = eng.Group("/user")

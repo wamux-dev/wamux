@@ -70,6 +70,7 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/migrations"
 	newsletter_handler "github.com/felipeestevanatto/wamux/pkg/newsletter/handler"
 	newsletter_service "github.com/felipeestevanatto/wamux/pkg/newsletter/service"
+	"github.com/felipeestevanatto/wamux/pkg/outbox"
 	"github.com/felipeestevanatto/wamux/pkg/ownership"
 	passkey_handler "github.com/felipeestevanatto/wamux/pkg/passkey/handler"
 	poll_handler "github.com/felipeestevanatto/wamux/pkg/poll/handler"
@@ -303,6 +304,17 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 	instanceService.SetCloudService(cloudService)
 	sendMessageService := send_router.New(baileysSendService, cloudService)
+	outboxSvc := outbox.NewService(
+		outbox.NewGormStore(db),
+		sendMessageService,
+		instanceRepository,
+		ownershipStore,
+		config.NodeID,
+		config.OutboxWorkers,
+		time.Duration(config.OutboxPollMs)*time.Millisecond,
+		loggerWrapper,
+	)
+	outboxSvc.Start()
 	userService := user_service.NewUserService(clientPointer, whatsmeowService, loggerWrapper)
 	messageService := message_service.NewMessageService(clientPointer, messageRepository, whatsmeowService, loggerWrapper)
 	chatService := chat_service.NewChatService(clientPointer, whatsmeowService, messageRepository, loggerWrapper)
@@ -456,6 +468,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		cloudHandler,
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
+	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))
 	router.AssignRoutes(r)
 
 	go whatsmeowService.BackfillLIDMessages()
@@ -533,6 +546,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 			drainers = append(drainers, drainer)
 		}
 	}
+	drainers = append(drainers, outboxSvc)
 
 	return r, whatsmeowService, drainers, observability, mediaStorage, cloudService
 }

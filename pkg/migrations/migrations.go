@@ -946,6 +946,50 @@ var steps = []migration{
 			`ALTER TABLE instances ADD COLUMN kafka_enable TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+
+	{
+		Name: "0038_send_outbox",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS send_outbox (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				kind TEXT NOT NULL,
+				payload TEXT NOT NULL,
+				idempotency_key TEXT,
+				status TEXT NOT NULL DEFAULT 'queued',
+				attempts INTEGER NOT NULL DEFAULT 0,
+				last_error TEXT NOT NULL DEFAULT '',
+				result_message_id TEXT NOT NULL DEFAULT '',
+				server_id TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_send_outbox_idem ON send_outbox (instance_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_due ON send_outbox (status, created_at)`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_instance ON send_outbox (instance_id, created_at DESC)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS send_outbox (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				payload TEXT NOT NULL,
+				idempotency_key TEXT,
+				status TEXT NOT NULL DEFAULT 'queued',
+				attempts INTEGER NOT NULL DEFAULT 0,
+				last_error TEXT NOT NULL DEFAULT '',
+				result_message_id TEXT NOT NULL DEFAULT '',
+				server_id TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMP,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_send_outbox_idem ON send_outbox (instance_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_due ON send_outbox (status, created_at)`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_instance ON send_outbox (instance_id, created_at DESC)`,
+		},
+	},
 }
 
 const createMigrationsTable = `
