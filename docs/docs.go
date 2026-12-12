@@ -17307,6 +17307,14 @@ const docTemplate = `{
             "x-enum-comments": {
                 "EditAttributeAdminEdit": "only used in newsletters"
             },
+            "x-enum-descriptions": [
+                "",
+                "",
+                "",
+                "only used in newsletters",
+                "",
+                ""
+            ],
             "x-enum-varnames": [
                 "EditAttributeEmpty",
                 "EditAttributeMessageEdit",
@@ -17320,13 +17328,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "device": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int32"
                 },
                 "integrator": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int32"
                 },
                 "rawAgent": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int32"
                 },
                 "server": {
                     "type": "string"
@@ -17677,6 +17688,7 @@ const docTemplate = `{
         },
         "waAICommon.AISubscriptionRequestType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -17722,6 +17734,7 @@ const docTemplate = `{
         },
         "waAICommon.AIThreadInfo_AIThreadClientInfo_AIThreadType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -17769,6 +17782,7 @@ const docTemplate = `{
         },
         "waAICommon.BotAgeCollectionMetadata_AgeCollectionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -17813,6 +17827,7 @@ const docTemplate = `{
         },
         "waAICommon.BotCapabilityMetadata_BotCapabilityType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18022,6 +18037,7 @@ const docTemplate = `{
         },
         "waAICommon.BotDocumentMessageMetadata_DocumentPluginType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18059,6 +18075,7 @@ const docTemplate = `{
         },
         "waAICommon.BotFeedbackMessage_BotFeedbackKind": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18096,6 +18113,7 @@ const docTemplate = `{
         },
         "waAICommon.BotFeedbackMessage_ReportKind": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18267,6 +18285,7 @@ const docTemplate = `{
         },
         "waAICommon.BotImagineMetadata_ImagineType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18301,6 +18320,7 @@ const docTemplate = `{
         },
         "waAICommon.BotInfrastructureDiagnostics_BotBackend": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18334,6 +18354,7 @@ const docTemplate = `{
         },
         "waAICommon.BotLinkedAccount_BotLinkedAccountType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0
             ],
@@ -18389,6 +18410,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMediaMetadata_OrientationType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -18466,6 +18488,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMessageOrigin_BotMessageOriginType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18634,6 +18657,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMetricsEntryPoint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18759,6 +18783,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMetricsThreadEntryPoint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -18793,6 +18818,7 @@ const docTemplate = `{
         },
         "waAICommon.BotModeSelectionMetadata_BotUserSelectionMode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18818,6 +18844,7 @@ const docTemplate = `{
         },
         "waAICommon.BotModelMetadata_ModelType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18831,6 +18858,7 @@ const docTemplate = `{
         },
         "waAICommon.BotModelMetadata_PremiumModelStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18885,6 +18913,7 @@ const docTemplate = `{
         },
         "waAICommon.BotPluginMetadata_PluginType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18898,6 +18927,7 @@ const docTemplate = `{
         },
         "waAICommon.BotPluginMetadata_SearchProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18993,6 +19023,7 @@ const docTemplate = `{
         },
         "waAICommon.BotProgressIndicatorMetadata_BotPlanningStepMetadata_BotPlanningSearchSourcesMetadata_BotPlanningSearchSourceProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19025,6 +19056,7 @@ const docTemplate = `{
         },
         "waAICommon.BotProgressIndicatorMetadata_BotPlanningStepMetadata_BotSearchSourceProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19040,6 +19072,7 @@ const docTemplate = `{
         },
         "waAICommon.BotProgressIndicatorMetadata_BotPlanningStepMetadata_PlanningStepStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19066,6 +19099,7 @@ const docTemplate = `{
         },
         "waAICommon.BotPromotionMessageMetadata_BotPromotionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19134,6 +19168,7 @@ const docTemplate = `{
         },
         "waAICommon.BotQuotaMetadata_BotFeatureQuotaMetadata_BotFeatureType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19165,6 +19200,7 @@ const docTemplate = `{
         },
         "waAICommon.BotReminderMetadata_ReminderAction": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -19180,6 +19216,7 @@ const docTemplate = `{
         },
         "waAICommon.BotReminderMetadata_ReminderFrequency": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -19255,6 +19292,7 @@ const docTemplate = `{
         },
         "waAICommon.BotSessionSource": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19295,7 +19333,8 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "integer"
+                            "type": "integer",
+                            "format": "int32"
                         }
                     }
                 },
@@ -19321,6 +19360,7 @@ const docTemplate = `{
         },
         "waAICommon.BotSignatureVerificationUseCaseProof_BotSignatureUseCase": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19391,6 +19431,7 @@ const docTemplate = `{
         },
         "waAICommon.BotSourcesMetadata_BotSourceItem_SourceProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19619,6 +19660,7 @@ const docTemplate = `{
         },
         "waAICommon.SessionTransparencyType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19655,6 +19697,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseCodeMetadata_AIRichResponseCodeHighlightType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19696,6 +19739,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseContentItemsMetadata_ContentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19724,6 +19768,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseDynamicMetadata_AIRichResponseDynamicMetadataType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19782,6 +19827,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseInlineImageMetadata_AIRichResponseImageAlignment": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19887,6 +19933,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19933,6 +19980,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseSubMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19988,6 +20036,7 @@ const docTemplate = `{
         },
         "waAdv.ADVEncryptionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -20007,6 +20056,7 @@ const docTemplate = `{
         },
         "waAea.NonE2EEAttestation_AccountType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20054,6 +20104,7 @@ const docTemplate = `{
         },
         "waCommon.LimitSharing_Trigger": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20408,6 +20459,7 @@ const docTemplate = `{
         },
         "waE2E.BCallMessage_MediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20500,6 +20552,7 @@ const docTemplate = `{
         },
         "waE2E.ButtonsMessage_Button_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20513,6 +20566,7 @@ const docTemplate = `{
         },
         "waE2E.ButtonsMessage_HeaderType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20551,6 +20605,7 @@ const docTemplate = `{
         },
         "waE2E.ButtonsResponseMessage_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -20635,6 +20690,7 @@ const docTemplate = `{
         },
         "waE2E.CallLogMessage_CallOutcome": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20669,6 +20725,7 @@ const docTemplate = `{
         },
         "waE2E.CallLogMessage_CallType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20741,6 +20798,7 @@ const docTemplate = `{
         },
         "waE2E.CloudAPIThreadControlNotification_CloudAPIThreadControl": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20812,6 +20870,7 @@ const docTemplate = `{
         },
         "waE2E.ConditionalRevealMessage_ConditionalRevealMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -21119,6 +21178,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_AdReplyInfo_MediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21161,6 +21221,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_BusinessInteractionPills_EntryPoint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21191,6 +21252,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_BusinessInteractionPills_PillType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21249,6 +21311,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_CrossAppSource": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21433,6 +21496,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ExternalAdReplyInfo_AdType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -21444,6 +21508,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ExternalAdReplyInfo_MediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21477,6 +21542,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ForwardOrigin": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21519,6 +21585,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ForwardedNewsletterMessageInfo_ContentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -21540,6 +21607,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_PairedMediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21599,6 +21667,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_QuotedType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -21610,6 +21679,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_StatusAttributionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21644,6 +21714,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_StatusAudienceMetadata_AudienceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21659,6 +21730,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_StatusSourceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21769,6 +21841,7 @@ const docTemplate = `{
         },
         "waE2E.DisappearingMode_Initiator": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21784,6 +21857,7 @@ const docTemplate = `{
         },
         "waE2E.DisappearingMode_Trigger": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22066,6 +22140,7 @@ const docTemplate = `{
         },
         "waE2E.EventInviteMessage_EventStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22247,6 +22322,7 @@ const docTemplate = `{
         },
         "waE2E.ExtendedTextMessage_FontType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22270,6 +22346,7 @@ const docTemplate = `{
         },
         "waE2E.ExtendedTextMessage_InviteLinkGroupType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22285,6 +22362,7 @@ const docTemplate = `{
         },
         "waE2E.ExtendedTextMessage_PreviewType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22375,6 +22453,7 @@ const docTemplate = `{
         },
         "waE2E.GroupInviteMessage_GroupType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -22569,6 +22648,7 @@ const docTemplate = `{
         },
         "waE2E.HistorySyncType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22741,6 +22821,7 @@ const docTemplate = `{
         },
         "waE2E.ImageMessage_ImageSourceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22764,6 +22845,7 @@ const docTemplate = `{
         },
         "waE2E.InsightDeliveryState": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22804,6 +22886,7 @@ const docTemplate = `{
         },
         "waE2E.InteractiveAnnotation_StatusLinkType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -22927,6 +23010,7 @@ const docTemplate = `{
         },
         "waE2E.InteractiveResponseMessage_Body_Format": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -22985,6 +23069,7 @@ const docTemplate = `{
         },
         "waE2E.InvoiceMessage_AttachmentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -23010,6 +23095,7 @@ const docTemplate = `{
         },
         "waE2E.KeepType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23069,6 +23155,7 @@ const docTemplate = `{
         },
         "waE2E.LinkPreviewMetadata_SocialMediaPostType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23120,6 +23207,7 @@ const docTemplate = `{
         },
         "waE2E.ListMessage_ListType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23234,6 +23322,7 @@ const docTemplate = `{
         },
         "waE2E.ListResponseMessage_ListType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -23404,6 +23493,7 @@ const docTemplate = `{
         },
         "waE2E.MediaKeyDomain": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23844,6 +23934,7 @@ const docTemplate = `{
         },
         "waE2E.MessageAssociation_AssociationType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23990,6 +24081,7 @@ const docTemplate = `{
         },
         "waE2E.MessageContextInfo_MessageAddonExpiryType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2
@@ -24269,6 +24361,7 @@ const docTemplate = `{
         },
         "waE2E.OrderMessage_OrderStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -24282,6 +24375,7 @@ const docTemplate = `{
         },
         "waE2E.OrderMessage_OrderSurface": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1
             ],
@@ -24355,6 +24449,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentBackground_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24395,6 +24490,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentDetailsMessage_ServiceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24406,6 +24502,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentDetailsMessage_Status": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24451,6 +24548,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentInviteMessage_InviteType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24462,6 +24560,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentInviteMessage_ServiceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -24509,6 +24608,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentLinkMetadata_PaymentLinkHeader_PaymentLinkHeaderType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24560,6 +24660,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentReminderMessage_ReminderFrequency": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -24577,6 +24678,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentReminderMessage_ReminderStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -24707,6 +24809,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestMessage_GalaxyFlowAction_GalaxyFlowActionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2
@@ -24764,6 +24867,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25010,6 +25114,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestResponseMessage_PeerDataOperationResult_FullHistorySyncOnDemandResponseCode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25053,6 +25158,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestResponseMessage_PeerDataOperationResult_HistorySyncChunkRetryResponseCode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -25189,6 +25295,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25242,6 +25349,7 @@ const docTemplate = `{
         },
         "waE2E.PinInChatMessage_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25263,6 +25371,7 @@ const docTemplate = `{
         },
         "waE2E.PlaceholderMessage_PlaceholderType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0
             ],
@@ -25303,6 +25412,7 @@ const docTemplate = `{
         },
         "waE2E.PollContentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25419,6 +25529,7 @@ const docTemplate = `{
         },
         "waE2E.PollType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25496,6 +25607,7 @@ const docTemplate = `{
         },
         "waE2E.ProcessedVideo_VideoQuality": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25711,6 +25823,7 @@ const docTemplate = `{
         },
         "waE2E.ProtocolMessage_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 3,
@@ -25844,6 +25957,7 @@ const docTemplate = `{
         },
         "waE2E.RequestLocationUpdateMessage_UpdateType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25903,6 +26017,7 @@ const docTemplate = `{
         },
         "waE2E.RequestWelcomeMessageMetadata_LocalChatState": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25914,6 +26029,7 @@ const docTemplate = `{
         },
         "waE2E.RequestWelcomeMessageMetadata_WelcomeTrigger": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25947,6 +26063,7 @@ const docTemplate = `{
         },
         "waE2E.ScheduledCallCreationMessage_CallType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25971,6 +26088,7 @@ const docTemplate = `{
         },
         "waE2E.ScheduledCallEditMessage_EditType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26008,6 +26126,7 @@ const docTemplate = `{
         },
         "waE2E.SecretEncryptedMessage_SecretEncType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26094,6 +26213,7 @@ const docTemplate = `{
         },
         "waE2E.SharedDeviceContactHashKey_Kind": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26150,6 +26270,7 @@ const docTemplate = `{
         },
         "waE2E.SplitPaymentParticipant_SplitPaymentStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26180,6 +26301,7 @@ const docTemplate = `{
         },
         "waE2E.StatusLinkPreviewMetadata_Style": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26209,6 +26331,7 @@ const docTemplate = `{
         },
         "waE2E.StatusNotificationMessage_StatusNotificationType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26257,6 +26380,7 @@ const docTemplate = `{
         },
         "waE2E.StatusQuotedMessage_StatusQuotedMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1
             ],
@@ -26280,6 +26404,7 @@ const docTemplate = `{
         },
         "waE2E.StatusStickerInteractionMessage_StatusStickerType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26498,6 +26623,7 @@ const docTemplate = `{
         },
         "waE2E.StickerPackMessage_StickerPackOrigin": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26602,6 +26728,7 @@ const docTemplate = `{
         },
         "waE2E.ThreadID_ThreadType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26799,6 +26926,7 @@ const docTemplate = `{
         },
         "waE2E.VideoMessage_Attribution": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26814,6 +26942,7 @@ const docTemplate = `{
         },
         "waE2E.VideoMessage_VideoSourceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26839,6 +26968,7 @@ const docTemplate = `{
         },
         "waE2E.VpcRequestMessage_ScopeHint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26858,6 +26988,7 @@ const docTemplate = `{
         },
         "waE2E.WebLinkRenderConfig": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26869,6 +27000,7 @@ const docTemplate = `{
         },
         "waMmsRetry.MediaRetryNotification_ResultType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26937,6 +27069,7 @@ const docTemplate = `{
         },
         "waServerSync.SyncdMutation_SyncdOperation": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26973,6 +27106,7 @@ const docTemplate = `{
         },
         "waStatusAttributions.StatusAttribution_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,

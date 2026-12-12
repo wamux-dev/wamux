@@ -31,6 +31,15 @@ func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
 	return auth_middleware.Instance(c)
 }
 
+// @Summary Start a call
+// @Description CLOUD_CALLING=true. Call control only; call media needs your own TURN/SFU.
+// @Tags Cloud API Calling
+// @Accept json
+// @Produce json
+// @Param body body object true "Request body"
+// @Success 200 {object} docmodels.CloudData "success"
+// @Failure 400 {object} object "Invalid request"
+// @Router /cloud/calling/calls [post]
 func (h *Handler) Start(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {

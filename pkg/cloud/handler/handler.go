@@ -1218,6 +1218,13 @@ func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
 	return auth_middleware.Instance(c)
 }
 
+// @Summary Get the business profile
+// @Tags Cloud API
+// @Produce json
+// @Success 200 {object} docmodels.CloudData "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Invalid request"
+// @Failure 401 {object} docmodels.ErrorResponse "Missing or invalid apikey"
+// @Router /cloud/profile [get]
 func (h *Handler) GetBusinessProfile(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {

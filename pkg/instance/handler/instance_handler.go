@@ -1179,6 +1179,17 @@ func (h *instanceHandler) authenticatedInstance(c *gin.Context) (*instance_model
 	return auth_middleware.Instance(c)
 }
 
+// SetS3 configures the per-instance S3 media storage
+// @Summary Configure per-instance S3 storage
+// @Description Sets the instance's own S3-compatible media storage (overriding the global MinIO config). The secret key is encrypted at rest and never returned.
+// @Tags Instance
+// @Accept json
+// @Produce json
+// @Param request body instance_service.S3ConfigStruct true "S3 configuration"
+// @Success 200 {object} docmodels.Envelope "Configured"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /instance/s3 [post]
 func (h *instanceHandler) SetS3(c *gin.Context) {
 	instance, ok := h.authenticatedInstance(c)
 	if !ok {

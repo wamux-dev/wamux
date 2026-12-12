@@ -45,6 +45,13 @@ func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
 	return auth_middleware.Instance(c)
 }
 
+// @Summary List Flows
+// @Description CLOUD_FLOWS=true.
+// @Tags Cloud API Flows
+// @Produce json
+// @Success 200 {object} docmodels.CloudData "success"
+// @Failure 400 {object} object "Invalid request"
+// @Router /cloud/flows [get]
 func (h *Handler) List(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {
