@@ -41,6 +41,32 @@ func servePage(file string) gin.HandlerFunc {
 	}
 }
 
+// serveManager serves the manager SPA plus its PWA files (service worker,
+// manifest, icons). Those live beside index.html in dist but must be
+// reachable under /manager/ (the worker's scope), which the /assets static
+// mount and the SPA fallback cannot both express — a dedicated handler
+// intercepts the known filenames and falls back to index.html otherwise.
+func serveManager() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		rest := strings.TrimPrefix(c.Request.URL.Path, "/manager/")
+		switch {
+		case rest == "sw.js":
+			// Never cache the worker itself, or updates would never arrive.
+			c.Header("Cache-Control", "no-cache")
+			c.File("./manager/dist/sw.js")
+			return
+		case rest == "manifest.webmanifest":
+			c.File("./manager/dist/manifest.webmanifest")
+			return
+		case strings.HasPrefix(rest, "icons/") && !strings.Contains(rest, ".."):
+			c.File("./manager/dist/" + rest)
+			return
+		}
+		c.Header("Cache-Control", "no-cache")
+		c.File("./manager/dist/index.html")
+	}
+}
+
 func (r *Routes) uploadGuard() gin.HandlerFunc {
 	limit := int64(config.DefaultMaxUploadBytes)
 	if r.config != nil && r.config.MaxUploadBytes > 0 {
@@ -131,8 +157,8 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	eng.Static("/assets", "./manager/dist/assets")
 
 	// Ajuste nas rotas do manager para suportar client-side routing do React
-	eng.GET("/manager/*any", servePage("manager/dist/index.html"))
-	eng.GET("/manager", servePage("manager/dist/index.html"))
+	eng.GET("/manager/*any", serveManager())
+	eng.GET("/manager", serveManager())
 
 	// Public: the signed link is the credential, because a browser download cannot
 	// send an API key.

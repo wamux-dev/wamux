@@ -47,6 +47,17 @@
   live waveform while talking, pause to preview what was recorded (with
   seekable playback), resume to continue the same take, or trash to
   discard it; the timer excludes paused time.
+- **Manager: browser notifications and installable PWA.** An opt-in header
+  bell requests Notification permission and alerts on inbound messages
+  while the tab is hidden (clicking opens the conversation). The manager
+  ships a manifest, icons and a network-first service worker under
+  `/manager/`, making it installable; the Go server now serves those files
+  alongside the SPA and never caches the worker itself.
+- **Manager: message actions and per-chat drafts.** Bubbles gained an
+  actions menu (reply with a quote chip in the composer, edit your own
+  text messages in place, delete for everyone with confirmation, copy
+  text), and composer drafts are now saved per conversation in
+  localStorage instead of one global string following you between chats.
 - **Manager: message reactions.** Bubbles gained a hover react button with
   a preset emoji picker (picking your current emoji again removes it), and
   incoming reactions render as chips on the reacted message instead of

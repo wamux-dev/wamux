@@ -1,4 +1,4 @@
-import { Check, Languages, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
+import { Bell, BellOff, Check, Languages, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useAuth from '@/hooks/useAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -30,7 +30,13 @@ const ACCENTS: { id: Accent; labelKey: string; swatch: string }[] = [
  * pages, so they belong with the other navigation), which leaves this bar with
  * the mobile menu button, the language switcher, the theme toggle and logout.
  */
-function Header({ onOpenMenu }: { onOpenMenu?: () => void }) {
+function Header({
+  onOpenMenu,
+  notifications,
+}: {
+  onOpenMenu?: () => void;
+  notifications?: { enabled: boolean; supported: boolean; onToggle: () => void };
+}) {
   const { logout } = useAuth();
   const { theme, toggleTheme, accent, setAccent, density, setDensity } = useDarkMode();
   const { lang, setLang, t } = useI18n();
@@ -117,6 +123,26 @@ function Header({ onOpenMenu }: { onOpenMenu?: () => void }) {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {notifications && (
+          <button
+            type="button"
+            onClick={notifications.onToggle}
+            disabled={!notifications.supported}
+            aria-pressed={notifications.enabled}
+            className={iconButton}
+            title={
+              !notifications.supported
+                ? t('header.notificationsUnsupported')
+                : notifications.enabled
+                  ? t('header.notificationsOn')
+                  : t('header.notificationsOff')
+            }
+            aria-label={t('header.notifications')}
+          >
+            {notifications.enabled ? <Bell className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
+          </button>
+        )}
 
         <button
           type="button"

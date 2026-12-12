@@ -1,5 +1,6 @@
 import { ReactNode, Suspense, lazy, useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useMessageNotifications } from '@/hooks/useMessageNotifications';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import ErrorBoundary from './ErrorBoundary';
@@ -23,6 +24,13 @@ function Layout({ children }: LayoutProps) {
   // not trigger an extra render pass.
   const [menuOpenedOnce, setMenuOpenedOnce] = useState(false);
   const menuMounted = menuOpen || menuOpenedOnce;
+
+  const navigate = useNavigate();
+  const messageNotifications = useMessageNotifications((instanceId, chat) => {
+    navigate(
+      `/manager/messages?instance=${encodeURIComponent(instanceId)}&chat=${encodeURIComponent(chat)}`
+    );
+  });
 
   const handleMenuOpenChange = (open: boolean) => {
     setMenuOpen(open);
@@ -52,7 +60,14 @@ function Layout({ children }: LayoutProps) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <ConnectionBanner />
-        <Header onOpenMenu={() => handleMenuOpenChange(true)} />
+        <Header
+          onOpenMenu={() => handleMenuOpenChange(true)}
+          notifications={{
+            enabled: messageNotifications.enabled,
+            supported: messageNotifications.supported,
+            onToggle: messageNotifications.toggle,
+          }}
+        />
         <main className="flex-1 overflow-y-auto">
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<PageSkeleton />}>{children || <Outlet />}</Suspense>
