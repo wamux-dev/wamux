@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Network, RefreshCw, Save, Trash2 } from "lucide-react";
 import { Button, ConfirmDialog } from "@/components/ui";
@@ -21,7 +22,7 @@ export default function ProxySection({
 }) {
   const { t } = useI18n();
   const [proxy, setProxy] = useState<ProxyConfig | null>(null);
-  const [proxyForm, setProxyForm] = useState<ProxyConfig>(emptyProxy);
+  const { register, getValues, reset, watch } = useForm<ProxyConfig>({ defaultValues: emptyProxy });
   const [proxyTest, setProxyTest] = useState<ProxyTestResult | null>(null);
   const [proxyBusy, setProxyBusy] = useState<null | "save" | "test" | "reconnect" | "delete">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -31,7 +32,7 @@ export default function ProxySection({
     const proxyData = await instancesApi.getProxy(instanceId).catch(() => null);
     setProxy(proxyData);
     if (proxyData) {
-      setProxyForm({
+      reset({
         protocol: proxyData.protocol || "http",
         host: proxyData.host || "",
         port: proxyData.port || "",
@@ -41,7 +42,9 @@ export default function ProxySection({
     }
   });
 
-  const proxyDirty = proxyFormDirty(proxyForm, proxy);
+  // watch() subscription drives the saved-vs-edited compare below.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const proxyDirty = proxyFormDirty(watch(), proxy);
   const unsavedLabel = t("instanceSettings.unsaved");
   useEffect(() => {
     onDirtyChange(proxyDirty);
@@ -52,6 +55,7 @@ export default function ProxySection({
 
   const handleSaveProxy = async () => {
     if (!instanceId) return;
+    const proxyForm = getValues();
     if (!proxyForm.host.trim() || !proxyForm.port.trim()) {
       toast.error(t('instanceSettings.toast.proxyHostPortRequired'));
       return;
@@ -61,7 +65,7 @@ export default function ProxySection({
       await instancesApi.setProxy(instanceId, proxyForm);
       const saved = await instancesApi.getProxy(instanceId);
       setProxy(saved);
-      setProxyForm({
+      reset({
         protocol: saved?.protocol || "http",
         host: saved?.host || "",
         port: saved?.port || "",
@@ -78,6 +82,7 @@ export default function ProxySection({
 
   const handleTestProxy = async () => {
     if (!instanceId) return;
+    const proxyForm = getValues();
     setProxyBusy("test");
     try {
       // With a host filled in, test what is in the form; otherwise test what is
@@ -115,7 +120,7 @@ export default function ProxySection({
     try {
       await instancesApi.deleteProxy(instanceId);
       setProxy(null);
-      setProxyForm(emptyProxy);
+      reset(emptyProxy);
       setProxyTest(null);
       toast.success(t('instanceSettings.toast.proxyRemoved'));
     } catch (e) {
@@ -157,10 +162,7 @@ export default function ProxySection({
                     {t('instanceSettings.proxy.protocol')}
                   </label>
                   <select
-                    value={proxyForm.protocol || "http"}
-                    onChange={(e) =>
-                      setProxyForm({ ...proxyForm, protocol: e.target.value })
-                    }
+                    {...register('protocol')}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="http">http</option>
@@ -175,10 +177,7 @@ export default function ProxySection({
                   <input
                     type="text"
                     placeholder={t('instanceSettings.proxy.hostPlaceholder')}
-                    value={proxyForm.host}
-                    onChange={(e) =>
-                      setProxyForm({ ...proxyForm, host: e.target.value })
-                    }
+                    {...register('host')}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
@@ -189,10 +188,7 @@ export default function ProxySection({
                   <input
                     type="text"
                     placeholder={t('instanceSettings.proxy.portPlaceholder')}
-                    value={proxyForm.port}
-                    onChange={(e) =>
-                      setProxyForm({ ...proxyForm, port: e.target.value })
-                    }
+                    {...register('port')}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
@@ -202,10 +198,7 @@ export default function ProxySection({
                   </label>
                   <input
                     type="text"
-                    value={proxyForm.username}
-                    onChange={(e) =>
-                      setProxyForm({ ...proxyForm, username: e.target.value })
-                    }
+                    {...register('username')}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
@@ -216,10 +209,7 @@ export default function ProxySection({
                   <input
                     type="password"
                     placeholder={proxy?.hasPassword ? t('instanceSettings.proxy.passwordUnchanged') : t('instanceSettings.proxy.passwordOptionalPlaceholder')}
-                    value={proxyForm.password}
-                    onChange={(e) =>
-                      setProxyForm({ ...proxyForm, password: e.target.value })
-                    }
+                    {...register('password')}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                   <p className="mt-1 text-xs text-muted-foreground">

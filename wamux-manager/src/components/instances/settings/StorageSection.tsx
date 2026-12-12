@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import * as instancesApi from "@/services/api/instances";
@@ -23,15 +24,20 @@ const EMPTY_S3_CONFIG: S3Config = {
 
 export default function StorageSection({ token }: { token: string }) {
   const { t } = useI18n();
-  const [s3Form, setS3Form] = useState<S3Config>(EMPTY_S3_CONFIG);
+  const { register, getValues, reset } = useForm<S3Config>({ defaultValues: EMPTY_S3_CONFIG });
+  const [secretKeySet, setSecretKeySet] = useState(false);
   const [s3Busy, setS3Busy] = useState<null | "save" | "test" | "delete">(null);
 
   useMountLoad(async () => {
     const config = await instancesApi.getS3Config(token).catch(() => null);
-    if (config) setS3Form({ ...EMPTY_S3_CONFIG, ...config, secretKey: "" });
+    if (config) {
+      reset({ ...EMPTY_S3_CONFIG, ...config, secretKey: "" });
+      setSecretKeySet(Boolean(config.secretKeySet));
+    }
   });
 
   const handleSaveS3 = async () => {
+    const s3Form = getValues();
     setS3Busy("save");
     try {
       const status = await instancesApi.setS3Config(token, {
@@ -39,7 +45,8 @@ export default function StorageSection({ token }: { token: string }) {
         // Empty means "keep the stored secret" on the backend.
         secretKey: s3Form.secretKey || undefined,
       });
-      setS3Form((form) => ({ ...form, ...status, secretKey: "" }));
+      reset({ ...s3Form, ...status, secretKey: "" });
+      setSecretKeySet(Boolean(status.secretKeySet));
       toast.success(t('instanceSettings.toast.s3Saved'));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('instanceSettings.toast.s3SaveError'));
@@ -51,7 +58,7 @@ export default function StorageSection({ token }: { token: string }) {
   const handleTestS3 = async () => {
     setS3Busy("test");
     try {
-      const result = await instancesApi.testS3Config(token, s3Form);
+      const result = await instancesApi.testS3Config(token, getValues());
       toast.success(t('instanceSettings.toast.s3TestOk', { bucket: result.bucket }));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('instanceSettings.toast.s3TestError'));
@@ -64,7 +71,8 @@ export default function StorageSection({ token }: { token: string }) {
     setS3Busy("delete");
     try {
       await instancesApi.deleteS3Config(token);
-      setS3Form(EMPTY_S3_CONFIG);
+      reset(EMPTY_S3_CONFIG);
+      setSecretKeySet(false);
       toast.success(t('instanceSettings.toast.s3Removed'));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('instanceSettings.toast.s3RemoveError'));
@@ -86,8 +94,7 @@ export default function StorageSection({ token }: { token: string }) {
               <label className="flex items-center gap-2 text-sm text-foreground">
                 <input
                   type="checkbox"
-                  checked={s3Form.enabled}
-                  onChange={(e) => setS3Form({ ...s3Form, enabled: e.target.checked })}
+                  {...register('enabled')}
                 />
                 {t('instanceSettings.s3.enabled')}
               </label>
@@ -96,8 +103,7 @@ export default function StorageSection({ token }: { token: string }) {
                   <span className="font-medium">{t('instanceSettings.s3.endpoint')}</span>
                   <input
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.endpoint}
-                    onChange={(e) => setS3Form({ ...s3Form, endpoint: e.target.value })}
+                    {...register('endpoint')}
                     placeholder="s3.amazonaws.com"
                   />
                 </label>
@@ -105,24 +111,21 @@ export default function StorageSection({ token }: { token: string }) {
                   <span className="font-medium">{t('instanceSettings.s3.bucket')}</span>
                   <input
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.bucket}
-                    onChange={(e) => setS3Form({ ...s3Form, bucket: e.target.value })}
+                    {...register('bucket')}
                   />
                 </label>
                 <label className="text-sm">
                   <span className="font-medium">{t('instanceSettings.s3.region')}</span>
                   <input
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.region || ""}
-                    onChange={(e) => setS3Form({ ...s3Form, region: e.target.value })}
+                    {...register('region')}
                   />
                 </label>
                 <label className="text-sm">
                   <span className="font-medium">{t('instanceSettings.s3.accessKey')}</span>
                   <input
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.accessKey}
-                    onChange={(e) => setS3Form({ ...s3Form, accessKey: e.target.value })}
+                    {...register('accessKey')}
                   />
                 </label>
                 <label className="text-sm">
@@ -130,19 +133,15 @@ export default function StorageSection({ token }: { token: string }) {
                   <input
                     type="password"
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.secretKey || ""}
-                    onChange={(e) => setS3Form({ ...s3Form, secretKey: e.target.value })}
-                    placeholder={s3Form.secretKeySet ? t('instanceSettings.s3.secretStored') : ''}
+                    {...register('secretKey')}
+                    placeholder={secretKeySet ? t('instanceSettings.s3.secretStored') : ''}
                   />
                 </label>
                 <label className="text-sm">
                   <span className="font-medium">{t('instanceSettings.s3.delivery')}</span>
                   <select
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.mediaDelivery || "base64"}
-                    onChange={(e) =>
-                      setS3Form({ ...s3Form, mediaDelivery: e.target.value as S3Config['mediaDelivery'] })
-                    }
+                    {...register('mediaDelivery')}
                   >
                     <option value="base64">base64</option>
                     <option value="s3">s3</option>
@@ -153,15 +152,13 @@ export default function StorageSection({ token }: { token: string }) {
                   <span className="font-medium">{t('instanceSettings.s3.publicUrl')}</span>
                   <input
                     className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    value={s3Form.publicUrl || ""}
-                    onChange={(e) => setS3Form({ ...s3Form, publicUrl: e.target.value })}
+                    {...register('publicUrl')}
                   />
                 </label>
                 <label className="flex items-center gap-2 self-end text-sm text-foreground">
                   <input
                     type="checkbox"
-                    checked={Boolean(s3Form.pathStyle)}
-                    onChange={(e) => setS3Form({ ...s3Form, pathStyle: e.target.checked })}
+                    {...register('pathStyle')}
                   />
                   {t('instanceSettings.s3.pathStyle')}
                 </label>
