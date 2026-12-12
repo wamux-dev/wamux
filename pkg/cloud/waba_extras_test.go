@@ -634,6 +634,34 @@ func TestParseCloudTimestampLogsMalformedValues(t *testing.T) {
 	}
 }
 
+func TestCloudReactionRowLinksTheTarget(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.react"}]}`,
+	}}
+	svc, inst, messages, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendReaction(context.Background(), inst, channel.ReactionMessage{
+		To: "5511888888888", MessageID: "wamid.target", Emoji: "👍",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// recordOutbound persists in a goroutine; poll briefly.
+	var row *message_model.Message
+	for range 40 {
+		if got, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.react"); err == nil && got != nil {
+			row = got
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if row == nil {
+		t.Fatal("reaction row: not found")
+	}
+	if row.MessageType != "reaction" || row.TextContent != "👍" || row.QuotedMessageID != "wamid.target" {
+		t.Fatalf("row = %+v, want reaction linked to wamid.target", row)
+	}
+}
+
 func TestUploadMediaSendsMessagingProductAndFileMime(t *testing.T) {
 	graph := &fakeGraph{answers: map[string]string{"POST /phone-1/media": `{"id":"media-1"}`}}
 	svc, _, _, _, _ := newWABAService(t, graph)

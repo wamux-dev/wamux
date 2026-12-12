@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/felipeestevanatto/wamux/pkg/config"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
@@ -67,6 +68,7 @@ type messageService struct {
 	messageRepository message_repository.MessageRepository
 	whatsmeowService  whatsmeow_service.WhatsmeowService
 	loggerWrapper     *logger_wrapper.LoggerManager
+	config            *config.Config
 }
 
 type ReactStruct struct {
@@ -304,6 +306,15 @@ func (m *messageService) React(data *ReactStruct, instance *instance_model.Insta
 		return nil, err
 	}
 
+	// Persist the reaction like outbound sends do, or history (and the
+	// manager's reaction chips) never see our own reactions: messages sent
+	// through this connection are not echoed back through processEvent.
+	own := types.EmptyJID
+	if client.Store != nil && client.Store.ID != nil {
+		own = *client.Store.ID
+	}
+	m.storeReactionRow(reactionHistoryRow(instance.Id, own, recipient, response.ID, msgId, reaction, time.Now()))
+
 	messageType := "ReactionMessage"
 
 	messageInfo := types.MessageInfo{
@@ -325,6 +336,36 @@ func (m *messageService) React(data *ReactStruct, instance *instance_model.Insta
 	}
 
 	return messageSent, nil
+}
+
+// reactionHistoryRow builds the history row for an outbound reaction:
+// type "reaction", emoji (or "" for a removal) as text, target in
+// QuotedMessageID — the shape the inbound path stores and readers aggregate.
+func reactionHistoryRow(instanceID string, own, recipient types.JID, envelopeID, targetID, emoji string, at time.Time) message_model.Message {
+	return message_model.Message{
+		MessageID:       envelopeID,
+		InstanceId:      instanceID,
+		Timestamp:       at.Format("2006-01-02 15:04:05"),
+		Status:          "Sent",
+		Source:          recipient.User,
+		ChatJid:         recipient.String(),
+		SenderJid:       own.String(),
+		MessageType:     "reaction",
+		TextContent:     emoji,
+		QuotedMessageID: targetID,
+		IsFromMe:        true,
+	}
+}
+
+// storeReactionRow persists an outbound reaction best-effort: the reaction
+// already reached WhatsApp, so a history failure must not fail the send.
+func (m *messageService) storeReactionRow(row message_model.Message) {
+	if m.messageRepository == nil || m.config == nil || !m.config.DatabaseSaveMessages {
+		return
+	}
+	if err := m.messageRepository.InsertMessage(row); err != nil && m.loggerWrapper != nil {
+		m.loggerWrapper.GetLogger(row.InstanceId).LogWarn("[%s] Failed to persist reaction %s: %v", row.InstanceId, row.MessageID, err)
+	}
 }
 
 // presenceAfterTransientOnline is the presence an instance must return to after
@@ -1494,11 +1535,13 @@ func NewMessageService(
 	messageRepository message_repository.MessageRepository,
 	whatsmeowService whatsmeow_service.WhatsmeowService,
 	loggerWrapper *logger_wrapper.LoggerManager,
+	cfg *config.Config,
 ) MessageService {
 	return &messageService{
 		clientPointer:     clientPointer,
 		messageRepository: messageRepository,
 		whatsmeowService:  whatsmeowService,
 		loggerWrapper:     loggerWrapper,
+		config:            cfg,
 	}
 }

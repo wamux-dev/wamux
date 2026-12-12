@@ -43,7 +43,7 @@ func (s *Service) sendInteractiveObject(ctx context.Context, instance *instance_
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", label, "", "", "", operationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", label, "", "", "", "", operationID)
 }
 
 // SendCarousel sends an interactive media carousel. Meta's rules: 2 to 10

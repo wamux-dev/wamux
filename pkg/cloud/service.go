@@ -543,7 +543,7 @@ func (s *Service) SendText(ctx context.Context, instance *instance_model.Instanc
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "text", msg.Body, "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "text", msg.Body, "", "", "", "", msg.OperationID)
 }
 
 // SendMedia sends a Cloud media message, uploading bytes first when needed.
@@ -594,7 +594,7 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 		if err != nil {
 			return channel.Result{}, s.sendError(err)
 		}
-		return s.recordOutbound(instance, c, resp, to, recipient, kind, msg.Caption, "", msg.MIME, msg.Filename, msg.OperationID)
+		return s.recordOutbound(instance, c, resp, to, recipient, kind, msg.Caption, "", msg.MIME, msg.Filename, "", msg.OperationID)
 	}
 	data := msg.Data
 	mime := msg.MIME
@@ -663,7 +663,7 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 			mediaURL = localmedia.URLPath(resp.MessageID())
 		}
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, kind, msg.Caption, mediaURL, mime, filename, msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, kind, msg.Caption, mediaURL, mime, filename, "", msg.OperationID)
 }
 
 // SendTemplate sends an approved template.
@@ -710,7 +710,7 @@ func (s *Service) SendTemplate(ctx context.Context, instance *instance_model.Ins
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "template", msg.Name, "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "template", msg.Name, "", "", "", "", msg.OperationID)
 }
 
 // SendLocation sends a Cloud location message.
@@ -746,7 +746,7 @@ func (s *Service) SendLocation(ctx context.Context, instance *instance_model.Ins
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "location", msg.Name, "", "", "", "")
+	return s.recordOutbound(instance, c, resp, to, recipient, "location", msg.Name, "", "", "", "", "")
 }
 
 // SendContact sends one or more Cloud contacts.
@@ -805,7 +805,7 @@ func (s *Service) SendContact(ctx context.Context, instance *instance_model.Inst
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "contact", "", "", "", "", "")
+	return s.recordOutbound(instance, c, resp, to, recipient, "contact", "", "", "", "", "", "")
 }
 
 // SendInteractive sends reply buttons or a list.
@@ -917,7 +917,7 @@ func (s *Service) SendInteractive(ctx context.Context, instance *instance_model.
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", msg.Body, "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", msg.Body, "", "", "", "", msg.OperationID)
 }
 
 // MarkRead marks a message as read, optionally with a typing indicator.
@@ -964,7 +964,7 @@ func (s *Service) SendReaction(ctx context.Context, instance *instance_model.Ins
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "reaction", msg.Emoji, "", "", "", "")
+	return s.recordOutbound(instance, c, resp, to, recipient, "reaction", msg.Emoji, "", "", "", msg.MessageID, "")
 }
 
 // sendPayload applies the per-phone budget and feeds the adaptive bucket with
@@ -1015,7 +1015,7 @@ func (s *Service) sendError(err error) error {
 	return &APIError{Status: http.StatusAccepted, Code: "cloud_send_outcome_unknown", Message: "the Cloud API outcome is unknown; do not retry blindly"}
 }
 
-func (s *Service) recordOutbound(instance *instance_model.Instance, c *cloud_model.Credentials, resp SendResponse, to, recipient, msgType, text, mediaURL, mime, filename, operationID string) (channel.Result, error) {
+func (s *Service) recordOutbound(instance *instance_model.Instance, c *cloud_model.Credentials, resp SendResponse, to, recipient, msgType, text, mediaURL, mime, filename, quotedID, operationID string) (channel.Result, error) {
 	id := resp.MessageID()
 	now := time.Now()
 	contactID := s.resolveContactID(instance.Id, to, recipient)
@@ -1034,7 +1034,8 @@ func (s *Service) recordOutbound(instance *instance_model.Instance, c *cloud_mod
 		MessageID: id, InstanceId: instance.Id,
 		Timestamp: now.Format("2006-01-02 15:04:05"), Status: "Sent", Source: digits(to),
 		ChatJid: chatJID, SenderJid: chatJID, MessageType: msgType, TextContent: text,
-		IsFromMe: true, Channel: "cloud", ContactID: contactID, MediaMimetype: mime,
+		QuotedMessageID: quotedID,
+		IsFromMe:        true, Channel: "cloud", ContactID: contactID, MediaMimetype: mime,
 		FileName: filename,
 	}
 	if mediaURL != "" {
@@ -1058,6 +1059,9 @@ func (s *Service) recordOutbound(instance *instance_model.Instance, c *cloud_mod
 				"channel": "cloud", "contactId": contactID, "bsuid": recipient, "waId": to,
 				"messageType": msgType, "text": text,
 			},
+		}
+		if quotedID != "" {
+			post["data"].(map[string]any)["originalMessageId"] = quotedID
 		}
 		if s.cfg == nil || s.cfg.WebhookIncludeToken {
 			post["instanceToken"] = instance.Token
@@ -1587,7 +1591,7 @@ func (s *Service) SendCTAURL(ctx context.Context, instance *instance_model.Insta
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", msg.Body, "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", msg.Body, "", "", "", "", msg.OperationID)
 }
 
 // SendProduct sends one product from a Meta catalog.
@@ -1636,7 +1640,7 @@ func (s *Service) SendProduct(ctx context.Context, instance *instance_model.Inst
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "product", "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "product", "", "", "", "", msg.OperationID)
 }
 
 // SendProductList sends a catalog-backed multiple-product message.
@@ -1701,7 +1705,7 @@ func (s *Service) SendProductList(ctx context.Context, instance *instance_model.
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "product_list", "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "product_list", "", "", "", "", msg.OperationID)
 }
 
 // SendCatalog opens a business catalog.
@@ -1740,7 +1744,7 @@ func (s *Service) SendCatalog(ctx context.Context, instance *instance_model.Inst
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "catalog", "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "catalog", "", "", "", "", msg.OperationID)
 }
 
 // SendContactRequest asks the recipient to share a contact.
@@ -1775,7 +1779,7 @@ func (s *Service) SendContactRequest(ctx context.Context, instance *instance_mod
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "contact_request", "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "contact_request", "", "", "", "", msg.OperationID)
 }
 
 // Deregister removes the instance's phone from Cloud API registration.
@@ -1922,7 +1926,7 @@ func (s *Service) SendFlow(ctx context.Context, instance *instance_model.Instanc
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
-	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "flow", "", "", "", msg.OperationID)
+	return s.recordOutbound(instance, c, resp, to, recipient, "interactive", "flow", "", "", "", "", msg.OperationID)
 }
 
 // SendGroupPayload is the core transport for the separate Groups program. It
