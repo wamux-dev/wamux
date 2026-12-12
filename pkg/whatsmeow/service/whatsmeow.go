@@ -2724,6 +2724,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// to point at, so the download is skipped entirely and the media is
 		// only forwarded to the webhook (the legacy default).
 		var storedMediaURL, storedMediaMimetype string
+		var storedAudioURL, storedAudioMimetype string
 		var storedLocalMedia bool
 		keepMedia := mycli.config.DatabaseSaveMessages || mycli.config.MediaLocalStore
 
@@ -2856,6 +2857,33 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					expectedSHA = sticker.FileSHA256
 					if err == nil {
 						err = verifyDownloadedMedia(data, mediaSize, expectedSHA)
+					}
+
+					// Sticker-with-sound: fetch the embedded clip too and
+					// keep it beside the sticker image. Local store only —
+					// object storage uploads the image as before, and the
+					// webhook proto still carries the audio references.
+					if err == nil {
+						if clip := sticker.GetAudioMessage(); clip != nil {
+							clipData, clipErr := mycli.downloadMedia(downloadCtx, clip)
+							if clipErr == nil {
+								clipErr = verifyDownloadedMedia(clipData, int64(clip.GetFileLength()), clip.FileSHA256)
+							}
+							switch {
+							case clipErr != nil:
+								mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Embedded sticker audio download failed - ID: %s: %v", mycli.userID, evt.Info.ID, clipErr)
+							case mycli.config.MediaLocalStore:
+								if saveErr := localmedia.SaveAudio(mycli.userID, evt.Info.ID, clipData); saveErr == nil {
+									storedAudioURL = localmedia.AudioURLPath(evt.Info.ID)
+									storedAudioMimetype = clip.GetMimetype()
+									if storedAudioMimetype == "" {
+										storedAudioMimetype = "audio/ogg"
+									}
+								} else if saveErr != localmedia.ErrNotConfigured {
+									mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to store sticker audio locally - ID: %s: %v", mycli.userID, evt.Info.ID, saveErr)
+								}
+							}
+						}
 					}
 
 					if err == nil {
@@ -3100,6 +3128,8 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				IsFromMe:        evt.Info.IsFromMe,
 				MediaUrl:        mediaURL,
 				MediaMimetype:   storedMediaMimetype,
+				AudioMediaUrl:   storedAudioURL,
+				AudioMimetype:   storedAudioMimetype,
 				FileName:        summary.FileName,
 				FileSize:        summary.FileSize,
 				IsForwarded:     summary.Forwarded,

@@ -5,7 +5,9 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/cloud/httperr"
 	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
 
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
@@ -711,6 +713,7 @@ func (m *messageHandler) SenderNames(ctx *gin.Context) {
 // @Tags Message
 // @Produce application/octet-stream
 // @Param messageId path string true "Message ID"
+// @Param audio query bool false "Serve the audio clip embedded in a sticker-with-sound instead of the sticker image"
 // @Success 200 {file} binary "Media bytes"
 // @Failure 404 {object} docmodels.ErrorResponse "Media not found"
 // @Router /chat/media/{messageId} [get]
@@ -726,6 +729,18 @@ func (m *messageHandler) ServeMedia(ctx *gin.Context) {
 		return
 	}
 
+	// ?audio=1 serves the clip embedded in a sticker-with-sound message
+	// instead of the sticker image stored under the same id.
+	if ctx.Query("audio") == "1" {
+		file, info, contentType, err := m.messageService.GetStoredAudioMedia(messageID, instance)
+		if err != nil {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "media not found"})
+			return
+		}
+		m.serveOpenedMedia(ctx, messageID, file, info, contentType)
+		return
+	}
+
 	m.serveStoredMedia(ctx, messageID, instance)
 }
 
@@ -735,6 +750,12 @@ func (m *messageHandler) serveStoredMedia(ctx *gin.Context, messageID string, in
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "media not found"})
 		return
 	}
+	m.serveOpenedMedia(ctx, messageID, file, info, contentType)
+}
+
+// serveOpenedMedia streams an already-opened stored attachment (image or
+// sticker audio), honouring Range for media players.
+func (m *messageHandler) serveOpenedMedia(ctx *gin.Context, messageID string, file *os.File, info fs.FileInfo, contentType string) {
 	defer file.Close()
 
 	// Cap what a single request may stream, so a bug or a hand-placed file cannot

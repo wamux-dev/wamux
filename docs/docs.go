@@ -628,6 +628,12 @@ const docTemplate = `{
                         "name": "messageId",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Serve the audio clip embedded in a sticker-with-sound instead of the sticker image",
+                        "name": "audio",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -15215,6 +15221,11 @@ const docTemplate = `{
         "github_com_felipeestevanatto_wamux_pkg_message_service.DownloadMediaStruct": {
             "type": "object",
             "properties": {
+                "audio": {
+                    "description": "Audio, on a sticker-with-sound message, downloads the embedded clip\ninstead of the sticker image.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "chat": {
                     "type": "string",
                     "example": "5511999999999@s.whatsapp.net"
@@ -16926,6 +16937,11 @@ const docTemplate = `{
         "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StickerStruct": {
             "type": "object",
             "properties": {
+                "audio": {
+                    "description": "Audio, when set, is a short clip (Ogg/Opus) played with the sticker:\na sticker-with-sound. WhatsApp Web instances only; the Cloud API has\nno equivalent and rejects it.",
+                    "type": "string",
+                    "example": "https://example.com/som.ogg"
+                },
                 "delay": {
                     "type": "integer",
                     "example": 1200

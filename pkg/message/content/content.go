@@ -70,6 +70,9 @@ func albumOf(msg *waE2E.Message) (string, int) {
 // unwrap returns the message inside the wrappers whatsmeow removes from received
 // messages. What we send is still wrapped when it is recorded.
 func unwrap(msg *waE2E.Message) *waE2E.Message {
+	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
+		return inner
+	}
 	if inner := msg.GetDocumentWithCaptionMessage().GetMessage(); inner != nil {
 		return inner
 	}

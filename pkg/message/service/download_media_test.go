@@ -50,11 +50,23 @@ func TestIsMediaGoneError(t *testing.T) {
 func TestMediaKeyOf(t *testing.T) {
 	key := []byte{1, 2, 3}
 	msg := &waE2E.Message{ImageMessage: &waE2E.ImageMessage{MediaKey: key}}
-	if got := mediaKeyOf(msg); string(got) != string(key) {
+	if got := mediaKeyOf(msg, false); string(got) != string(key) {
 		t.Fatalf("mediaKeyOf = %v, want %v", got, key)
 	}
-	if mediaKeyOf(&waE2E.Message{}) != nil {
+	if mediaKeyOf(&waE2E.Message{}, false) != nil {
 		t.Fatal("a message without media should return a nil key")
+	}
+	// A sticker-with-sound resolves to the embedded clip's key when audio
+	// is requested, and to the sticker's otherwise.
+	sound := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
+		MediaKey: []byte{9},
+		Audio:    &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{MediaKey: key}},
+	}}
+	if got := mediaKeyOf(sound, true); string(got) != string(key) {
+		t.Fatalf("sticker audio key = %v, want %v", got, key)
+	}
+	if got := mediaKeyOf(sound, false); len(got) != 1 || got[0] != 9 {
+		t.Fatalf("sticker key = %v, want [9]", got)
 	}
 }
 

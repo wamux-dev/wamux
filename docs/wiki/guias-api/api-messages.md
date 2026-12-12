@@ -375,8 +375,11 @@ Envia um sticker (figurinha) via URL.
 |-------|------|-------------|-----------|
 | `number` | string | ✅ Sim | Número do destinatário |
 | `sticker` | string | ✅ Sim | URL da imagem (convertida para WebP automaticamente) |
+| `audio` | string | ❌ Não | URL de um áudio curto (Ogg/Opus) para um sticker com som |
 
 **Nota**: O sistema converte automaticamente a imagem para o formato WebP (formato de sticker do WhatsApp).
+
+**Sticker com som**: informar `audio` envia a figurinha com um clipe embutido (envelope `audioStickerMessage`), que toca ao tocar na figurinha. Só instâncias WhatsApp Web; a Cloud API não tem equivalente e rejeita o campo. Ao receber um sticker com som, o histórico guarda o clipe separado da imagem: a linha traz `audio_media_url`/`audio_mimetype`, o clipe é servido em `GET /chat/media/{messageId}?audio=1` e também pode ser baixado via `POST /message/downloadmedia` com `"audio": true`.
 
 **Resposta de Sucesso (200)**:
 ```json

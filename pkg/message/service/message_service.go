@@ -55,6 +55,9 @@ type MessageService interface {
 	// GetStoredMedia opens a locally stored attachment for a message, scoped to
 	// the given instance. It also returns the stored content type.
 	GetStoredMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error)
+	// GetStoredAudioMedia opens the audio clip embedded in a
+	// sticker-with-sound message, scoped the same way.
+	GetStoredAudioMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error)
 	StoredMediaName(messageID string, instance *instance_model.Instance) string
 	GetMediaPreview(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, error)
 }
@@ -100,6 +103,9 @@ type MarkPlayedStruct struct {
 
 type DownloadMediaStruct struct {
 	Message *waE2E.Message `json:"message"`
+	// Audio, on a sticker-with-sound message, downloads the embedded clip
+	// instead of the sticker image.
+	Audio bool `json:"audio,omitempty" example:"false"`
 	// Optional message context. When the media is gone (403/404/410) and this is
 	// provided, the server asks the sender's phone to re-upload it (media retry)
 	// and the next request with the same `id` returns the refreshed bytes.
@@ -577,6 +583,13 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	case video != nil:
 		job = &mediaJob{"video", video, video.GetMimetype()}
 	case sticker != nil:
+		if data.Audio {
+			if clip := sticker.GetAudioMessage(); clip != nil {
+				job = &mediaJob{"sticker audio", clip, clip.GetMimetype()}
+				break
+			}
+			return nil, "", errors.New("sticker has no embedded audio")
+		}
 		job = &mediaJob{"sticker", sticker, sticker.GetMimetype()}
 	}
 
@@ -597,7 +610,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		// only report the failure.
 		if data.Id != "" && isMediaGoneError(err) {
 			if info := data.messageInfo(); info != nil {
-				if rerr := m.whatsmeowService.RequestMediaRetry(instance.Id, info, mediaKeyOf(msg), job.media); rerr == nil {
+				if rerr := m.whatsmeowService.RequestMediaRetry(instance.Id, info, mediaKeyOf(msg, data.Audio), job.media); rerr == nil {
 					return nil, "", fmt.Errorf("%s is no longer available; a media retry was requested, try again in a few seconds", job.label)
 				}
 			}
@@ -619,7 +632,8 @@ func isMediaGoneError(err error) bool {
 }
 
 // mediaKeyOf returns the media key of whichever media the message carries.
-func mediaKeyOf(msg *waE2E.Message) []byte {
+// With audio set on a sticker-with-sound, it is the embedded clip's key.
+func mediaKeyOf(msg *waE2E.Message, audio bool) []byte {
 	switch {
 	case msg.GetImageMessage() != nil:
 		return msg.GetImageMessage().GetMediaKey()
@@ -630,6 +644,11 @@ func mediaKeyOf(msg *waE2E.Message) []byte {
 	case msg.GetVideoMessage() != nil:
 		return msg.GetVideoMessage().GetMediaKey()
 	case msg.GetStickerMessage() != nil:
+		if audio {
+			if clip := msg.GetStickerMessage().GetAudioMessage(); clip != nil {
+				return clip.GetMediaKey()
+			}
+		}
 		return msg.GetStickerMessage().GetMediaKey()
 	}
 	return nil
@@ -1219,6 +1238,26 @@ func (m *messageService) GetStoredMedia(messageID string, instance *instance_mod
 		return nil, nil, "", err
 	}
 	return file, info, msg.MediaMimetype, nil
+}
+
+// GetStoredAudioMedia opens the audio clip embedded in a sticker-with-sound
+// message. Tenant-scoped exactly like GetStoredMedia.
+func (m *messageService) GetStoredAudioMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error) {
+	if instance == nil || messageID == "" || m.messageRepository == nil {
+		return nil, nil, "", errors.New("media not found")
+	}
+	msg, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, messageID)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if msg == nil {
+		return nil, nil, "", errors.New("media not found")
+	}
+	file, info, err := localmedia.OpenAudio(instance.Id, messageID)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return file, info, msg.AudioMimetype, nil
 }
 
 // GetMediaPreview returns a JPEG of a stored PDF's first page.

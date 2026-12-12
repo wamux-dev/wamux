@@ -1771,6 +1771,12 @@ definitions:
     type: object
   github_com_felipeestevanatto_wamux_pkg_message_service.DownloadMediaStruct:
     properties:
+      audio:
+        description: |-
+          Audio, on a sticker-with-sound message, downloads the embedded clip
+          instead of the sticker image.
+        example: false
+        type: boolean
       chat:
         example: 5511999999999@s.whatsapp.net
         type: string
@@ -3033,6 +3039,13 @@ definitions:
     type: object
   github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StickerStruct:
     properties:
+      audio:
+        description: |-
+          Audio, when set, is a short clip (Ogg/Opus) played with the sticker:
+          a sticker-with-sound. WhatsApp Web instances only; the Cloud API has
+          no equivalent and rejects it.
+        example: https://example.com/som.ogg
+        type: string
       delay:
         example: 1200
         type: integer
@@ -10889,6 +10902,11 @@ paths:
         name: messageId
         required: true
         type: string
+      - description: Serve the audio clip embedded in a sticker-with-sound instead
+          of the sticker image
+        in: query
+        name: audio
+        type: boolean
       produces:
       - application/octet-stream
       responses:

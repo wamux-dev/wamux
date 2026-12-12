@@ -52,10 +52,14 @@ type Message struct {
 	// the body or caption. MediaUrl/MediaMimetype are set when the media was
 	// stored (e.g. MinIO). QuotedMessageID references a replied-to/reacted-to
 	// message. IsFromMe distinguishes sent from received.
-	MessageType     string `json:"message_type"`
-	TextContent     string `json:"text_content" gorm:"type:text"`
-	MediaUrl        string `json:"media_url" gorm:"type:text"`
-	MediaMimetype   string `json:"media_mimetype"`
+	MessageType   string `json:"message_type"`
+	TextContent   string `json:"text_content" gorm:"type:text"`
+	MediaUrl      string `json:"media_url" gorm:"type:text"`
+	MediaMimetype string `json:"media_mimetype"`
+	// AudioMediaUrl/AudioMimetype point at the clip embedded in a
+	// sticker-with-sound message, stored separately from the sticker image.
+	AudioMediaUrl   string `json:"audio_media_url,omitempty" gorm:"column:audio_media_url;type:text;not null;default:''"`
+	AudioMimetype   string `json:"audio_mimetype,omitempty" gorm:"column:audio_mimetype;not null;default:''"`
 	QuotedMessageID string `json:"quoted_message_id"`
 	IsFromMe        bool   `json:"is_from_me"`
 

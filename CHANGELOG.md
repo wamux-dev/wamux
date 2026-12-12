@@ -40,6 +40,16 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Stickers with sound are sent and preserved.** `POST /send/sticker`
+  accepts an optional `audio` URL: the clip is uploaded as audio and
+  embedded in the sticker inside the `audioStickerMessage` envelope real
+  clients send (WhatsApp Web only; Cloud rejects it). Inbound sound
+  stickers now keep their clip — downloaded beside the sticker image,
+  pointed at by the new `audio_media_url`/`audio_mimetype` history fields
+  (migration 0039), served at `GET /chat/media/{id}?audio=1` and via
+  `POST /message/downloadmedia` with `"audio": true` — instead of silently
+  losing the sound. The webhook already carried `IsAudioSticker` and the
+  embedded `audioMessage` references.
 - **Manager: Kafka toggle and send pacing in instance settings.** The
   webhook/producers card gained the Kafka producer select (parity with
   RabbitMQ/NATS/WebSocket) and per-instance send delay/jitter inputs

@@ -227,6 +227,63 @@ func TestSendStickerKeepsAWebPUntouched(t *testing.T) {
 	}
 }
 
+func TestSendStickerWithSoundWrapsAudioStickerMessage(t *testing.T) {
+	h := newSendHarness(t)
+	webp := []byte("RIFF\x10\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00ANIM")
+	// Minimal WAV: the detector classifies RIFF/WAVE as audio.
+	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00"), make([]byte, 64)...)
+	server := mediaServer(t, map[string][]byte{"/s.webp": webp, "/s.wav": wav})
+
+	_, err := h.SendSticker(&StickerStruct{
+		Number: testNumber, Sticker: server.URL + "/s.webp", Audio: server.URL + "/s.wav", FormatJid: raw(),
+	}, h.instance)
+	if err != nil {
+		t.Fatalf("SendSticker with audio: %v", err)
+	}
+
+	if len(h.uploads) != 2 || h.uploads[0] != whatsmeow.MediaImage || h.uploads[1] != whatsmeow.MediaAudio {
+		t.Fatalf("uploads = %v, want [image audio]", h.uploads)
+	}
+	sent := h.only(t).msg
+	inner := sent.GetAudioStickerMessage().GetMessage()
+	if inner == nil {
+		t.Fatalf("message is not wrapped in audioStickerMessage: %+v", sent)
+	}
+	sticker := inner.GetStickerMessage()
+	if sticker == nil {
+		t.Fatalf("wrapped message has no stickerMessage: %+v", inner)
+	}
+	clip := sticker.GetAudioMessage()
+	if clip == nil {
+		t.Fatal("sticker has no embedded audioMessage")
+	}
+	if !strings.HasPrefix(clip.GetMimetype(), "audio/") {
+		t.Fatalf("clip mimetype = %q", clip.GetMimetype())
+	}
+	if sticker.Premium == nil || sticker.GetPremium() != 0 {
+		t.Fatalf("premium field = %v, want present 0 (as real clients send)", sticker.Premium)
+	}
+	if !sent.GetStickerMessage().GetIsAnimated() && !sticker.GetIsAnimated() {
+		t.Fatal("animated flag lost in wrapper")
+	}
+}
+
+func TestSendStickerRejectsNonAudioClip(t *testing.T) {
+	h := newSendHarness(t)
+	webp := []byte("RIFF\x10\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00ANIM")
+	server := mediaServer(t, map[string][]byte{"/s.webp": webp, "/not-audio.png": testPNG(t)})
+
+	_, err := h.SendSticker(&StickerStruct{
+		Number: testNumber, Sticker: server.URL + "/s.webp", Audio: server.URL + "/not-audio.png", FormatJid: raw(),
+	}, h.instance)
+	if err == nil || !strings.Contains(err.Error(), "audio") {
+		t.Fatalf("err = %v, want audio rejection", err)
+	}
+	if len(h.sent) != 0 {
+		t.Fatal("sent anyway")
+	}
+}
+
 func TestSendEvent(t *testing.T) {
 	h := newSendHarness(t)
 	var data EventStruct

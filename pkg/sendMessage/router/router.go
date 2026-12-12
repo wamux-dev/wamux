@@ -129,6 +129,11 @@ func (r *Router) SendSticker(data *send_service.StickerStruct, inst *instance_mo
 	if !isCloud(inst) {
 		return r.baileys.SendSticker(data, inst)
 	}
+	// Meta stickers are a bare WebP media id/link; there is no audio clip
+	// to embed, so a sound sticker is WhatsApp Web only.
+	if data.Audio != "" {
+		return nil, unsupported("send/sticker with audio")
+	}
 	res, err := r.cloud.SendMedia(context.Background(), inst, channel.MediaMessage{
 		To: data.Number, Kind: "sticker", URL: data.Sticker, ReplyTo: data.Quoted.MessageID,
 		OperationID: data.Id,

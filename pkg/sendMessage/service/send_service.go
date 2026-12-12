@@ -353,8 +353,12 @@ type PollStruct struct {
 }
 
 type StickerStruct struct {
-	Number       string       `json:"number" example:"5511999999999"`
-	Sticker      string       `json:"sticker" example:"https://example.com/figurinha.webp"`
+	Number  string `json:"number" example:"5511999999999"`
+	Sticker string `json:"sticker" example:"https://example.com/figurinha.webp"`
+	// Audio, when set, is a short clip (Ogg/Opus) played with the sticker:
+	// a sticker-with-sound. WhatsApp Web instances only; the Cloud API has
+	// no equivalent and rejects it.
+	Audio        string       `json:"audio,omitempty" example:"https://example.com/som.ogg"`
 	Id           string       `json:"id" example:"3EB0A1B2C3D4E5F6A7B8C9"`
 	Delay        int32        `json:"delay" example:"1200"`
 	MentionedJID []string     `json:"mentionedJid" example:"5511999999999@s.whatsapp.net"`
@@ -1609,6 +1613,24 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 	}
 	msg := &waE2E.Message{StickerMessage: stickerMsg}
 
+	// Sticker-with-sound: upload the clip as audio and embed it in the
+	// sticker, wrapped in the audioStickerMessage envelope (field 134)
+	// real clients send — a bare stickerMessage with an audio field is
+	// not played by them.
+	if strings.TrimSpace(data.Audio) != "" {
+		audioMsg, err := s.stickerAudioMessage(context.Background(), client, data.Audio)
+		if err != nil {
+			return nil, err
+		}
+		stickerMsg.Audio = &waE2E.StickerMessage_AudioMessage{AudioMessage: audioMsg}
+		stickerMsg.Premium = proto.Int32(0)
+		msg = &waE2E.Message{
+			AudioStickerMessage: &waE2E.FutureProofMessage{
+				Message: &waE2E.Message{StickerMessage: stickerMsg},
+			},
+		}
+	}
+
 	message, err := s.SendMessage(instance, msg, "StickerMessage", &SendDataStruct{
 		Id:           data.Id,
 		Number:       data.Number,
@@ -1623,6 +1645,71 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 	}
 
 	return message, nil
+}
+
+// stickerAudioMessage downloads and uploads a sticker's sound clip and
+// builds the embedded AudioMessage. WhatsApp's own clips are Ogg/Opus;
+// other audio/* types pass through with their detected MIME type, and the
+// bare "audio/ogg" is upgraded to the opus-qualified form clients send.
+func (s *sendService) stickerAudioMessage(ctx context.Context, client *whatsmeow.Client, rawURL string) (*waE2E.AudioMessage, error) {
+	raw, err := fetchStickerData(ctx, rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch sticker audio: %v", err)
+	}
+	detected, _ := mimetype.DetectReader(bytes.NewReader(raw))
+	mime := detected.String()
+	if !strings.HasPrefix(mime, "audio/") {
+		return nil, fmt.Errorf("sticker audio must be an audio file, got '%s'", mime)
+	}
+	if mime == "audio/ogg" {
+		mime = "audio/ogg; codecs=opus"
+	}
+	uploaded, err := s.upload(ctx, client, raw, whatsmeow.MediaAudio)
+	if err != nil {
+		return nil, fmt.Errorf("failed to upload sticker audio: %v", err)
+	}
+	audio := &waE2E.AudioMessage{
+		URL:           proto.String(uploaded.URL),
+		DirectPath:    proto.String(uploaded.DirectPath),
+		MediaKey:      uploaded.MediaKey,
+		Mimetype:      proto.String(mime),
+		FileEncSHA256: uploaded.FileEncSHA256,
+		FileSHA256:    uploaded.FileSHA256,
+		FileLength:    proto.Uint64(uint64(len(raw))),
+	}
+	if seconds := probeAudioSeconds(raw); seconds > 0 {
+		audio.Seconds = proto.Uint32(seconds)
+	}
+	return audio, nil
+}
+
+// probeAudioSeconds returns the clip duration in whole seconds via ffprobe,
+// or 0 when ffprobe is unavailable or the probe fails (clients still play
+// the clip; the value is display metadata).
+func probeAudioSeconds(data []byte) uint32 {
+	if ffprobeBin == "" {
+		return 0
+	}
+	var seconds float64
+	err := withTempBytes("wamux-probe-audio-*", data, func(path string) error {
+		cmd, cancel := mediaCommand(mediaThumbnailTimeout, ffprobeBin,
+			"-v", "error",
+			"-show_entries", "format=duration",
+			"-of", "default=noprint_wrappers=1:nokey=1",
+			path,
+		)
+		defer cancel()
+		out, err := cmd.Output()
+		if err != nil {
+			return err
+		}
+		seconds, _ = strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+		return nil
+	})
+	if err != nil || seconds <= 0 {
+		return 0
+	}
+	return uint32(seconds + 0.5)
 }
 
 func (s *sendService) SendLocation(data *LocationStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
@@ -2364,6 +2451,9 @@ func contextInfoFor(msg *waE2E.Message, messageType string) *waE2E.ContextInfo {
 	if msg == nil {
 		return nil
 	}
+	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
+		return contextInfoFor(inner, messageType)
+	}
 	switch messageType {
 	case "ExtendedTextMessage":
 		return msg.GetExtendedTextMessage().GetContextInfo()
@@ -2694,6 +2784,9 @@ func (s *sendService) SendList(data *ListStruct, instance *instance_model.Instan
 // paths in SendMessage share; contextInfoFor (ephemeral stamping) keeps its
 // own unwrapping, which also handles the ViewOnce container.
 func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.ContextInfo, known bool) {
+	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
+		return contextInfoSlot(inner, messageType)
+	}
 	switch messageType {
 	case "ExtendedTextMessage":
 		if m := msg.GetExtendedTextMessage(); m != nil {
@@ -3835,6 +3928,9 @@ func detectMessageMimetype(msg *waE2E.Message) string {
 	}
 	// A document with a caption is sent wrapped.
 	if inner := msg.GetDocumentWithCaptionMessage().GetMessage(); inner != nil {
+		msg = inner
+	}
+	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
 		msg = inner
 	}
 	switch {

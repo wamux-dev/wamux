@@ -990,6 +990,19 @@ var steps = []migration{
 			`CREATE INDEX IF NOT EXISTS idx_send_outbox_instance ON send_outbox (instance_id, created_at DESC)`,
 		},
 	},
+	{
+		// Sticker-with-sound: the clip embedded in a sticker message is
+		// stored and pointed at separately from the sticker image.
+		Name: "0039_message_sticker_audio",
+		Postgres: []string{
+			`ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_media_url TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_mimetype TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE messages ADD COLUMN audio_media_url TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE messages ADD COLUMN audio_mimetype TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 const createMigrationsTable = `
