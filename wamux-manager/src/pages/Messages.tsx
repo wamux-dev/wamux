@@ -356,7 +356,34 @@ export default function Messages() {
     return applyEdits(sorted);
   }, [threadQuery.data]);
 
-  const ordered = useMemo(() => [...messages].reverse(), [messages]);
+  // Reactions render as chips on their target bubble, not as thread rows.
+  // Latest per sender wins (walk oldest first); an empty emoji clears.
+  const reactionsByTarget = useMemo(() => {
+    const byTarget = new Map<string, Map<string, string>>();
+    for (const m of [...messages].reverse()) {
+      if (m.message_type !== 'reaction' || !m.quoted_message_id) continue;
+      const sender = m.is_from_me ? 'me' : m.sender_jid || m.source;
+      let perSender = byTarget.get(m.quoted_message_id);
+      if (!perSender) {
+        perSender = new Map();
+        byTarget.set(m.quoted_message_id, perSender);
+      }
+      const emoji = m.text_content.trim();
+      if (!emoji || emoji === 'remove') perSender.delete(sender);
+      else perSender.set(sender, emoji);
+    }
+    const out = new Map<string, { emojis: string[]; mine?: string }>();
+    for (const [target, perSender] of byTarget) {
+      if (perSender.size === 0) continue;
+      out.set(target, { emojis: [...new Set(perSender.values())], mine: perSender.get('me') });
+    }
+    return out;
+  }, [messages]);
+
+  const ordered = useMemo(
+    () => [...messages].reverse().filter((m) => m.message_type !== 'reaction'),
+    [messages]
+  );
   const hasMore = Boolean(threadQuery.hasNextPage);
   const messagesLoading = threadQuery.isLoading;
   const olderLoading = threadQuery.isFetchingNextPage;
@@ -681,6 +708,31 @@ export default function Messages() {
       }
     } catch {
       // The mutation shows the error toast and restores the optimistic cache.
+    }
+  };
+
+  const handleReact = async (message: HistoryMessage, reaction: string) => {
+    if (!token || !selectedChat) return;
+    try {
+      await messagesApi.reactToMessage(token, {
+        // Cloud rows can key the chat by BSUID ("bsuid:US.…"); the react
+        // endpoint wants the bare recipient there.
+        number: message.chat_jid.startsWith('bsuid:')
+          ? message.chat_jid.slice('bsuid:'.length)
+          : message.chat_jid,
+        id: message.message_id,
+        reaction,
+        fromMe: message.is_from_me,
+        participant:
+          !message.is_from_me && message.chat_jid.endsWith('@g.us')
+            ? message.sender_jid
+            : undefined,
+      });
+      await refreshNewestPage(instanceId, selectedChat, token);
+    } catch (error) {
+      toast.error(
+        (error as { message?: string })?.message || t('messages.errorSend')
+      );
     }
   };
 
@@ -1323,6 +1375,9 @@ export default function Messages() {
                                 quotedMessage={quoted}
                                 highlighted={item.message_id === jumpTarget}
                                 onOpenMedia={openMedia}
+                                reactions={reactionsByTarget.get(item.message_id)?.emojis}
+                                myReaction={reactionsByTarget.get(item.message_id)?.mine}
+                                onReact={(emoji) => void handleReact(item, emoji)}
                               />
                             );
                           })}

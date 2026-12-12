@@ -120,6 +120,28 @@ export const getSenderNames = async (
 /**
  * Send a text message. POST /send/text
  */
+/**
+ * React to (or remove the reaction from) a message. POST /message/react.
+ * An empty reaction removes the existing one.
+ */
+export const reactToMessage = async (
+  instanceToken: string,
+  payload: {
+    number: string;
+    id: string;
+    reaction: string;
+    fromMe?: boolean;
+    participant?: string;
+  }
+): Promise<unknown> => {
+  const response = await apiClient.post<{ message: string; data: unknown }>(
+    '/message/react',
+    payload,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
 export const sendText = async (
   instanceToken: string,
   payload: { number: string; text: string }

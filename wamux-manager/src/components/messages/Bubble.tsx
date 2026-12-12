@@ -1,5 +1,5 @@
-import { Fragment } from 'react';
-import { AlertCircle, Check, CheckCheck, Forward, Maximize2 } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { AlertCircle, Check, CheckCheck, Forward, Maximize2, Smile } from 'lucide-react';
 
 import FileCard from '@/components/messages/FileCard';
 import { useI18n } from '@/i18n/I18nContext';
@@ -142,6 +142,8 @@ function MediaContent({
   return null;
 }
 
+const REACTION_CHOICES = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
 export default function Bubble({
   message,
   token,
@@ -151,6 +153,9 @@ export default function Bubble({
   quotedMessage,
   highlighted = false,
   onOpenMedia,
+  reactions,
+  myReaction,
+  onReact,
 }: {
   message: HistoryMessage;
   token: string;
@@ -160,6 +165,11 @@ export default function Bubble({
   quotedMessage?: HistoryMessage;
   highlighted?: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
+  /** Distinct active reaction emojis on this message (from reaction rows). */
+  reactions?: string[];
+  /** My own active reaction, if any — picking it again removes it. */
+  myReaction?: string;
+  onReact?: (emoji: string) => void;
 }) {
   const { t, locale } = useI18n();
   const mine = message.is_from_me;
@@ -176,17 +186,64 @@ export default function Bubble({
     t('messages.unknownSender');
   const caption = captionOf(message);
   const hasBody = Boolean(caption) || isMedia;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickReaction = (emoji: string) => {
+    setPickerOpen(false);
+    onReact?.(emoji === myReaction ? '' : emoji);
+  };
 
   return (
     <div
       data-message-id={message.message_id}
-      className={`density-gap mb-3 flex last:mb-0 ${mine ? 'justify-end' : 'justify-start'}`}
+      className={`density-gap group mb-3 flex last:mb-0 ${mine ? 'justify-end' : 'justify-start'}`}
     >
       <div
-        className={`density-pad max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
+        className={`density-pad relative max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
           mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
         } ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
       >
+        {onReact && (
+          <>
+            {pickerOpen && (
+              <button
+                type="button"
+                aria-label={t('messages.react')}
+                className="fixed inset-0 z-20 cursor-default"
+                onClick={() => setPickerOpen(false)}
+              />
+            )}
+            <button
+              type="button"
+              data-testid="reaction-toggle"
+              onClick={() => setPickerOpen((open) => !open)}
+              title={t('messages.react')}
+              aria-label={t('messages.react')}
+              aria-expanded={pickerOpen}
+              className={`absolute -top-2.5 z-30 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 ${mine ? '-right-2' : '-left-2'} ${pickerOpen ? 'opacity-100' : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100'}`}
+            >
+              <Smile className="h-3.5 w-3.5" />
+            </button>
+            {pickerOpen && (
+              <div
+                className={`absolute -top-10 z-30 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 shadow-md ${mine ? 'right-0' : 'left-0'}`}
+              >
+                {REACTION_CHOICES.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => pickReaction(emoji)}
+                    title={emoji === myReaction ? t('messages.removeReaction') : t('messages.react')}
+                    aria-label={emoji}
+                    className={`rounded-full px-1.5 py-0.5 text-base leading-none transition-transform hover:scale-125 ${emoji === myReaction ? 'bg-primary/20 ring-1 ring-primary' : ''}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
         {showSender && !mine && (
           <p className={`mb-0.5 text-[11px] font-semibold ${senderColor(label)}`}>
             {label}
@@ -249,6 +306,19 @@ export default function Bubble({
               : `[${message.message_type || t('messages.unsupportedMessage')}]`}
           </p>
         ) : null}
+
+        {reactions && reactions.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {reactions.map((emoji) => (
+              <span
+                key={emoji}
+                className="rounded-full border border-border/60 bg-background/70 px-1.5 text-xs leading-5"
+              >
+                {emoji}
+              </span>
+            ))}
+          </div>
+        )}
 
         <span
           className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${

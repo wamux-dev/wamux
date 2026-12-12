@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { mountUI, type MountedUI } from '@/test/render';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
 import type { HistoryMessage } from '@/types/messages';
@@ -69,5 +69,48 @@ describe('Bubble sticker with sound', () => {
 
     expect(document.querySelector('img')).toBeTruthy();
     expect(document.querySelector('audio')).toBeNull();
+  });
+
+  it('shows reaction chips and sends the picked emoji (again to remove)', async () => {
+    const onReact = vi.fn();
+    await act(async () => {
+      ui.render(
+        <I18nProvider>
+          <Bubble
+            message={stickerMessage({})}
+            token="tok"
+            mediaLocal
+            showSender={false}
+            reactions={['👍', '❤️']}
+            myReaction="👍"
+            onReact={onReact}
+          />
+        </I18nProvider>
+      );
+    });
+
+    expect(document.body.textContent).toContain('👍');
+    expect(document.body.textContent).toContain('❤️');
+
+    const toggle = document.querySelector<HTMLButtonElement>('[data-testid="reaction-toggle"]');
+    expect(toggle).toBeTruthy();
+    await act(async () => {
+      toggle?.click();
+    });
+
+    const heart = [...document.querySelectorAll('button')].find((b) => b.textContent === '❤️');
+    await act(async () => {
+      heart?.click();
+    });
+    expect(onReact).toHaveBeenCalledWith('❤️');
+
+    await act(async () => {
+      toggle?.click();
+    });
+    const thumbsUp = [...document.querySelectorAll('button')].find((b) => b.textContent === '👍');
+    await act(async () => {
+      thumbsUp?.click();
+    });
+    expect(onReact).toHaveBeenCalledWith('');
   });
 });

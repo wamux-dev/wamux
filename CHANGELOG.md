@@ -40,6 +40,17 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Manager: message reactions.** Bubbles gained a hover react button with
+  a preset emoji picker (picking your current emoji again removes it), and
+  incoming reactions render as chips on the reacted message instead of
+  thread rows of their own.
+- **Manager appearance preferences.** The header gained an appearance menu:
+  accent color presets (green/blue/violet/amber, token-driven so bubbles,
+  charts and sidebar follow) and a comfortable/compact density toggle for
+  chat bubbles and settings cards, both persisted and applied pre-paint.
+  Also: Inter is now actually loaded (self-hosted variable font instead of
+  per-OS fallbacks), the dashboard connection chart uses theme tokens, and
+  message bubbles get more vertical breathing room.
 - **Manager plays sticker-with-sound clips.** Sound stickers render their
   embedded audio with inline playback controls under the sticker image.
 - **Stickers with sound are sent and preserved.** `POST /send/sticker`
