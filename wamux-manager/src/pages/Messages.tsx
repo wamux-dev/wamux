@@ -28,10 +28,13 @@ import {
   MessageSquarePlus,
   Mic,
   Paperclip,
+  Pause,
   Pin,
+  Play,
   RefreshCw,
   Search,
   SendHorizontal,
+  Trash2,
   Wifi,
   WifiOff,
   X,
@@ -43,6 +46,7 @@ import { Button, Input, Skeleton } from '@/components/ui';
 import NewChatDialog from '@/components/messages/NewChatDialog';
 import MediaViewer from '@/components/messages/MediaViewer';
 import Bubble from '@/components/messages/Bubble';
+import VoiceWaveform from '@/components/messages/VoiceWaveform';
 import ChatAvatar from '@/components/messages/ChatAvatar';
 import FeatureNotice from '@/components/messages/FeatureNotice';
 import TestMessageModal from '@/components/instances/TestMessageModal';
@@ -164,6 +168,54 @@ export default function Messages() {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const voice = useVoiceRecorder();
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  // The paused take's preview URL lives exactly as long as its blob.
+  const previewUrl = useMemo(
+    () => (voice.previewBlob ? URL.createObjectURL(voice.previewBlob) : null),
+    [voice.previewBlob]
+  );
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+  // Playback state resets whenever the previewed blob changes (render-phase
+  // reset, like useMediaSrc's key change).
+  const [previewUi, setPreviewUi] = useState<{
+    blob: Blob | null;
+    playing: boolean;
+    progress: number;
+  }>({ blob: null, playing: false, progress: 0 });
+  if (previewUi.blob !== voice.previewBlob) {
+    setPreviewUi({ blob: voice.previewBlob, playing: false, progress: 0 });
+  }
+  const previewPlaying = previewUi.playing;
+  const previewProgress = previewUi.progress;
+
+  const togglePreview = () => {
+    const audio = previewAudioRef.current;
+    if (!audio) return;
+    if (previewPlaying) audio.pause();
+    else void audio.play().catch(() => undefined);
+  };
+
+  const seekPreview = (fraction: number) => {
+    const audio = previewAudioRef.current;
+    if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = fraction * audio.duration;
+      setPreviewUi((prev) => ({ ...prev, progress: fraction }));
+    }
+  };
+
+  const resumeVoiceNote = () => {
+    previewAudioRef.current?.pause();
+    voice.resume();
+  };
+
+  const deleteVoiceNote = () => {
+    previewAudioRef.current?.pause();
+    voice.cancel();
+  };
   const [mobileThread, setMobileThread] = useState(false);
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -723,6 +775,7 @@ export default function Messages() {
   };
 
   const sendVoiceNote = async () => {
+    previewAudioRef.current?.pause();
     const recording = await voice.stop();
     if (!recording || !token || !selectedChat || sending) return;
     const ext = recording.mimeType.includes('ogg')
@@ -1505,27 +1558,69 @@ export default function Messages() {
               )}
 
               <div className="flex shrink-0 items-end gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                {voice.recording ? (
+                {voice.status !== 'idle' ? (
                   <>
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500"
-                      aria-hidden
-                    />
-                    <span className="font-mono text-sm tabular-nums" data-testid="voice-timer">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={deleteVoiceNote}
+                      title={t('messages.voiceDelete')}
+                      aria-label={t('messages.voiceDelete')}
+                    >
+                      <Trash2 />
+                    </Button>
+                    {voice.status === 'recording' ? (
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500"
+                        aria-hidden
+                      />
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={togglePreview}
+                        disabled={!previewUrl}
+                        title={previewPlaying ? t('messages.voicePausePreview') : t('messages.voicePlayPreview')}
+                        aria-label={previewPlaying ? t('messages.voicePausePreview') : t('messages.voicePlayPreview')}
+                      >
+                        {previewPlaying ? <Pause /> : <Play />}
+                      </Button>
+                    )}
+                    <span className="shrink-0 font-mono text-sm tabular-nums" data-testid="voice-timer">
                       {`${Math.floor(voice.seconds / 60)}:${String(voice.seconds % 60).padStart(2, '0')}`}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                      {t('messages.voiceRecording')}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => voice.cancel()}
-                      title={t('messages.voiceCancel')}
-                      aria-label={t('messages.voiceCancel')}
-                    >
-                      <X />
-                    </Button>
+                    {voice.status === 'recording' ? (
+                      <>
+                        <VoiceWaveform levels={voice.levels} label={t('messages.voiceRecording')} />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => voice.pause()}
+                          title={t('messages.voicePause')}
+                          aria-label={t('messages.voicePause')}
+                        >
+                          <Pause />
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <VoiceWaveform
+                          levels={voice.levels}
+                          progress={previewProgress}
+                          onSeek={seekPreview}
+                          label={t('messages.voicePlayPreview')}
+                        />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={resumeVoiceNote}
+                          title={t('messages.voiceContinue')}
+                          aria-label={t('messages.voiceContinue')}
+                        >
+                          <Mic />
+                        </Button>
+                      </>
+                    )}
                     <Button
                       onClick={() => void sendVoiceNote()}
                       disabled={sending}
@@ -1534,6 +1629,28 @@ export default function Messages() {
                     >
                       {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
                     </Button>
+                    {previewUrl && (
+                      <audio
+                        ref={previewAudioRef}
+                        src={previewUrl}
+                        preload="metadata"
+                        className="hidden"
+                        onPlay={() => setPreviewUi((prev) => ({ ...prev, playing: true }))}
+                        onPause={() => setPreviewUi((prev) => ({ ...prev, playing: false }))}
+                        onEnded={() =>
+                          setPreviewUi((prev) => ({ ...prev, playing: false, progress: 0 }))
+                        }
+                        onTimeUpdate={(e) => {
+                          const el = e.currentTarget;
+                          if (Number.isFinite(el.duration) && el.duration > 0) {
+                            const progress = el.currentTime / el.duration;
+                            setPreviewUi((prev) =>
+                              prev.progress === progress ? prev : { ...prev, progress }
+                            );
+                          }
+                        }}
+                      />
+                    )}
                   </>
                 ) : (
                   <>

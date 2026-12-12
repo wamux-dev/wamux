@@ -9,8 +9,11 @@ interface FakeRecorder {
   state: string;
   ondataavailable: ((event: { data: Blob }) => void) | null;
   onstop: (() => void) | null;
-  start: () => void;
+  start: (timeslice?: number) => void;
   stop: () => void;
+  pause: () => void;
+  resume: () => void;
+  requestData: () => void;
 }
 
 let recorders: FakeRecorder[] = [];
@@ -39,6 +42,16 @@ class FakeMediaRecorder implements FakeRecorder {
     this.state = 'inactive';
     this.onstop?.();
   }
+
+  pause() {
+    this.state = 'paused';
+  }
+
+  resume() {
+    this.state = 'recording';
+  }
+
+  requestData() {}
 }
 
 function Probe({ onReady }: { onReady: (api: ReturnType<typeof useVoiceRecorder>) => void }) {
@@ -48,6 +61,8 @@ function Probe({ onReady }: { onReady: (api: ReturnType<typeof useVoiceRecorder>
     <div>
       <span data-testid="recording">{String(api.recording)}</span>
       <span data-testid="supported">{String(api.supported)}</span>
+      <span data-testid="status">{api.status}</span>
+      <span data-testid="preview">{api.previewBlob ? api.previewBlob.size : -1}</span>
     </div>
   );
 }
@@ -134,5 +149,46 @@ describe('useVoiceRecorder', () => {
     expect(document.querySelector('[data-testid="recording"]')?.textContent).toBe('false');
     expect(trackStop).toHaveBeenCalled();
     expect(await api.stop()).toBeNull();
+  });
+
+  it('pauses with a preview snapshot, resumes, and stop-from-paused keeps every chunk', async () => {
+    await render();
+    await act(async () => {
+      await api.start();
+    });
+    const recorder = recorders[0];
+    act(() => {
+      recorder.ondataavailable?.({ data: new Blob(['abc']) });
+    });
+
+    await act(async () => {
+      api.pause();
+    });
+    expect(document.querySelector('[data-testid="status"]')?.textContent).toBe('paused');
+    // Preview holds exactly what was recorded before the pause.
+    expect(document.querySelector('[data-testid="preview"]')?.textContent).toBe('3');
+
+    await act(async () => {
+      api.resume();
+    });
+    expect(document.querySelector('[data-testid="status"]')?.textContent).toBe('recording');
+    expect(document.querySelector('[data-testid="preview"]')?.textContent).toBe('-1');
+    act(() => {
+      recorder.ondataavailable?.({ data: new Blob(['de']) });
+    });
+
+    // Pause again and stop from paused: both chunks survive. The snapshot
+    // taken at the second pause must not leak into later writes.
+    await act(async () => {
+      api.pause();
+    });
+    expect(document.querySelector('[data-testid="preview"]')?.textContent).toBe('5');
+
+    const box: { value: VoiceRecording | null } = { value: null };
+    await act(async () => {
+      box.value = await api.stop();
+    });
+    expect(box.value?.blob.size).toBe(5);
+    expect(document.querySelector('[data-testid="status"]')?.textContent).toBe('idle');
   });
 });

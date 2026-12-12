@@ -43,7 +43,10 @@
 - **Manager: voice-note recording.** The composer gained a microphone
   button (replacing send while the draft is empty, WhatsApp-style) with a
   recording bar — live timer, cancel, send — that uploads the clip through
-  the existing audio send path.
+  the existing audio send path. Recording now behaves like WhatsApp's: a
+  live waveform while talking, pause to preview what was recorded (with
+  seekable playback), resume to continue the same take, or trash to
+  discard it; the timer excludes paused time.
 - **Manager: message reactions.** Bubbles gained a hover react button with
   a preset emoji picker (picking your current emoji again removes it), and
   incoming reactions render as chips on the reacted message instead of
