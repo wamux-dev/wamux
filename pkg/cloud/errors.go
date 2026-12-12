@@ -37,6 +37,18 @@ func MapGraphError(err error) *APIError {
 	if ge.TraceID != "" {
 		details["fbtraceId"] = ge.TraceID
 	}
+	// Meta's own wording rides along in details: the mapped messages above
+	// are generic, and the specific reason (which template, which limit)
+	// is only in Meta's text.
+	if ge.Message != "" {
+		details["metaMessage"] = ge.Message
+	}
+	if ge.Details != "" {
+		details["metaDetails"] = ge.Details
+	}
+	if ge.UserMsg != "" {
+		details["metaUserMsg"] = ge.UserMsg
+	}
 	switch ge.Code {
 	case 10, 200:
 		return &APIError{Status: http.StatusForbidden, Code: "cloud_permission_denied", Message: "the Meta app lacks permission for this Business Management operation", Details: details}

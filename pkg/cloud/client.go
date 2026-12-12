@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"strconv"
 	"strings"
@@ -51,7 +52,16 @@ func (e *GraphError) Error() string {
 }
 
 func (e *GraphError) IsRetryable() bool {
-	return e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= 500
+	if e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= 500 {
+		return true
+	}
+	// Meta also reports retryable failures with HTTP 400 and a rate-limit
+	// code; the idempotent retry loop should honour those too.
+	switch e.Code {
+	case 2, 4, 17, 613, 80007, 130429, 131048:
+		return true
+	}
+	return false
 }
 
 // Client is the Graph HTTP boundary. Every method takes an explicit access
@@ -154,15 +164,23 @@ func (c *Client) send(ctx context.Context, token, phoneNumberID, endpoint string
 	return out, err
 }
 
-// UploadMedia uploads bytes and returns the media id.
+// UploadMedia uploads bytes and returns the media id. Meta requires the
+// messaging_product field and a file part whose Content-Type is the media
+// MIME type; CreateFormFile would label the part application/octet-stream.
 func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, data []byte, mime, filename string) (string, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	fw, err := w.CreateFormFile("file", filename)
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, filename))
+	header.Set("Content-Type", mime)
+	fw, err := w.CreatePart(header)
 	if err != nil {
 		return "", err
 	}
 	if _, err := fw.Write(data); err != nil {
+		return "", err
+	}
+	if err := w.WriteField("messaging_product", "whatsapp"); err != nil {
 		return "", err
 	}
 	if err := w.WriteField("type", mime); err != nil {
@@ -293,11 +311,20 @@ func (c *Client) UpdateTemplate(ctx context.Context, token, templateID string, p
 	return out, err
 }
 
+// DeleteTemplate deletes every language of a template name on the WABA.
 func (c *Client) DeleteTemplate(ctx context.Context, token, wabaID, name string) error {
 	q := url.Values{}
 	q.Set("name", name)
 	var out map[string]any
 	return c.doJSON(ctx, token, http.MethodDelete, wabaID+"/message_templates?"+q.Encode(), nil, &out, true)
+}
+
+// DeleteTemplateByID deletes exactly one template by its hsm id. Prefer this
+// when the local row knows the id: the name-based delete removes all
+// languages, which surprises a name+language delete.
+func (c *Client) DeleteTemplateByID(ctx context.Context, token, templateID string) error {
+	var out map[string]any
+	return c.doJSON(ctx, token, http.MethodDelete, templateID, nil, &out, true)
 }
 
 func (c *Client) doJSON(ctx context.Context, token, method, path string, payload any, out any, idempotent bool) error {

@@ -40,6 +40,13 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Cloud API media upload now sends the fields Meta requires.**
+  `messaging_product=whatsapp` was missing and the file part was labelled
+  `application/octet-stream` instead of the media MIME type. Template
+  deletion by name+language deletes by hsm id when the synced row knows it
+  (the name-based delete removes every language). Graph rate-limit codes
+  that arrive on HTTP 400 (131048 etc.) are now retryable for idempotent
+  calls, and mapped errors carry Meta's own message/details in `details`.
 - **Cloud API: failed statuses are no longer dropped with their batch.**
   Meta sends `error_data` as an object (`{"details": ...}`) on failed
   delivery statuses; it was typed as a string, so the whole webhook change

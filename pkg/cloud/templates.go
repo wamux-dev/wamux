@@ -132,7 +132,13 @@ func (s *Service) DeleteTemplate(instance *instance_model.Instance, name, langua
 	if err != nil {
 		return err
 	}
-	if err := s.client.DeleteTemplate(context.Background(), token, c.WABAID, name); err != nil {
+	// Delete by hsm id when the synced row knows it, so deleting one
+	// language does not remove every language of that name on Meta.
+	if local, gerr := s.repo.GetTemplate(instance.Id, name, language); gerr == nil && local != nil && local.TemplateID != "" {
+		if err := s.client.DeleteTemplateByID(context.Background(), token, local.TemplateID); err != nil {
+			return MapGraphError(err)
+		}
+	} else if err := s.client.DeleteTemplate(context.Background(), token, c.WABAID, name); err != nil {
 		return MapGraphError(err)
 	}
 	return s.repo.DeleteTemplate(instance.Id, name, language)

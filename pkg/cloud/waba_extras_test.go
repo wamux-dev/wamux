@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -8,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -595,5 +598,97 @@ func TestInboundEditRevokeAndUnsupported(t *testing.T) {
 	}
 	if !sawEdit {
 		t.Fatalf("no Message event carried originalMessageId/isEdit: %v", sink.snapshot())
+	}
+}
+
+func TestUploadMediaSendsMessagingProductAndFileMime(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{"POST /phone-1/media": `{"id":"media-1"}`}}
+	svc, _, _, _, _ := newWABAService(t, graph)
+
+	id, err := svc.client.UploadMedia(context.Background(), "token-1", "phone-1", []byte("png-bytes"), "image/png", "x.png")
+	if err != nil || id != "media-1" {
+		t.Fatalf("upload = %q, %v", id, err)
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/media")
+	if len(calls) != 1 {
+		t.Fatalf("calls = %d", len(calls))
+	}
+	_, params, err := mime.ParseMediaType(calls[0].Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mr := multipart.NewReader(bytes.NewReader(calls[0].Body), params["boundary"])
+	fields := map[string]string{}
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(part)
+		if part.FormName() == "file" {
+			if ct := part.Header.Get("Content-Type"); ct != "image/png" {
+				t.Fatalf("file part Content-Type = %q, want image/png", ct)
+			}
+			if string(body) != "png-bytes" {
+				t.Fatalf("file part body = %q", body)
+			}
+			continue
+		}
+		fields[part.FormName()] = string(body)
+	}
+	if fields["messaging_product"] != "whatsapp" || fields["type"] != "image/png" {
+		t.Fatalf("fields = %v, want messaging_product=whatsapp type=image/png", fields)
+	}
+}
+
+func TestTemplateDeleteUsesHsmIDWhenKnown(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"DELETE /tpl-999":           `{"success":true}`,
+		"DELETE /message_templates": `{"success":true}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+	if err := svc.repo.UpsertTemplate(&cloud_model.Template{
+		InstanceID: inst.Id, TemplateID: "tpl-999", Name: "hello", Language: "pt_BR", Components: "[]",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.DeleteTemplate(inst, "hello", "pt_BR"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := graph.find(http.MethodDelete, "/tpl-999"); len(calls) != 1 {
+		t.Fatalf("delete-by-id calls = %d, want 1 (all: %+v)", len(calls), graph.calls)
+	}
+	if calls := graph.find(http.MethodDelete, "/message_templates"); len(calls) != 0 {
+		t.Fatal("name-based delete used although the hsm id was known")
+	}
+	if _, err := svc.repo.GetTemplate(inst.Id, "hello", "pt_BR"); err == nil {
+		t.Fatal("local template row still present")
+	}
+
+	// Unknown locally: fall back to the name-based delete.
+	if err := svc.DeleteTemplate(inst, "ghost", "en_US"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := graph.find(http.MethodDelete, "/message_templates"); len(calls) != 1 {
+		t.Fatalf("fallback name delete calls = %d, want 1", len(calls))
+	}
+}
+
+func TestGraphErrorRetryableCodesAndMappedDetails(t *testing.T) {
+	if !(&GraphError{Code: 131048}).IsRetryable() {
+		t.Fatal("131048 (rate limit on HTTP 400) should be retryable")
+	}
+	if (&GraphError{Code: 131047, StatusCode: 400}).IsRetryable() {
+		t.Fatal("131047 (window closed) must not be retryable")
+	}
+	apiErr := MapGraphError(&GraphError{Code: 132000, Message: "template hello is paused", Details: "detail text", UserMsg: "user text"})
+	if apiErr.Details["metaMessage"] != "template hello is paused" ||
+		apiErr.Details["metaDetails"] != "detail text" ||
+		apiErr.Details["metaUserMsg"] != "user text" {
+		t.Fatalf("details = %v", apiErr.Details)
 	}
 }
