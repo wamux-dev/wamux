@@ -362,7 +362,7 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 		}
 	}()
 
-	ts := parseCloudTimestamp(msg.Timestamp)
+	ts := s.parseCloudTimestamp(msg.Timestamp)
 	senderJID := phoneJID(msg.From)
 	if senderJID == "" {
 		senderJID = contactID
@@ -472,7 +472,7 @@ func (s *Service) processStatus(inst *instance_model.Instance, creds *cloud_mode
 			_ = s.repo.ReleaseWebhookEvent(key, "status processing failed")
 		}
 	}()
-	ts := parseCloudTimestamp(status.Timestamp)
+	ts := s.parseCloudTimestamp(status.Timestamp)
 	apiStatus, errCode, errTitle, errMsg := mapStatus(status)
 	added, err := s.repo.AddStatusEvent(&cloud_model.StatusEvent{
 		InstanceID: inst.Id, MessageID: status.ID, Status: status.Status,
@@ -511,7 +511,7 @@ func (s *Service) processIdentityChange(entry webhookEntry, change webhookChange
 	if err != nil {
 		return fmt.Errorf("%w: unknown WABA", errSkipChange)
 	}
-	eventTime := parseCloudTimestamp(strconv.FormatInt(v.Timestamp, 10))
+	eventTime := s.parseCloudTimestamp(strconv.FormatInt(v.Timestamp, 10))
 	if v.Timestamp == 0 {
 		eventTime = time.Now()
 	}
@@ -723,9 +723,19 @@ func eventKey(instanceID, kind, id, extra string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func parseCloudTimestamp(v string) time.Time {
-	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+// parseCloudTimestamp parses Meta's unix-seconds timestamp. A malformed one
+// falls back to now (the alternative — dropping the event — is worse), but
+// is logged: silently substituting the current time shifts windows and
+// history rows, and operators should see that happening. An absent value
+// ("", and "0" from identity updates that carry no timestamp, already
+// handled by their caller) stays quiet.
+func (s *Service) parseCloudTimestamp(v string) time.Time {
+	trimmed := strings.TrimSpace(v)
+	n, err := strconv.ParseInt(trimmed, 10, 64)
 	if err != nil || n <= 0 {
+		if trimmed != "" && trimmed != "0" && s != nil && s.logger != nil {
+			s.logger.GetLogger("cloud").LogWarn("malformed cloud timestamp %q; using current time", trimmed)
+		}
 		return time.Now()
 	}
 	return time.Unix(n, 0)

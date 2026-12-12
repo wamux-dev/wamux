@@ -207,7 +207,7 @@ func (s *Service) publishReceipt(inst *instance_model.Instance, status inboundSt
 	case "Read":
 		data["Type"] = "read"
 	}
-	data["Timestamp"] = parseCloudTimestamp(status.Timestamp).UTC().Format(time.RFC3339)
+	data["Timestamp"] = s.parseCloudTimestamp(status.Timestamp).UTC().Format(time.RFC3339)
 	s.emit(inst, "receipt", map[string]any{
 		"event": "Receipt", "instanceId": inst.Id, "instanceName": inst.Name,
 		"channel": "cloud", "data": data,

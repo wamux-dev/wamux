@@ -13,6 +13,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +27,7 @@ import (
 	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
 	"github.com/felipeestevanatto/wamux/pkg/config"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
 	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
 )
@@ -598,6 +601,36 @@ func TestInboundEditRevokeAndUnsupported(t *testing.T) {
 	}
 	if !sawEdit {
 		t.Fatalf("no Message event carried originalMessageId/isEdit: %v", sink.snapshot())
+	}
+}
+
+func TestParseCloudTimestampLogsMalformedValues(t *testing.T) {
+	dir := t.TempDir()
+	mgr := logger_wrapper.NewLoggerManager(&config.Config{LogDirectory: dir})
+	t.Cleanup(func() { mgr.Flush("cloud") })
+	svc := &Service{logger: mgr}
+
+	if got := svc.parseCloudTimestamp("1700000000"); got.Unix() != 1700000000 {
+		t.Fatalf("valid timestamp parsed as %v", got)
+	}
+	before := time.Now().Add(-time.Second)
+	if got := svc.parseCloudTimestamp("not-a-number"); got.Before(before) || got.After(time.Now().Add(time.Second)) {
+		t.Fatalf("malformed timestamp = %v, want ~now", got)
+	}
+	// Absent values stay quiet (no warning line).
+	_ = svc.parseCloudTimestamp("")
+	_ = svc.parseCloudTimestamp("0")
+
+	mgr.Flush("cloud")
+	logText, err := os.ReadFile(filepath.Join(dir, "cloud", "instance.log"))
+	if err != nil {
+		t.Fatalf("read log: %v", err)
+	}
+	if !strings.Contains(string(logText), "malformed cloud timestamp") {
+		t.Fatalf("log missing malformed-timestamp warning:\n%s", logText)
+	}
+	if strings.Count(string(logText), "malformed cloud timestamp") != 1 {
+		t.Fatalf("expected exactly one warning (absent values stay quiet):\n%s", logText)
 	}
 }
 
