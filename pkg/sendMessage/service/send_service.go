@@ -2105,6 +2105,24 @@ func gifRequested(data *MediaStruct, fileData []byte, mimeType string) bool {
 // be sent as a WhatsApp VideoMessage with gifPlayback=true (an autoplaying,
 // looping animation without controls). WhatsApp does not accept a raw GIF as
 // video. Returns an error when ffmpeg is unavailable or the file is unusable.
+// withTempBytes writes data to a temp file matching pattern, runs fn with
+// its path, and removes the file afterwards. probeVideo and makeVideoThumbnail
+// need a seekable input file (a pipe does not work for MP4/MOV); errors from
+// creating or writing the file are returned as-is.
+func withTempBytes(pattern string, data []byte, fn func(path string) error) error {
+	tmp, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	tmp.Close()
+	return fn(tmp.Name())
+}
+
 func convertGifToMP4(fileData []byte) ([]byte, error) {
 	if ffmpegBin == "" {
 		return nil, fmt.Errorf("ffmpeg is required to convert GIF but was not found")
@@ -2112,46 +2130,43 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 
 	// The MP4 muxer needs a seekable output, so write to a temp file rather than
 	// piping to stdout ("muxer does not support non seekable output").
-	in, err := os.CreateTemp("", "wamux-gif-in-*")
+	var mp4 []byte
+	err := withTempBytes("wamux-gif-in-*", fileData, func(inPath string) error {
+		out, err := os.CreateTemp("", "wamux-gif-out-*.mp4")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(out.Name())
+		outName := out.Name()
+		out.Close()
+
+		// yuv420p + even dimensions keep every decoder happy; -an drops audio.
+		// -y is required because the output temp file already exists (ffmpeg would
+		// otherwise refuse to overwrite it non-interactively and exit without output).
+		cmd, cancel := mediaCommand(mediaConvertTimeout, ffmpegBin,
+			"-v", "error",
+			"-y",
+			"-i", inPath,
+			"-movflags", "+faststart",
+			"-pix_fmt", "yuv420p",
+			"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+			"-an",
+			outName,
+		)
+		defer cancel()
+		if outb, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("failed to transcode GIF to video: %s", strings.TrimSpace(string(outb)))
+		}
+
+		data, err := os.ReadFile(outName)
+		if err != nil || len(data) == 0 {
+			return fmt.Errorf("failed to transcode GIF to video")
+		}
+		mp4 = data
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	defer os.Remove(in.Name())
-	if _, err := in.Write(fileData); err != nil {
-		in.Close()
-		return nil, err
-	}
-	in.Close()
-
-	out, err := os.CreateTemp("", "wamux-gif-out-*.mp4")
-	if err != nil {
-		return nil, err
-	}
-	outName := out.Name()
-	out.Close()
-	defer os.Remove(outName)
-
-	// yuv420p + even dimensions keep every decoder happy; -an drops audio.
-	// -y is required because the output temp file already exists (ffmpeg would
-	// otherwise refuse to overwrite it non-interactively and exit without output).
-	cmd, cancel := mediaCommand(mediaConvertTimeout, ffmpegBin,
-		"-v", "error",
-		"-y",
-		"-i", in.Name(),
-		"-movflags", "+faststart",
-		"-pix_fmt", "yuv420p",
-		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-		"-an",
-		outName,
-	)
-	defer cancel()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("failed to transcode GIF to video: %s", strings.TrimSpace(string(out)))
-	}
-
-	mp4, err := os.ReadFile(outName)
-	if err != nil || len(mp4) == 0 {
-		return nil, fmt.Errorf("failed to transcode GIF to video")
 	}
 	return mp4, nil
 }
@@ -2182,17 +2197,15 @@ func probeVideo(fileData []byte) (videoMetadata, bool) {
 
 	// MP4/MOV need a seekable input (the moov atom may be at the end), so a
 	// pipe does not work: write to a temp file and probe that.
-	tmp, err := os.CreateTemp("", "wamux-probe-*")
-	if err != nil {
+	var meta videoMetadata
+	var ok bool
+	if err := withTempBytes("wamux-probe-*", fileData, func(path string) error {
+		meta, ok = probeVideoFile(path)
+		return nil
+	}); err != nil {
 		return videoMetadata{}, false
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(fileData); err != nil {
-		tmp.Close()
-		return videoMetadata{}, false
-	}
-	tmp.Close()
-	return probeVideoFile(tmp.Name())
+	return meta, ok
 }
 
 // probeVideoFile reads a video's size and length from a file on disk.
@@ -2248,17 +2261,14 @@ func makeVideoThumbnail(fileData []byte, maxWidth int) []byte {
 	}
 
 	// Same seekability requirement as probeVideo.
-	tmp, err := os.CreateTemp("", "wamux-vthumb-*")
-	if err != nil {
+	var thumb []byte
+	if err := withTempBytes("wamux-vthumb-*", fileData, func(path string) error {
+		thumb = videoThumbnailFromFile(path, maxWidth)
+		return nil
+	}); err != nil {
 		return nil
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(fileData); err != nil {
-		tmp.Close()
-		return nil
-	}
-	tmp.Close()
-	return videoThumbnailFromFile(tmp.Name(), maxWidth)
+	return thumb
 }
 
 // videoThumbnailFromFile grabs a preview frame from a file on disk.
