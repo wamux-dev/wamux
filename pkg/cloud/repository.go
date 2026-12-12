@@ -107,10 +107,6 @@ func (r *Repository) ListCredentials() ([]cloud_model.Credentials, error) {
 	return out, err
 }
 
-func (r *Repository) DeleteCredentials(instanceID string) error {
-	return r.db.Delete(&cloud_model.Credentials{}, "instance_id = ?", instanceID).Error
-}
-
 func (r *Repository) UpsertContact(c *cloud_model.Contact) error {
 	return r.db.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "instance_id"}, {Name: "contact_id"}},

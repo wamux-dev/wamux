@@ -341,7 +341,6 @@ func (s *Service) failMediaJob(job *cloud_model.MediaJob, err error) {
 	s.observeMedia(job.Status)
 }
 
-// StoreMedia is exposed for tests and future admin retry endpoints.
 func (s *Service) StoreMedia(instance *instance_model.Instance, messageID string, data []byte, mime, filename string) (string, error) {
 	return s.storeInboundMedia(instance, messageID, data, mime, filename)
 }

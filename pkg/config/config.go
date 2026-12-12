@@ -371,37 +371,6 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	return db, nil
 }
 
-func (c *Config) CreateAuthDB() (*sql.DB, error) {
-	dbDSN := c.postgresUsersDB
-
-	if c.postgresUsersDB == "" {
-		dbDSN = fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", c.PostgresHost, c.PostgresPort, c.PostgresUser, c.PostgresPassword, c.PostgresDB)
-	}
-
-	if err := ensureDBExists(dbDSN); err != nil {
-		applog.Logger.LogWarn("[CONFIG] Auto-setup failed (will try connecting anyway): %v", err)
-	}
-
-	db, err := sql.Open("postgres", dbDSN)
-	if err != nil {
-		return nil, err
-	}
-
-	// Configurar pool de conexões para evitar conexões ociosas não fechadas
-	db.SetMaxOpenConns(c.DatabaseMaxOpenConns)
-	db.SetMaxIdleConns(c.DatabaseMaxIdleConns)
-	db.SetConnMaxLifetime(5 * time.Minute) // Reconectar após 5 minutos para evitar timeouts
-	db.SetConnMaxIdleTime(1 * time.Minute) // Fechar conexões ociosas após 1 minuto
-
-	// Testar a conexão
-	err = db.Ping()
-	if err != nil {
-		return nil, fmt.Errorf("erro ao testar conexão PostgreSQL AUTH: %v", err)
-	}
-
-	return db, nil
-}
-
 func Load() *Config {
 	postgresAuthDB := os.Getenv(config_env.POSTGRES_AUTH_DB)
 

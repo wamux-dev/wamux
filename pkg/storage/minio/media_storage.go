@@ -174,24 +174,6 @@ func NormalizeEndpoint(raw string) (endpoint string, useSSL bool) {
 	}
 }
 
-func NewMinioMediaStorage(
-	endpoint,
-	accessKeyID,
-	secretAccessKey,
-	bucketName,
-	region string,
-	useSSL bool,
-) (storage_interfaces.MediaStorage, error) {
-	return NewMinioMediaStorageWithOptions(Options{
-		Endpoint:  endpoint,
-		AccessKey: accessKeyID,
-		SecretKey: secretAccessKey,
-		Bucket:    bucketName,
-		Region:    region,
-		UseSSL:    useSSL,
-	})
-}
-
 // TestConnection verifies the endpoint and bucket are reachable with the given
 // credentials. It performs no writes.
 func TestConnection(o Options) error {

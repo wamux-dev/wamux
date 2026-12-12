@@ -29,6 +29,14 @@
   context switches lacked those three message types, so the score was
   silently dropped for them.
 
+### 🧹 Cleanup
+- Removed dead code superseded since the fork: duplicate `CreateAuthDB`, the
+  single-hook `SetWebhookHook`, connected-instance repository getters
+  (replaced by the paired-instance ones), unused label CRUD, proxy helpers, a
+  MinIO constructor wrapper and unused cloud response types. Deliberate
+  extension points (`WithHTTPClient`, cloud error predicates,
+  `SendGuard.InFlight`) were kept.
+
 ## 1.2.0 — the official Cloud API, faster events, and accurate docs
 
 Read [the release notes](.github/release-notes/1.2.0.md) first: some webhook

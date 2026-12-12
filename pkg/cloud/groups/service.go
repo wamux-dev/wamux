@@ -28,20 +28,6 @@ type Group struct {
 	CreatedAt        string          `json:"creation_timestamp,omitempty"`
 }
 
-type Participant struct {
-	ID     string `json:"id"`
-	WaID   string `json:"wa_id,omitempty"`
-	UserID string `json:"user_id,omitempty"`
-	Role   string `json:"role,omitempty"`
-}
-
-type JoinRequest struct {
-	ID     string `json:"id"`
-	WaID   string `json:"wa_id,omitempty"`
-	UserID string `json:"user_id,omitempty"`
-	Status string `json:"status,omitempty"`
-}
-
 // GroupEvent is a signed/verified group webhook retained for the manager.
 type GroupEvent struct {
 	ID         string    `json:"id" gorm:"column:id;type:uuid;primaryKey"`

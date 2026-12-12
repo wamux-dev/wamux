@@ -1755,16 +1755,6 @@ func (s *Service) AppSecretForInstance(instanceID string) (string, error) {
 // and never make Meta retry a webhook.
 type WebhookHook func(instanceID, field string, raw []byte)
 
-func (s *Service) SetWebhookHook(h WebhookHook) {
-	s.webhookHookMu.Lock()
-	defer s.webhookHookMu.Unlock()
-	if h == nil {
-		s.webhookHooks = nil
-		return
-	}
-	s.webhookHooks = []WebhookHook{h}
-}
-
 func (s *Service) AddWebhookHook(h WebhookHook) {
 	if h == nil {
 		return
