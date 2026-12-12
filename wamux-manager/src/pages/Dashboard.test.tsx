@@ -185,10 +185,14 @@ describe('Dashboard page', () => {
     await render();
 
     const days = [...document.querySelectorAll('[title^="2026-01-0"]')];
-    expect(days).toHaveLength(2);
+    // Zero-filled to 14 days ending at the newest data day: Jan 1 is a
+    // quiet day with an explicit 0, then the two fixture days follow.
+    expect(days).toHaveLength(3);
+    expect(days[0].getAttribute('title')).toMatch(/: 0$/);
     // Oldest first, and formatted like every other number on the page.
-    expect(days[0].textContent).toContain('7');
-    expect(days[1].textContent).toContain('1.250');
+    expect(days[1].textContent).toContain('7');
+    expect(days[2].textContent).toContain('1.250');
+    expect(document.querySelectorAll('[title^="2025-12-"]').length).toBe(11);
   });
 
   it('shows a loading block, not a false zero, until the numbers arrive', async () => {

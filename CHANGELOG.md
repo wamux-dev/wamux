@@ -47,6 +47,7 @@
   live waveform while talking, pause to preview what was recorded (with
   seekable playback), resume to continue the same take, or trash to
   discard it; the timer excludes paused time.
+- **Manager: emoji picker, skip-link, live announcements, denser dashboard.** The composer gained a curated emoji grid; the layout gained a skip-to-content link and screen-reader announcements for messages arriving outside the open chat; the messages-per-day chart now zero-fills quiet days so gaps keep their slot on the axis.
 - **Manager: global palette search and chat media gallery.** Ctrl/Cmd+K
   now searches message text across every instance/conversation (debounced,
   deep-links into the thread at the exact hit via `?instance=&chat=&jump=`,

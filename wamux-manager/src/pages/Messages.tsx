@@ -25,6 +25,7 @@ import {
   History,
   Images,
   Loader2,
+  Smile,
   MessageSquare,
   MessageSquarePlus,
   Mic,
@@ -55,6 +56,7 @@ import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
 import ThreadSearch from '@/components/messages/ThreadSearch';
 import MediaGallery from '@/components/messages/MediaGallery';
+import EmojiPicker from '@/components/messages/EmojiPicker';
 import { loadDraft, saveDraft } from '@/utils/drafts';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
 import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
@@ -63,6 +65,7 @@ import { PANE_MAX, PANE_MIN, useResizablePane } from '@/hooks/useResizablePane';
 import * as messagesApi from '@/services/api/messages';
 import type { HistoryCursor, HistoryPageArray } from '@/services/api/messages';
 import { fetchServerStats } from '@/services/api/server';
+import { toFeedEvent } from '@/utils/instanceEvents';
 import type { ChatSummary, HistoryMessage } from '@/types/messages';
 import { cn } from '@/utils/cn';
 import { applyEdits } from '@/utils/messageEdits';
@@ -253,6 +256,8 @@ export default function Messages() {
   const appliedChatRef = useRef('');
   const appliedJumpRef = useRef('');
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [announce, setAnnounce] = useState('');
   const scrollToUnreadRef = useRef(false);
   const [pageVisible, setPageVisible] = useState(!document.hidden);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -359,6 +364,18 @@ export default function Messages() {
   const wsStatus = useInstanceEvents(instance?.id, (event) => {
     if (event.event === 'Message' || event.event === 'SendMessage') {
       refreshThreadAndChats(true);
+      // Screen-reader announcement for messages arriving outside the open
+      // conversation (the thread refresh above is silent to AT users).
+      // selectedChat is read from the closure; useInstanceEvents keeps the
+      // latest callback, so it never goes stale.
+      if (event.event === 'Message') {
+        const info = (event.data as { Info?: { Chat?: unknown } } | undefined)?.Info;
+        const chat = typeof info?.Chat === 'string' ? info.Chat : '';
+        if (chat && chat !== selectedChat) {
+          const feed = toFeedEvent(event, Date.now(), Date.now());
+          setAnnounce(`${chat.split('@')[0]}: ${feed.summary}`);
+        }
+      }
     } else if (event.event === 'Receipt') {
       refreshThreadAndChats(false);
     }
@@ -608,21 +625,24 @@ export default function Messages() {
   }, [setMobileThread, setSearchOpen]);
 
   // A hit can be older than what is loaded, so pages come in until it appears.
-  const jumpToMessage = async (messageId: string) => {
-    const isLoaded = (pages: HistoryMessage[][] | undefined) =>
-      Boolean(pages?.some((page) => page.some((m) => m.message_id === messageId)));
+  const jumpToMessage = useCallback(
+    async (messageId: string) => {
+      const isLoaded = (pages: HistoryMessage[][] | undefined) =>
+        Boolean(pages?.some((page) => page.some((m) => m.message_id === messageId)));
 
-    let pages = threadQuery.data?.pages;
-    let more = threadQuery.hasNextPage;
-    for (let i = 0; i < MAX_JUMP_PAGES && more && !isLoaded(pages); i++) {
-      const next = await threadQuery.fetchNextPage();
-      pages = next.data?.pages;
-      more = next.hasNextPage;
-    }
+      let pages = threadQuery.data?.pages;
+      let more = threadQuery.hasNextPage;
+      for (let i = 0; i < MAX_JUMP_PAGES && more && !isLoaded(pages); i++) {
+        const next = await threadQuery.fetchNextPage();
+        pages = next.data?.pages;
+        more = next.hasNextPage;
+      }
 
-    if (isLoaded(pages)) setJumpTarget(messageId);
-    else toast.info(t('messages.searchTooOld'));
-  };
+      if (isLoaded(pages)) setJumpTarget(messageId);
+      else toast.info(t('messages.searchTooOld'));
+    },
+    [threadQuery, t]
+  );
 
   useEffect(() => {
     if (!jumpTarget) return;
@@ -1843,6 +1863,36 @@ export default function Messages() {
                       className="hidden"
                       onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
                     />
+                    <div className="relative">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => setEmojiOpen((open) => !open)}
+                        title={t('messages.emojiPicker')}
+                        aria-label={t('messages.emojiPicker')}
+                        aria-expanded={emojiOpen}
+                      >
+                        <Smile />
+                      </Button>
+                      {emojiOpen && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={t('messages.emojiPicker')}
+                            className="fixed inset-0 z-20 cursor-default"
+                            onClick={() => setEmojiOpen(false)}
+                          />
+                          <div className="absolute bottom-full left-0 z-30 mb-2">
+                            <EmojiPicker
+                              onPick={(emoji) => {
+                                setDraft((current) => current + emoji);
+                                draftInputRef.current?.focus();
+                              }}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
                     <Button
                       variant="outline"
                       size="icon"
@@ -1915,6 +1965,10 @@ export default function Messages() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <div aria-live="polite" className="sr-only">
+        {announce}
+      </div>
 
       <MediaGallery
         open={galleryOpen}

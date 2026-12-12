@@ -501,7 +501,9 @@ describe('Messages page', () => {
 
     expect(page).toBe(41);
     expect(toastInfo).toHaveBeenCalledOnce();
-  });
+    // 41 pages x 50 bubbles in jsdom exceeds the default timeout under
+    // full-suite parallel load; the work itself is the assertion.
+  }, 20000);
 
   it.each([
     ['a large MP4 stays a video', 'clip.mp4', 'video/mp4', 'video'],

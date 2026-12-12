@@ -6,6 +6,7 @@ import Header from './Header';
 import ErrorBoundary from './ErrorBoundary';
 import ConnectionBanner from './ConnectionBanner';
 import CommandPalette from './CommandPalette';
+import { useI18n } from '@/i18n/I18nContext';
 import PageSkeleton from './PageSkeleton';
 
 // The drawer (and with it Radix Dialog) is only needed once the menu is opened,
@@ -17,6 +18,7 @@ interface LayoutProps {
 }
 
 function Layout({ children }: LayoutProps) {
+  const { t } = useI18n();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   // Once opened, keep the drawer mounted so its close animation can play. This
@@ -47,6 +49,12 @@ function Layout({ children }: LayoutProps) {
 
   return (
     <div className="flex h-screen bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:shadow-md"
+      >
+        {t('header.skipToContent')}
+      </a>
       <Sidebar />
 
       {/* Mobile navigation. The fixed sidebar is hidden below `md`, so without
@@ -68,7 +76,7 @@ function Layout({ children }: LayoutProps) {
             onToggle: messageNotifications.toggle,
           }}
         />
-        <main className="flex-1 overflow-y-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<PageSkeleton />}>{children || <Outlet />}</Suspense>
           </ErrorBoundary>
