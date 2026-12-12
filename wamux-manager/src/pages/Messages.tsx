@@ -812,6 +812,23 @@ export default function Messages() {
     draftInputRef.current?.focus();
   };
 
+  // Localized toasts for the stable WhatsApp-rule error codes the API
+  // returns on edit/delete; anything else falls back to the server text.
+  const actionErrorText = (error: unknown): string => {
+    switch ((error as { code?: string })?.code) {
+      case 'WHATSAPP_DELETE_TIME_EXPIRED':
+        return t('messages.deleteExpired');
+      case 'WHATSAPP_DELETE_RESTRICTED':
+        return t('messages.deleteRestricted');
+      case 'WHATSAPP_EDIT_TIME_EXPIRED':
+        return t('messages.editExpired');
+      case 'WHATSAPP_EDIT_RESTRICTED':
+        return t('messages.editRestricted');
+      default:
+        return (error as { message?: string })?.message || t('messages.errorSend');
+    }
+  };
+
   const confirmDelete = async () => {
     const target = deleteTarget;
     setDeleteTarget(null);
@@ -823,9 +840,7 @@ export default function Messages() {
       });
       await refreshNewestPage(instanceId, selectedChat, token);
     } catch (error) {
-      toast.error(
-        (error as { message?: string })?.message || t('messages.errorSend')
-      );
+      toast.error(actionErrorText(error));
     }
   };
 
@@ -848,9 +863,7 @@ export default function Messages() {
         setDraft('');
         await refreshNewestPage(instanceId, selectedChat, token);
       } catch (error) {
-        toast.error(
-          (error as { message?: string })?.message || t('messages.errorSend')
-        );
+        toast.error(actionErrorText(error));
       } finally {
         setSending(false);
       }

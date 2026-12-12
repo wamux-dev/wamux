@@ -760,6 +760,20 @@ func (m *messageService) DeleteMessageEveryone(data *MessageStruct, instance *in
 	// exist and silently ignore the revoke. See utils.CanonicalJID.
 	recipient = utils.CanonicalJID(recipient)
 
+	// Same pre-checks as edit (own message, matching chat, WhatsApp's
+	// two-day window): without them an out-of-window or foreign revoke is
+	// silently ignored by recipients while we tombstone our copy anyway.
+	// A missing row is allowed (just-sent race), as in EditMessage.
+	if m.messageRepository != nil {
+		original, lookupErr := m.messageRepository.GetMessageByIDForInstance(instance.Id, data.MessageID)
+		if lookupErr == nil && original != nil {
+			allowed := m.chatJidVariants(instance.Id, recipient.ToNonAD().String())
+			if err := validateDeleteTarget(original, allowed, time.Now()); err != nil {
+				return "", "", err
+			}
+		}
+	}
+
 	m.loggerWrapper.GetLogger(instance.Id).LogInfo("Revoking message %s from %s", data.MessageID, recipient)
 
 	resp, err := client.SendMessage(
@@ -878,23 +892,36 @@ func (m *messageService) EditMessage(data *EditMessageStruct, instance *instance
 
 const whatsappEditWindow = 15 * time.Minute
 
+// whatsappDeleteWindow is WhatsApp's documented "delete for everyone"
+// limit: two days after sending (Help Center). The server remains the
+// backstop — this pre-check turns silent no-ops into a clear error.
+const whatsappDeleteWindow = 48 * time.Hour
+
 var (
 	// ErrEditExpired is returned when WhatsApp's edit window has closed.
 	ErrEditExpired = errors.New("whatsapp_edit_time_expired")
 	// ErrEditRestricted covers editing someone else's message, a deleted
 	// message, or a chat that does not match the stored target.
 	ErrEditRestricted = errors.New("whatsapp_edit_restricted")
+	// ErrDeleteExpired is returned when WhatsApp's delete-for-everyone
+	// window (two days) has closed.
+	ErrDeleteExpired = errors.New("whatsapp_delete_time_expired")
+	// ErrDeleteRestricted covers deleting someone else's message (group
+	// admin deletes are not supported by the revoke we build), a deleted
+	// message, or a chat that does not match the stored target.
+	ErrDeleteRestricted = errors.New("whatsapp_delete_restricted")
 )
 
-// validateEditTarget applies the rules WhatsApp enforces. It only runs when the
-// original row is already stored; a just-sent message has no row yet and is
-// allowed through so the edit can be recorded against its target id.
-func validateEditTarget(original *message_model.Message, allowedChats []string, now time.Time) error {
+// validateOwnTarget applies the rules WhatsApp enforces for acting on one
+// of our own stored messages. It only runs when the original row is
+// already stored; a just-sent message has no row yet and is allowed
+// through so the action can be recorded against its target id.
+func validateOwnTarget(original *message_model.Message, allowedChats []string, now time.Time, window time.Duration, expiredErr, restrictedErr error) error {
 	if original == nil {
 		return nil
 	}
 	if !original.IsFromMe || original.MessageType == message_model.TypeDeleted {
-		return ErrEditRestricted
+		return restrictedErr
 	}
 	chatOK := false
 	for _, chat := range allowedChats {
@@ -904,13 +931,21 @@ func validateEditTarget(original *message_model.Message, allowedChats []string, 
 		}
 	}
 	if !chatOK {
-		return ErrEditRestricted
+		return restrictedErr
 	}
 	at, err := time.ParseInLocation("2006-01-02 15:04:05", original.Timestamp, time.Local)
-	if err == nil && now.Sub(at) >= whatsappEditWindow {
-		return ErrEditExpired
+	if err == nil && now.Sub(at) >= window {
+		return expiredErr
 	}
 	return nil
+}
+
+func validateEditTarget(original *message_model.Message, allowedChats []string, now time.Time) error {
+	return validateOwnTarget(original, allowedChats, now, whatsappEditWindow, ErrEditExpired, ErrEditRestricted)
+}
+
+func validateDeleteTarget(original *message_model.Message, allowedChats []string, now time.Time) error {
+	return validateOwnTarget(original, allowedChats, now, whatsappDeleteWindow, ErrDeleteExpired, ErrDeleteRestricted)
 }
 
 // recordEdit stores an edit made through the API, in the same shape as one received

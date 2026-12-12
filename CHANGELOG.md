@@ -61,6 +61,15 @@
   ships a manifest, icons and a network-first service worker under
   `/manager/`, making it installable; the Go server now serves those files
   alongside the SPA and never caches the worker itself.
+- **Delete-for-everyone now enforces WhatsApp's rules up front.** The
+  delete route previously revoked blindly: out-of-window or foreign
+  revokes were silently ignored by recipients while the local copy was
+  tombstoned anyway, and failures surfaced as opaque 500s. It now
+  pre-validates like edit does (own message, matching chat, two-day
+  window from the stored timestamp) and returns stable 400 codes
+  (`WHATSAPP_DELETE_TIME_EXPIRED` / `WHATSAPP_DELETE_RESTRICTED`), which
+  the manager localizes in its delete/edit toasts (`ApiError` gained a
+  `code` field).
 - **Manager: message actions and per-chat drafts.** Bubbles gained an
   actions menu (reply with a quote chip in the composer, edit your own
   text messages in place, delete for everyone with confirmation, copy

@@ -387,6 +387,20 @@ func (m *messageHandler) DeleteMessageEveryone(ctx *gin.Context) {
 	}
 
 	msgId, ts, err := m.messageService.DeleteMessageEveryone(data, instance)
+	if errors.Is(err, message_service.ErrDeleteExpired) {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "whatsapp_delete_time_expired",
+			"code":  "WHATSAPP_DELETE_TIME_EXPIRED",
+		})
+		return
+	}
+	if errors.Is(err, message_service.ErrDeleteRestricted) {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "whatsapp_delete_restricted",
+			"code":  "WHATSAPP_DELETE_RESTRICTED",
+		})
+		return
+	}
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

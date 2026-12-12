@@ -25,12 +25,17 @@ const apiClient: AxiosInstance = axios.create({
  */
 export class ApiError extends Error {
   status?: number;
+  code?: string;
   originalError?: unknown;
 
-  constructor(message: string, options?: { status?: number; originalError?: unknown }) {
+  constructor(
+    message: string,
+    options?: { status?: number; code?: string; originalError?: unknown }
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = options?.status;
+    this.code = options?.code;
     this.originalError = options?.originalError;
   }
 }
@@ -92,10 +97,11 @@ apiClient.interceptors.response.use(
     }
 
     const status = error.response.status;
-    const errorMessage = error.response.data
-      ? (error.response.data as { error?: string; message?: string }).error ||
-        (error.response.data as { error?: string; message?: string }).message ||
-        translate('common.unknownError')
+    const errorData = error.response.data as
+      | { error?: string; message?: string; code?: string }
+      | undefined;
+    const errorMessage = errorData
+      ? errorData.error || errorData.message || translate('common.unknownError')
       : error.message;
 
     // Handle 401 Unauthorized - clear credentials and go to login
@@ -105,7 +111,9 @@ apiClient.interceptors.response.use(
     }
 
 
-    return Promise.reject(new ApiError(errorMessage, { status, originalError: error }));
+    return Promise.reject(
+      new ApiError(errorMessage, { status, code: errorData?.code, originalError: error })
+    );
   }
 );
 

@@ -110,3 +110,47 @@ func TestValidateEditTarget(t *testing.T) {
 		t.Fatalf("wrong chat edit = %v, want ErrEditRestricted", err)
 	}
 }
+
+func TestValidateDeleteTarget(t *testing.T) {
+	now := time.Now()
+	chat := "5511999999999@s.whatsapp.net"
+	fresh := &message_model.Message{
+		ChatJid: chat, IsFromMe: true, MessageType: "text",
+		Timestamp: now.Add(-time.Hour).Format("2006-01-02 15:04:05"),
+	}
+	if err := validateDeleteTarget(fresh, []string{chat}, now); err != nil {
+		t.Fatalf("fresh delete: %v", err)
+	}
+	if err := validateDeleteTarget(nil, []string{chat}, now); err != nil {
+		t.Fatalf("missing row (just-sent race) must pass: %v", err)
+	}
+
+	old := *fresh
+	old.Timestamp = now.Add(-49 * time.Hour).Format("2006-01-02 15:04:05")
+	if err := validateDeleteTarget(&old, []string{chat}, now); err != ErrDeleteExpired {
+		t.Fatalf("49h delete = %v, want ErrDeleteExpired", err)
+	}
+
+	// Inside the two-day window but past the edit window: deletes allowed.
+	almost := *fresh
+	almost.Timestamp = now.Add(-47 * time.Hour).Format("2006-01-02 15:04:05")
+	if err := validateDeleteTarget(&almost, []string{chat}, now); err != nil {
+		t.Fatalf("47h delete: %v", err)
+	}
+
+	other := *fresh
+	other.IsFromMe = false
+	if err := validateDeleteTarget(&other, []string{chat}, now); err != ErrDeleteRestricted {
+		t.Fatalf("inbound delete = %v, want ErrDeleteRestricted", err)
+	}
+
+	deleted := *fresh
+	deleted.MessageType = message_model.TypeDeleted
+	if err := validateDeleteTarget(&deleted, []string{chat}, now); err != ErrDeleteRestricted {
+		t.Fatalf("deleted delete = %v, want ErrDeleteRestricted", err)
+	}
+
+	if err := validateDeleteTarget(fresh, []string{"5511888888888@s.whatsapp.net"}, now); err != ErrDeleteRestricted {
+		t.Fatalf("wrong chat delete = %v, want ErrDeleteRestricted", err)
+	}
+}
