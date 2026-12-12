@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
@@ -33,8 +33,7 @@ const instance = { id: 'c1', instanceName: 'Cloud', apikey: 'tok', integration: 
 const promo: CloudTemplate = { name: 'promo', language: 'pt_BR', category: 'MARKETING', status: 'APPROVED' } as CloudTemplate;
 
 describe('CloudSettingsCard', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   beforeEach(() => {
     localStorage.setItem('wamux-lang', 'en');
@@ -53,25 +52,23 @@ describe('CloudSettingsCard', () => {
     vi.mocked(api.sendCloudTemplate).mockResolvedValue();
     vi.mocked(api.startEmbeddedSignup).mockResolvedValue({ url: 'https://meta.example', state: 's1' });
     vi.spyOn(window, 'open').mockReturnValue(null);
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     localStorage.clear();
     vi.clearAllMocks();
   });
 
   const render = async () => {
     await act(async () => {
-      root.render(<I18nProvider><CloudSettingsCard instance={instance} /></I18nProvider>);
+      ui.render(<I18nProvider><CloudSettingsCard instance={instance} /></I18nProvider>);
     });
   };
   const button = (label: string) =>
-    Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+    Array.from(ui.host.querySelectorAll('button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
   const click = async (label: string) => {
     const b = button(label);
     expect(b, `button "${label}"`).toBeTruthy();
@@ -85,13 +82,13 @@ describe('CloudSettingsCard', () => {
 
   it('shows the Marketing Messages onboarding status', async () => {
     await render();
-    expect(host.textContent).toContain('ONBOARDED');
+    expect(ui.host.textContent).toContain('ONBOARDED');
   });
 
   it('edits the business profile', async () => {
     await render();
     await click('Profile');
-    const about = host.querySelector<HTMLInputElement>('#cloud-about')!;
+    const about = ui.host.querySelector<HTMLInputElement>('#cloud-about')!;
     expect(about.value).toBe('Open 9-5');
 
     await type(about, 'We answer in minutes');
@@ -109,9 +106,9 @@ describe('CloudSettingsCard', () => {
     await click('Phone');
     await click('Sync contacts and history');
     expect(api.requestCoexistenceSync).toHaveBeenCalledWith('tok', ['contacts', 'history']);
-    expect(host.textContent).toContain('req-h');
+    expect(ui.host.textContent).toContain('req-h');
 
-    const box = Array.from(host.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))[0];
+    const box = Array.from(ui.host.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))[0];
     await act(async () => box.click());
     await click('Connect with Meta');
     expect(api.startEmbeddedSignup).toHaveBeenCalledWith('tok', { coexistence: true });
@@ -120,7 +117,7 @@ describe('CloudSettingsCard', () => {
   it('lists and unblocks blocked numbers', async () => {
     await render();
     await click('Blocked');
-    expect(host.textContent).toContain('5511888888888');
+    expect(ui.host.textContent).toContain('5511888888888');
     await click('Unblock');
     expect(api.unblockContact).toHaveBeenCalledWith('tok', '5511888888888');
   });
@@ -129,8 +126,8 @@ describe('CloudSettingsCard', () => {
     await render();
     await click('Templates');
     await click('Send');
-    await type(host.querySelector<HTMLInputElement>('#tpl-number')!, '5511999999999');
-    const form = host.querySelector('#tpl-number')!.closest('.border-primary\\/40')!;
+    await type(ui.host.querySelector<HTMLInputElement>('#tpl-number')!, '5511999999999');
+    const form = ui.host.querySelector('#tpl-number')!.closest('.border-primary\\/40')!;
     const send = Array.from(form.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')!;
     await act(async () => send.click());
     expect(api.sendCloudTemplate).toHaveBeenCalledWith('tok', expect.objectContaining({

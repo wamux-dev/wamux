@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,8 +43,7 @@ const section = (id: string) =>
   document.querySelector(`button[data-section="${id}"]`);
 
 describe('Instance settings sections', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   beforeEach(() => {
     localStorage.setItem('wamux-lang', 'pt');
@@ -56,20 +55,18 @@ describe('Instance settings sections', () => {
       messagesCount: 0,
     });
     vi.mocked(instancesApi.getProxy).mockResolvedValue(null);
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     localStorage.clear();
   });
 
   const render = async () => {
     await act(async () => {
-      root.render(
+      ui.render(
         <I18nProvider>
           <MemoryRouter initialEntries={['/manager/instances/inst-1/settings']}>
             <Routes>

@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,13 +81,12 @@ const button = (name: string) =>
 const logsApi = () => vi.mocked(instancesApi.fetchInstanceLogs);
 
 describe('Dashboard page', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   const render = async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => {
-      root.render(
+      ui.render(
         <QueryClientProvider client={client}>
           <I18nProvider>
             <MemoryRouter>
@@ -134,14 +133,12 @@ describe('Dashboard page', () => {
       .mockResolvedValue({ connected: true, contactsCount: 42 } as InstanceOverview);
     logsApi().mockReset().mockResolvedValue([log('INFO', 'Connected'), log('ERROR', 'Boom')]);
 
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     document.body.innerHTML = '';
     vi.useRealTimers();
   });
@@ -160,9 +157,9 @@ describe('Dashboard page', () => {
     await render();
     expect(text()).toContain('1.234.567');
 
-    act(() => root.unmount());
+    ui.unmount();
     localStorage.setItem('wamux-lang', 'en');
-    root = createRoot(host);
+    ui = mountUI();
     await render();
     expect(text()).toContain('1,234,567');
   });

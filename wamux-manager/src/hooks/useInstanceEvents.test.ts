@@ -1,5 +1,5 @@
 import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import apiClient from '@/services/api/client';
@@ -25,7 +25,7 @@ class FakeSocket {
 }
 
 describe('useInstanceEvents', () => {
-  let root: Root;
+  let ui: MountedUI;
   let status: WsStatus;
   const post = vi.spyOn(apiClient, 'post');
 
@@ -36,7 +36,7 @@ describe('useInstanceEvents', () => {
 
   const mount = async (id: string) => {
     await act(async () => {
-      root.render(createElement(Probe, { id }));
+      ui.render(createElement(Probe, { id }));
     });
   };
 
@@ -46,11 +46,11 @@ describe('useInstanceEvents', () => {
     vi.stubGlobal('WebSocket', FakeSocket);
     post.mockReset();
     post.mockResolvedValue({ data: { ticket: 'ticket-1' } });
-    root = createRoot(document.createElement('div'));
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
+    ui.unmount();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -103,10 +103,10 @@ describe('useInstanceEvents', () => {
     await mount('inst-1');
 
     await act(async () => {
-      root.unmount();
+      ui.root.unmount();
       release({ data: { ticket: 'late' } });
     });
-    root = createRoot(document.createElement('div'));
+    ui = mountUI();
 
     expect(FakeSocket.opened).toHaveLength(0);
   });

@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,24 +17,24 @@ vi.mock('@/services/api/instances', async (original) => ({
 }));
 
 describe('CreateInstanceModal', () => {
-  let root: Root;
+  let ui: MountedUI;
 
   beforeEach(() => {
     localStorage.setItem('wamux-lang', 'pt');
     vi.mocked(instancesApi.createInstance).mockReset().mockResolvedValue({} as never);
     vi.mocked(instancesApi.fetchInstances).mockReset().mockResolvedValue([]);
-    root = createRoot(document.body.appendChild(document.createElement('div')));
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
+    ui.unmount();
     document.body.innerHTML = '';
   });
 
   // The Events and Messages pages read this feed, and a new instance has it off.
   it('creates instances that publish to the WebSocket', async () => {
     await act(async () => {
-      root.render(
+      ui.render(
         <QueryClientProvider client={new QueryClient()}>
           <I18nProvider>
             <CreateInstanceModal open onOpenChange={() => {}} />

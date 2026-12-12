@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 
 import { useInView } from './useInView';
 
@@ -13,14 +13,12 @@ function Probe() {
   return createElement('div', { ref, 'data-in-view': inView ? '1' : '0' });
 }
 
-function renderProbe(): { container: HTMLDivElement; root: Root } {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const root = createRoot(container);
+function renderProbe(): { container: HTMLDivElement; ui: MountedUI } {
+  const ui = mountUI();
   act(() => {
-    root.render(createElement(Probe));
+    ui.render(createElement(Probe));
   });
-  return { container, root };
+  return { container: ui.host, ui };
 }
 
 function inViewFlag(container: HTMLElement): string | undefined {
