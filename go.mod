@@ -24,7 +24,7 @@ require (
 	github.com/vincent-petithory/dataurl v1.0.0
 	go.mau.fi/libsignal v0.2.3
 	go.mau.fi/util v0.11.1
-	go.mau.fi/whatsmeow v0.0.0-20261130232652-189ca997a8a8
+	go.mau.fi/whatsmeow v0.0.0-20261209130540-c9d56b97bb4c
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0

@@ -8,6 +8,7 @@
     "IsLottieSticker": false,
     "IsAudioSticker": false,
     "IsGroupMentioned": false,
+    "IsBotForwarded": false,
     "IsBotInvoke": false,
     "IsSpoiler": false,
     "SourceWebMsg": null,
