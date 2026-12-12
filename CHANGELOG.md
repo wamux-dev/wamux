@@ -40,6 +40,10 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Manager: voice-note recording.** The composer gained a microphone
+  button (replacing send while the draft is empty, WhatsApp-style) with a
+  recording bar — live timer, cancel, send — that uploads the clip through
+  the existing audio send path.
 - **Manager: message reactions.** Bubbles gained a hover react button with
   a preset emoji picker (picking your current emoji again removes it), and
   incoming reactions render as chips on the reacted message instead of

@@ -26,6 +26,7 @@ import {
   Loader2,
   MessageSquare,
   MessageSquarePlus,
+  Mic,
   Paperclip,
   Pin,
   RefreshCw,
@@ -49,6 +50,7 @@ import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
 import ThreadSearch from '@/components/messages/ThreadSearch';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
+import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
 import { usePolling } from '@/hooks/usePolling';
 import { PANE_MAX, PANE_MIN, useResizablePane } from '@/hooks/useResizablePane';
 import * as messagesApi from '@/services/api/messages';
@@ -161,6 +163,7 @@ export default function Messages() {
   const [attachPreview, setAttachPreview] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
+  const voice = useVoiceRecorder();
   const [mobileThread, setMobileThread] = useState(false);
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -706,6 +709,45 @@ export default function Messages() {
         setDraft((current) => (current === text ? '' : current));
         setAttachment(null);
       }
+    } catch {
+      // The mutation shows the error toast and restores the optimistic cache.
+    }
+  };
+
+  const startVoiceNote = async () => {
+    try {
+      await voice.start();
+    } catch {
+      toast.error(t('messages.voiceError'));
+    }
+  };
+
+  const sendVoiceNote = async () => {
+    const recording = await voice.stop();
+    if (!recording || !token || !selectedChat || sending) return;
+    const ext = recording.mimeType.includes('ogg')
+      ? 'ogg'
+      : recording.mimeType.includes('mp4')
+        ? 'm4a'
+        : 'webm';
+    const file = new File([recording.blob], `voice-note.${ext}`, {
+      type: recording.mimeType || 'audio/webm',
+    });
+    if (flags.maxUploadBytes && file.size > flags.maxUploadBytes) {
+      toast.error(t('messages.fileTooLarge', { limit: humanSize(flags.maxUploadBytes) }));
+      return;
+    }
+    atBottomRef.current = true;
+    setAtBottom(true);
+    setUnreadMark(null);
+    try {
+      await sendMutation.mutateAsync({
+        instanceId,
+        token,
+        chat: selectedChat,
+        text: '',
+        file,
+      });
     } catch {
       // The mutation shows the error toast and restores the optimistic cache.
     }
@@ -1463,43 +1505,90 @@ export default function Messages() {
               )}
 
               <div className="flex shrink-0 items-end gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => fileInputRef.current?.click()}
-                  title={t('messages.attachTitle')}
-                >
-                  <Paperclip />
-                </Button>
-                <Input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onPaste={handlePaste}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      if (!sending) void send();
-                    }
-                  }}
-                  placeholder={t('messages.messagePlaceholder')}
-                />
-                <Button
-                  onClick={() => void send()}
-                  disabled={sending || (!draft.trim() && !attachFile)}
-                >
-                  {sending ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <SendHorizontal />
-                  )}
-                  <span className="hidden sm:inline">{t('messages.send')}</span>
-                </Button>
+                {voice.recording ? (
+                  <>
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500"
+                      aria-hidden
+                    />
+                    <span className="font-mono text-sm tabular-nums" data-testid="voice-timer">
+                      {`${Math.floor(voice.seconds / 60)}:${String(voice.seconds % 60).padStart(2, '0')}`}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                      {t('messages.voiceRecording')}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => voice.cancel()}
+                      title={t('messages.voiceCancel')}
+                      aria-label={t('messages.voiceCancel')}
+                    >
+                      <X />
+                    </Button>
+                    <Button
+                      onClick={() => void sendVoiceNote()}
+                      disabled={sending}
+                      title={t('messages.voiceSend')}
+                      aria-label={t('messages.voiceSend')}
+                    >
+                      {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => fileInputRef.current?.click()}
+                      title={t('messages.attachTitle')}
+                    >
+                      <Paperclip />
+                    </Button>
+                    <Input
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onPaste={handlePaste}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (!sending) void send();
+                        }
+                      }}
+                      placeholder={t('messages.messagePlaceholder')}
+                    />
+                    {draft.trim() || attachFile ? (
+                      <Button
+                        onClick={() => void send()}
+                        disabled={sending}
+                      >
+                        {sending ? (
+                          <Loader2 className="animate-spin" />
+                        ) : (
+                          <SendHorizontal />
+                        )}
+                        <span className="hidden sm:inline">{t('messages.send')}</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => void startVoiceNote()}
+                        disabled={!voice.supported || sending}
+                        title={voice.supported ? t('messages.voiceRecord') : t('messages.voiceUnsupported')}
+                        aria-label={t('messages.voiceRecord')}
+                      >
+                        <Mic />
+                      </Button>
+                    )}
+                  </>
+                )}
               </div>
             </>
           )}
