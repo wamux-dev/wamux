@@ -195,7 +195,7 @@ export default function Bubble({
   return (
     <div
       data-message-id={message.message_id}
-      className={`density-gap group mb-3 flex last:mb-0 ${mine ? 'justify-end' : 'justify-start'}`}
+      className={`density-gap group mb-3 flex ${mine ? 'justify-end' : 'justify-start'}`}
     >
       <div
         className={`density-pad relative max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
