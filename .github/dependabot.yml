@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Action refs in the workflows and composite actions are pinned by commit
+  # SHA with the version as a trailing comment; Dependabot bumps both halves.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Digest updates for the golang/alpine/bun bases in the Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

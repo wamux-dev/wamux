@@ -18,9 +18,13 @@
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-latest}
+    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-1.2.0}
     restart: unless-stopped
     init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     env_file:
       - path: .env
         required: false
