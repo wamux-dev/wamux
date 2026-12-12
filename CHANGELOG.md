@@ -44,6 +44,18 @@
   manager's dependencies were refreshed within their ranges (unused `date-fns`
   and `@types/uuid` dropped), and the stale merged `fix/high-severity-review`
   branch was deleted.
+- **CI supply chain tightened.** Every GitHub Action is pinned by commit SHA
+  (Dependabot keeps them current), repeated setup lives in composite actions,
+  and the example compose files pin the app version to the `VERSION` file
+  (guarded in the release workflow) instead of floating `:latest`, with the
+  app service's container hardening copied over from the main compose.
+- **Manager internals**: the Vite/Vitest configs are typechecked by the build,
+  `console.error` is lint-banned outside tests, test setup/mounting is shared,
+  and coverage is available opt-in via `--coverage`. The Cloud API client is
+  its own module, polling goes through one `usePolling` hook, the settings
+  page's proxy/storage/security sections are separate components with
+  React Hook Form forms, and `Messages`' bubble/avatar/thread helpers moved
+  out of the page file.
 - **Shared helpers replace copied glue** (no behavior change): one
   ctx-aware client-ready poll (`EnsureClientConnected`, sentinels instead of
   string-matched errors) for the ten services that each had a copy, one
