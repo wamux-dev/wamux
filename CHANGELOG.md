@@ -36,6 +36,22 @@
   MinIO constructor wrapper and unused cloud response types. Deliberate
   extension points (`WithHTTPClient`, cloud error predicates,
   `SendGuard.InFlight`) were kept.
+- **CI now tests the stack that ships.** The security workflow's Postgres moved
+  16 → 18 and RabbitMQ 3 → 4.3 to match compose and the smoke test; MinIO is
+  one digest-pinned Chainguard build everywhere instead of floating `:latest`
+  across two images. Bun, `govulncheck` (v1.11.0), Trivy (0.77.0) and
+  `golangci-lint` (v2.16.0) are pinned, and every job has a timeout. The
+  manager's dependencies were refreshed within their ranges (unused `date-fns`
+  and `@types/uuid` dropped), and the stale merged `fix/high-severity-review`
+  branch was deleted.
+- **Shared helpers replace copied glue** (no behavior change): one
+  ctx-aware client-ready poll (`EnsureClientConnected`, sentinels instead of
+  string-matched errors) for the ten services that each had a copy, one
+  `Instance()` extraction for the 125 handler copies, shared JSON handling
+  across the five JID validators, one `ContextInfo` slot behind
+  `SendMessage`'s three switches, and one temp-file helper for media
+  probing/conversion. `CheckUser` and the newsletter service now take the
+  request context. Returned error messages are English throughout.
 
 ## 1.2.0 — the official Cloud API, faster events, and accurate docs
 
