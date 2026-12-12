@@ -2,9 +2,7 @@ package newsletter_service
 
 import (
 	"context"
-	"errors"
 	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"time"
 
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
@@ -47,47 +45,12 @@ type GetNewsletterMessagesStruct struct {
 	BeforeID int       `json:"before_id" example:"0"`
 }
 
-func (n *newsletterService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	client := n.clientPointer.Get(instanceId)
-	n.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		n.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := n.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			n.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		n.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting 2 seconds...", instanceId)
-		time.Sleep(2 * time.Second)
-
-		client = n.clientPointer.Get(instanceId)
-		n.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking new client - Exists: %v, Connected: %v",
-			instanceId,
-			client != nil,
-			client != nil && client.IsConnected())
-
-		if client == nil || !client.IsConnected() {
-			n.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed - Exists: %v, Connected: %v",
-				instanceId,
-				client != nil,
-				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
-		}
-	} else if !client.IsConnected() {
-		n.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	n.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
+func (n *newsletterService) ensureClientConnected(ctx context.Context, instanceId string) (*whatsmeow.Client, error) {
+	return whatsmeow_service.EnsureClientConnected(ctx, n.clientPointer, n.whatsmeowService, n.loggerWrapper, instanceId, nil)
 }
 
 func (n *newsletterService) CreateNewsletter(ctx context.Context, data *CreateNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
-	client, err := n.ensureClientConnected(instance.Id)
+	client, err := n.ensureClientConnected(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +68,7 @@ func (n *newsletterService) CreateNewsletter(ctx context.Context, data *CreateNe
 }
 
 func (n *newsletterService) ListNewsletter(ctx context.Context, instance *instance_model.Instance) ([]*types.NewsletterMetadata, error) {
-	client, err := n.ensureClientConnected(instance.Id)
+	client, err := n.ensureClientConnected(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +96,7 @@ func (n *newsletterService) ListNewsletter(ctx context.Context, instance *instan
 }
 
 func (n *newsletterService) GetNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
-	client, err := n.ensureClientConnected(instance.Id)
+	client, err := n.ensureClientConnected(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +111,7 @@ func (n *newsletterService) GetNewsletter(ctx context.Context, data *GetNewslett
 }
 
 func (n *newsletterService) GetNewsletterInvite(ctx context.Context, data *GetNewsletterInviteStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error) {
-	client, err := n.ensureClientConnected(instance.Id)
+	client, err := n.ensureClientConnected(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +126,7 @@ func (n *newsletterService) GetNewsletterInvite(ctx context.Context, data *GetNe
 }
 
 func (n *newsletterService) SubscribeNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error {
-	client, err := n.ensureClientConnected(instance.Id)
+	client, err := n.ensureClientConnected(ctx, instance.Id)
 	if err != nil {
 		return err
 	}
@@ -178,7 +141,7 @@ func (n *newsletterService) SubscribeNewsletter(ctx context.Context, data *GetNe
 }
 
 func (n *newsletterService) GetNewsletterMessages(ctx context.Context, data *GetNewsletterMessagesStruct, instance *instance_model.Instance) ([]*types.NewsletterMessage, error) {
-	client, err := n.ensureClientConnected(instance.Id)
+	client, err := n.ensureClientConnected(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}

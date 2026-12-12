@@ -603,42 +603,7 @@ type CloudSendInfo struct {
 }
 
 func (s *sendService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	client := s.clientPointer.Get(instanceId)
-	s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := s.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting 2 seconds...", instanceId)
-		time.Sleep(2 * time.Second)
-
-		client = s.clientPointer.Get(instanceId)
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking new client - Exists: %v, Connected: %v",
-			instanceId,
-			client != nil,
-			client != nil && client.IsConnected())
-
-		if client == nil || !client.IsConnected() {
-			s.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed - Exists: %v, Connected: %v",
-				instanceId,
-				client != nil,
-				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
-		}
-	} else if !s.isConnected(client) {
-		s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
+	return whatsmeow_service.EnsureClientConnected(context.Background(), s.clientPointer, s.whatsmeowService, s.loggerWrapper, instanceId, s.isConnected)
 }
 
 // ensureClientConnectedWithRetry attempts to ensure client connection with automatic reconnection and retry
@@ -652,7 +617,7 @@ func (s *sendService) ensureClientConnectedWithRetry(instanceId string, maxRetri
 		}
 
 		// Check if it's a disconnection error that we can retry
-		if err.Error() == "client disconnected" || err.Error() == "no active session found" {
+		if errors.Is(err, whatsmeow_service.ErrNoActiveSession) || errors.Is(err, whatsmeow_service.ErrClientDisconnected) {
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Client disconnected on attempt %d/%d, attempting reconnection...", instanceId, attempt, maxRetries)
 
 			// Attempt to reconnect the client

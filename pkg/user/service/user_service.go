@@ -27,9 +27,6 @@ import (
 // get a clear HTTP error instead of a hung connection waiting for the ~75s IQ default.
 const avatarRequestTimeout = 8 * time.Second
 
-// clientReadyWait is the max time to wait after StartInstance before failing.
-const clientReadyWait = 2 * time.Second
-
 // profileNameTimeout bounds the account-level profile-name IQ so POST
 // /user/profileName can never hang (issue #176).
 const profileNameTimeout = 15 * time.Second
@@ -160,61 +157,11 @@ type PrivacyStruct struct {
 }
 
 func (u *userService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	return u.ensureClientConnectedCtx(context.Background(), instanceId)
+	return whatsmeow_service.EnsureClientConnected(context.Background(), u.clientPointer, u.whatsmeowService, u.loggerWrapper, instanceId, nil)
 }
 
 func (u *userService) ensureClientConnectedCtx(ctx context.Context, instanceId string) (*whatsmeow.Client, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	client := u.clientPointer.Get(instanceId)
-	u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := u.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			u.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting up to %s for connection...", instanceId, clientReadyWait)
-		client, err = u.waitForClientReady(ctx, instanceId, clientReadyWait)
-		if err != nil {
-			u.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-	} else if !client.IsConnected() {
-		u.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
-}
-
-func (u *userService) waitForClientReady(ctx context.Context, instanceId string, maxWait time.Duration) (*whatsmeow.Client, error) {
-	deadline := time.Now().Add(maxWait)
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		client := u.clientPointer.Get(instanceId)
-		if client != nil && client.IsConnected() {
-			return client, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, errors.New("client not ready within wait window")
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for client: %w", ctx.Err())
-		case <-ticker.C:
-		}
-	}
+	return whatsmeow_service.EnsureClientConnected(ctx, u.clientPointer, u.whatsmeowService, u.loggerWrapper, instanceId, nil)
 }
 
 func (u *userService) GetUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*UserCollection, error) {
@@ -303,7 +250,7 @@ func (u *userService) GetUser(ctx context.Context, data *CheckUserStruct, instan
 }
 
 func (u *userService) CheckUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error) {
-	client, err := u.ensureClientConnected(instance.Id)
+	client, err := u.ensureClientConnectedCtx(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}

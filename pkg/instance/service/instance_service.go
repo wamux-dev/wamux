@@ -270,7 +270,7 @@ func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client,
 		err := i.whatsmeowService.StartInstance(instanceId)
 		if err != nil {
 			logger.LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
+			return nil, whatsmeow_service.ErrNoActiveSession
 		}
 
 		logger.LogInfo("[%s] Instance started, waiting for the connection...", instanceId)
@@ -286,13 +286,13 @@ func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client,
 				instanceId,
 				client != nil,
 				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
+			return nil, whatsmeow_service.ErrNoActiveSession
 		}
 	} else if !client.IsConnected() {
 		logger.LogError("[%s] Existing client is disconnected - Connected status: %v",
 			instanceId,
 			client.IsConnected())
-		return nil, errors.New("client disconnected")
+		return nil, whatsmeow_service.ErrClientDisconnected
 	}
 
 	logger.LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
