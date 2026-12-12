@@ -23,6 +23,7 @@ comparativo da WACrew com dados de nov/2026 e os repositórios no GitHub);
 | [WPPConnect Server Go](https://github.com/wppconnect-team/wppconnect-server-go) | whatsmeow (fork WPPConnect) | Go | Apache-2.0 | SQLite pure-Go (sem CGO) | Novo (5 stars); compatível em rotas com o WPPConnect Server |
 | [ApiMe](https://github.com/open-apime/apime) | whatsmeow | Go | MIT | PostgreSQL ou SQLite (Redis opcional) | v1.6.12 (dez/2026); repo no GitHub retornou 404 na consulta |
 | [WhatsGoAPI](https://github.com/moothz/whatsgoapi) | whatsmeow (fork vendorizado) | Go | Não indicada (sem LICENSE) | PostgreSQL + MinIO | Novo/pequeno (2 stars), extraído do projeto ravena-ai |
+| [ZapMeow](https://github.com/capsulbrasil/zapmeow) | whatsmeow | Go | Não indicada (sem LICENSE) | SQLite (arquivo local) + Redis | Pequeno (64 stars, 18 forks) |
 
 ### Recursos
 
@@ -38,6 +39,7 @@ comparativo da WACrew com dados de nov/2026 e os repositórios no GitHub);
 | WPPConnect Server Go | Não | Opcional (módulo expandido) | Persistência SQLite (sessões) | Webhook (HMAC opcional), log durável de eventos | Exemplo n8n no repo | Health/readiness, métricas (módulo expandido) |
 | ApiMe | Não consta | Sim (dashboard embutido) | Persistência Postgres/SQLite | Webhook HMAC (+ fila interna/Redis) | SDK oficial TypeScript (@open-apime/sdk) | Health check; Sentry opcional |
 | WhatsGoAPI | Não | Não (scripts CLI + Swagger UI) | Sim (Postgres; sessões e dados) | Webhook por instância (opcional) | — | — |
+| ZapMeow | Não | Não (Swagger UI) | Sync de histórico configurável | Webhook (WEBHOOK_URL), Redis | — | — |
 
 ¹ Dado de fonte externa datada (nov/2026) ou não verificado nesta análise.
 ² Backends de storage via SessionManagerPlus, conforme a documentação do projeto.
@@ -74,6 +76,7 @@ A escolha que mais importa é a de baixo nível:
 - **Binário Go simples, SQLite por padrão, baixo consumo**: WuzAPI (MIT) ou
   WPPConnect Server Go (compatibilidade com as rotas do WPPConnect Server).
 - **Go multi-instância com dashboard e SDK oficial em TypeScript**: ApiMe.
+- **Wrapper REST mínimo sobre whatsmeow** (multi-instância, SQLite, sem manager): ZapMeow.
 - **Biblioteca para apps Rust** (não é um servidor): wa-rs.
 - **WaMux**: Go/whatsmeow com manager completo, canal oficial Cloud API
   (incluindo coexistence) no mesmo gateway, Typebot nos dois canais, pareamento
@@ -101,4 +104,5 @@ suportado é a API oficial (WhatsApp Business Platform/Cloud API).
   [wa-rs](https://github.com/homun-app/wa-rs),
   [apime](https://github.com/open-apime/apime) (via pkg.go.dev v1.6.12),
   [whatsgoapi](https://github.com/moothz/whatsgoapi)
+  [zapmeow](https://github.com/capsulbrasil/zapmeow)
 - Local: [`FORK_NOTES.md`](../../../FORK_NOTES.md) (linhagem e diferenças vs. Evolution Go)
