@@ -35,7 +35,11 @@ const (
 	WAMUX_MEDIA_CONCURRENCY = "WAMUX_MEDIA_CONCURRENCY"
 	// WAMUX_MEDIA_TMPDIR is the directory for media temp files (probing,
 	// thumbnails, GIF conversion). Empty means the OS temp dir.
-	WAMUX_MEDIA_TMPDIR   = "WAMUX_MEDIA_TMPDIR"
+	WAMUX_MEDIA_TMPDIR = "WAMUX_MEDIA_TMPDIR"
+	// WAMUX_SEND_DELAY_MS / WAMUX_SEND_JITTER_MS are the deployment-wide
+	// defaults for per-instance send pacing; instance fields win when set.
+	WAMUX_SEND_DELAY_MS  = "WAMUX_SEND_DELAY_MS"
+	WAMUX_SEND_JITTER_MS = "WAMUX_SEND_JITTER_MS"
 	CONNECT_ON_STARTUP   = "CONNECT_ON_STARTUP"
 	REREQUEST_FROM_PHONE = "REREQUEST_FROM_PHONE"
 	OS_NAME              = "OS_NAME"

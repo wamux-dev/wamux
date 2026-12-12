@@ -77,6 +77,7 @@ Referência completa de todos os endpoints disponíveis.
 | [**Overview**](./guias-api/api-overview.md) | - | Visão geral da API REST |
 | [**Instâncias**](./guias-api/api-instances.md) | 16 | Criar, conectar, gerenciar instâncias |
 | [**Mensagens**](./guias-api/api-messages.md) | 16 | Enviar texto, mídia, enquetes, stickers |
+| [**Envio Seguro**](./guias-api/envio-seguro.md) | - | Aquecimento de números, pacing e jitter entre envios |
 | [**Usuários**](./guias-api/api-user.md) | 13 | Perfil, contatos, privacidade, bloqueio |
 | [**Grupos**](./guias-api/api-groups.md) | 11 | Criar e administrar grupos |
 | [**Chats**](./guias-api/api-chats.md) | 7 | Pin, archive, mute, histórico |

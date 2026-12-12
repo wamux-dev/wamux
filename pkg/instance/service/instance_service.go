@@ -200,6 +200,8 @@ type CreateStruct struct {
 	AdvancedSettings *instance_model.AdvancedSettings `json:"advancedSettings"`
 	// WebSocketEnable publishes the instance's events to /ws: "enabled" or "disabled".
 	WebSocketEnable string `json:"websocketEnable"`
+	SendDelayMs     *int   `json:"sendDelayMs,omitempty"`
+	SendJitterMs    *int   `json:"sendJitterMs,omitempty"`
 }
 
 type ConnectStruct struct {
@@ -210,6 +212,8 @@ type ConnectStruct struct {
 	RabbitmqEnable  string   `json:"rabbitmqEnable"`
 	WebSocketEnable string   `json:"websocketEnable"`
 	NatsEnable      string   `json:"natsEnable"`
+	SendDelayMs     *int     `json:"sendDelayMs,omitempty"`
+	SendJitterMs    *int     `json:"sendJitterMs,omitempty"`
 }
 
 type StatusStruct struct {
@@ -339,6 +343,13 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 	if integration == channel.KindCloud && (i.config == nil || !i.config.CloudAPIEnabled) {
 		return nil, errors.New("cloud API is disabled on this deployment")
 	}
+	sendDelayMs, sendJitterMs := 0, 0
+	if data.SendDelayMs != nil {
+		sendDelayMs = *data.SendDelayMs
+	}
+	if data.SendJitterMs != nil {
+		sendJitterMs = *data.SendJitterMs
+	}
 	instance := instance_model.Instance{
 		Id:            data.InstanceId,
 		Name:          data.Name,
@@ -351,6 +362,8 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		ClientName:    i.config.ClientName,
 
 		WebSocketEnable: data.WebSocketEnable,
+		SendDelayMs:     sendDelayMs,
+		SendJitterMs:    sendJitterMs,
 	}
 
 	// Set advanced settings if provided (nil pointers are left as defaults).

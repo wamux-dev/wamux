@@ -926,6 +926,17 @@ var steps = []migration{
 			`CREATE INDEX IF NOT EXISTS idx_cloud_call_events_instance ON cloud_call_events (instance_id, received_at DESC)`,
 		},
 	},
+	{
+		Name: "0036_instance_send_pacing",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS send_delay_ms INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS send_jitter_ms INTEGER NOT NULL DEFAULT 0`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN send_delay_ms INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE instances ADD COLUMN send_jitter_ms INTEGER NOT NULL DEFAULT 0`,
+		},
+	},
 }
 
 const createMigrationsTable = `

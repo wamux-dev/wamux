@@ -58,6 +58,12 @@ type Instance struct {
 	ReadMessages  bool   `json:"readMessages" gorm:"default:false"`
 	IgnoreGroups  bool   `json:"ignoreGroups" gorm:"default:false"`
 	IgnoreStatus  bool   `json:"ignoreStatus" gorm:"default:false"`
+	// SendDelayMs/SendJitterMs pace outbound sends for this instance
+	// (base delay plus uniform random jitter, milliseconds between sends).
+	// Zero means "use the deployment defaults" (WAMUX_SEND_DELAY_MS/
+	// WAMUX_SEND_JITTER_MS); see the envio-seguro guide.
+	SendDelayMs  int `json:"sendDelayMs" gorm:"column:send_delay_ms;not null;default:0"`
+	SendJitterMs int `json:"sendJitterMs" gorm:"column:send_jitter_ms;not null;default:0"`
 
 	// Per-instance S3-compatible media storage. When enabled it takes precedence
 	// over the global MinIO config for this instance's inbound media webhooks.

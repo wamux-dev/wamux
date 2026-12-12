@@ -70,6 +70,8 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível mínimo dos logs por instância (arquivos e visualizador do painel). `WARN` deixa de escrever as linhas informativas de cada evento e reduz em cerca de 25% a CPU de cada mensagem |
 | `WAMUX_MEDIA_CONCURRENCY` | `4` | Inteiro positivo | Operações pesadas de mídia simultâneas (downloads, uploads, conversões ffmpeg) |
 | `WAMUX_MEDIA_TMPDIR` | _(temp do SO)_ | Caminho | Diretório dos arquivos temporários de mídia (sondagem, miniaturas, conversão de GIF) |
+| `WAMUX_SEND_DELAY_MS` | `0` | Inteiro não-negativo (ms) | Atraso base entre envios quando a instância não define `sendDelayMs` (máx. 60s) |
+| `WAMUX_SEND_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Jitter uniforme somado ao atraso entre envios quando a instância não define `sendJitterMs` |
 | `LOG_TYPE` | `console` | `console`, `file` | Destino de saída |
 | `LOG_DIRECTORY` | `/app/logs` | - | Diretório de arquivos de log |
 | `LOG_MAX_SIZE` | `100` | - | Tamanho máximo por arquivo (MB) |

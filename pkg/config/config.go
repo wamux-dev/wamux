@@ -178,6 +178,10 @@ type Config struct {
 	MediaConcurrency int
 	// MediaTmpDir is the temp dir for media work files ("" = OS default).
 	MediaTmpDir string
+	// SendDelayMs/SendJitterMs are the deployment-wide send-pacing defaults
+	// (per-instance values win when set). See the envio-seguro guide.
+	SendDelayMs  int
+	SendJitterMs int
 
 	// WhatsApp Cloud API (official WABA transport).
 	CloudAPIEnabled             bool
@@ -846,6 +850,8 @@ func Load() *Config {
 		MaxUploadBytes:              maxUploadBytes(),
 		MediaConcurrency:            mediaConcurrency(),
 		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
+		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
+		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
 		CloudAPIEnabled:             cloudAPIEnabled,
 		CloudAPIGraphBaseURL:        cloudGraphBase,
 		CloudAPIGraphVersion:        cloudGraphVersion,
@@ -1003,6 +1009,15 @@ func mediaRetentionDays(messageDays int) int {
 		return messageDays
 	}
 	return days
+}
+
+// nonNegativeIntEnv parses a non-negative integer env value; anything
+// invalid or negative is 0 (feature off).
+func nonNegativeIntEnv(raw string) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n > 0 {
+		return n
+	}
+	return 0
 }
 
 // mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a

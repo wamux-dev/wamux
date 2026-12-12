@@ -13476,6 +13476,14 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
+                "sendDelayMs": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "sendJitterMs": {
+                    "type": "integer",
+                    "example": 0
+                },
                 "token": {
                     "type": "string",
                     "example": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -14599,6 +14607,12 @@ const docTemplate = `{
                 "rabbitmqEnable": {
                     "type": "string"
                 },
+                "sendDelayMs": {
+                    "type": "integer"
+                },
+                "sendJitterMs": {
+                    "type": "integer"
+                },
                 "subscribe": {
                     "type": "array",
                     "items": {
@@ -14633,6 +14647,12 @@ const docTemplate = `{
                 },
                 "proxy": {
                     "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyConfig"
+                },
+                "sendDelayMs": {
+                    "type": "integer"
+                },
+                "sendJitterMs": {
+                    "type": "integer"
                 },
                 "token": {
                     "type": "string"

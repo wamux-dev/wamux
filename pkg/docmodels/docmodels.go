@@ -79,6 +79,8 @@ type Instance struct {
 	RabbitmqEnable   string `json:"rabbitmqEnable" example:""`
 	WebsocketEnable  string `json:"websocketEnable" example:""`
 	NatsEnable       string `json:"natsEnable" example:""`
+	SendDelayMs      int    `json:"sendDelayMs" example:"0"`
+	SendJitterMs     int    `json:"sendJitterMs" example:"0"`
 	JID              string `json:"jid" example:"5511999999999:7@s.whatsapp.net"`
 	QRCode           string `json:"qrcode" example:""`
 	Connected        bool   `json:"connected" example:"true"`

@@ -60,6 +60,14 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		instance.WebSocketEnable = data.WebSocketEnable
 		updates["web_socket_enable"] = data.WebSocketEnable
 	}
+	if data.SendDelayMs != nil {
+		instance.SendDelayMs = *data.SendDelayMs
+		updates["send_delay_ms"] = *data.SendDelayMs
+	}
+	if data.SendJitterMs != nil {
+		instance.SendJitterMs = *data.SendJitterMs
+		updates["send_jitter_ms"] = *data.SendJitterMs
+	}
 
 	return updates
 }

@@ -20,6 +20,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+
+	"math/rand/v2"
 	"time"
 
 	"github.com/chai2010/webp"
@@ -105,6 +108,10 @@ type sendService struct {
 	uploadNewsletter func(context.Context, *whatsmeow.Client, []byte, whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
 	isOnWhatsApp     func(context.Context, *whatsmeow.Client, []string) ([]types.IsOnWhatsAppResponse, error)
 	groupInfo        func(context.Context, *whatsmeow.Client, types.JID) (*types.GroupInfo, error)
+
+	// Per-instance send pacing reservations (see paceInstance).
+	paceMu     sync.Mutex
+	lastSendAt map[string]time.Time
 
 	// userExistsCache memoizes phone -> WhatsApp resolution (remoteJID / not on
 	// WhatsApp). Without it every send to a non-group recipient pays a usync
@@ -2743,6 +2750,70 @@ func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.Conte
 	return nil, true
 }
 
+const maxPacingMs = 60_000
+
+// effectivePacing resolves the per-instance send pacing: instance fields win
+// when positive, otherwise the deployment defaults apply. Values are clamped
+// to [0, maxPacingMs].
+func (s *sendService) effectivePacing(instance *instance_model.Instance) (baseMs, jitterMs int) {
+	baseMs, jitterMs = instance.SendDelayMs, instance.SendJitterMs
+	if s.config != nil {
+		if baseMs == 0 {
+			baseMs = s.config.SendDelayMs
+		}
+		if jitterMs == 0 {
+			jitterMs = s.config.SendJitterMs
+		}
+	}
+	if baseMs < 0 {
+		baseMs = 0
+	}
+	if jitterMs < 0 {
+		jitterMs = 0
+	}
+	if baseMs > maxPacingMs {
+		baseMs = maxPacingMs
+	}
+	if jitterMs > maxPacingMs {
+		jitterMs = maxPacingMs
+	}
+	return baseMs, jitterMs
+}
+
+// pacingSlot reserves the next send slot: previous slot plus base delay and
+// a uniform jitter in [0, jitter]. An idle instance (slot in the past) sends
+// immediately. now and rand01 are parameters for testing.
+func pacingSlot(last time.Time, now time.Time, baseMs, jitterMs int, rand01 func() float64) (wait time.Duration, slot time.Time) {
+	slot = last.Add(time.Duration(baseMs) * time.Millisecond)
+	if jitterMs > 0 {
+		slot = slot.Add(time.Duration(rand01()*float64(jitterMs)) * time.Millisecond)
+	}
+	if slot.Before(now) {
+		return 0, now
+	}
+	return slot.Sub(now), slot
+}
+
+// paceInstance waits for the instance's next pacing slot, spacing sends so
+// automated traffic looks less robotic. Reservations happen under lock so
+// concurrent sends queue in order instead of firing together after sleeps.
+func (s *sendService) paceInstance(instance *instance_model.Instance) {
+	baseMs, jitterMs := s.effectivePacing(instance)
+	if baseMs == 0 && jitterMs == 0 {
+		return
+	}
+	s.paceMu.Lock()
+	if s.lastSendAt == nil {
+		s.lastSendAt = make(map[string]time.Time)
+	}
+	wait, slot := pacingSlot(s.lastSendAt[instance.Id], time.Now(), baseMs, jitterMs, rand.Float64)
+	s.lastSendAt[instance.Id] = slot
+	s.paceMu.Unlock()
+	if wait > 0 {
+		time.Sleep(wait)
+	}
+}
+
 func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
 	start := time.Now()
 	// Report the outcome once, on every return path, without touching each one.
@@ -2791,6 +2862,8 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			return nil, err
 		}
 	}
+
+	s.paceInstance(instance)
 
 	isMedia := false
 
@@ -3614,6 +3687,7 @@ func NewSendService(
 		config:            config,
 		loggerWrapper:     loggerWrapper,
 		messageRepository: messageRepository,
+		lastSendAt:        make(map[string]time.Time),
 		userExistsCache:   cache.New(userExistsCacheTTL, 2*userExistsCacheTTL),
 		groupInfoCache:    cache.New(groupInfoCacheTTL, 2*groupInfoCacheTTL),
 		observer:          observer,
