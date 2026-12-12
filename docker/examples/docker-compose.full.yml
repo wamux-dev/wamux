@@ -104,7 +104,7 @@ services:
       - wamux_nats_data:/data
 
   wamux-minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:1d62b9f15204c202bb495aab15a1ab9e07b436cb14a9b31fc2934efe36166bfe
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:

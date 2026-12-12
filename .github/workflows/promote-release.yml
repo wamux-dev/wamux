@@ -27,6 +27,7 @@ jobs:
   promote:
     name: Promote
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Check the pre-release
         id: check

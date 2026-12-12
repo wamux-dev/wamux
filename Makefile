@@ -12,6 +12,7 @@ GO=go
 VERSION=$(shell cat VERSION 2>/dev/null | tr -d '[:space:]')
 LDFLAGS=-ldflags "-X main.version=$(VERSION)"
 GOFLAGS=-v
+COMPOSE_FILE=docker/examples/docker-compose.yml
 
 # Cores para output
 GREEN=\033[0;32m
@@ -211,7 +212,7 @@ swagger: ## Gera documentação Swagger
 		swag init -g $(MAIN_PATH) -o ./docs --parseDependency; \
 		echo "$(GREEN)✅ Swagger gerado com sucesso$(NC)"; \
 	else \
-		echo "$(RED)❌ Swag não instalado. Instale com: go install github.com/swaggo/swag/cmd/swag@latest$(NC)"; \
+		echo "$(RED)❌ Swag não instalado. Instale com: go install github.com/swaggo/swag/cmd/swag@v1.16.6$(NC)"; \
 		exit 1; \
 	fi
 
@@ -250,18 +251,18 @@ docker-build: ## Build da imagem Docker
 
 docker-run: ## Roda container Docker
 	@echo "$(GREEN)🐳 Iniciando container...$(NC)"
-	docker run -p 4000:4000 --env-file .env $(APP_NAME):latest
+	docker run -p 4000:8080 --env-file .env $(APP_NAME):latest
 
-docker-compose-up: ## Sobe todos os serviços com docker-compose
-	@echo "$(GREEN)🐳 Iniciando serviços com docker-compose...$(NC)"
-	docker-compose up -d
+docker-compose-up: ## Sobe a stack de exemplo (app + Postgres) com Docker Compose
+	@echo "$(GREEN)🐳 Iniciando serviços com Docker Compose...$(NC)"
+	docker compose -f $(COMPOSE_FILE) up -d
 
-docker-compose-down: ## Para todos os serviços do docker-compose
+docker-compose-down: ## Para os serviços da stack de exemplo
 	@echo "$(YELLOW)🐳 Parando serviços...$(NC)"
-	docker-compose down
+	docker compose -f $(COMPOSE_FILE) down
 
-docker-compose-logs: ## Exibe logs do docker-compose
-	docker-compose logs -f
+docker-compose-logs: ## Logs da stack de exemplo
+	docker compose -f $(COMPOSE_FILE) logs -f
 
 ##@ Linting e Formatação
 
@@ -277,7 +278,7 @@ lint: ## Executa gofmt e golangci-lint
 		golangci-lint run ./...; \
 		echo "$(GREEN)✅ Lint completo$(NC)"; \
 	else \
-		echo "$(RED)❌ golangci-lint não instalado. Instale com: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0$(NC)"; \
+		echo "$(RED)❌ golangci-lint não instalado. Instale com: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0$(NC)"; \
 		exit 1; \
 	fi
 
@@ -344,7 +345,7 @@ version: ## Exibe versão do Go e dependências
 
 status: ## Verifica status da aplicação
 	@echo "$(GREEN)🔍 Verificando status...$(NC)"
-	@curl -s http://localhost:4000/health || echo "$(RED)❌ Aplicação não está rodando$(NC)"
+	@curl -s http://localhost:4000/server/ok || echo "$(RED)❌ Aplicação não está rodando$(NC)"
 
 ##@ Desenvolvimento Avançado
 
