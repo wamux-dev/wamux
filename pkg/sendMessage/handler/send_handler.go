@@ -24,6 +24,7 @@ var _ = docmodels.Envelope{}
 
 type SendHandler interface {
 	SendText(ctx *gin.Context)
+	TranscribeAudio(ctx *gin.Context)
 	SendLink(ctx *gin.Context)
 	SendMedia(ctx *gin.Context)
 	SendAlbum(ctx *gin.Context)

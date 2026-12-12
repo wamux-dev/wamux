@@ -10821,6 +10821,70 @@
                 }
             }
         },
+        "/send/transcribe": {
+            "post": {
+                "description": "Sends audio (by URL or base64) to the configured transcription API (OPENAI_BASE_URL, default api.openai.com) and returns the plain text. Requires OPENAI_API_KEY; not tied to a WhatsApp channel.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Transcribe audio to text",
+                "parameters": [
+                    {
+                        "description": "Message data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Upstream transcription failed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Transcription not configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/server/audit": {
             "get": {
                 "description": "Returns the newest local administrative actions (instance create/delete, proxy/S3/HMAC changes, token reads). Admin key only.",
@@ -14532,6 +14596,15 @@
                 }
             }
         },
+        "github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "example": "olá mundo"
+                }
+            }
+        },
         "github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotStatusChange": {
             "type": "object",
             "properties": {
@@ -16964,6 +17037,26 @@
                 "text": {
                     "type": "string",
                     "example": "Ola, tudo bem?"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct": {
+            "type": "object",
+            "properties": {
+                "base64": {
+                    "type": "string"
+                },
+                "filename": {
+                    "type": "string",
+                    "example": "audio.ogg"
+                },
+                "language": {
+                    "type": "string",
+                    "example": "pt"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://example.com/audio.ogg"
                 }
             }
         },

@@ -71,15 +71,20 @@ type MessageBody struct {
 
 // AsyncJob is one queued async send (POST /send/async/*).
 type AsyncJob struct {
-	JobID      string `json:"jobId" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
-	Status     string `json:"status" example:"queued"`
-	Kind       string `json:"kind" example:"text"`
-	Attempts   int    `json:"attempts" example:"0"`
-	MessageID  string `json:"messageId,omitempty" example:"3EB0A1B2C3D4E5F6A7B8C9"`
-	Error      string `json:"error,omitempty" example:""`
+	JobID         string `json:"jobId" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	Status        string `json:"status" example:"queued"`
+	Kind          string `json:"kind" example:"text"`
+	Attempts      int    `json:"attempts" example:"0"`
+	MessageID     string `json:"messageId,omitempty" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Error         string `json:"error,omitempty" example:""`
 	NextAttemptAt string `json:"nextAttemptAt,omitempty" example:"2026-01-15T10:31:00-03:00"`
-	CreatedAt  string `json:"createdAt" example:"2026-01-15T10:30:00-03:00"`
-	UpdatedAt  string `json:"updatedAt" example:"2026-01-15T10:30:00-03:00"`
+	CreatedAt     string `json:"createdAt" example:"2026-01-15T10:30:00-03:00"`
+	UpdatedAt     string `json:"updatedAt" example:"2026-01-15T10:30:00-03:00"`
+}
+
+// Transcription is the plain-text result of POST /send/transcribe.
+type Transcription struct {
+	Text string `json:"text" example:"olá mundo"`
 }
 
 // Instance mirrors the instance model returned by the instance endpoints.

@@ -38,6 +38,12 @@ func unsupported(op string) error {
 	return &channel.UnsupportedError{Channel: channel.KindCloud, Op: op}
 }
 
+// TranscribeAudio is channel-agnostic (it transcribes supplied audio, it
+// does not send), so both channels delegate to the baileys implementation.
+func (r *Router) TranscribeAudio(data *send_service.TranscribeStruct) (string, error) {
+	return r.baileys.TranscribeAudio(data)
+}
+
 func (r *Router) SendText(data *send_service.TextStruct, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
 	if !isCloud(inst) {
 		return r.baileys.SendText(data, inst)

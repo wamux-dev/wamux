@@ -78,6 +78,8 @@ Referência completa de todos os endpoints disponíveis.
 | [**Instâncias**](./guias-api/api-instances.md) | 16 | Criar, conectar, gerenciar instâncias |
 | [**Mensagens**](./guias-api/api-messages.md) | 16 | Enviar texto, mídia, enquetes, stickers |
 | [**Envio Seguro**](./guias-api/envio-seguro.md) | - | Aquecimento de números, pacing e jitter entre envios |
+| [**Envio Assíncrono**](./guias-api/envio-assincrono.md) | - | Fila durável de envios com status e retry |
+| [**Transcrição de Áudio**](./guias-api/transcricao.md) | - | Áudio para texto via OpenAI-compatível |
 | [**Usuários**](./guias-api/api-user.md) | 13 | Perfil, contatos, privacidade, bloqueio |
 | [**Grupos**](./guias-api/api-groups.md) | 11 | Criar e administrar grupos |
 | [**Chats**](./guias-api/api-chats.md) | 7 | Pin, archive, mute, histórico |

@@ -1341,6 +1341,12 @@ definitions:
         example: 0.9.1
         type: string
     type: object
+  github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription:
+    properties:
+      text:
+        example: olá mundo
+        type: string
+    type: object
   github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotStatusChange:
     properties:
       remoteJid:
@@ -3117,6 +3123,20 @@ definitions:
         type: string
       text:
         example: Ola, tudo bem?
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct:
+    properties:
+      base64:
+        type: string
+      filename:
+        example: audio.ogg
+        type: string
+      language:
+        example: pt
+        type: string
+      url:
+        example: https://example.com/audio.ogg
         type: string
     type: object
   github_com_felipeestevanatto_wamux_pkg_typebot_model.Typebot:
@@ -17476,6 +17496,47 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Send a text message
+      tags:
+      - Send Message
+  /send/transcribe:
+    post:
+      consumes:
+      - application/json
+      description: Sends audio (by URL or base64) to the configured transcription
+        API (OPENAI_BASE_URL, default api.openai.com) and returns the plain text.
+        Requires OPENAI_API_KEY; not tied to a WhatsApp channel.
+      parameters:
+      - description: Message data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "502":
+          description: Upstream transcription failed
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Transcription not configured
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Transcribe audio to text
       tags:
       - Send Message
   /server/audit:

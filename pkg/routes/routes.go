@@ -381,6 +381,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)
 				routes.GET("/async/:jobId", r.outbox.GetJob)
 			}
+			routes.POST("/transcribe", r.sendHandler.TranscribeAudio)
 		}
 	}
 	routes = eng.Group("/user")

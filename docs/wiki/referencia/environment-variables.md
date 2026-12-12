@@ -74,6 +74,9 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | `WAMUX_SEND_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Jitter uniforme somado ao atraso entre envios quando a instância não define `sendJitterMs` |
 | `WAMUX_OUTBOX_WORKERS` | `2` | Inteiro positivo | Workers do outbox de envios assíncronos (`/send/async/*`) |
 | `WAMUX_OUTBOX_POLL_MS` | `1000` | Inteiro positivo (ms) | Intervalo de polling dos workers do outbox |
+| `OPENAI_API_KEY` | _(vazio)_ | Segredo | Chave para o endpoint `POST /send/transcribe`; vazio desabilita (503) |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | URL | Base da API OpenAI-compatível de transcrição |
+| `OPENAI_TRANSCRIBE_MODEL` | `whisper-1` | Modelo | Modelo de transcrição (whisper-1, gpt-4o-mini-transcribe, …) |
 | `LOG_TYPE` | `console` | `console`, `file` | Destino de saída |
 | `LOG_DIRECTORY` | `/app/logs` | - | Diretório de arquivos de log |
 | `LOG_MAX_SIZE` | `100` | - | Tamanho máximo por arquivo (MB) |

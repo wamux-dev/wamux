@@ -184,6 +184,10 @@ type Config struct {
 	// (per-instance values win when set). See the envio-seguro guide.
 	SendDelayMs  int
 	SendJitterMs int
+	// OpenAI*: optional transcription endpoint (POST /send/transcribe).
+	OpenAIAPIKey          string
+	OpenAIBaseURL         string
+	OpenAITranscribeModel string
 	// OutboxWorkers/OutboxPollMs tune the async send outbox workers.
 	OutboxWorkers int
 	OutboxPollMs  int
@@ -860,6 +864,9 @@ func Load() *Config {
 		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
 		OutboxWorkers:               positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_WORKERS), 2),
 		OutboxPollMs:                positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_POLL_MS), 1000),
+		OpenAIAPIKey:                strings.TrimSpace(os.Getenv(config_env.OPENAI_API_KEY)),
+		OpenAIBaseURL:               openAIBaseURL(),
+		OpenAITranscribeModel:       openAITranscribeModel(),
 		CloudAPIEnabled:             cloudAPIEnabled,
 		CloudAPIGraphBaseURL:        cloudGraphBase,
 		CloudAPIGraphVersion:        cloudGraphVersion,
@@ -1035,6 +1042,22 @@ func positiveIntOr(raw string, fallback int) int {
 		return n
 	}
 	return fallback
+}
+
+// openAIBaseURL defaults to the public OpenAI API base.
+func openAIBaseURL() string {
+	if v := strings.TrimRight(strings.TrimSpace(os.Getenv(config_env.OPENAI_BASE_URL)), "/"); v != "" {
+		return v
+	}
+	return "https://api.openai.com/v1"
+}
+
+// openAITranscribeModel defaults to whisper-1.
+func openAITranscribeModel() string {
+	if v := strings.TrimSpace(os.Getenv(config_env.OPENAI_TRANSCRIBE_MODEL)); v != "" {
+		return v
+	}
+	return "whisper-1"
 }
 
 // mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a

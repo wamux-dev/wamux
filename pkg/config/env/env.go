@@ -66,10 +66,16 @@ const (
 	// WEBHOOK_ERROR_QUEUE_NAME is the RabbitMQ queue that receives webhooks
 	// which failed permanently (all retries exhausted, or a non-retryable
 	// response). Used only when AMQP_URL is set.
-	WEBHOOK_ERROR_QUEUE_NAME     = "WEBHOOK_ERROR_QUEUE_NAME"
-	CLIENT_NAME                  = "CLIENT_NAME"
-	API_AUDIO_CONVERTER          = "API_AUDIO_CONVERTER"
-	API_AUDIO_CONVERTER_KEY      = "API_AUDIO_CONVERTER_KEY"
+	WEBHOOK_ERROR_QUEUE_NAME = "WEBHOOK_ERROR_QUEUE_NAME"
+	CLIENT_NAME              = "CLIENT_NAME"
+	API_AUDIO_CONVERTER      = "API_AUDIO_CONVERTER"
+	API_AUDIO_CONVERTER_KEY  = "API_AUDIO_CONVERTER_KEY"
+	// OPENAI_* configure the optional audio transcription endpoint
+	// (POST /send/transcribe). No key configured means the endpoint
+	// answers 503.
+	OPENAI_API_KEY               = "OPENAI_API_KEY"
+	OPENAI_BASE_URL              = "OPENAI_BASE_URL"
+	OPENAI_TRANSCRIBE_MODEL      = "OPENAI_TRANSCRIBE_MODEL"
 	MINIO_ENDPOINT               = "MINIO_ENDPOINT"
 	MINIO_ACCESS_KEY             = "MINIO_ACCESS_KEY"
 	MINIO_SECRET_KEY             = "MINIO_SECRET_KEY"
