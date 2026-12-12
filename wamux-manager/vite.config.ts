@@ -45,7 +45,7 @@ export default defineConfig({
             return 'vendor-react';
           // Icons, uuid and date helpers are tiny per use and imported by single pages;
           // grouping them would put every page's icons in the startup chunk.
-          if (/[\\/]node_modules[\\/](lucide-react|uuid|date-fns)[\\/]/.test(id)) return undefined;
+          if (/[\\/]node_modules[\\/](lucide-react|uuid)[\\/]/.test(id)) return undefined;
           if (id.includes('@radix-ui')) return 'vendor-radix';
           if (/[\\/]node_modules[\\/](react-hook-form|@hookform|zod)[\\/]/.test(id))
             return 'vendor-forms';
