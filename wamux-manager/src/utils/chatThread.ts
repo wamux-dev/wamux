@@ -1,0 +1,123 @@
+import type { ChatSummary, HistoryMessage } from '@/types/messages';
+
+const MAX_IN_MEMORY_BYTES = 64 * 1024 * 1024;
+import type { InfiniteData } from '@tanstack/react-query';
+
+export type ThreadData = InfiniteData<HistoryMessage[], string | undefined>;
+
+export function fileKind(file: File): 'image' | 'video' | 'audio' | 'document' {
+  if (file.size > MAX_IN_MEMORY_BYTES) {
+    return file.type === 'video/mp4' ? 'video' : 'document';
+  }
+  if (file.type.startsWith('image/')) return 'image';
+  if (file.type.startsWith('video/')) return 'video';
+  if (file.type.startsWith('audio/')) return 'audio';
+  return 'document';
+}
+
+export function parseTs(ts: string): Date | null {
+  if (!ts) return null;
+  const d = new Date(ts.includes('T') ? ts : ts.replace(' ', 'T'));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function formatShort(ts: string, locale: string): string {
+  const d = parseTs(ts);
+  return d ? d.toLocaleString(locale, { day: '2-digit', month: '2-digit' }) : '';
+}
+
+export function formatTime(ts: string, locale: string): string {
+  const d = parseTs(ts);
+  return d
+    ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+    : '';
+}
+
+export function formatDay(ts: string, locale: string): string {
+  const d = parseTs(ts);
+  return d
+    ? d.toLocaleDateString(locale, {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
+}
+
+export function nowDbTimestamp(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
+    d.getHours()
+  )}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+export function addOptimisticMessage(
+  data: ThreadData | undefined,
+  message: HistoryMessage
+): ThreadData | undefined {
+  if (!data || data.pages.length === 0) return data;
+  return {
+    ...data,
+    pages: [[message, ...data.pages[0]], ...data.pages.slice(1)],
+  };
+}
+
+export function removeMessage(
+  data: ThreadData | undefined,
+  messageId: string
+): ThreadData | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) =>
+      page.filter((m) => m.message_id !== messageId)
+    ),
+  };
+}
+
+export function upsertChatSummary(
+  chats: ChatSummary[] | undefined,
+  chatJid: string,
+  patch: Partial<ChatSummary>
+): ChatSummary[] | undefined {
+  if (!chats) return chats;
+  const index = chats.findIndex((c) => c.chat_jid === chatJid);
+  if (index >= 0) {
+    return chats.map((c, i) => (i === index ? { ...c, ...patch } : c));
+  }
+  const base: ChatSummary = {
+    chat_jid: chatJid,
+    last_message_id: '',
+    last_timestamp: '',
+    last_message_type: '',
+    last_text_content: '',
+    last_status: '',
+    last_media_url: '',
+    last_sender_jid: '',
+    last_from_me: false,
+    message_count: 0,
+  };
+  return [{ ...base, ...patch }, ...chats];
+}
+
+// A small, theme-safe palette for group sender names, picked deterministically
+// from the name so the same person keeps the same colour across renders.
+const SENDER_COLORS = [
+  'text-rose-500',
+  'text-emerald-500',
+  'text-sky-500',
+  'text-amber-500',
+  'text-violet-500',
+  'text-teal-500',
+  'text-pink-500',
+  'text-indigo-500',
+];
+
+export function senderColor(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return SENDER_COLORS[h % SENDER_COLORS.length];
+}
+

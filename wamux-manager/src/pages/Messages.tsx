@@ -11,25 +11,19 @@ import {
 } from 'react';
 import {
   focusManager,
-  type InfiniteData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  AlertCircle,
   Archive,
   ArrowDown,
   ArrowLeft,
   BellOff,
-  Check,
-  CheckCheck,
   FlaskConical,
   History,
-  Info,
   Loader2,
-  Maximize2,
   MessageSquare,
   MessageSquarePlus,
   Paperclip,
@@ -37,11 +31,9 @@ import {
   RefreshCw,
   Search,
   SendHorizontal,
-  Users,
   Wifi,
   WifiOff,
   X,
-  Forward,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -49,14 +41,14 @@ import { toast } from 'sonner';
 import { Button, Input, Skeleton } from '@/components/ui';
 import NewChatDialog from '@/components/messages/NewChatDialog';
 import MediaViewer from '@/components/messages/MediaViewer';
+import Bubble from '@/components/messages/Bubble';
+import ChatAvatar from '@/components/messages/ChatAvatar';
+import FeatureNotice from '@/components/messages/FeatureNotice';
 import TestMessageModal from '@/components/instances/TestMessageModal';
 import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
-import FileCard from '@/components/messages/FileCard';
 import ThreadSearch from '@/components/messages/ThreadSearch';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
-import { useInView } from '@/hooks/useInView';
-import { useMediaSrc } from '@/hooks/useMediaSrc';
 import { usePolling } from '@/hooks/usePolling';
 import { PANE_MAX, PANE_MIN, useResizablePane } from '@/hooks/useResizablePane';
 import * as messagesApi from '@/services/api/messages';
@@ -67,8 +59,18 @@ import { cn } from '@/utils/cn';
 import { applyEdits } from '@/utils/messageEdits';
 import { unreadLabel, unreadMessages } from '@/utils/unread';
 import { chatHeading, chatKind, jidUser, type ChatKind } from '@/utils/chatTitle';
-import { captionOf, humanSize, showsInline } from '@/utils/fileInfo';
+import { humanSize, showsInline } from '@/utils/fileInfo';
 import { mergeNewestPage } from '@/utils/threadMerge';
+import {
+  addOptimisticMessage,
+  fileKind,
+  formatDay,
+  formatShort,
+  nowDbTimestamp,
+  removeMessage,
+  upsertChatSummary,
+} from '@/utils/chatThread';
+import type { ThreadData } from '@/utils/chatThread';
 import '@/i18n/namespaces/messages';
 
 const PAGE_SIZE = 50;
@@ -76,7 +78,6 @@ const PAGE_SIZE = 50;
 const RECOVER_RELOAD_DELAYS_MS = [4000, 12000, 30000];
 
 type TabId = 'all' | ChatKind;
-type ThreadData = InfiniteData<HistoryMessage[], string | undefined>;
 
 interface SendVars {
   instanceId: string;
@@ -116,482 +117,6 @@ const messageKeys = {
 };
 
 // Larger files stream through the server, which only works for these two kinds.
-const MAX_IN_MEMORY_BYTES = 64 * 1024 * 1024;
-
-function fileKind(file: File): 'image' | 'video' | 'audio' | 'document' {
-  if (file.size > MAX_IN_MEMORY_BYTES) {
-    return file.type === 'video/mp4' ? 'video' : 'document';
-  }
-  if (file.type.startsWith('image/')) return 'image';
-  if (file.type.startsWith('video/')) return 'video';
-  if (file.type.startsWith('audio/')) return 'audio';
-  return 'document';
-}
-
-function parseTs(ts: string): Date | null {
-  if (!ts) return null;
-  const d = new Date(ts.includes('T') ? ts : ts.replace(' ', 'T'));
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function formatShort(ts: string, locale: string): string {
-  const d = parseTs(ts);
-  return d ? d.toLocaleString(locale, { day: '2-digit', month: '2-digit' }) : '';
-}
-
-function formatTime(ts: string, locale: string): string {
-  const d = parseTs(ts);
-  return d
-    ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    : '';
-}
-
-function formatDay(ts: string, locale: string): string {
-  const d = parseTs(ts);
-  return d
-    ? d.toLocaleDateString(locale, {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
-    : '';
-}
-
-function nowDbTimestamp(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
-    d.getHours()
-  )}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
-
-function addOptimisticMessage(
-  data: ThreadData | undefined,
-  message: HistoryMessage
-): ThreadData | undefined {
-  if (!data || data.pages.length === 0) return data;
-  return {
-    ...data,
-    pages: [[message, ...data.pages[0]], ...data.pages.slice(1)],
-  };
-}
-
-function removeMessage(
-  data: ThreadData | undefined,
-  messageId: string
-): ThreadData | undefined {
-  if (!data) return data;
-  return {
-    ...data,
-    pages: data.pages.map((page) =>
-      page.filter((m) => m.message_id !== messageId)
-    ),
-  };
-}
-
-function upsertChatSummary(
-  chats: ChatSummary[] | undefined,
-  chatJid: string,
-  patch: Partial<ChatSummary>
-): ChatSummary[] | undefined {
-  if (!chats) return chats;
-  const index = chats.findIndex((c) => c.chat_jid === chatJid);
-  if (index >= 0) {
-    return chats.map((c, i) => (i === index ? { ...c, ...patch } : c));
-  }
-  const base: ChatSummary = {
-    chat_jid: chatJid,
-    last_message_id: '',
-    last_timestamp: '',
-    last_message_type: '',
-    last_text_content: '',
-    last_status: '',
-    last_media_url: '',
-    last_sender_jid: '',
-    last_from_me: false,
-    message_count: 0,
-  };
-  return [{ ...base, ...patch }, ...chats];
-}
-
-// A small, theme-safe palette for group sender names, picked deterministically
-// from the name so the same person keeps the same colour across renders.
-const SENDER_COLORS = [
-  'text-rose-500',
-  'text-emerald-500',
-  'text-sky-500',
-  'text-amber-500',
-  'text-violet-500',
-  'text-teal-500',
-  'text-pink-500',
-  'text-indigo-500',
-];
-
-function senderColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return SENDER_COLORS[h % SENDER_COLORS.length];
-}
-
-function StatusTick({ status }: { status: string }) {
-  if (status === 'Played')
-    return <CheckCheck className="h-3.5 w-3.5 text-emerald-400" />;
-  if (status === 'Read')
-    return <CheckCheck className="h-3.5 w-3.5 text-sky-400" />;
-  if (status === 'Delivered')
-    return <CheckCheck className="h-3.5 w-3.5 opacity-70" />;
-  return <Check className="h-3.5 w-3.5 opacity-70" />;
-}
-
-// Profile-picture URLs are cached. The empty string is a cached "no picture",
-// so a contact without one is not re-requested every render.
-const avatarCache = new Map<string, string>();
-
-function useChatAvatar(
-  instanceToken: string,
-  jid: string,
-  enabled: boolean
-): string {
-  const user = jidUser(jid);
-  const key = `${instanceToken}|${user}`;
-  // Resolve the cached value during render so a known avatar paints on the
-  // first pass, without an effect-driven extra render.
-  const [src, setSrc] = useState(() => avatarCache.get(key) ?? '');
-  const [lastKey, setLastKey] = useState(key);
-  if (key !== lastKey) {
-    setLastKey(key);
-    setSrc(avatarCache.get(key) ?? '');
-  }
-
-  useEffect(() => {
-    if (!enabled || !instanceToken || !user || user === '—') return;
-    if (avatarCache.has(key)) return;
-    let active = true;
-    messagesApi
-      .getAvatar(instanceToken, user)
-      .then((url) => {
-        avatarCache.set(key, url);
-        if (active) setSrc(url);
-      })
-      .catch(() => {
-        avatarCache.set(key, '');
-      });
-    return () => {
-      active = false;
-    };
-  }, [key, instanceToken, user, enabled]);
-
-  return src;
-}
-
-/**
- * A WhatsApp-like round avatar: the profile picture when there is one, the
- * group/initial glyph otherwise. Groups and channels always show the glyph
- * (their picture is not resolvable through the user-avatar endpoint).
- */
-function ChatAvatar({
-  jid,
-  token,
-  label,
-  size = 40,
-}: {
-  jid: string;
-  token: string;
-  label?: string;
-  size?: number;
-}) {
-  const kind = chatKind(jid);
-  const isGroupLike = kind !== 'contact';
-  const [ref, inView] = useInView<HTMLSpanElement>();
-  const src = useChatAvatar(token, jid, !isGroupLike && inView);
-  const [failed, setFailed] = useState(false);
-
-  const initial = (label?.trim() || jidUser(jid)).charAt(0).toUpperCase() || '?';
-
-  return (
-    <span
-      ref={ref}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      {isGroupLike ? (
-        <Users className="h-5 w-5" />
-      ) : src && !failed ? (
-        <img
-          src={src}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <span>{initial}</span>
-      )}
-    </span>
-  );
-}
-
-function MessageText({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s]+)/g);
-  return (
-    <>
-      {parts.map((part, index) =>
-        /^https?:\/\//.test(part) ? (
-          <a
-            key={`${part}-${index}`}
-            href={part}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="break-all underline opacity-90 hover:opacity-100"
-          >
-            {part}
-          </a>
-        ) : (
-          <Fragment key={index}>{part}</Fragment>
-        )
-      )}
-    </>
-  );
-}
-
-function MediaContent({
-  message,
-  token,
-  mediaLocal,
-  mine,
-  onOpenMedia,
-}: {
-  message: HistoryMessage;
-  token: string;
-  mediaLocal: boolean;
-  mine: boolean;
-  onOpenMedia?: (message: HistoryMessage) => void;
-}) {
-  const { t } = useI18n();
-  const inline = showsInline(message);
-  const { src, loading, failed } = useMediaSrc(inline ? message.media_url : '', token);
-
-  if (!inline && (message.media_url || message.file_name)) {
-    return <FileCard message={message} token={token} mine={mine} />;
-  }
-
-  if (!message.media_url) {
-    const label = message.message_type || t('messages.mediaFallback');
-    return (
-      <p className="italic opacity-80">
-        [{label}]
-        {!mediaLocal && (
-          <span
-            className="ml-1 not-italic opacity-70"
-            title="MEDIA_LOCAL_STORE=false"
-          >
-            {t('messages.mediaNotStored')}
-          </span>
-        )}
-      </p>
-    );
-  }
-  if (loading) {
-    return (
-      <div className="mb-1 h-40 w-56 max-w-full animate-pulse rounded-md bg-black/10" />
-    );
-  }
-  if (failed || !src) {
-    return (
-      <p className="mb-1 flex items-center gap-1.5 italic opacity-80">
-        <AlertCircle className="h-4 w-4" />
-        {t('messages.mediaUnavailable')}
-      </p>
-    );
-  }
-
-  const mime = message.media_mimetype || '';
-  if (mime.startsWith('image/')) {
-    return (
-      <button
-        type="button"
-        onClick={() => onOpenMedia?.(message)}
-        className="mb-1 block max-w-full overflow-hidden rounded-md"
-        title={t('messages.mediaViewerTitle')}
-      >
-        <img
-          src={src}
-          alt={message.message_type}
-          className="max-h-72 w-auto max-w-full object-cover transition-opacity hover:opacity-90"
-          loading="lazy"
-        />
-      </button>
-    );
-  }
-  if (mime.startsWith('video/')) {
-    return (
-      <div className="relative mb-1">
-        <video src={src} controls className="max-h-72 max-w-full rounded-md" />
-        <button
-          type="button"
-          onClick={() => onOpenMedia?.(message)}
-          className="absolute right-2 top-2 rounded-full bg-background/80 p-1.5 text-foreground shadow-sm"
-          title={t('messages.mediaViewerTitle')}
-          aria-label={t('messages.mediaViewerTitle')}
-        >
-          <Maximize2 className="h-4 w-4" />
-        </button>
-      </div>
-    );
-  }
-  if (mime.startsWith('audio/')) {
-    return <audio src={src} controls className="mb-1 w-64 max-w-full" />;
-  }
-  return null;
-}
-
-function Bubble({
-  message,
-  token,
-  mediaLocal,
-  senderName,
-  showSender,
-  quotedMessage,
-  highlighted = false,
-  onOpenMedia,
-}: {
-  message: HistoryMessage;
-  token: string;
-  mediaLocal: boolean;
-  senderName?: string;
-  showSender: boolean;
-  quotedMessage?: HistoryMessage;
-  highlighted?: boolean;
-  onOpenMedia?: (message: HistoryMessage) => void;
-}) {
-  const { t, locale } = useI18n();
-  const mine = message.is_from_me;
-  const isMedia =
-    !!message.media_url ||
-    ['image', 'video', 'audio', 'document', 'sticker'].includes(
-      message.message_type
-    );
-  // Prefer the resolved name; fall back to the sender number, then a generic
-  // label so a group message always shows who wrote it.
-  const label =
-    senderName?.trim() ||
-    jidUser(message.sender_jid) ||
-    t('messages.unknownSender');
-  const caption = captionOf(message);
-  const hasBody = Boolean(caption) || isMedia;
-
-  return (
-    <div
-      data-message-id={message.message_id}
-      className={`mb-1.5 flex last:mb-0 ${mine ? 'justify-end' : 'justify-start'}`}
-    >
-      <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
-          mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
-        } ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
-      >
-        {showSender && !mine && (
-          <p className={`mb-0.5 text-[11px] font-semibold ${senderColor(label)}`}>
-            {label}
-          </p>
-        )}
-
-        {message.is_forwarded && (
-          <p className="mb-0.5 flex items-center gap-1 text-[11px] italic opacity-70">
-            <Forward className="h-3 w-3" />
-            {t('messages.forwarded')}
-          </p>
-        )}
-
-        {message.quoted_message_id && (
-          <div
-            className={`mb-1 rounded border-l-2 px-2 py-1 text-xs ${
-              mine
-                ? 'border-primary-foreground/40 bg-primary-foreground/10'
-                : 'border-primary bg-primary/5'
-            }`}
-          >
-            {quotedMessage ? (
-              <>
-                <p className="truncate font-medium opacity-90">
-                  {quotedMessage.is_from_me
-                    ? t('messages.you')
-                    : jidUser(quotedMessage.sender_jid) ||
-                      t('messages.unknownSender')}
-                </p>
-                <p className="truncate opacity-70">
-                  {quotedMessage.text_content ||
-                    `[${quotedMessage.message_type}]`}
-                </p>
-              </>
-            ) : (
-              <p className="italic opacity-70">
-                {t('messages.quotedUnavailable')}
-              </p>
-            )}
-          </div>
-        )}
-
-        {isMedia && (
-          <MediaContent
-            message={message}
-            token={token}
-            mediaLocal={mediaLocal}
-            mine={mine}
-            onOpenMedia={onOpenMedia}
-          />
-        )}
-        {caption ? (
-          <p className="break-words whitespace-pre-wrap">
-            <MessageText text={caption} />
-          </p>
-        ) : !hasBody ? (
-          <p className="italic opacity-80">
-            {message.message_type === 'deleted'
-              ? t('messages.deleted')
-              : `[${message.message_type || t('messages.unsupportedMessage')}]`}
-          </p>
-        ) : null}
-
-        <span
-          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-            mine ? 'text-primary-foreground/70' : 'text-muted-foreground'
-          }`}
-          title={message.timestamp}
-        >
-          {message.edited && <span>{t('messages.edited')}</span>}
-          {formatTime(message.timestamp, locale)}
-          {mine && <StatusTick status={message.status} />}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function FeatureNotice({
-  summary,
-  howLabel,
-  how,
-}: {
-  summary: string;
-  howLabel: string;
-  how: string;
-}) {
-  return (
-    <div className="flex items-start gap-2 border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <div className="min-w-0">
-        <p>{summary}</p>
-        <details className="mt-1">
-          <summary className="cursor-pointer text-foreground/80">{howLabel}</summary>
-          <p className="mt-1">{how}</p>
-        </details>
-      </div>
-    </div>
-  );
-}
 
 export default function Messages() {
   const { t, locale } = useI18n();
