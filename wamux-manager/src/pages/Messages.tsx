@@ -1302,7 +1302,7 @@ export default function Messages() {
                           data-album-id={albumKey || undefined}
                           className={
                             albumKey && albumItems.length > 1
-                              ? 'mb-1.5 rounded-xl border border-border/60 bg-background/50 p-1'
+                              ? 'density-gap mb-3 rounded-xl border border-border/60 bg-background/50 p-1'
                               : undefined
                           }
                         >
