@@ -234,11 +234,14 @@ func TestSendStickerWithSoundWrapsAudioStickerMessage(t *testing.T) {
 	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00"), make([]byte, 64)...)
 	server := mediaServer(t, map[string][]byte{"/s.webp": webp, "/s.wav": wav})
 
-	_, err := h.SendSticker(&StickerStruct{
+	result, err := h.SendSticker(&StickerStruct{
 		Number: testNumber, Sticker: server.URL + "/s.webp", Audio: server.URL + "/s.wav", FormatJid: raw(),
 	}, h.instance)
 	if err != nil {
 		t.Fatalf("SendSticker with audio: %v", err)
+	}
+	if len(result.MediaData) == 0 || len(result.AudioData) == 0 || !strings.HasPrefix(result.AudioMimetype, "audio/") {
+		t.Fatalf("local-copy payload missing: media=%d audio=%d audioMime=%q", len(result.MediaData), len(result.AudioData), result.AudioMimetype)
 	}
 
 	if len(h.uploads) != 2 || h.uploads[0] != whatsmeow.MediaImage || h.uploads[1] != whatsmeow.MediaAudio {

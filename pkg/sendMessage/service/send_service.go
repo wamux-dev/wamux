@@ -170,6 +170,10 @@ type SendDataStruct struct {
 	// payload does not have to download the media back from WhatsApp. Only set
 	// for plain media (not stickers, whose payload is re-encoded to PNG).
 	MediaData []byte
+	// AudioData/AudioMimetype carry a sticker-with-sound clip's bytes for
+	// the local history copy, beside the sticker image in MediaData.
+	AudioData     []byte
+	AudioMimetype string
 	// MediaFile is the path of a file sent from disk, in place of MediaData.
 	MediaFile string
 	// AlbumParentKey and AlbumIndex tie a media message to the album container
@@ -618,6 +622,10 @@ type MessageSendStruct struct {
 	// MediaData is the outbound attachment's bytes, used to keep a local copy
 	// for the manager's history preview. Never serialized in API responses.
 	MediaData []byte `json:"-"`
+	// AudioData/AudioMimetype are a sticker-with-sound clip's bytes, kept
+	// for the local history copy like MediaData.
+	AudioData     []byte `json:"-"`
+	AudioMimetype string `json:"-"`
 	// MediaFile is the same for a file sent from disk.
 	MediaFile string `json:"-"`
 	// MediaMimetype is the stored attachment's content type. Not serialized.
@@ -1617,8 +1625,11 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 	// sticker, wrapped in the audioStickerMessage envelope (field 134)
 	// real clients send — a bare stickerMessage with an audio field is
 	// not played by them.
+	var audioData []byte
+	var audioMimetype string
 	if strings.TrimSpace(data.Audio) != "" {
-		audioMsg, err := s.stickerAudioMessage(context.Background(), client, data.Audio)
+		var audioMsg *waE2E.AudioMessage
+		audioMsg, audioData, audioMimetype, err = s.stickerAudioMessage(context.Background(), client, data.Audio)
 		if err != nil {
 			return nil, err
 		}
@@ -1632,13 +1643,16 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 	}
 
 	message, err := s.SendMessage(instance, msg, "StickerMessage", &SendDataStruct{
-		Id:           data.Id,
-		Number:       data.Number,
-		Quoted:       data.Quoted,
-		Delay:        data.Delay,
-		MentionAll:   data.MentionAll,
-		MentionedJID: data.MentionedJID,
-		FormatJid:    data.FormatJid,
+		Id:            data.Id,
+		Number:        data.Number,
+		Quoted:        data.Quoted,
+		Delay:         data.Delay,
+		MentionAll:    data.MentionAll,
+		MentionedJID:  data.MentionedJID,
+		FormatJid:     data.FormatJid,
+		MediaData:     filedata,
+		AudioData:     audioData,
+		AudioMimetype: audioMimetype,
 	})
 	if err != nil {
 		return nil, err
@@ -1651,22 +1665,22 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 // builds the embedded AudioMessage. WhatsApp's own clips are Ogg/Opus;
 // other audio/* types pass through with their detected MIME type, and the
 // bare "audio/ogg" is upgraded to the opus-qualified form clients send.
-func (s *sendService) stickerAudioMessage(ctx context.Context, client *whatsmeow.Client, rawURL string) (*waE2E.AudioMessage, error) {
+func (s *sendService) stickerAudioMessage(ctx context.Context, client *whatsmeow.Client, rawURL string) (*waE2E.AudioMessage, []byte, string, error) {
 	raw, err := fetchStickerData(ctx, rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch sticker audio: %v", err)
+		return nil, nil, "", fmt.Errorf("failed to fetch sticker audio: %v", err)
 	}
 	detected, _ := mimetype.DetectReader(bytes.NewReader(raw))
 	mime := detected.String()
 	if !strings.HasPrefix(mime, "audio/") {
-		return nil, fmt.Errorf("sticker audio must be an audio file, got '%s'", mime)
+		return nil, nil, "", fmt.Errorf("sticker audio must be an audio file, got '%s'", mime)
 	}
 	if mime == "audio/ogg" {
 		mime = "audio/ogg; codecs=opus"
 	}
 	uploaded, err := s.upload(ctx, client, raw, whatsmeow.MediaAudio)
 	if err != nil {
-		return nil, fmt.Errorf("failed to upload sticker audio: %v", err)
+		return nil, nil, "", fmt.Errorf("failed to upload sticker audio: %v", err)
 	}
 	audio := &waE2E.AudioMessage{
 		URL:           proto.String(uploaded.URL),
@@ -1680,7 +1694,7 @@ func (s *sendService) stickerAudioMessage(ctx context.Context, client *whatsmeow
 	if seconds := probeAudioSeconds(raw); seconds > 0 {
 		audio.Seconds = proto.Uint32(seconds)
 	}
-	return audio, nil
+	return audio, raw, mime, nil
 }
 
 // probeAudioSeconds returns the clip duration in whole seconds via ffprobe,
@@ -3127,6 +3141,8 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		// Keep the attachment bytes (when present) so a local copy can be
 		// stored for the manager's history preview.
 		MediaData:     data.MediaData,
+		AudioData:     data.AudioData,
+		AudioMimetype: data.AudioMimetype,
 		MediaFile:     data.MediaFile,
 		MediaMimetype: detectMessageMimetype(msg),
 	}
@@ -3911,6 +3927,14 @@ func (s *sendService) persistSentMessage(instanceId string, sent *MessageSendStr
 			msg.MediaMimetype = sent.MediaMimetype
 		} else if err != localmedia.ErrNotConfigured {
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to store sent media locally for %s: %v", instanceId, sent.Info.ID, err)
+		}
+	}
+	if len(sent.AudioData) > 0 && s.config.MediaLocalStore {
+		if err := localmedia.SaveAudio(instanceId, sent.Info.ID, sent.AudioData); err == nil {
+			msg.AudioMediaUrl = localmedia.AudioURLPath(sent.Info.ID)
+			msg.AudioMimetype = sent.AudioMimetype
+		} else if err != localmedia.ErrNotConfigured {
+			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to store sent sticker audio locally for %s: %v", instanceId, sent.Info.ID, err)
 		}
 	}
 	go func() {
