@@ -40,6 +40,17 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Cloud API: failed statuses are no longer dropped with their batch.**
+  Meta sends `error_data` as an object (`{"details": ...}`) on failed
+  delivery statuses; it was typed as a string, so the whole webhook change
+  failed to unmarshal and every message/status in it was silently skipped.
+  It is now kept raw and the detail text extracted either way. Inbound
+  `edit`/`revoke` messages (coexistence numbers) are modelled like the
+  Business-app echoes — edit rows point at the original with the new
+  content, revokes tombstone the original in that chat — instead of blank
+  rows; `type:"unsupported"` messages keep Meta's error text, top-level
+  webhook errors are logged, and the signature fallback tries every
+  configured app instead of only the first ten.
 - **History reads are documented as eventually consistent.** Outbound
   messages are persisted asynchronously after the WhatsApp send returns and
   inbound ones via the event pipeline, so a just-sent message can take a

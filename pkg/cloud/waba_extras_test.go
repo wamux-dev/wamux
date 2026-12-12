@@ -530,3 +530,70 @@ func TestMarketingTemplateGoesToMarketingMessagesAPI(t *testing.T) {
 		t.Fatalf("status = %v, %v", status, err)
 	}
 }
+
+// Meta sends error_data as an object on failed statuses. Typed as a string
+// it made the whole change fail to unmarshal, dropping the status and any
+// message batched with it.
+func TestFailedStatusWithObjectErrorDataIsNotDropped(t *testing.T) {
+	svc, inst, messages, sink, _ := newWABAService(t, nil)
+	receive(t, svc, "messages", `{`+meta+`,"contacts":[{"profile":{"name":"Ana"},"wa_id":"5511888888888","user_id":"US.1"}],
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.keep","timestamp":"`+now()+`","type":"text","text":{"body":"still here"}}],
+		"statuses":[{"id":"wamid.out","status":"failed","timestamp":"`+now()+`","recipient_id":"5511888888888",
+			"errors":[{"code":131047,"title":"Re-engagement message","error_data":{"details":"window closed detail"}}]}]}`)
+
+	if row, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.keep"); err != nil || row.TextContent != "still here" {
+		t.Fatalf("batched message was dropped: %+v, %v", row, err)
+	}
+	r := byName(sink.snapshot(), "Receipt")
+	if r == nil {
+		t.Fatal("no Receipt event for the failed status")
+	}
+	if dig(r, "data", "status") != "Failed" || dig(r, "data", "error", "message") != "window closed detail" {
+		t.Fatalf("receipt = %v", r["data"])
+	}
+}
+
+func TestInboundEditRevokeAndUnsupported(t *testing.T) {
+	svc, inst, messages, sink, _ := newWABAService(t, nil)
+	contact := `"contacts":[{"profile":{"name":"Ana"},"wa_id":"5511888888888","user_id":"US.1"}],`
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.orig","timestamp":"`+now()+`","type":"text","text":{"body":"before"}}]}`)
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.edit1","timestamp":"`+now()+`","type":"edit",
+			"edit":{"original_message_id":"wamid.orig","message":{"type":"text","text":{"body":"after"}}}}]}`)
+	edit, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.edit1")
+	if err != nil || edit.MessageType != "edit" || edit.TextContent != "after" || edit.QuotedMessageID != "wamid.orig" {
+		t.Fatalf("edit row = %+v, %v", edit, err)
+	}
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.rev1","timestamp":"`+now()+`","type":"revoke",
+			"revoke":{"original_message_id":"wamid.orig"}}]}`)
+	revoke, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.rev1")
+	if err != nil || revoke.MessageType != "delete" || revoke.QuotedMessageID != "wamid.orig" {
+		t.Fatalf("revoke row = %+v, %v", revoke, err)
+	}
+	if original, _ := messages.GetMessageByIDForInstance(inst.Id, "wamid.orig"); original.MessageType != "deleted" || original.TextContent != "" {
+		t.Fatalf("original was not tombstoned: %+v", original)
+	}
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.unsup","timestamp":"`+now()+`","type":"unsupported",
+			"errors":[{"code":131051,"title":"Unsupported message type","message":"media message type is not supported"}]}]}`)
+	unsup, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.unsup")
+	if err != nil || unsup.MessageType != "unsupported" || unsup.TextContent != "media message type is not supported" {
+		t.Fatalf("unsupported row = %+v, %v", unsup, err)
+	}
+
+	var sawEdit bool
+	for _, e := range sink.snapshot() {
+		if dig(e, "data", "originalMessageId") == "wamid.orig" && dig(e, "data", "isEdit") == true {
+			sawEdit = true
+		}
+	}
+	if !sawEdit {
+		t.Fatalf("no Message event carried originalMessageId/isEdit: %v", sink.snapshot())
+	}
+}

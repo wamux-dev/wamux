@@ -47,7 +47,7 @@ func (s *Service) publishMessage(inst *instance_model.Instance, value messageVal
 		"key":      key,
 		"pushName": contact.Profile.Name, "message": body, "messageType": messageType,
 		"messageTimestamp": ts.Unix(), "source": sourceFor(msg.From, contactID),
-		"contactId": contactID, "bsuid": msg.FromUserID,
+		"contactId": contactID, "bsuid": firstNonEmpty(msg.FromUserID, contact.UserID),
 		"parentBsuid": firstNonEmpty(contact.ParentUserID, msg.FromParentUserID),
 		"username":    contact.Profile.Username, "waId": msg.From,
 
@@ -72,6 +72,12 @@ func (s *Service) publishMessage(inst *instance_model.Instance, value messageVal
 	}
 	if ctx := msg.Context; ctx != nil && ctx.Forwarded {
 		data["isForwarded"] = true
+	}
+	if msg.Edit != nil {
+		data["originalMessageId"], data["isEdit"] = msg.Edit.OriginalMessageID, true
+	}
+	if msg.Revoke != nil {
+		data["originalMessageId"], data["isRevoke"] = msg.Revoke.OriginalMessageID, true
 	}
 	reply := buttonReply(msg)
 	if reply != nil {
@@ -139,7 +145,7 @@ func (s *Service) publishButtonClick(inst *instance_model.Instance, msg inboundM
 			"buttonId": reply["id"], "buttonText": reply["title"], "type": reply["type"],
 			"phone": phone, "jid": chatJID, "pushName": contact.Profile.Name,
 			"messageId": msg.ID, "chat": chatJID, "fromMe": false, "timestamp": ts.Unix(),
-			"extraData": reply, "bsuid": msg.FromUserID,
+			"extraData": reply, "bsuid": firstNonEmpty(msg.FromUserID, contact.UserID),
 		},
 	})
 }
