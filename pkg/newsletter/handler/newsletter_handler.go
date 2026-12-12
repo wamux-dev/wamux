@@ -1,10 +1,10 @@
 package newsletter_handler
 
 import (
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	newsletter_service "github.com/felipeestevanatto/wamux/pkg/newsletter/service"
 	"github.com/gin-gonic/gin"
 )
@@ -38,11 +38,8 @@ type newsletterHandler struct {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/create [post]
 func (n *newsletterHandler) CreateNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -77,11 +74,8 @@ func (n *newsletterHandler) CreateNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/list [get]
 func (n *newsletterHandler) ListNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -111,11 +105,8 @@ func (n *newsletterHandler) ListNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/info [post]
 func (n *newsletterHandler) GetNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -152,11 +143,8 @@ func (n *newsletterHandler) GetNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/link [post]
 func (n *newsletterHandler) GetNewsletterInvite(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -193,11 +181,8 @@ func (n *newsletterHandler) GetNewsletterInvite(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/subscribe [post]
 func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -234,11 +219,8 @@ func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/messages [post]
 func (n *newsletterHandler) GetNewsletterMessages(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"github.com/felipeestevanatto/wamux/pkg/channel"
 	"github.com/felipeestevanatto/wamux/pkg/cloud/httperr"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
 	"github.com/gin-gonic/gin"
 	"go.mau.fi/whatsmeow"
@@ -74,11 +74,8 @@ type userHandler struct {
 // @Failure 504 {object} docmodels.ErrorResponse "WhatsApp query timeout"
 // @Router /user/info [post]
 func (u *userHandler) GetUser(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -115,11 +112,8 @@ func (u *userHandler) GetUser(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/check [post]
 func (u *userHandler) CheckUser(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -163,11 +157,8 @@ func (u *userHandler) CheckUser(ctx *gin.Context) {
 // @Failure 504 {object} docmodels.ErrorResponse "WhatsApp query timeout"
 // @Router /user/avatar [post]
 func (u *userHandler) GetAvatar(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -207,11 +198,8 @@ func (u *userHandler) GetAvatar(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/contacts [get]
 func (u *userHandler) GetContacts(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -239,11 +227,8 @@ func (u *userHandler) GetContacts(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/privacy [get]
 func (u *userHandler) GetPrivacy(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -272,11 +257,8 @@ func (u *userHandler) GetPrivacy(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/privacy [post]
 func (u *userHandler) SetPrivacy(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -343,11 +325,8 @@ func (u *userHandler) SetPrivacy(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/block [post]
 func (u *userHandler) BlockContact(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -391,11 +370,8 @@ func (u *userHandler) BlockContact(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/unblock [post]
 func (u *userHandler) UnblockContact(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -437,11 +413,8 @@ func (u *userHandler) UnblockContact(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/blocklist [get]
 func (u *userHandler) GetBlockList(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -474,11 +447,8 @@ func (u *userHandler) GetBlockList(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/profilePicture [post]
 func (u *userHandler) SetProfilePicture(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -524,11 +494,8 @@ func (u *userHandler) SetProfilePicture(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/profileName [post]
 func (u *userHandler) SetProfileName(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -572,11 +539,8 @@ func (u *userHandler) SetProfileName(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/profileStatus [post]
 func (u *userHandler) SetProfileStatus(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -622,11 +586,8 @@ func (u *userHandler) SetProfileStatus(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /user/lid [post]
 func (u *userHandler) ResolveLid(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

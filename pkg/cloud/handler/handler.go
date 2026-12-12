@@ -6,6 +6,7 @@ package handler
 import (
 	"errors"
 	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
 	"io"
 	"net/http"
@@ -242,9 +243,8 @@ func (h *Handler) DeleteApp(c *gin.Context) {
 // @Router /instance/cloud/credentials [get]
 // @Router /cloud/credentials [get]
 func (h *Handler) GetCredentials(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": h.svc.CredentialSummary(inst)})
@@ -262,9 +262,8 @@ func (h *Handler) GetCredentials(c *gin.Context) {
 // @Router /instance/cloud/credentials [put]
 // @Router /cloud/credentials [put]
 func (h *Handler) SetCredentials(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in cloud_service.CredentialsInput
@@ -292,9 +291,8 @@ func (h *Handler) SetCredentials(c *gin.Context) {
 // @Router /instance/cloud/verify [post]
 // @Router /cloud/verify [post]
 func (h *Handler) Verify(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	status, err := h.svc.Connect(inst)
@@ -317,9 +315,8 @@ func (h *Handler) Verify(c *gin.Context) {
 // @Router /instance/cloud/register [post]
 // @Router /cloud/register [post]
 func (h *Handler) Register(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -350,9 +347,8 @@ func (h *Handler) Register(c *gin.Context) {
 // @Router /instance/cloud/read [post]
 // @Router /cloud/read [post]
 func (h *Handler) MarkRead(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -380,9 +376,8 @@ func (h *Handler) MarkRead(c *gin.Context) {
 // @Router /instance/cloud/diagnostics [get]
 // @Router /cloud/diagnostics [get]
 func (h *Handler) Diagnostics(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	diag, err := h.svc.Diagnostics(inst)
@@ -546,9 +541,8 @@ func writeError(c *gin.Context, err error) {
 // @Router /instance/cloud/contacts/{contactId} [get]
 // @Router /cloud/contacts/{contactId} [get]
 func (h *Handler) GetContact(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	detail, err := h.svc.ContactDetail(inst.Id, c.Param("contactId"))
@@ -570,9 +564,8 @@ func (h *Handler) GetContact(c *gin.Context) {
 // @Router /instance/cloud/identity-events [get]
 // @Router /cloud/identity-events [get]
 func (h *Handler) ListIdentityEvents(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "100"))
@@ -597,9 +590,8 @@ func (h *Handler) ListIdentityEvents(c *gin.Context) {
 // @Router /instance/cloud/contacts/{contactId}/reconcile [post]
 // @Router /cloud/contacts/{contactId}/reconcile [post]
 func (h *Handler) ReconcileContact(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -636,9 +628,8 @@ func (h *Handler) ReconcileContact(c *gin.Context) {
 // @Router /instance/cloud/account-events [get]
 // @Router /cloud/account-events [get]
 func (h *Handler) ListAccountEvents(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "100"))
@@ -661,9 +652,8 @@ func (h *Handler) ListAccountEvents(c *gin.Context) {
 // @Router /instance/cloud/account-events/{id} [get]
 // @Router /cloud/account-events/{id} [get]
 func (h *Handler) GetAccountEvent(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	event, err := h.svc.GetAccountEvent(inst.Id, c.Param("id"))
@@ -685,9 +675,8 @@ func (h *Handler) GetAccountEvent(c *gin.Context) {
 // @Router /instance/cloud/templates/{name}/{language} [get]
 // @Router /cloud/templates/{name}/{language} [get]
 func (h *Handler) GetTemplate(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	item, err := h.svc.GetTemplate(inst, c.Param("name"), c.Param("language"))
@@ -709,9 +698,8 @@ func (h *Handler) GetTemplate(c *gin.Context) {
 // @Router /instance/cloud/business/phone-numbers [get]
 // @Router /cloud/business/phone-numbers [get]
 func (h *Handler) ListBusinessPhoneNumbers(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	items, err := h.svc.ListBusinessPhoneNumbers(inst)
@@ -732,9 +720,8 @@ func (h *Handler) ListBusinessPhoneNumbers(c *gin.Context) {
 // @Router /instance/cloud/business/phone-numbers/{id} [get]
 // @Router /cloud/business/phone-numbers/{id} [get]
 func (h *Handler) GetBusinessPhone(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	item, err := h.svc.GetBusinessPhone(inst, c.Param("id"))
@@ -757,9 +744,8 @@ func (h *Handler) GetBusinessPhone(c *gin.Context) {
 // @Router /instance/cloud/business/phone-numbers/{id}/register [post]
 // @Router /cloud/business/phone-numbers/{id}/register [post]
 func (h *Handler) RegisterBusinessPhone(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -787,9 +773,8 @@ func (h *Handler) RegisterBusinessPhone(c *gin.Context) {
 // @Router /instance/cloud/business/phone-numbers/{id}/deregister [post]
 // @Router /cloud/business/phone-numbers/{id}/deregister [post]
 func (h *Handler) DeregisterBusinessPhone(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	if err := h.svc.DeregisterBusinessPhone(inst, c.Param("id")); err != nil {
@@ -813,9 +798,8 @@ func (h *Handler) DeregisterBusinessPhone(c *gin.Context) {
 // @Router /instance/cloud/business/phone-numbers/{id}/request-code [post]
 // @Router /cloud/business/phone-numbers/{id}/request-code [post]
 func (h *Handler) RequestBusinessCode(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -842,9 +826,8 @@ func (h *Handler) RequestBusinessCode(c *gin.Context) {
 // @Router /instance/cloud/business/phone-numbers/{id}/verify-code [post]
 // @Router /cloud/business/phone-numbers/{id}/verify-code [post]
 func (h *Handler) VerifyBusinessCode(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -870,9 +853,8 @@ func (h *Handler) VerifyBusinessCode(c *gin.Context) {
 // @Router /instance/cloud/business/waba [get]
 // @Router /cloud/business/waba [get]
 func (h *Handler) GetBusinessWABA(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	item, err := h.svc.GetBusinessWABA(inst)
@@ -897,9 +879,8 @@ func (h *Handler) GetBusinessWABA(c *gin.Context) {
 // @Router /instance/cloud/business/analytics [get]
 // @Router /cloud/business/analytics [get]
 func (h *Handler) GetBusinessAnalytics(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	raw, err := h.svc.GetBusinessAnalytics(inst, c.Query("start"), c.Query("end"), c.Query("granularity"), c.Query("phoneNumbers"))
@@ -919,9 +900,8 @@ func (h *Handler) GetBusinessAnalytics(c *gin.Context) {
 // @Router /instance/cloud/business/catalogs [get]
 // @Router /cloud/business/catalogs [get]
 func (h *Handler) ListBusinessCatalogs(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	items, err := h.svc.ListBusinessCatalogs(inst)
@@ -943,9 +923,8 @@ func (h *Handler) ListBusinessCatalogs(c *gin.Context) {
 // @Router /instance/cloud/business/catalogs [post]
 // @Router /cloud/business/catalogs [post]
 func (h *Handler) CreateBusinessCatalog(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -974,9 +953,8 @@ func (h *Handler) CreateBusinessCatalog(c *gin.Context) {
 // @Router /instance/cloud/business/catalogs/{id}/products [get]
 // @Router /cloud/business/catalogs/{id}/products [get]
 func (h *Handler) ListBusinessProducts(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	items, err := h.svc.ListBusinessProducts(inst, c.Param("id"))
@@ -1000,9 +978,8 @@ func (h *Handler) ListBusinessProducts(c *gin.Context) {
 // @Router /instance/cloud/business/catalogs/{id}/products [post]
 // @Router /cloud/business/catalogs/{id}/products [post]
 func (h *Handler) CreateBusinessProduct(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in map[string]any
@@ -1029,9 +1006,8 @@ func (h *Handler) CreateBusinessProduct(c *gin.Context) {
 // @Router /instance/cloud/deregister [post]
 // @Router /cloud/deregister [post]
 func (h *Handler) Deregister(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	status, err := h.svc.Deregister(inst)
@@ -1058,9 +1034,8 @@ func (h *Handler) Deregister(c *gin.Context) {
 // @Router /instance/cloud/embedded/start [post]
 // @Router /cloud/embedded/start [post]
 func (h *Handler) StartEmbeddedSignup(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var opts cloud_service.EmbeddedOptions
@@ -1132,9 +1107,8 @@ func (h *Handler) EmbeddedAssets(c *gin.Context) {
 // @Router /instance/cloud/embedded/select [post]
 // @Router /cloud/embedded/select [post]
 func (h *Handler) SelectEmbeddedAsset(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -1192,9 +1166,8 @@ func (h *Handler) AdminDiagnostics(c *gin.Context) {
 // @Router /instance/cloud/business/wabas [get]
 // @Router /cloud/business/wabas [get]
 func (h *Handler) ListBusinessWABAs(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	owned := c.DefaultQuery("scope", "owned") != "client"
@@ -1220,9 +1193,8 @@ func (h *Handler) ListBusinessWABAs(c *gin.Context) {
 // @Failure 401 {object} docmodels.ErrorResponse "Missing or invalid apikey"
 // @Router /cloud/coexistence/sync [post]
 func (h *Handler) RequestCoexistenceSync(c *gin.Context) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
+	inst, ok := auth_middleware.Instance(c)
 	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	var in struct {
@@ -1243,21 +1215,9 @@ func (h *Handler) RequestCoexistenceSync(c *gin.Context) {
 }
 
 func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-	}
-	return inst, ok
+	return auth_middleware.Instance(c)
 }
 
-// GetBusinessProfile returns the number's public business profile.
-// @Summary Get the business profile
-// @Tags Cloud API
-// @Produce json
-// @Success 200 {object} docmodels.CloudData "success"
-// @Failure 400 {object} docmodels.ErrorResponse "Invalid request"
-// @Failure 401 {object} docmodels.ErrorResponse "Missing or invalid apikey"
-// @Router /cloud/profile [get]
 func (h *Handler) GetBusinessProfile(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {

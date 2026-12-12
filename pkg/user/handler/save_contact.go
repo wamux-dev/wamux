@@ -4,10 +4,10 @@ package user_handler
 // See the rationale in pkg/user/service/save_contact.go.
 
 import (
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
 	"github.com/gin-gonic/gin"
 )
@@ -30,11 +30,8 @@ var _ = docmodels.Envelope{}
 // @Router /user/savecontact [post]
 // @Router /user/contacts [post]
 func (u *userHandler) SaveContact(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

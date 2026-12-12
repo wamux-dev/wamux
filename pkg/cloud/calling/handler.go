@@ -3,6 +3,7 @@ package calling
 import (
 	"errors"
 	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 
 	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
@@ -27,23 +28,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 }
 
 func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return inst, true
+	return auth_middleware.Instance(c)
 }
 
-// @Summary Start a call
-// @Description CLOUD_CALLING=true. Call control only; call media needs your own TURN/SFU.
-// @Tags Cloud API Calling
-// @Accept json
-// @Produce json
-// @Param body body object true "Request body"
-// @Success 200 {object} docmodels.CloudData "success"
-// @Failure 400 {object} object "Invalid request"
-// @Router /cloud/calling/calls [post]
 func (h *Handler) Start(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {

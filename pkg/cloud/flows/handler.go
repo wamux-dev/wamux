@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"io"
 	"net/http"
 	"strings"
@@ -41,21 +42,9 @@ func (h *Handler) RegisterPublicRoutes(eng *gin.Engine) {
 }
 
 func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return inst, true
+	return auth_middleware.Instance(c)
 }
 
-// @Summary List Flows
-// @Description CLOUD_FLOWS=true.
-// @Tags Cloud API Flows
-// @Produce json
-// @Success 200 {object} docmodels.CloudData "success"
-// @Failure 400 {object} object "Invalid request"
-// @Router /cloud/flows [get]
 func (h *Handler) List(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {

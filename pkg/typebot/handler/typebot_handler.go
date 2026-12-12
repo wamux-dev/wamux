@@ -1,6 +1,7 @@
 package typebot_handler
 
 import (
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -43,24 +44,9 @@ func NewTypebotHandler(
 }
 
 func instanceFromContext(ctx *gin.Context) (*instance_model.Instance, bool) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return instance, true
+	return auth_middleware.Instance(ctx)
 }
 
-// CreateBot godoc
-// @Summary Create a Typebot configuration for the instance
-// @Tags Typebot
-// @Accept json
-// @Produce json
-// @Param data body typebot_model.TypebotRequest true "Typebot configuration"
-// @Success 201 {object} typebot_model.Typebot
-// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
-// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
-// @Router /typebot [post]
 func (t *typebotHandler) CreateBot(ctx *gin.Context) {
 	instance, ok := instanceFromContext(ctx)
 	if !ok {

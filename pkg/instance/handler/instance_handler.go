@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 	"sort"
 	"strconv"
@@ -201,11 +202,8 @@ func (i *instanceHandler) Create(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/connect [post]
 func (i *instanceHandler) Connect(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -270,11 +268,8 @@ func writeInstanceError(ctx *gin.Context, err error) {
 }
 
 func (i *instanceHandler) Reconnect(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -297,11 +292,8 @@ func (i *instanceHandler) Reconnect(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/disconnect [post]
 func (i *instanceHandler) Disconnect(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -419,11 +411,8 @@ func (i *instanceHandler) Qr(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/pair [post]
 func (i *instanceHandler) Pair(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -1187,27 +1176,9 @@ func (h *instanceHandler) DeleteHmac(c *gin.Context) {
 
 // authenticatedInstance reads the instance attached by the Auth middleware.
 func (h *instanceHandler) authenticatedInstance(c *gin.Context) (*instance_model.Instance, bool) {
-	getInstance := c.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return instance, true
+	return auth_middleware.Instance(c)
 }
 
-// SetS3 configures the per-instance S3 media storage
-// @Summary Configure per-instance S3 storage
-// @Description Sets the instance's own S3-compatible media storage (overriding the global MinIO config). The secret key is encrypted at rest and never returned.
-// @Tags Instance
-// @Accept json
-// @Produce json
-// @Param request body instance_service.S3ConfigStruct true "S3 configuration"
-// @Success 200 {object} docmodels.Envelope "Configured"
-// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
-// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
-// @Router /instance/s3 [post]
 func (h *instanceHandler) SetS3(c *gin.Context) {
 	instance, ok := h.authenticatedInstance(c)
 	if !ok {

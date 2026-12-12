@@ -3,6 +3,7 @@ package groups
 import (
 	"errors"
 	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"net/http"
 
 	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
@@ -31,21 +32,9 @@ func (h *Handler) RegisterRoutes(r *gin.RouterGroup) {
 }
 
 func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return inst, true
+	return auth_middleware.Instance(c)
 }
 
-// @Summary List groups
-// @Description CLOUD_GROUPS=true. Official Business Accounts only.
-// @Tags Cloud API Groups
-// @Produce json
-// @Success 200 {object} docmodels.CloudData "success"
-// @Failure 400 {object} object "Invalid request"
-// @Router /cloud/groups [get]
 func (h *Handler) List(c *gin.Context) {
 	inst, ok := h.instance(c)
 	if !ok {
