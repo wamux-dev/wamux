@@ -13440,6 +13440,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "5511999999999:7@s.whatsapp.net"
                 },
+                "kafkaEnable": {
+                    "type": "string",
+                    "example": ""
+                },
                 "msgRejectCall": {
                     "type": "string",
                     "example": ""
@@ -14598,6 +14602,9 @@ const docTemplate = `{
                 "immediate": {
                     "type": "boolean"
                 },
+                "kafkaEnable": {
+                    "type": "string"
+                },
                 "natsEnable": {
                     "type": "string"
                 },
@@ -14640,6 +14647,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "integration": {
+                    "type": "string"
+                },
+                "kafkaEnable": {
                     "type": "string"
                 },
                 "name": {
