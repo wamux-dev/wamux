@@ -40,6 +40,8 @@
 - **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
   `POST /instance/connect` now clears the instance webhook; omitting the
   field still leaves it untouched (previously no value could clear it).
+- **Manager plays sticker-with-sound clips.** Sound stickers render their
+  embedded audio with inline playback controls under the sticker image.
 - **Stickers with sound are sent and preserved.** `POST /send/sticker`
   accepts an optional `audio` URL: the clip is uploaded as audio and
   embedded in the sticker inside the `audioStickerMessage` envelope real
