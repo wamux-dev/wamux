@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useMountLoad } from '@/hooks/useMountLoad';
 import type { ChangeEvent } from 'react';
 import { Button, Card, CardContent, ConfirmDialog, Input, Label, Badge } from '@/components/ui';
 import { toast } from 'sonner';
@@ -76,9 +77,7 @@ export default function CloudSettingsCard({ instance }: Props) {
     }
   }, [token]);
 
-  // The loading function owns the network fetch and its resulting state.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void load(); }, [load]);
+  useMountLoad(load);
 
   const set = (key: keyof typeof form) => (e: ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }));

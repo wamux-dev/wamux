@@ -3,7 +3,8 @@
  * Displays QR code for WhatsApp connection
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { usePolling } from '@/hooks/usePolling';
 import {
   Dialog,
   DialogContent,
@@ -58,46 +59,29 @@ export default function QRCodeModal({
   const [isChecking, setIsChecking] = useState(false);
   const checkInFlight = useRef(false);
 
-  // Callbacks live in refs and are kept OUT of the effect dependencies on
-  // purpose: they are recreated on every render, so having them in the list
-  // re-ran the polling effect on each update, cancelling the timer and
-  // restarting the countdown before it elapsed. `instance` is replaced by the
-  // primitive `isConnected` for the same reason.
-  const onCheckRef = useRef(onCheckConnection);
-  useEffect(() => {
-    onCheckRef.current = onCheckConnection;
-  }, [onCheckConnection]);
-
   const isConnected = instance?.connected ?? false;
 
   // Poll quickly while the QR is on screen (2s instead of the old 10s), so the
   // success screen appears as soon as WhatsApp confirms the scan. The parent
-  // checks a single instance, which is cheap.
-  useEffect(() => {
-    if (!open || isConnected) return;
-
-    const check = () => {
+  // checks a single instance, which is cheap. The first check runs after 800ms;
+  // usePolling always calls the latest callback without restarting the timer.
+  usePolling(
+    () => {
       if (checkInFlight.current) return;
-      const fn = onCheckRef.current;
-      if (!fn) return;
+      if (!onCheckConnection) return;
       checkInFlight.current = true;
-      fn()
+      onCheckConnection()
         .catch(() => {
           // Best-effort poll: the next tick retries.
         })
         .finally(() => {
           checkInFlight.current = false;
         });
-    };
-
-    const first = window.setTimeout(check, 800);
-    const interval = window.setInterval(check, 2000);
-
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(interval);
-    };
-  }, [open, isConnected]);
+    },
+    2000,
+    open && !isConnected,
+    800
+  );
 
   const handleRefresh = async () => {
     if (!onRefresh) return;

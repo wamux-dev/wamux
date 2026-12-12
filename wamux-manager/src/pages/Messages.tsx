@@ -57,6 +57,7 @@ import ThreadSearch from '@/components/messages/ThreadSearch';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
 import { useInView } from '@/hooks/useInView';
 import { useMediaSrc } from '@/hooks/useMediaSrc';
+import { usePolling } from '@/hooks/usePolling';
 import { PANE_MAX, PANE_MIN, useResizablePane } from '@/hooks/useResizablePane';
 import * as messagesApi from '@/services/api/messages';
 import type { HistoryCursor, HistoryPageArray } from '@/services/api/messages';
@@ -784,13 +785,13 @@ export default function Messages() {
   });
 
   // Without live events, poll the newest page while the tab is in front.
-  useEffect(() => {
-    if (!selectedChat || !token || !instanceId || liveUpdates) return;
-    const timer = window.setInterval(() => {
+  usePolling(
+    () => {
       if (focusManager.isFocused()) void refreshNewestPage(instanceId, selectedChat, token);
-    }, 10_000);
-    return () => window.clearInterval(timer);
-  }, [selectedChat, token, instanceId, liveUpdates, refreshNewestPage]);
+    },
+    10_000,
+    Boolean(selectedChat && token && instanceId && !liveUpdates)
+  );
 
   const sendersQuery = useQuery<Record<string, string>>({
     queryKey: messageKeys.senders(instanceId, selectedChat),

@@ -6,6 +6,7 @@ import queryClient from '@/lib/queryClient';
 
 export const instanceKeys = {
   list: ['instances'] as const,
+  detail: (id: string) => ['instance', id] as const,
   overview: (id: string) => ['instance-overview', id] as const,
 };
 

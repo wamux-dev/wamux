@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { mountUI, type MountedUI } from '@/test/render';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
@@ -67,16 +68,18 @@ describe('Instance settings sections', () => {
   const render = async () => {
     await act(async () => {
       ui.render(
-        <I18nProvider>
-          <MemoryRouter initialEntries={['/manager/instances/inst-1/settings']}>
-            <Routes>
-              <Route
-                path="/manager/instances/:instanceId/settings"
-                element={<InstanceSettings />}
-              />
-            </Routes>
-          </MemoryRouter>
-        </I18nProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <I18nProvider>
+            <MemoryRouter initialEntries={['/manager/instances/inst-1/settings']}>
+              <Routes>
+                <Route
+                  path="/manager/instances/:instanceId/settings"
+                  element={<InstanceSettings />}
+                />
+              </Routes>
+            </MemoryRouter>
+          </I18nProvider>
+        </QueryClientProvider>
       );
     });
     await act(async () => {

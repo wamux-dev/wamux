@@ -13,7 +13,9 @@ import type { Instance, InstanceOverview, ProxyConfig, ProxyTestResult, S3Config
 import { deviceLabel } from "@/utils/device";
 import { cn } from "@/utils/cn";
 import { proxyFormDirty, sameMembers } from "@/utils/settingsDirty";
-import { updateInstanceInCache } from '@/hooks/useInstances';
+import { updateInstanceInCache, instanceKeys } from '@/hooks/useInstances';
+import { usePolling } from '@/hooks/usePolling';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '@/i18n/I18nContext';
 import '@/i18n/namespaces/instanceSettings';
 
@@ -106,13 +108,24 @@ export default function InstanceSettings() {
   const { t } = useI18n();
   const { instanceId } = useParams<{ instanceId: string }>();
   const navigate = useNavigate();
-  const [instance, setInstance] = useState<Instance | null>(null);
+  const queryClient = useQueryClient();
+  const instanceQuery = useQuery({
+    queryKey: instanceKeys.detail(instanceId ?? ''),
+    queryFn: () => instancesApi.fetchInstance(instanceId as string),
+    enabled: Boolean(instanceId),
+    retry: false,
+  });
+  const instance = instanceQuery.data ?? null;
+  const isLoading = instanceQuery.isLoading;
+  // Mutation responses and the pairing poll write through to the cache; the
+  // name matches the old useState setter so call sites stay unchanged.
+  const setInstance = (next: Instance) =>
+    queryClient.setQueryData(instanceKeys.detail(instanceId ?? ''), next);
   const [overview, setOverview] = useState<InstanceOverview | null>(null);
   const [editedEvents, setEditedEvents] = useState<string[] | null>(null);
   const [savingSection, setSavingSection] = useState<null | "webhook" | "behavior">(null);
   const [activeSection, setActiveSection] = useState<string>(SECTIONS[0].id);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [showToken, setShowToken] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -120,7 +133,6 @@ export default function InstanceSettings() {
   const [isRenaming, setIsRenaming] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<null | "delete" | "disconnect" | "removeProxy">(null);
   const isInitialized = useRef(false);
-  const hasFetchedOnce = useRef(false);
 
   // Proxy configuration (admin-key routes: /instance/proxy/:id).
   const emptyProxy: ProxyConfig = { protocol: "http", host: "", port: "", username: "", password: "" };
@@ -162,26 +174,17 @@ export default function InstanceSettings() {
     resolver: zodResolver(advancedSchema),
   });
 
-  // Fetch instance data on mount (only once)
+  // Secondary per-instance data (overview, proxy, S3, HMAC, health) loads once
+  // per instance id; failures are non-fatal — the section still works.
+  const secondaryLoadedFor = useRef<string | null>(null);
   useEffect(() => {
-    const loadInstance = async () => {
-      if (!instanceId || hasFetchedOnce.current) return;
+    if (!instance || secondaryLoadedFor.current === instance.id) return;
+    secondaryLoadedFor.current = instance.id;
 
-      hasFetchedOnce.current = true;
-
-      try {
-        setIsLoading(true);
-        const instanceData = await instancesApi.fetchInstance(instanceId);
-        setInstance(instanceData);
-
-        // Per-instance overview (profile picture, device platform, counts).
-        instancesApi
-          .fetchInstanceOverview(instanceId)
-          .then(setOverview)
-          .catch(() => {});
-
-        // Proxy config lives on its own admin route; null means "not set".
-        const proxyData = await instancesApi.getProxy(instanceId).catch(() => null);
+    instancesApi.fetchInstanceOverview(instance.id).then(setOverview).catch(() => {});
+    instancesApi
+      .getProxy(instance.id)
+      .then((proxyData) => {
         setProxy(proxyData);
         if (proxyData) {
           setProxyForm({
@@ -192,29 +195,24 @@ export default function InstanceSettings() {
             password: proxyData.password || "",
           });
         }
+      })
+      .catch(() => setProxy(null));
+    instancesApi
+      .getS3Config(instance.apikey || "")
+      .then((config) => setS3Form({ ...EMPTY_S3_CONFIG, ...config, secretKey: "" }))
+      .catch(() => {});
+    instancesApi.getHmacStatus(instance.apikey || "").then(setHmac).catch(() => {});
+    instancesApi
+      .getInstanceHealth(instance.apikey || "")
+      .then((h) => setHealth(h || null))
+      .catch(() => {});
+  }, [instance]);
 
-        // Instance-token routes. Failures are non-fatal: the section still works.
-        instancesApi
-          .getS3Config(instanceData.apikey || "")
-          .then((config) => setS3Form({ ...EMPTY_S3_CONFIG, ...config, secretKey: "" }))
-          .catch(() => {});
-        instancesApi
-          .getHmacStatus(instanceData.apikey || "")
-          .then(setHmac)
-          .catch(() => {});
-        instancesApi
-          .getInstanceHealth(instanceData.apikey || "")
-          .then((h) => setHealth(h || null))
-          .catch(() => {});
-      } catch {
-        toast.error(t('instanceSettings.toast.loadError'));
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadInstance();
-  }, [instanceId, t]);
+  useEffect(() => {
+    if (instanceQuery.error) {
+      toast.error(t('instanceSettings.toast.loadError'));
+    }
+  }, [instanceQuery.error, t]);
 
   // Populate forms when instance data is loaded (only once)
   useEffect(() => {
@@ -242,12 +240,10 @@ export default function InstanceSettings() {
 
   // While a pairing code is on screen, poll the instance so the page flips to
   // "connected" soon after the user finishes on WhatsApp.
-  useEffect(() => {
-    if (!pairingCode || !instanceId || instance?.connected) return;
-
-    const interval = window.setInterval(async () => {
+  usePolling(
+    async () => {
       try {
-        const fresh = await instancesApi.fetchInstance(instanceId);
+        const fresh = await instancesApi.fetchInstance(instanceId as string);
         if (!fresh.connected) return;
 
         setInstance(fresh);
@@ -262,10 +258,10 @@ export default function InstanceSettings() {
       } catch {
         // Transient poll failure: keep the code and try again next tick.
       }
-    }, 2500);
-
-    return () => window.clearInterval(interval);
-  }, [pairingCode, instanceId, instance?.connected, t]);
+    },
+    2500,
+    Boolean(pairingCode && instanceId && !instance?.connected)
+  );
 
   // Derive the event checkboxes from the instance. parseEvents returns a new
   // array each render, so it is memoized; setEditedEvents still records the

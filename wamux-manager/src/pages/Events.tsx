@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ChevronRight, Copy, Pause, Play, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle, Button, Input } from '@/components/ui';
 import useInstanceEvents, { ALL_INSTANCES } from '@/hooks/useInstanceEvents';
 import useInstances from '@/hooks/useInstances';
+import { usePolling } from '@/hooks/usePolling';
 import { useI18n } from '@/i18n/I18nContext';
 import { cn } from '@/utils/cn';
 import {
@@ -126,18 +127,15 @@ function Events() {
     if (buffer.current.length > MAX_EVENTS) buffer.current.shift();
   });
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (paused) {
-        setWaiting(buffer.current.length);
-      } else if (buffer.current.length > 0) {
-        const incoming = buffer.current;
-        buffer.current = [];
-        setEvents((current) => prependEvents(current, incoming));
-      }
-    }, FLUSH_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [paused]);
+  usePolling(() => {
+    if (paused) {
+      setWaiting(buffer.current.length);
+    } else if (buffer.current.length > 0) {
+      const incoming = buffer.current;
+      buffer.current = [];
+      setEvents((current) => prependEvents(current, incoming));
+    }
+  }, FLUSH_INTERVAL_MS);
 
   const togglePaused = () => {
     setPaused((value) => !value);
