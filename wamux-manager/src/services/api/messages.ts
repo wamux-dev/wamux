@@ -69,7 +69,8 @@ export const getHistory = async (
   instanceToken: string,
   chat: string,
   limit = 50,
-  cursor?: HistoryCursor
+  cursor?: HistoryCursor,
+  type?: string
 ): Promise<HistoryPageArray> => {
   const response = await apiClient.get<{
     message: string;
@@ -77,7 +78,7 @@ export const getHistory = async (
     has_more?: boolean;
   }>('/chat/history', {
     ...asInstance(instanceToken),
-    params: { chat, limit, ...cursorParams(cursor) },
+    params: { chat, limit, ...(type ? { type } : {}), ...cursorParams(cursor) },
   });
   const data = response.data.data ?? [];
   return Object.assign(data, {
@@ -117,6 +118,32 @@ export const getSenderNames = async (
   return response.data.data ?? {};
 };
 
+/** Edit one of my own messages. POST /message/edit */
+export const editMessage = async (
+  instanceToken: string,
+  payload: { chat: string; message: string; messageId: string }
+): Promise<unknown> => {
+  const response = await apiClient.post<{ message: string; data: unknown }>(
+    '/message/edit',
+    payload,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+/** Delete a message for everyone (revoke). POST /message/delete */
+export const deleteMessage = async (
+  instanceToken: string,
+  payload: { chat: string; messageId: string }
+): Promise<unknown> => {
+  const response = await apiClient.post<{ message: string; data: unknown }>(
+    '/message/delete',
+    payload,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
 /**
  * Send a text message. POST /send/text
  */
@@ -142,9 +169,15 @@ export const reactToMessage = async (
   return response.data.data;
 };
 
+export interface QuotedPayload {
+  messageId: string;
+  participant?: string;
+  message?: string;
+}
+
 export const sendText = async (
   instanceToken: string,
-  payload: { number: string; text: string }
+  payload: { number: string; text: string; quoted?: QuotedPayload }
 ): Promise<unknown> => {
   const response = await apiClient.post<{ message: string; data: unknown }>(
     '/send/text',
@@ -166,6 +199,7 @@ export const sendMedia = async (
     caption?: string;
     filename?: string;
     file: File;
+    quoted?: QuotedPayload;
   },
   onProgress?: (percent: number) => void
 ): Promise<unknown> => {
@@ -173,6 +207,10 @@ export const sendMedia = async (
   form.append('number', payload.number);
   form.append('type', payload.type);
   if (payload.caption) form.append('caption', payload.caption);
+  if (payload.quoted?.messageId) {
+    form.append('quoted.messageId', payload.quoted.messageId);
+    if (payload.quoted.participant) form.append('quoted.participant', payload.quoted.participant);
+  }
   if (payload.filename) form.append('filename', payload.filename);
   form.append('file', payload.file, payload.filename || payload.file.name);
 

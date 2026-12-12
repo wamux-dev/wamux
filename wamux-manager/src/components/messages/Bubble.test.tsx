@@ -139,4 +139,55 @@ describe('Bubble sticker with sound', () => {
     });
     expect(onReact).toHaveBeenCalledWith('');
   });
+
+  it('opens the actions menu and fires reply/edit/delete', async () => {
+    const onReply = vi.fn();
+    const onEdit = vi.fn();
+    const onDeleteRequest = vi.fn();
+    await act(async () => {
+      ui.render(
+        <I18nProvider>
+          <Bubble
+            message={stickerMessage({ message_type: 'text', text_content: 'olá', is_from_me: true })}
+            token="tok"
+            mediaLocal
+            showSender={false}
+            onReact={vi.fn()}
+            onReply={onReply}
+            onEdit={onEdit}
+            onDeleteRequest={onDeleteRequest}
+          />
+        </I18nProvider>
+      );
+    });
+
+    const toggle = document.querySelector<HTMLButtonElement>('[data-testid="message-actions-toggle"]');
+    expect(toggle).toBeTruthy();
+    await act(async () => {
+      toggle?.click();
+    });
+
+    const byLabel = (label: string) =>
+      [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
+    await act(async () => {
+      byLabel('Responder')?.click();
+    });
+    expect(onReply).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      toggle?.click();
+    });
+    await act(async () => {
+      byLabel('Editar')?.click();
+    });
+    expect(onEdit).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      toggle?.click();
+    });
+    await act(async () => {
+      byLabel('Apagar para todos')?.click();
+    });
+    expect(onDeleteRequest).toHaveBeenCalledOnce();
+  });
 });

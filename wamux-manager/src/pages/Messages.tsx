@@ -42,7 +42,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
-import { Button, Input, Skeleton } from '@/components/ui';
+import { Button, ConfirmDialog, Input, Skeleton } from '@/components/ui';
 import NewChatDialog from '@/components/messages/NewChatDialog';
 import MediaViewer from '@/components/messages/MediaViewer';
 import Bubble from '@/components/messages/Bubble';
@@ -53,6 +53,7 @@ import TestMessageModal from '@/components/instances/TestMessageModal';
 import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
 import ThreadSearch from '@/components/messages/ThreadSearch';
+import { loadDraft, saveDraft } from '@/utils/drafts';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
 import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
 import { usePolling } from '@/hooks/usePolling';
@@ -93,6 +94,7 @@ interface SendVars {
   chat: string;
   text: string;
   file: File | null;
+  quoted?: messagesApi.QuotedPayload;
 }
 
 interface SendContext {
@@ -165,6 +167,10 @@ export default function Messages() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState('');
   const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<HistoryMessage | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<HistoryMessage | null>(null);
+  const draftInputRef = useRef<HTMLInputElement | null>(null);
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [attachPreview, setAttachPreview] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -218,6 +224,12 @@ export default function Messages() {
     previewAudioRef.current?.pause();
     voice.cancel();
   };
+  // Persist the draft text per chat as it changes (attachments stay
+  // session-only; Files cannot be stored).
+  useEffect(() => {
+    saveDraft(instanceId, selectedChat, draft);
+  }, [draft, instanceId, selectedChat]);
+
   const [mobileThread, setMobileThread] = useState(false);
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -245,10 +257,22 @@ export default function Messages() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef('');
 
+  // Per-chat drafts: when the (instance, chat) pair changes, swap the
+  // composer text for that chat's saved draft and drop reply/edit context.
+  // Render-phase adjust, like the palette's query reset.
+  const draftKey = `${instanceId}|${selectedChat}`;
+  const [draftKeyState, setDraftKeyState] = useState(draftKey);
+  if (draftKey !== draftKeyState) {
+    setDraftKeyState(draftKey);
+    setDraft(loadDraft(instanceId, selectedChat));
+    setReplyTo(null);
+    setEditingId(null);
+  }
+
   // setAttachment swaps the pending file, revoking the previous preview URL.
   // The preview is an opaque blob: URL from the browser, and React escapes the
   // src attribute, so it is never parsed as markup.
-  const setAttachment = (file: File | null) => {
+  const setAttachment = useCallback((file: File | null) => {
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = '';
@@ -261,7 +285,17 @@ export default function Messages() {
     }
     setAttachFile(file);
     setAttachPreview(objectUrlRef.current);
-  };
+  }, []);
+
+  // Attachments cannot persist like drafts; drop the pending file when the
+  // conversation changes instead of carrying it into the wrong chat.
+  const attachChatRef = useRef(selectedChat);
+  useEffect(() => {
+    if (attachChatRef.current !== selectedChat) {
+      attachChatRef.current = selectedChat;
+      setAttachment(null);
+    }
+  }, [selectedChat, setAttachment]);
 
   useEffect(
     () => () => {
@@ -611,6 +645,7 @@ export default function Messages() {
             caption: vars.text || undefined,
             filename: vars.file.name,
             file: vars.file,
+            quoted: vars.quoted,
           },
           (percent) => setUploadProgress(percent)
         );
@@ -618,6 +653,7 @@ export default function Messages() {
       return messagesApi.sendText(vars.token, {
         number: vars.chat,
         text: vars.text,
+        quoted: vars.quoted,
       });
     },
     onMutate: async (vars) => {
@@ -645,7 +681,7 @@ export default function Messages() {
         text_content: vars.text,
         media_url: '',
         media_mimetype: vars.file?.type ?? '',
-        quoted_message_id: '',
+        quoted_message_id: vars.quoted?.messageId ?? '',
         is_from_me: true,
       };
 
@@ -711,9 +747,72 @@ export default function Messages() {
     selectedChatRef.current = selectedChat;
   }, [selectedChat]);
 
+  const buildQuoted = (target: HistoryMessage): messagesApi.QuotedPayload => ({
+    messageId: target.message_id,
+    participant:
+      !target.is_from_me && target.chat_jid.endsWith('@g.us') ? target.sender_jid : undefined,
+    message: target.text_content || undefined,
+  });
+
+  const startReply = (target: HistoryMessage) => {
+    setReplyTo(target);
+    setEditingId(null);
+    draftInputRef.current?.focus();
+  };
+
+  const startEdit = (target: HistoryMessage) => {
+    setEditingId(target.message_id);
+    setReplyTo(null);
+    setAttachment(null);
+    setDraft(target.text_content);
+    draftInputRef.current?.focus();
+  };
+
+  const confirmDelete = async () => {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (!target || !token) return;
+    try {
+      await messagesApi.deleteMessage(token, {
+        chat: target.chat_jid,
+        messageId: target.message_id,
+      });
+      await refreshNewestPage(instanceId, selectedChat, token);
+    } catch (error) {
+      toast.error(
+        (error as { message?: string })?.message || t('messages.errorSend')
+      );
+    }
+  };
+
   const send = async () => {
     const text = draft.trim();
     if (!token || !selectedChat || sending) return;
+
+    // Editing reuses the composer: no attachment, no quote, straight to
+    // the edit endpoint, then the thread refetches the edited row.
+    if (editingId) {
+      if (!text) return;
+      setSending(true);
+      try {
+        await messagesApi.editMessage(token, {
+          chat: selectedChat,
+          message: text,
+          messageId: editingId,
+        });
+        setEditingId(null);
+        setDraft('');
+        await refreshNewestPage(instanceId, selectedChat, token);
+      } catch (error) {
+        toast.error(
+          (error as { message?: string })?.message || t('messages.errorSend')
+        );
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     if (!text && !attachFile) return;
 
     // Refused here because the server cuts the upload off, which reaches the browser
@@ -725,6 +824,7 @@ export default function Messages() {
 
     const file = attachFile;
     const chatAtSend = selectedChat;
+    const quotedAtSend = replyTo ? buildQuoted(replyTo) : undefined;
     setSending(true);
     setUploadProgress(file ? 0 : null);
     atBottomRef.current = true;
@@ -737,10 +837,12 @@ export default function Messages() {
         chat: selectedChat,
         text,
         file,
+        quoted: quotedAtSend,
       });
       if (selectedChatRef.current === chatAtSend) {
         setDraft((current) => (current === text ? '' : current));
         setAttachment(null);
+        setReplyTo(null);
       }
     } catch {
       // The mutation shows the error toast and restores the optimistic cache.
@@ -781,7 +883,9 @@ export default function Messages() {
         chat: selectedChat,
         text: '',
         file,
+        quoted: replyTo ? buildQuoted(replyTo) : undefined,
       });
+      setReplyTo(null);
     } catch {
       // The mutation shows the error toast and restores the optimistic cache.
     }
@@ -1468,6 +1572,15 @@ export default function Messages() {
                                 reactions={reactionsByTarget.get(item.message_id)?.reactions}
                                 myReaction={reactionsByTarget.get(item.message_id)?.mine}
                                 onReact={(emoji) => void handleReact(item, emoji)}
+                                onReply={() => startReply(item)}
+                                onEdit={
+                                  item.is_from_me && item.message_type === 'text'
+                                    ? () => startEdit(item)
+                                    : undefined
+                                }
+                                onDeleteRequest={
+                                  item.is_from_me ? () => setDeleteTarget(item) : undefined
+                                }
                               />
                             );
                           })}
@@ -1549,6 +1662,42 @@ export default function Messages() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
+                </div>
+              )}
+
+              {editingId && (
+                <div className="flex shrink-0 items-center gap-2 border-t border-border bg-primary/5 px-3 py-1.5 text-xs">
+                  <span className="font-medium">{t('messages.editing')}</span>
+                  <span className="min-w-0 flex-1" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      setDraft('');
+                    }}
+                    aria-label={t('common.close')}
+                    title={t('common.close')}
+                    className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              {replyTo && !editingId && (
+                <div className="flex shrink-0 items-center gap-2 border-t border-l-2 border-l-primary border-border bg-muted/50 px-3 py-1.5 text-xs">
+                  <span className="shrink-0 font-medium">{t('messages.reply')}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                    {replyTo.text_content || `[${replyTo.message_type}]`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(null)}
+                    aria-label={t('common.close')}
+                    title={t('common.close')}
+                    className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               )}
 
@@ -1664,6 +1813,7 @@ export default function Messages() {
                       <Paperclip />
                     </Button>
                     <Input
+                      ref={draftInputRef}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       onPaste={handlePaste}
@@ -1714,6 +1864,17 @@ export default function Messages() {
         instanceToken={token}
         recentChats={chats}
         onSelect={openChat}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={t('messages.deleteForEveryone')}
+        description={t('messages.deleteConfirmDesc')}
+        confirmLabel={t('messages.deleteForEveryone')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
       />
 
       <MediaViewer

@@ -1,5 +1,6 @@
 import { Fragment, useRef, useState } from 'react';
-import { AlertCircle, Check, CheckCheck, Forward, Maximize2, Smile, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, Copy, Forward, Maximize2, MoreVertical, Pencil, Reply, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { toast } from 'sonner';
 
 import FileCard from '@/components/messages/FileCard';
 import { useI18n } from '@/i18n/I18nContext';
@@ -201,6 +202,9 @@ export default function Bubble({
   reactions,
   myReaction,
   onReact,
+  onReply,
+  onEdit,
+  onDeleteRequest,
 }: {
   message: HistoryMessage;
   token: string;
@@ -210,7 +214,11 @@ export default function Bubble({
   quotedMessage?: HistoryMessage;
   highlighted?: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
+  /** Message actions, wired by the thread page when available. */
   /** Active reactions on this message with sender counts (from reaction rows). */
+  onReply?: () => void;
+  onEdit?: () => void;
+  onDeleteRequest?: () => void;
   reactions?: ReactionSummary[];
   /** My own active reaction, if any — picking it again removes it. */
   myReaction?: string;
@@ -233,6 +241,7 @@ export default function Bubble({
   const hasBody = Boolean(caption) || isMedia;
   const isSticker = message.message_type === 'sticker';
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const pickReaction = (emoji: string) => {
     setPickerOpen(false);
     onReact?.(emoji === myReaction ? '' : emoji);
@@ -262,17 +271,113 @@ export default function Bubble({
                 onClick={() => setPickerOpen(false)}
               />
             )}
-            <button
-              type="button"
-              data-testid="reaction-toggle"
-              onClick={() => setPickerOpen((open) => !open)}
-              title={t('messages.react')}
-              aria-label={t('messages.react')}
-              aria-expanded={pickerOpen}
-              className={`absolute -top-2.5 z-30 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 ${mine ? '-right-2' : '-left-2'} ${pickerOpen ? 'opacity-100' : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100'}`}
+            <div
+              className={`absolute -top-2.5 z-30 flex items-center gap-1 ${mine ? 'right-1' : 'left-1'}`}
             >
-              <Smile className="h-3.5 w-3.5" />
-            </button>
+              <button
+                type="button"
+                data-testid="reaction-toggle"
+                onClick={() => setPickerOpen((open) => !open)}
+                title={t('messages.react')}
+                aria-label={t('messages.react')}
+                aria-expanded={pickerOpen}
+                className={`flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 ${pickerOpen ? 'opacity-100' : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100'}`}
+              >
+                <Smile className="h-3.5 w-3.5" />
+              </button>
+              {(onReply || onEdit || onDeleteRequest || caption) && (
+                <>
+                  {menuOpen && (
+                    <button
+                      type="button"
+                      aria-label={t('messages.messageActions')}
+                      className="fixed inset-0 z-20 cursor-default"
+                      onClick={() => setMenuOpen(false)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    data-testid="message-actions-toggle"
+                    onClick={() => setMenuOpen((open) => !open)}
+                    title={t('messages.messageActions')}
+                    aria-label={t('messages.messageActions')}
+                    aria-expanded={menuOpen}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 ${menuOpen ? 'opacity-100' : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100'}`}
+                  >
+                    <MoreVertical className="h-3.5 w-3.5" />
+                  </button>
+                  {menuOpen && (
+                    <div
+                      role="menu"
+                      className={`absolute top-8 z-40 w-44 rounded-md border border-border bg-popover p-1 shadow-md ${mine ? 'right-0' : 'left-0'}`}
+                    >
+                      {onReply && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onReply();
+                          }}
+                        >
+                          <Reply className="mr-2 h-4 w-4" />
+                          {t('messages.reply')}
+                        </button>
+                      )}
+                      {onEdit && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onEdit();
+                          }}
+                        >
+                          <Pencil className="mr-2 h-4 w-4" />
+                          {t('messages.editMessage')}
+                        </button>
+                      )}
+                      {caption && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void navigator.clipboard
+                              ?.writeText(caption)
+                              .then(() => toast.success(t('common.copied')))
+                              .catch(() => undefined);
+                          }}
+                        >
+                          <Copy className="mr-2 h-4 w-4" />
+                          {t('messages.copyText')}
+                        </button>
+                      )}
+                      {onDeleteRequest && (
+                        <>
+                          <div className="my-1 h-px bg-border" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent text-destructive hover:bg-destructive/10"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              onDeleteRequest();
+                            }}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            {t('messages.deleteForEveryone')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
             {pickerOpen && (
               <div
                 className={`absolute -top-10 z-30 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 shadow-md ${mine ? 'right-0' : 'left-0'}`}
