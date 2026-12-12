@@ -608,7 +608,7 @@ Tipos de chave PIX: `phone`, `email`, `cpf`, `cnpj`, `random` (EVP).
 **Resposta de Erro (400)**:
 ```json
 {
-  "error": "máximo de 3 botões do tipo 'reply' permitidos"
+  "error": "at most 3 'reply' buttons are allowed"
 }
 ```
 

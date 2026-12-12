@@ -98,7 +98,7 @@ MINIO_USE_SSL=true
 
 ```bash
 # Rodar MinIO server
-docker run -d   --name minio   -p 9000:9000   -p 9001:9001   -e MINIO_ROOT_USER=admin   -e MINIO_ROOT_PASSWORD=password   -v minio_data:/data   minio/minio server /data --console-address ":9001"
+docker run -d   --name minio   -p 9000:9000   -p 9001:9001   -e MINIO_ROOT_USER=admin   -e MINIO_ROOT_PASSWORD=password   -v minio_data:/data   cgr.dev/chainguard/minio@sha256:1d62b9f15204c202bb495aab15a1ab9e07b436cb14a9b31fc2934efe36166bfe server /data --console-address ":9001"
 
 # Criar bucket via mc (MinIO Client)
 docker run --rm   --network host   minio/mc alias set local http://localhost:9000 admin password

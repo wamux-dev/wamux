@@ -102,7 +102,7 @@ Eventos serão enviados via POST HTTP para o endpoint configurado.
 
 **Diagnóstico**:
 ```bash
-docker-compose logs -f wamux
+docker compose logs -f wamux
 ```
 
 **Soluções**:
@@ -133,7 +133,7 @@ docker-compose logs -f wamux
 - URL acessível publicamente (não localhost)
 - Endpoint retorna status 200
 - Firewall/proxy não bloqueando
-- Logs: `docker-compose logs -f wamux | grep webhook`
+- Logs: `docker compose logs -f wamux | grep webhook`
 
 ---
 

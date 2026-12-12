@@ -292,7 +292,7 @@ services:
 ### Não Executar como Root
 
 ```dockerfile
-FROM alpine:3.19.1
+FROM alpine:3.25.0
 
 RUN addgroup -g 1000 wamux && \
     adduser -D -u 1000 -G wamux wamux
@@ -358,13 +358,13 @@ services:
 
 ```bash
 # Trivy
-trivy image ghcr.io/felipeestevanatto/wamux:latest
+trivy image ghcr.io/felipeestevanatto/wamux:1.2.0
 
 # Apenas críticas
-trivy image --severity CRITICAL ghcr.io/felipeestevanatto/wamux:latest
+trivy image --severity CRITICAL ghcr.io/felipeestevanatto/wamux:1.2.0
 
 # Docker Scout
-docker scout cves ghcr.io/felipeestevanatto/wamux:latest
+docker scout cves ghcr.io/felipeestevanatto/wamux:1.2.0
 ```
 
 ---

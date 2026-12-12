@@ -926,7 +926,7 @@ node webhook-server.js
 
 ```bash
 # Docker Compose
-docker run -d --name rabbitmq   -p 5672:5672   -p 15672:15672   rabbitmq:3-management
+docker run -d --name rabbitmq   -p 5672:5672   -p 15672:15672   rabbitmq:4.3-management-alpine
 
 # .env
 AMQP_URL=amqp://guest:guest@localhost:5672/

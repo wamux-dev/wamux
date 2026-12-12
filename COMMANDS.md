@@ -71,13 +71,13 @@ make docker-build
 # Rodar container Docker
 make docker-run
 
-# Iniciar todos os serviços com docker-compose
+# Iniciar a stack de exemplo com Docker Compose
 make docker-compose-up
 
 # Parar todos os serviços
 make docker-compose-down
 
-# Ver logs do docker-compose
+# Ver logs da stack de exemplo
 make docker-compose-logs
 ```
 

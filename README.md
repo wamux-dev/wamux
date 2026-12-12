@@ -97,7 +97,7 @@ docker run -d --name wamux -p 8081:8080 \
   -e POSTGRES_AUTH_DB='postgresql://user:pass@host:5432/wamux_auth?sslmode=disable' \
   -e POSTGRES_USERS_DB='postgresql://user:pass@host:5432/wamux_users?sslmode=disable' \
   -v wamux_data:/app/data \
-  ghcr.io/felipeestevanatto/wamux:latest
+  ghcr.io/felipeestevanatto/wamux:1.2.0
 ```
 
 ## Features
