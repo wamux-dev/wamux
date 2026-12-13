@@ -19,6 +19,12 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **Auto-mentions from `@number` tokens in group sends.** `@<digits>`
+  already typed in the text/caption now resolve to that participant's
+  mention JID automatically (best-effort: a failed group lookup logs and
+  sends untagged rather than failing). Explicit `mentionedJid` and
+  `mentionAll` merge into one `ContextInfo` instead of the explicit list
+  overwriting the mention-all list.
 - **Newsletter follow/leave/mute endpoints.** `POST /newsletter/follow`,
   `/leave`, `/mute` and `/unmute` (previously only live-updates
   subscription existed), wrapping the whatsmeow follow/unfollow/mute-toggle

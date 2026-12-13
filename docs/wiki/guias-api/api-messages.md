@@ -1195,6 +1195,12 @@ Para mencionar usuários em grupos, use `mentionedJid` ou `mentionAll`:
 
 > O WhatsApp só marca alguém quando o texto contém `@número`. Se o texto ou a legenda não tiver, a API acrescenta ao final, e os aplicativos mostram o nome do contato. `mentionAll` não inclui quem envia. Em tipos sem texto, como áudio, figurinha, localização e enquete, ninguém é marcado.
 
+> **Menções automáticas**: tokens `@<número>` (7–15 dígitos) já digitados
+> no texto ou na legenda são resolvidos automaticamente para participantes
+> do grupo — sem precisar repetir o número em `mentionedJid`. Vale para
+> texto e legendas de imagem, vídeo e documento, em grupos. Números que
+> não são participantes (ou que são o próprio remetente) são ignorados.
+
 ```json
 {
   "number": "120363XXXXXXXXXX@g.us",

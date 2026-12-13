@@ -3067,26 +3067,59 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	// Only try to get participants for actual groups, not newsletters
 	if isGroup && !isNewsletter {
-		if data.MentionAll {
-			groupInfo, err := s.getGroupInfoCached(instance.Id, recipient)
+		var mentionedJIDs []string
+		ownUser := ""
+		if own := s.clientPointer.Get(instance.Id); own != nil && own.Store != nil && own.Store.ID != nil {
+			ownUser = own.Store.ID.User
+		}
+
+		// Auto-mentions: "@<number>" tokens already typed in the text or
+		// caption tag that participant without an explicit mentionedJid.
+		autoNumbers := autoMentionNumbers(mentionText(msg, messageType))
+
+		var groupInfo *types.GroupInfo
+		loadGroup := func() error {
+			if groupInfo != nil {
+				return nil
+			}
+			info, err := s.getGroupInfoCached(instance.Id, recipient)
 			if err != nil {
+				return err
+			}
+			groupInfo = info
+			return nil
+		}
+
+		if data.MentionAll {
+			if err := loadGroup(); err != nil {
 				return nil, err
 			}
-
-			var mentionedJIDs []string
-			own := s.clientPointer.Get(instance.Id).Store.ID
 			for _, participant := range groupInfo.Participants {
 				// "Everyone" is everyone else: the text would tag the sender too.
-				if own != nil && participant.PhoneNumber.User == own.User {
+				if ownUser != "" && participant.PhoneNumber.User == ownUser {
 					continue
 				}
 				mentionedJIDs = append(mentionedJIDs, participantMentionJID(participant))
 			}
-			setMessageMentionedJIDs(msg, messageType, mentionedJIDs)
 		}
 
-		if len(data.MentionedJID) > 0 {
-			setMessageMentionedJIDs(msg, messageType, data.MentionedJID)
+		mentionedJIDs = append(mentionedJIDs, data.MentionedJID...)
+
+		if len(autoNumbers) > 0 {
+			// Best effort: a failed roster lookup must not fail the send,
+			// it only loses the automatic tags.
+			if err := loadGroup(); err != nil {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] auto-mentions skipped, group info: %v", instance.Id, err)
+			} else {
+				mentionedJIDs = append(mentionedJIDs, autoMentionJIDs(groupInfo.Participants, autoNumbers, ownUser)...)
+			}
+		}
+
+		if len(mentionedJIDs) > 0 {
+			// One call with the merged list: the previous two-step form
+			// overwrote ContextInfo with the explicit list while the
+			// tokens from both accumulated in the text.
+			setMessageMentionedJIDs(msg, messageType, dedupeStrings(mentionedJIDs))
 		}
 	}
 

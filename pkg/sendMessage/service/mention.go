@@ -58,6 +58,110 @@ func withMentionTokens(text string, mentionedJIDs []string) string {
 	return text + "\n\n" + tokens
 }
 
+// autoMentionNumbers extracts "@<digits>" tokens (7–15 digits, the plausible
+// phone-number range) from text, in order of first appearance. These are
+// what a sender types to tag someone; without a matching ContextInfo entry
+// WhatsApp renders the token as plain text.
+func autoMentionNumbers(text string) []string {
+	var numbers []string
+	seen := map[string]bool{}
+	for i := 0; i < len(text); i++ {
+		if text[i] != '@' {
+			continue
+		}
+		// "@" glued to a word or another "@" is not a mention token.
+		if i > 0 {
+			prev := text[i-1]
+			if prev == '@' || (prev >= '0' && prev <= '9') || prev == '_' ||
+				(prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') {
+				continue
+			}
+		}
+		j := i + 1
+		for j < len(text) && text[j] >= '0' && text[j] <= '9' {
+			j++
+		}
+		digits := text[i+1 : j]
+		if len(digits) < 7 || len(digits) > 15 {
+			continue
+		}
+		if !seen[digits] {
+			seen[digits] = true
+			numbers = append(numbers, digits)
+		}
+		i = j - 1
+	}
+	return numbers
+}
+
+// autoMentionJIDs resolves typed "@number" tokens to participant mention
+// JIDs. A token matches a participant by phone number (preferred) or by
+// JID user (LID participants typed with their LID). The sender is never
+// included: "everyone else" semantics, same as mentionAll.
+func autoMentionJIDs(participants []types.GroupParticipant, numbers []string, ownUser string) []string {
+	if len(numbers) == 0 {
+		return nil
+	}
+	byNumber := map[string]types.GroupParticipant{}
+	for _, p := range participants {
+		if pn := p.PhoneNumber.User; pn != "" && pn != ownUser {
+			byNumber[pn] = p
+		}
+		if jid := p.JID.User; jid != "" && jid != ownUser {
+			if _, ok := byNumber[jid]; !ok {
+				byNumber[jid] = p
+			}
+		}
+	}
+	var out []string
+	for _, n := range numbers {
+		if p, ok := byNumber[n]; ok && p.PhoneNumber.User != ownUser {
+			out = append(out, participantMentionJID(p))
+		}
+	}
+	return out
+}
+
+// mentionText returns the text or caption carries the tokens for a message,
+// or "" for types with nowhere to show them.
+func mentionText(msg *waE2E.Message, messageType string) string {
+	switch messageType {
+	case "ExtendedTextMessage":
+		if msg.ExtendedTextMessage != nil {
+			return msg.ExtendedTextMessage.GetText()
+		}
+	case "ImageMessage":
+		if msg.ImageMessage != nil {
+			return msg.ImageMessage.GetCaption()
+		}
+	case "VideoMessage":
+		if msg.VideoMessage != nil {
+			return msg.VideoMessage.GetCaption()
+		}
+	case "DocumentMessage":
+		if msg.DocumentMessage != nil {
+			return msg.DocumentMessage.GetCaption()
+		}
+		if msg.GetDocumentWithCaptionMessage().GetMessage().GetDocumentMessage() != nil {
+			return msg.DocumentWithCaptionMessage.Message.DocumentMessage.GetCaption()
+		}
+	}
+	return ""
+}
+
+// dedupeStrings keeps first occurrences, preserving order.
+func dedupeStrings(in []string) []string {
+	seen := map[string]bool{}
+	out := in[:0]
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // writeMentionTokens puts the tokens in the text or caption, for the types that have
 // one. The others have nowhere to show them, so nobody is tagged by those.
 func writeMentionTokens(msg *waE2E.Message, mentionedJIDs []string) {
