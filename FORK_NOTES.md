@@ -39,6 +39,59 @@ and why.
   webhook HMAC signing, SSRF protection, message history readback, per-instance
   S3 storage and `/server/stats`.
 
+## Reverting to upstream whatsmeow (recorded 2026-12-13)
+
+If the hypermeow fork/meowcaller coupling becomes a liability, returning
+to `go.mau.fi/whatsmeow` is a contained change (~half a day including
+live re-verification). The coupling was deliberately localized:
+
+- **Lost:** real calls. meowcaller needs hypermeow's dispatch internals,
+  so `/call/start|accept|end|active` and the `/call/media/{id}` bridge go
+  away; `/call/reject` (raw stanza) stays. Delete the call registry/
+  bridge and the offer gate; routes can return 503 or be removed (the
+  manager has no calls UI).
+- **Import paths:** mechanical rename in ~100 files + `go.mod`
+  (drop hypermeow/meowcaller/pion/libsignal-fork, restore tulir +
+  `go.mau.fi/libsignal`; benchmarks too).
+- **Shims to flip back to typed upstream APIs:**
+  - `pkg/message/content/audiosticker.go`: unknown-field helpers →
+    typed `AudioStickerMessage` / `StickerMessage.Audio` accessors
+    (wire format identical; live stickers keep working).
+  - `pkg/user/service`: raw blocklist IQ → typed
+    `UpdateBlocklist/GetBlocklist(dhash)` (upstream sends `pn_jid`
+    natively and parses `Items`); keep `BlocklistResponse` shape.
+  - `IsNewsletterStatus`: back to `StanzaTag == "status"`.
+  - `ResolveLID` is hypermeow-only (2 call sites: blocklist target,
+    join-request approval) → `Store.LIDs.GetLIDForPN` + usync fallback
+    (already the primary path in both places).
+  - Join-request raw-IQ mapping: harmless on tulir; keep or simplify
+    after a live check.
+  - `store.SetWAVersion` runtime pinning: exists upstream, keep it.
+  - SKDM-preview dedupe guard: harmless upstream; keep or remove.
+- **Goldens:** regenerate (event fields return — additive).
+- **Unchanged:** everything else (Chatwoot, SQS, Kafka SASL, outbox,
+  pacing, media pipeline, MCP, manager, Cloud channel). The peer E2E
+  batches double as the regression suite for the revert.
+
+## Repository transfer checklist (org move)
+
+GitHub redirects keep old clone URLs working. Order matters:
+
+1. Push `develop` (transfer carries remote state only).
+2. Create the org (GitHub UI — API token lacks `admin:org`), add owner.
+3. Transfer `FelipeEstevanatto/wamux` → `<org>/wamux`
+   (Settings → Transfer, or API `POST /repos/{owner}/{repo}/transfer`).
+4. Create team `<org>/wamux-maintainers`, switch `.github/CODEOWNERS`
+   from the personal account to the team, set branch protection on
+   `develop`.
+5. Push the module-rename commit (go.mod + imports to
+   `github.com/<org>/wamux`) and update local remotes. GHCR packages do
+   **not** transfer — publish new images under `ghcr.io/<org>/wamux`
+   (workflows updated in the rename commit); old tags stay pullable
+   under the old namespace.
+6. Repo secrets and Dependabot travel with the transfer; verify
+   workflow runs on the new remote.
+
 ## Distribution & compliance
 
 - Apache-2.0. The image ships `LICENSE`, `NOTICE`, `TRADEMARKS.md` and
