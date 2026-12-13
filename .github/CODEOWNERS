@@ -1,4 +1,2 @@
-# Default reviewers for changes. After the org transfer (see
-# FORK_NOTES.md "Repository transfer checklist"), switch this to the
-# <org>/wamux-maintainers team once it exists.
-* @FelipeEstevanatto
+# Default reviewers for changes.
+* @wamux-dev/wamux-maintainers
