@@ -556,6 +556,10 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/info", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.GetNewsletter)
 			routes.POST("/link", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.GetNewsletterInvite)
 			routes.POST("/subscribe", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.SubscribeNewsletter)
+			routes.POST("/follow", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.FollowNewsletter)
+			routes.POST("/leave", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.LeaveNewsletter)
+			routes.POST("/mute", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.MuteNewsletter)
+			routes.POST("/unmute", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.UnmuteNewsletter)
 			routes.POST("/messages", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.GetNewsletterMessages)
 		}
 	}

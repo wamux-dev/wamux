@@ -19,6 +19,10 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **Newsletter follow/leave/mute endpoints.** `POST /newsletter/follow`,
+  `/leave`, `/mute` and `/unmute` (previously only live-updates
+  subscription existed), wrapping the whatsmeow follow/unfollow/mute-toggle
+  calls.
 - **`gifAttribution` passthrough on media sends.** `POST /send/media`
   accepts `gifAttribution` (`GIPHY`, `TENOR`, `KLIPY`) as a JSON field and
   multipart form field, mapping to the proto `VideoMessage.gifAttribution`

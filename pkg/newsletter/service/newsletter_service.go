@@ -17,6 +17,10 @@ type NewsletterService interface {
 	GetNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
 	GetNewsletterInvite(ctx context.Context, data *GetNewsletterInviteStruct, instance *instance_model.Instance) (*types.NewsletterMetadata, error)
 	SubscribeNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error
+	FollowNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error
+	LeaveNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error
+	MuteNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error
+	UnmuteNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error
 	GetNewsletterMessages(ctx context.Context, data *GetNewsletterMessagesStruct, instance *instance_model.Instance) ([]*types.NewsletterMessage, error)
 }
 
@@ -137,6 +141,50 @@ func (n *newsletterService) SubscribeNewsletter(ctx context.Context, data *GetNe
 		return err
 	}
 
+	return nil
+}
+
+func (n *newsletterService) FollowNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error {
+	client, err := n.ensureClientConnected(ctx, instance.Id)
+	if err != nil {
+		return err
+	}
+	if err := client.FollowNewsletter(ctx, data.JID); err != nil {
+		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error follow newsletter: %v", instance.Id, err)
+		return err
+	}
+	return nil
+}
+
+func (n *newsletterService) LeaveNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error {
+	client, err := n.ensureClientConnected(ctx, instance.Id)
+	if err != nil {
+		return err
+	}
+	if err := client.UnfollowNewsletter(ctx, data.JID); err != nil {
+		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error leave newsletter: %v", instance.Id, err)
+		return err
+	}
+	return nil
+}
+
+func (n *newsletterService) MuteNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error {
+	return n.toggleNewsletterMute(ctx, data, instance, true)
+}
+
+func (n *newsletterService) UnmuteNewsletter(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance) error {
+	return n.toggleNewsletterMute(ctx, data, instance, false)
+}
+
+func (n *newsletterService) toggleNewsletterMute(ctx context.Context, data *GetNewsletterStruct, instance *instance_model.Instance, mute bool) error {
+	client, err := n.ensureClientConnected(ctx, instance.Id)
+	if err != nil {
+		return err
+	}
+	if err := client.NewsletterToggleMute(ctx, data.JID, mute); err != nil {
+		n.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error toggle newsletter mute (mute=%v): %v", instance.Id, mute, err)
+		return err
+	}
 	return nil
 }
 

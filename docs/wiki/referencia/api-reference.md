@@ -176,7 +176,7 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `POST /label/chat`, `/label/message`, `/label/edit`, `GET /label/list` — Labels
 - `POST /unlabel/chat`, `/unlabel/message` — Remover labels
 - `POST /community/create`, `/community/add`, `/community/remove` — Comunidades
-- `POST /newsletter/create`, `GET /newsletter/list`, `POST /newsletter/info`, `/newsletter/link`, `/newsletter/subscribe`, `/newsletter/messages` — Canais
+- `POST /newsletter/create`, `GET /newsletter/list`, `POST /newsletter/info`, `/newsletter/link`, `/newsletter/subscribe`, `/newsletter/follow`, `/newsletter/leave`, `/newsletter/mute`, `/newsletter/unmute`, `/newsletter/messages` — Canais
 - `POST /call/reject` — Rejeitar chamada
 
 [Labels](../guias-api/api-labels.md) · [Comunidades](../guias-api/api-community.md) ·

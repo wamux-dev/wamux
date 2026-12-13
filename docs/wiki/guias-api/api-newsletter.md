@@ -305,6 +305,33 @@ curl -X POST http://localhost:8081/newsletter/subscribe \
 
 ---
 
+## Seguir, sair, silenciar um canal
+
+Seguir (`/newsletter/follow`) e sair (`/newsletter/leave`) controlam a
+inscrição no canal; silenciar (`/newsletter/mute`) e dessilenciar
+(`/newsletter/unmute`) controlam apenas as notificações, sem sair do canal.
+Todos aceitam o mesmo body de um JID:
+
+**Endpoints**: `POST /newsletter/follow`, `POST /newsletter/leave`,
+`POST /newsletter/mute`, `POST /newsletter/unmute`
+
+**Body**:
+```json
+{
+  "jid": "120363XXXXXXXXXX@newsletter"
+}
+```
+
+**Exemplo cURL**:
+```bash
+curl -X POST http://localhost:8081/newsletter/leave \
+  -H "Content-Type: application/json" \
+  -H "apikey: SUA-CHAVE-API" \
+  -d '{"jid": "120363XXXXXXXXXX@newsletter"}'
+```
+
+---
+
 ## Listar Mensagens
 
 Obtém mensagens de um canal.

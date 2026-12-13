@@ -16200,6 +16200,36 @@ paths:
       summary: Create newsletter
       tags:
       - Newsletter
+  /newsletter/follow:
+    post:
+      consumes:
+      - application/json
+      description: Follow (subscribe to) a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Follow newsletter
+      tags:
+      - Newsletter
   /newsletter/info:
     post:
       consumes:
@@ -16233,6 +16263,36 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Get newsletter
+      tags:
+      - Newsletter
+  /newsletter/leave:
+    post:
+      consumes:
+      - application/json
+      description: Leave (unfollow) a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Leave newsletter
       tags:
       - Newsletter
   /newsletter/link:
@@ -16333,6 +16393,36 @@ paths:
       summary: Get newsletter messages
       tags:
       - Newsletter
+  /newsletter/mute:
+    post:
+      consumes:
+      - application/json
+      description: Mute notifications for a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Mute newsletter
+      tags:
+      - Newsletter
   /newsletter/subscribe:
     post:
       consumes:
@@ -16361,6 +16451,36 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Subscribe newsletter
+      tags:
+      - Newsletter
+  /newsletter/unmute:
+    post:
+      consumes:
+      - application/json
+      description: Unmute notifications for a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Unmute newsletter
       tags:
       - Newsletter
   /passkey-ceremony/{token}:

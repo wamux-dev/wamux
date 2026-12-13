@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	newsletter_service "github.com/felipeestevanatto/wamux/pkg/newsletter/service"
 	"github.com/gin-gonic/gin"
 )
@@ -19,6 +20,10 @@ type NewsletterHandler interface {
 	GetNewsletter(ctx *gin.Context)
 	GetNewsletterInvite(ctx *gin.Context)
 	SubscribeNewsletter(ctx *gin.Context)
+	FollowNewsletter(ctx *gin.Context)
+	LeaveNewsletter(ctx *gin.Context)
+	MuteNewsletter(ctx *gin.Context)
+	UnmuteNewsletter(ctx *gin.Context)
 	GetNewsletterMessages(ctx *gin.Context)
 }
 
@@ -205,6 +210,99 @@ func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// runNewsletterAction is the shared bind → validate → call → reply shape of
+// the follow/leave/mute/unmute actions.
+func (n *newsletterHandler) runNewsletterAction(ctx *gin.Context, action func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+
+	data := &newsletter_service.GetNewsletterStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.JID.String() == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "jid is required"})
+		return
+	}
+
+	if err := action(data, instance); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// Follow a newsletter (channel)
+// @Summary Follow newsletter
+// @Description Follow (subscribe to) a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/follow [post]
+func (n *newsletterHandler) FollowNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.FollowNewsletter(ctx.Request.Context(), data, instance)
+	})
+}
+
+// Leave a newsletter (channel)
+// @Summary Leave newsletter
+// @Description Leave (unfollow) a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/leave [post]
+func (n *newsletterHandler) LeaveNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.LeaveNewsletter(ctx.Request.Context(), data, instance)
+	})
+}
+
+// Mute a newsletter (channel)
+// @Summary Mute newsletter
+// @Description Mute notifications for a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/mute [post]
+func (n *newsletterHandler) MuteNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.MuteNewsletter(ctx.Request.Context(), data, instance)
+	})
+}
+
+// Unmute a newsletter (channel)
+// @Summary Unmute newsletter
+// @Description Unmute notifications for a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/unmute [post]
+func (n *newsletterHandler) UnmuteNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.UnmuteNewsletter(ctx.Request.Context(), data, instance)
+	})
 }
 
 // Get newsletter messages
