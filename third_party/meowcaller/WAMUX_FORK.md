@@ -7,9 +7,12 @@
 
 This directory is a full in-tree copy of
 [`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) at
-`v0.0.0-20261208073839-59cb69003f2b`, wired in via a `replace` in the root
-`go.mod`. WaMux needs one behavioural patch upstream does not have, and
-Go offers no way to patch a dependency's internals from the outside.
+`v0.0.0-20261208073839-59cb69003f2b` (still upstream HEAD at copy time),
+wired in via a `replace` in the root `go.mod`. WaMux needs behavioural
+patches upstream does not have, and Go offers no way to patch a
+dependency's internals from the outside. Its `go.mod` hypermeow pin
+matches the root module's (see the engine audit note in the root
+`FORK_NOTES.md` for why the Dec 2026 hypermeow HEAD is not adopted yet).
 
 ## Patches vs upstream
 
