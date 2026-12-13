@@ -79,6 +79,68 @@ func TestInboundEditFromAnotherAuthorIsRejected(t *testing.T) {
 	}
 }
 
+func shrinkEditOriginalWaits(t *testing.T) {
+	t.Helper()
+	oldWait, oldPoll := editOriginalWait, editOriginalPoll
+	editOriginalWait, editOriginalPoll = 5*time.Second, 10*time.Millisecond
+	t.Cleanup(func() { editOriginalWait, editOriginalPoll = oldWait, oldPoll })
+}
+
+func landOriginal(h *eventHarness, senderJid string) {
+	h.messages.mu.Lock()
+	defer h.messages.mu.Unlock()
+	if h.messages.existing == nil {
+		h.messages.existing = map[string]message_model.Message{}
+	}
+	h.messages.existing["TARGET"] = message_model.Message{
+		MessageID: "TARGET", ChatJid: testContact, SenderJid: senderJid,
+		IsFromMe: false, MessageType: "text", Timestamp: testTime.Format("2006-01-02 15:04:05"),
+	}
+}
+
+// An edit that arrives while its original is still landing (e.g. still
+// downloading media) is re-verified once the original is stored, and kept
+// only if it then passes the same author/chat rules.
+func TestInboundEditBeforeOriginalLandsIsStoredOnceItVerifies(t *testing.T) {
+	shrinkEditOriginalWaits(t)
+	h := newEventHarness(t)
+	h.cli.processEvent(editOf(t, "EDIT1", "TARGET", "fixed"))
+	if got := h.messages.stored(); len(got) != 0 {
+		t.Fatalf("edit stored before the original landed: %+v", got)
+	}
+
+	landOriginal(h, testContact)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		stored := h.messages.stored()
+		if len(stored) == 1 {
+			if stored[0].MessageType != "edit" || stored[0].TextContent != "fixed" {
+				t.Fatalf("stored %+v", stored)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("edit never stored after the original landed: %+v", stored)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestInboundEditBeforeOriginalLandsIsDroppedForAnotherAuthor(t *testing.T) {
+	shrinkEditOriginalWaits(t)
+	h := newEventHarness(t)
+	h.cli.processEvent(editOf(t, "EDIT1", "TARGET", "forged"))
+
+	landOriginal(h, "5511888888888@s.whatsapp.net")
+
+	// The deferred check exits on the author mismatch; give it a moment.
+	time.Sleep(300 * time.Millisecond)
+	if got := h.messages.stored(); len(got) != 0 {
+		t.Fatalf("edit for another author's message was stored: %+v", got)
+	}
+}
+
 func TestInboundRevokeTombstonesTheOriginal(t *testing.T) {
 	h := newEventHarness(t)
 	h.cli.processEvent(revokeOf(t, "REVOKE1", "TARGET"))

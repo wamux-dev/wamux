@@ -892,7 +892,7 @@ Edita o conteúdo de uma mensagem enviada.
 | `messageId` | string | ✅ Sim | ID da mensagem a editar |
 | `message` | string | ✅ Sim | Novo texto da mensagem |
 
-**Nota**: Só é possível editar mensagens de texto enviadas por você (fromMe=true).
+**Nota**: Só é possível editar mensagens enviadas por você (fromMe=true), dentro da janela de edição do WhatsApp. Em mensagens de texto, `message` substitui o texto; em imagens, vídeos e documentos, `message` substitui a **legenda** (a mídia em si não muda). Áudios, stickers, enquetes e demais tipos não são editáveis e retornam `WHATSAPP_EDIT_RESTRICTED`.
 
 **Resposta de Sucesso (200)**:
 ```json

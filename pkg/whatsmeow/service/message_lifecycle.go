@@ -119,6 +119,44 @@ func (mycli *MyClient) rejectInboundEdit(evt *events.Message, targetID string, c
 	return ""
 }
 
+var (
+	// Bounds for the deferred edit re-check below. Variables (not constants)
+	// so tests can shrink them.
+	editOriginalWait = 30 * time.Second
+	editOriginalPoll = 250 * time.Millisecond
+)
+
+// persistEditWhenOriginalLands re-checks an edit whose original is not stored
+// yet — the original may still be downloading its media on another event
+// goroutine, which is exactly the window a sender who edits right after
+// sending hits. The edit row is persisted only once the original verifies
+// under the same rules as an immediate edit; if it never lands, or lands as
+// someone else's message, the edit is dropped, as before.
+func (mycli *MyClient) persistEditWhenOriginalLands(row message_model.Message, evt *events.Message, targetID string, chat, sender types.JID) {
+	if mycli.messageRepository == nil {
+		return
+	}
+	evtCopy := *evt // the dispatched event may be mutated by later steps
+	deadline := time.Now().Add(editOriginalWait)
+	// A timer chain, not a pool job: sleeping between checks must not hold a
+	// bounded-pool worker for the whole wait.
+	var check func()
+	check = func() {
+		switch reason := mycli.rejectInboundEdit(&evtCopy, targetID, chat, sender); reason {
+		case "":
+			mycli.persistMessageAsync(row)
+		case "original_not_found":
+			if time.Now().After(deadline) {
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn(
+					"[%s] Dropped edit of %s: original never stored", mycli.userID, targetID)
+				return
+			}
+			time.AfterFunc(editOriginalPoll, check)
+		}
+	}
+	time.AfterFunc(editOriginalPoll, check)
+}
+
 // ForgetSentMessage drops a revoked message from whatsmeow's retry cache. Otherwise a
 // recipient's retry receipt would be answered by sending the deleted content again.
 // With nothing cached the receipt is not answered, which is what a revoke wants.

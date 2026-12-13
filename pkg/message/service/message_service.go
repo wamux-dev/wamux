@@ -893,8 +893,10 @@ func (m *messageService) EditMessage(data *EditMessageStruct, instance *instance
 	// Reject an edit we already know cannot succeed before spending an IQ.
 	// A missing row is allowed: it is the just-sent race and recordEdit will
 	// create the edit row against the target id.
+	var original *message_model.Message
 	if m.messageRepository != nil {
-		original, lookupErr := m.messageRepository.GetMessageByIDForInstance(instance.Id, data.MessageID)
+		var lookupErr error
+		original, lookupErr = m.messageRepository.GetMessageByIDForInstance(instance.Id, data.MessageID)
 		if lookupErr == nil && original != nil {
 			allowed := m.chatJidVariants(instance.Id, recipient.ToNonAD().String())
 			if err := validateEditTarget(original, allowed, time.Now()); err != nil {
@@ -903,19 +905,24 @@ func (m *messageService) EditMessage(data *EditMessageStruct, instance *instance
 		}
 	}
 
+	// The edit payload must match the original's kind: new text for text
+	// messages, the same media type carrying the new caption for media.
+	originalType := ""
+	if original != nil {
+		originalType = original.MessageType
+	}
+	edited, ok := buildEditedContent(originalType, data.Message)
+	if !ok {
+		m.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Edit rejected for message type %q", instance.Id, originalType)
+		return "", "", ErrEditRestricted
+	}
+
 	resp, err := client.SendMessage(
 		context.Background(),
 		recipient,
-		client.BuildEdit(
-			recipient,
-			data.MessageID,
-			&waE2E.Message{
-				ExtendedTextMessage: &waE2E.ExtendedTextMessage{
-					Text: &data.Message,
-				},
-			}))
+		client.BuildEdit(recipient, data.MessageID, edited))
 	if err != nil {
-		m.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error revoking message: %v", instance.Id, err)
+		m.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error editing message: %v", instance.Id, err)
 		return "", "", err
 	}
 
@@ -926,6 +933,28 @@ func (m *messageService) EditMessage(data *EditMessageStruct, instance *instance
 	m.recordEdit(instance.Id, data.MessageID, resp.ID, data.Message, resp.Timestamp, recipient, sender)
 
 	return resp.ID, resp.Timestamp.String(), nil
+}
+
+// buildEditedContent builds the EditedMessage payload for an edit. Text
+// messages carry the new text; image/video/document messages carry their own
+// type with only the caption changed, which is the only part of a media
+// message WhatsApp lets the sender edit. ok=false for types the owner cannot
+// edit (audio, stickers, polls, ...). An empty original type means the
+// original row is not stored yet (the just-sent race) or is a status-only
+// row, where text is the only shape that can be built without knowing the
+// original, as before.
+func buildEditedContent(originalType, text string) (*waE2E.Message, bool) {
+	switch originalType {
+	case "", "text":
+		return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: &text}}, true
+	case "image":
+		return &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: &text}}, true
+	case "video":
+		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: &text}}, true
+	case "document":
+		return &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{Caption: &text}}, true
+	}
+	return nil, false
 }
 
 const whatsappEditWindow = 15 * time.Minute

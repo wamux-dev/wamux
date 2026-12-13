@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### ✨ Features
+- **`POST /message/edit` now edits media captions.** Editing an image,
+  video or document message sends the same media type carrying the new
+  caption, matching what WhatsApp clients send; the media itself is
+  unchanged. Types WhatsApp does not let the sender edit (audio, stickers,
+  polls, ...) are now rejected up front with `WHATSAPP_EDIT_RESTRICTED`
+  instead of sending a text edit the peer ignores. Inbound edits that arrive
+  while their original is still landing (e.g. still downloading media) are
+  now re-verified once the original is stored instead of being dropped;
+  unverifiable edits are still dropped.
+
 ### 🐛 Fixes
 - **Manager unread badges now clear when a chat is read on the phone.** A
   read receipt from this account on another device — WhatsApp mirrors phone

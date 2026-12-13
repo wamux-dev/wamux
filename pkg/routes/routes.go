@@ -456,7 +456,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/downloadmedia", whatsAppWebOnly(), r.messageHandler.DownloadMedia)
 			routes.POST("/status", whatsAppWebOnly(), r.messageHandler.GetMessageStatus)
 			routes.POST("/delete", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.messageHandler.DeleteMessageEveryone)
-			routes.POST("/edit", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.messageHandler.EditMessage) // TODO: edit MediaMessage too
+			routes.POST("/edit", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.messageHandler.EditMessage)
 		}
 	}
 	routes = eng.Group("/chat")

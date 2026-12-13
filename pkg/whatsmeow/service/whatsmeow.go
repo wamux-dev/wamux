@@ -3357,6 +3357,12 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn(
 						"[%s] Rejected edit of %s: %s", mycli.userID, summary.QuotedID, rejectedEdit,
 					)
+					if rejectedEdit == "original_not_found" {
+						// The original may still be landing (its media is
+						// downloading on another goroutine). Re-verify when
+						// it does; the row persists only if it then passes.
+						mycli.persistEditWhenOriginalLands(message, evt, summary.QuotedID, chatJID, senderJID)
+					}
 				}
 			}
 
