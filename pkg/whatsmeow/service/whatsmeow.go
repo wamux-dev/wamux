@@ -1392,14 +1392,31 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		// Try to fetch version from WhatsApp Web
 		webVersion, err := fetchWhatsAppWebVersion()
 		if err != nil {
-			w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to fetch WhatsApp Web version: %v", cd.Instance.Id, err)
+			// Fall back to the last known-good revision instead of the
+			// engine's baked-in one: hypermeow's default
+			// (2.3000.1044834443) is rejected with 405 ClientOutdated,
+			// while 2.3000.1054751086 (tulir's pin at swap time) logs in.
+			w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to fetch WhatsApp Web version, using fallback 2.3000.1054751086: %v", cd.Instance.Id, err)
+			version = clientVersion{Major: 2, Minor: 3000, Patch: 1054751086}
 		} else {
 			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Setting whatsapp version from web to %d.%d.%d", cd.Instance.Id, webVersion.Major, webVersion.Minor, webVersion.Patch)
 			version = *webVersion
-			store.DeviceProps.Version.Primary = proto.Uint32(clampUint32(version.Major))
-			store.DeviceProps.Version.Secondary = proto.Uint32(clampUint32(version.Minor))
-			store.DeviceProps.Version.Tertiary = proto.Uint32(clampUint32(version.Patch))
 		}
+		store.DeviceProps.Version.Primary = proto.Uint32(clampUint32(version.Major))
+		store.DeviceProps.Version.Secondary = proto.Uint32(clampUint32(version.Minor))
+		store.DeviceProps.Version.Tertiary = proto.Uint32(clampUint32(version.Patch))
+	}
+
+	// DeviceProps.Version is not what the handshake sends: the engine's
+	// ClientPayload AppVersion comes from store.SetWAVersion, whose
+	// baked-in default WhatsApp now rejects with 405. Push the resolved
+	// version (env override, web fetch, or fallback above) there too.
+	if version.Major != 0 && version.Minor != 0 && version.Patch != 0 {
+		store.SetWAVersion(store.WAVersionContainer{
+			uint32(clampUint32(version.Major)),
+			uint32(clampUint32(version.Minor)),
+			uint32(clampUint32(version.Patch)),
+		})
 	}
 
 	// 🔒 FIX: Sempre criar logger, mesmo que WaDebug esteja vazio
