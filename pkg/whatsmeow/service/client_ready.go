@@ -7,7 +7,7 @@ import (
 
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
 )
 
 // ErrNoActiveSession and ErrClientDisconnected are the sentinel forms of the

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/patrickmn/go-cache"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
 
 	"github.com/felipeestevanatto/wamux/pkg/config"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"

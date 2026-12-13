@@ -7,8 +7,8 @@ import (
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 type NewsletterService interface {

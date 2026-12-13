@@ -9,8 +9,8 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/bgpool"
 	"github.com/felipeestevanatto/wamux/pkg/config"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 

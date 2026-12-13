@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/patrickmn/go-cache"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 
 	"github.com/felipeestevanatto/wamux/pkg/bgpool"
 	"github.com/felipeestevanatto/wamux/pkg/config"

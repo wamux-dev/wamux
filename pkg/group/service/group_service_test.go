@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/felipeestevanatto/wamux/pkg/utils"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // Realistic identifiers taken from a live LID-addressed account:

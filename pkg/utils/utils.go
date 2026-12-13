@@ -12,9 +12,9 @@ import (
 	"time"
 
 	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	whatsmeow_types "go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	whatsmeow_types "github.com/polymorfa/hypermeow/types"
 )
 
 type Values struct {

@@ -19,14 +19,15 @@ import (
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
+	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
 	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
 	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
 	"github.com/felipeestevanatto/wamux/pkg/utils"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/vincent-petithory/dataurl"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -625,7 +626,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		job = &mediaJob{"video", video, video.GetMimetype()}
 	case sticker != nil:
 		if data.Audio {
-			if clip := sticker.GetAudioMessage(); clip != nil {
+			if clip := message_content.StickerAudioClip(sticker); clip != nil {
 				job = &mediaJob{"sticker audio", clip, clip.GetMimetype()}
 				break
 			}
@@ -686,7 +687,7 @@ func mediaKeyOf(msg *waE2E.Message, audio bool) []byte {
 		return msg.GetVideoMessage().GetMediaKey()
 	case msg.GetStickerMessage() != nil:
 		if audio {
-			if clip := msg.GetStickerMessage().GetAudioMessage(); clip != nil {
+			if clip := message_content.StickerAudioClip(msg.GetStickerMessage()); clip != nil {
 				return clip.GetMediaKey()
 			}
 		}

@@ -11,7 +11,7 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/ownership"
 	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
 	"github.com/google/uuid"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // fakeStore mirrors the GormStore claim semantics in memory.

@@ -6,7 +6,7 @@ import (
 
 	"github.com/felipeestevanatto/wamux/pkg/config"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 func TestReactionHistoryRowShape(t *testing.T) {

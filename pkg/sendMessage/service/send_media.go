@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"

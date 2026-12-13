@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 
 	"github.com/felipeestevanatto/wamux/pkg/channel"
 	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"

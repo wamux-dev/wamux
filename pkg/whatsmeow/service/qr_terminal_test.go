@@ -9,8 +9,8 @@ import (
 
 	"github.com/felipeestevanatto/wamux/pkg/config"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	"github.com/polymorfa/hypermeow/types/events"
 	"github.com/skip2/go-qrcode"
-	"go.mau.fi/whatsmeow/types/events"
 )
 
 // A pairing code is about this long.

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 )
 
 // The summary "Type" is a closed set; both the API contract and the dashboard

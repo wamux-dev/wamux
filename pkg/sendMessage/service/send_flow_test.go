@@ -23,10 +23,10 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/safemap"
 	"github.com/felipeestevanatto/wamux/pkg/utils"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 const (

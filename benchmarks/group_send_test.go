@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"testing"
 
-	"go.mau.fi/libsignal/groups"
-	"go.mau.fi/libsignal/protocol"
-	"go.mau.fi/libsignal/tests"
+	"github.com/polymorfa/libsignal-protocol-go/groups"
+	"github.com/polymorfa/libsignal-protocol-go/protocol"
+	"github.com/polymorfa/libsignal-protocol-go/tests"
 )
 
 // Scenario: sending one message to a group with N devices.

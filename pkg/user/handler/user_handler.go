@@ -11,7 +11,7 @@ import (
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
 	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
 	"github.com/gin-gonic/gin"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
 )
 
 // Keep docmodels referenced so the package import is not dropped

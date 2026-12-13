@@ -3,9 +3,9 @@ package whatsmeow_service
 import (
 	"encoding/json"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 )
 
 // The Message webhook's "data" used to be built by encoding the whatsmeow event to
@@ -81,7 +81,7 @@ type quotedPayload struct {
 func newMessagePayload(evt *events.Message) *messagePayload {
 	p := &messagePayload{
 		messageEvent: *evt,
-		Info:         messageInfoPayload{MessageInfo: evt.Info, IsNewsletterStatus: evt.Info.StanzaTag == "status"},
+		Info:         messageInfoPayload{MessageInfo: evt.Info, IsNewsletterStatus: evt.Info.IsNewsletterStatus},
 		IsEdit:       evt.IsEdit,
 	}
 	if evt.Message != nil {

@@ -3,7 +3,7 @@ package message_service
 import (
 	"testing"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // An operation that briefly marks the device available (typing indicator,

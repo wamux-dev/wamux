@@ -20,9 +20,9 @@ import (
 
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/felipeestevanatto/wamux/pkg/utils"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/appstate"
-	waSyncAction "go.mau.fi/whatsmeow/proto/waSyncAction"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/appstate"
+	waSyncAction "github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"google.golang.org/protobuf/proto"
 )
 

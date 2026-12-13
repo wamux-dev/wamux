@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/libsignal/session"
-	"go.mau.fi/libsignal/tests"
-	"go.mau.fi/libsignal/util/keyhelper"
+	"github.com/polymorfa/libsignal-protocol-go/session"
+	"github.com/polymorfa/libsignal-protocol-go/tests"
+	"github.com/polymorfa/libsignal-protocol-go/util/keyhelper"
 )
 
 // Scenario: the one per-device database round trip that whatsmeow still pays

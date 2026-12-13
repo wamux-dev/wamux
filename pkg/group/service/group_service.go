@@ -15,9 +15,9 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/utils"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/vincent-petithory/dataurl"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
 )
 
 // groupImageHTTPClient bounds downloads of user-supplied group photo URLs. It is

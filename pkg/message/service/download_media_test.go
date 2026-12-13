@@ -2,11 +2,12 @@ package message_service
 
 import (
 	"errors"
+	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
 	"testing"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 func TestReactionAuthor(t *testing.T) {
@@ -58,10 +59,9 @@ func TestMediaKeyOf(t *testing.T) {
 	}
 	// A sticker-with-sound resolves to the embedded clip's key when audio
 	// is requested, and to the sticker's otherwise.
-	sound := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{
-		MediaKey: []byte{9},
-		Audio:    &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{MediaKey: key}},
-	}}
+	soundSticker := &waE2E.StickerMessage{MediaKey: []byte{9}}
+	message_content.SetStickerAudioClip(soundSticker, &waE2E.AudioMessage{MediaKey: key})
+	sound := &waE2E.Message{StickerMessage: soundSticker}
 	if got := mediaKeyOf(sound, true); string(got) != string(key) {
 		t.Fatalf("sticker audio key = %v, want %v", got, key)
 	}

@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### 📦 Dependencies
+- **Engine swap: `go.mau.fi/whatsmeow` → `github.com/polymorfa/hypermeow`**,
+  the fork the pure-Go VoIP library (meowcaller) builds on — prerequisite
+  for real voice/video calls. The fork's proto predates a few recent
+  whatsmeow fields, shimmed via protobuf unknown fields: sticker-with-sound
+  (Message field 134 + StickerMessage field 26) keeps working, blocklist
+  responses keep their `Items/PN/Active` shape via a local response type,
+  and `IsNewsletterStatus` is read from hypermeow's bool instead of
+  `StanzaTag`. Golden webhook payloads lost only the fields hypermeow
+  predates (`StanzaTag`, `IsSpoiler`, `IsGroupMentioned`, `IsBotForwarded`,
+  `IsAudioSticker`, two `MsgBotInfo` fields). Full Go suite green; live
+  session-store compatibility verified against the running deploy.
 - Bumped `github.com/klauspost/compress` (indirect, via minio-go) from v1.20.0
   to v1.20.2, fixing CVE-2026-116591 (HIGH, denial of service via crafted zstd
   compressed input in `compress/zstd`) that failed the Trivy image scan.

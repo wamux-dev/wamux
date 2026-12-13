@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
+
+	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
 )
 
 const testNewsletter = "120363000000000000@newsletter"
@@ -248,7 +250,7 @@ func TestSendStickerWithSoundWrapsAudioStickerMessage(t *testing.T) {
 		t.Fatalf("uploads = %v, want [image audio]", h.uploads)
 	}
 	sent := h.only(t).msg
-	inner := sent.GetAudioStickerMessage().GetMessage()
+	inner := message_content.AudioStickerInner(sent)
 	if inner == nil {
 		t.Fatalf("message is not wrapped in audioStickerMessage: %+v", sent)
 	}
@@ -256,7 +258,7 @@ func TestSendStickerWithSoundWrapsAudioStickerMessage(t *testing.T) {
 	if sticker == nil {
 		t.Fatalf("wrapped message has no stickerMessage: %+v", inner)
 	}
-	clip := sticker.GetAudioMessage()
+	clip := message_content.StickerAudioClip(sticker)
 	if clip == nil {
 		t.Fatal("sticker has no embedded audioMessage")
 	}

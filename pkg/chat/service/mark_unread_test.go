@@ -6,7 +6,7 @@ import (
 
 	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
 	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 type lastMessageRepo struct {

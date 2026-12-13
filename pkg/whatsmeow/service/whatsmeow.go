@@ -31,17 +31,17 @@ import (
 
 	_ "github.com/lib/pq"
 	"github.com/patrickmn/go-cache"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/appstate"
+	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/store/sqlstore"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
+	waLog "github.com/polymorfa/hypermeow/util/log"
 	"github.com/skip2/go-qrcode"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/appstate"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/proto/waMmsRetry"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/store/sqlstore"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
-	waLog "go.mau.fi/whatsmeow/util/log"
 
 	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
 	"github.com/felipeestevanatto/wamux/pkg/bgpool"
@@ -2957,7 +2957,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					// object storage uploads the image as before, and the
 					// webhook proto still carries the audio references.
 					if err == nil {
-						if clip := sticker.GetAudioMessage(); clip != nil {
+						if clip := message_content.StickerAudioClip(sticker); clip != nil {
 							clipData, clipErr := mycli.downloadMedia(downloadCtx, clip)
 							if clipErr == nil {
 								clipErr = verifyDownloadedMedia(clipData, int64(clip.GetFileLength()), clip.FileSHA256)

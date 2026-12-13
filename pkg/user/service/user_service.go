@@ -17,10 +17,10 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/ssrf"
 	"github.com/felipeestevanatto/wamux/pkg/utils"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow"
+	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 )
 
 // avatarRequestTimeout bounds POST /user/avatar so clients (e.g. Chatwoot at 12s)
@@ -54,13 +54,46 @@ type UserService interface {
 	SaveContact(data *SaveContactStruct, instance *instance_model.Instance) error
 	GetPrivacy(instance *instance_model.Instance) (types.PrivacySettings, error)
 	SetPrivacy(data *PrivacyStruct, instance *instance_model.Instance) (*types.PrivacySettings, error)
-	BlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error)
-	UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error)
-	GetBlockList(instance *instance_model.Instance) (*types.Blocklist, error)
+	BlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error)
+	UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error)
+	GetBlockList(instance *instance_model.Instance) (*BlocklistResponse, error)
 	SetProfilePicture(data *SetProfilePictureStruct, instance *instance_model.Instance) (bool, error)
 	SetProfileName(data *SetProfileNameStruct, instance *instance_model.Instance) (bool, error)
 	SetProfileStatus(data *SetProfileStatusStruct, instance *instance_model.Instance) (bool, error)
 	ResolveLid(data *ResolveLidStruct, instance *instance_model.Instance) (*ResolveLidResult, error)
+}
+
+// BlocklistResponse preserves the blocklist wire shape from before the
+// hypermeow engine swap (Items with PN/LID + Active), which hypermeow's
+// Blocklist type (bare JIDs) would otherwise change.
+type BlocklistResponse struct {
+	AddressingMode int             `json:"AddressingMode"`
+	DHash          string          `json:"DHash"`
+	Items          []BlocklistItem `json:"Items"`
+}
+
+type BlocklistItem struct {
+	LID    types.JID `json:"LID,omitempty"`
+	PN     types.JID `json:"PN,omitempty"`
+	Active bool      `json:"Active"`
+}
+
+func blocklistResponse(bl *types.Blocklist) *BlocklistResponse {
+	out := &BlocklistResponse{Items: []BlocklistItem{}}
+	if bl == nil {
+		return out
+	}
+	out.DHash = bl.DHash
+	for _, jid := range bl.JIDs {
+		item := BlocklistItem{Active: true}
+		if jid.Server == types.HiddenUserServer {
+			item.LID = jid
+		} else {
+			item.PN = jid
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out
 }
 
 type userService struct {
@@ -594,7 +627,7 @@ func (u *userService) SetPrivacy(data *PrivacyStruct, instance *instance_model.I
 	return &privacy, nil
 }
 
-func (u *userService) BlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error) {
+func (u *userService) BlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error) {
 	client, err := u.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
@@ -607,15 +640,15 @@ func (u *userService) BlockContact(data *BlockStruct, instance *instance_model.I
 
 	// An empty dhash asks the server for the updated list. A matching hash
 	// comes back with no list, which would change this response.
-	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionBlock, "")
+	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionBlock)
 	if err != nil {
 		return nil, err
 	}
 
-	return resp, nil
+	return blocklistResponse(resp), nil
 }
 
-func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error) {
+func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error) {
 	client, err := u.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
@@ -626,15 +659,15 @@ func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.
 		return nil, errors.New("invalid phone number")
 	}
 
-	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionUnblock, "")
+	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionUnblock)
 	if err != nil {
 		return nil, err
 	}
 
-	return resp, nil
+	return blocklistResponse(resp), nil
 }
 
-func (u *userService) GetBlockList(instance *instance_model.Instance) (*types.Blocklist, error) {
+func (u *userService) GetBlockList(instance *instance_model.Instance) (*BlocklistResponse, error) {
 	client, err := u.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
@@ -644,12 +677,12 @@ func (u *userService) GetBlockList(instance *instance_model.Instance) (*types.Bl
 	// is non-empty and the list is unchanged the server returns no <list> and
 	// this returns (nil, nil). We pass "" to always fetch the full list, which
 	// keeps the endpoint's existing semantics.
-	resp, err := client.GetBlocklist(context.Background(), "")
+	resp, err := client.GetBlocklist(context.Background())
 	if err != nil {
 		return nil, err
 	}
 
-	return resp, nil
+	return blocklistResponse(resp), nil
 }
 
 // maxProfilePictureBytes caps a profile picture download. The bytes are held in

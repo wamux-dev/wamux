@@ -39,11 +39,11 @@ import (
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gabriel-vasile/mimetype"
 	"github.com/patrickmn/go-cache"
-	"go.mau.fi/whatsmeow"
-	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
 	"golang.org/x/image/draw"
 	"golang.org/x/net/html"
 	"google.golang.org/protobuf/proto"
@@ -1637,13 +1637,9 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 		if err != nil {
 			return nil, err
 		}
-		stickerMsg.Audio = &waE2E.StickerMessage_AudioMessage{AudioMessage: audioMsg}
+		message_content.SetStickerAudioClip(stickerMsg, audioMsg)
 		stickerMsg.Premium = proto.Int32(0)
-		msg = &waE2E.Message{
-			AudioStickerMessage: &waE2E.FutureProofMessage{
-				Message: &waE2E.Message{StickerMessage: stickerMsg},
-			},
-		}
+		msg = message_content.WrapAudioSticker(&waE2E.Message{}, &waE2E.Message{StickerMessage: stickerMsg})
 	}
 
 	message, err := s.SendMessage(instance, msg, "StickerMessage", &SendDataStruct{
@@ -2469,7 +2465,7 @@ func contextInfoFor(msg *waE2E.Message, messageType string) *waE2E.ContextInfo {
 	if msg == nil {
 		return nil
 	}
-	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
 		return contextInfoFor(inner, messageType)
 	}
 	switch messageType {
@@ -2802,7 +2798,7 @@ func (s *sendService) SendList(data *ListStruct, instance *instance_model.Instan
 // paths in SendMessage share; contextInfoFor (ephemeral stamping) keeps its
 // own unwrapping, which also handles the ViewOnce container.
 func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.ContextInfo, known bool) {
-	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
 		return contextInfoSlot(inner, messageType)
 	}
 	switch messageType {
@@ -3996,7 +3992,7 @@ func detectMessageMimetype(msg *waE2E.Message) string {
 	if inner := msg.GetDocumentWithCaptionMessage().GetMessage(); inner != nil {
 		msg = inner
 	}
-	if inner := msg.GetAudioStickerMessage().GetMessage(); inner != nil {
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
 		msg = inner
 	}
 	switch {

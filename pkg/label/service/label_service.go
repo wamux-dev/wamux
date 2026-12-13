@@ -11,8 +11,8 @@ import (
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	"github.com/felipeestevanatto/wamux/pkg/utils"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/appstate"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/appstate"
 )
 
 type LabelService interface {

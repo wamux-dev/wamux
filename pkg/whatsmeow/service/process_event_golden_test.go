@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -83,15 +83,12 @@ func TestGoldenWebhookPayloads(t *testing.T) {
 
 func TestStatusStanzaKeepsNewsletterStatus(t *testing.T) {
 	evt := inbound(t, "MSG1", "story")
-	evt.Info.StanzaTag = "status"
+	evt.Info.IsNewsletterStatus = true
 	h := newEventHarness(t)
 	h.cli.processEvent(evt)
 	payload := h.deliveries(t, 1)[0].payload
 	if !bytes.Contains(payload, []byte(`"IsNewsletterStatus":true`)) {
 		t.Fatalf("status stanza dropped IsNewsletterStatus: %s", payload)
-	}
-	if !bytes.Contains(payload, []byte(`"StanzaTag":"status"`)) {
-		t.Fatalf("status stanza dropped StanzaTag: %s", payload)
 	}
 }
 

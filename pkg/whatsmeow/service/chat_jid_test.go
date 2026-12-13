@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // With no client (or no LID store), canonicalization is a no-op that still

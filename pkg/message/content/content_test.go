@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -25,15 +25,9 @@ func TestSummarizeText(t *testing.T) {
 }
 
 func TestSummarizeMediaCaptions(t *testing.T) {
-	soundSticker := &waE2E.Message{
-		AudioStickerMessage: &waE2E.FutureProofMessage{
-			Message: &waE2E.Message{
-				StickerMessage: &waE2E.StickerMessage{
-					Audio: &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{}},
-				},
-			},
-		},
-	}
+	soundStickerInner := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{}}
+	SetStickerAudioClip(soundStickerInner.StickerMessage, &waE2E.AudioMessage{})
+	soundSticker := WrapAudioSticker(&waE2E.Message{}, soundStickerInner)
 	cases := []struct {
 		name string
 		msg  *waE2E.Message

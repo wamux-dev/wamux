@@ -9,7 +9,7 @@ import (
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
 )
 
 type oneInstanceRepo struct {

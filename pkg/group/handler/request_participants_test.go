@@ -10,7 +10,7 @@ import (
 
 	group_service "github.com/felipeestevanatto/wamux/pkg/group/service"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 type stubGroupService struct {

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"go.mau.fi/whatsmeow/types"
-
 	"github.com/felipeestevanatto/wamux/pkg/channel"
 	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
@@ -50,9 +48,9 @@ type fakeWeb struct {
 	called bool
 }
 
-func (f *fakeWeb) BlockContact(*user_service.BlockStruct, *instance_model.Instance) (*types.Blocklist, error) {
+func (f *fakeWeb) BlockContact(*user_service.BlockStruct, *instance_model.Instance) (*user_service.BlocklistResponse, error) {
 	f.called = true
-	return &types.Blocklist{}, nil
+	return &user_service.BlocklistResponse{}, nil
 }
 
 var (

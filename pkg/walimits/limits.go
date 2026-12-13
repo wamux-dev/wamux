@@ -16,8 +16,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/polymorfa/hypermeow"
 	"go.mau.fi/util/jsontime"
-	"go.mau.fi/whatsmeow"
 )
 
 const (

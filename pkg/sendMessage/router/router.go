@@ -15,7 +15,7 @@ import (
 	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
 	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // Router implements send_service.SendService.

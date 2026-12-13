@@ -13,7 +13,7 @@ import (
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
 	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 )
 
 type fakeObjectStore struct {

@@ -3,7 +3,7 @@ package whatsmeow_service
 import (
 	"testing"
 
-	"go.mau.fi/whatsmeow/appstate"
+	"github.com/polymorfa/hypermeow/appstate"
 )
 
 func TestReserveAppStateRecoveryDeduplicatesEachStage(t *testing.T) {

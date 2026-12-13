@@ -22,7 +22,7 @@ import (
 	"github.com/felipeestevanatto/wamux/pkg/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
 	"gorm.io/gorm"
 	_ "modernc.org/sqlite"
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 )
 
 func TestSendAlbumSendsContainerAndItems(t *testing.T) {

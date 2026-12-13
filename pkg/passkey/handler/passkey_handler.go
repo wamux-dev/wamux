@@ -16,7 +16,7 @@ import (
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // PasskeyHandler wires the public ceremony endpoints to the whatsmeow service.

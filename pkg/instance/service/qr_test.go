@@ -9,7 +9,7 @@ import (
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	"github.com/felipeestevanatto/wamux/pkg/safemap"
 	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
 )
 
 type qrStubWhatsmeow struct {
