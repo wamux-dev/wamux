@@ -325,6 +325,7 @@ run on start.
   `SendMessage`'s three switches, and one temp-file helper for media
   probing/conversion. `CheckUser` and the newsletter service now take the
   request context. Returned error messages are English throughout.
+
 ## 1.2.0 — the official Cloud API, faster events, and accurate docs
 
 Read [the release notes](.github/release-notes/1.2.0.md) first: some webhook
