@@ -45,6 +45,7 @@ type UserHandler interface {
 	GetUser(ctx *gin.Context)
 	CheckUser(ctx *gin.Context)
 	GetAvatar(ctx *gin.Context)
+	GetAvatars(ctx *gin.Context)
 	GetContacts(ctx *gin.Context)
 	SaveContact(ctx *gin.Context)
 	GetPrivacy(ctx *gin.Context)
@@ -220,6 +221,83 @@ func (u *userHandler) GetAvatar(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": pic})
+}
+
+// bindGetAvatars binds a GetAvatarsStruct whose `number` may be a single
+// string or an array (same shape as /user/info and /user/check).
+func bindGetAvatars(ctx *gin.Context) (*user_service.GetAvatarsStruct, error) {
+	raw, err := ctx.GetRawData()
+	if err != nil {
+		return nil, err
+	}
+	var probe struct {
+		Number  json.RawMessage `json:"number"`
+		Preview bool            `json:"preview"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return nil, err
+	}
+	data := &user_service.GetAvatarsStruct{Preview: probe.Preview}
+	trimmed := bytes.TrimSpace(probe.Number)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		if err := json.Unmarshal(trimmed, &data.Number); err != nil {
+			return nil, err
+		}
+	} else if len(trimmed) > 0 {
+		var single string
+		if err := json.Unmarshal(trimmed, &single); err != nil {
+			return nil, err
+		}
+		if single != "" {
+			data.Number = []string{single}
+		}
+	}
+	return data, nil
+}
+
+// Get avatars for many users at once
+// @Summary Get avatars for many users at once
+// @Description Batch profile pictures: one result per input number, in input order. Empty url with no error means no picture (not set, hidden, cached miss, or newsletter); a tagged error (rate_limited, timeout, invalid_jid, error) means not fetched and must not be cached as missing. The limiter is charged once per unique uncached JID.
+// @Tags User
+// @Accept json
+// @Produce json
+// @Param message body user_service.GetAvatarsStruct true "Avatar data"
+// @Success 200 {object} docmodels.Envelope{data=[]docmodels.AvatarBatchResult} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 429 {object} docmodels.ErrorResponse "WhatsApp rate limit"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Failure 504 {object} docmodels.ErrorResponse "WhatsApp query timeout"
+// @Router /user/avatars [post]
+func (u *userHandler) GetAvatars(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+
+	data, err := bindGetAvatars(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if len(data.Number) == 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "phone numbers are required"})
+		return
+	}
+	if len(data.Number) > user_service.MaxAvatarBatch {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "at most 100 numbers per request"})
+		return
+	}
+
+	results, err := u.userService.GetAvatars(ctx.Request.Context(), data, instance)
+	if err != nil {
+		writeUserWAError(ctx, err)
+		return
+	}
+	if results == nil {
+		results = []user_service.AvatarResult{}
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": results})
 }
 
 // Get a user's contacts

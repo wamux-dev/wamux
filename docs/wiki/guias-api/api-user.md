@@ -240,6 +240,38 @@ curl -X POST http://localhost:${SERVER_PORT}/user/avatar \
   }'
 ```
 
+### Vários avatares de uma vez (`POST /user/avatars`)
+
+Para listas (filas de conversa, listas de contatos), use o endpoint em
+lote em vez de uma chamada por linha: uma requisição resolve até 100
+números, com cache e limite de taxa aplicados **por JID único não
+cacheado** — duplicatas e as formas PN/`@lid` do mesmo chat são
+consolidadas em uma única consulta.
+
+**Body**: `number` como array (uma string solta também vale) e `preview`
+como no endpoint individual.
+
+**Resposta de Sucesso (200)** — um item por entrada, na mesma ordem:
+
+```json
+{
+  "message": "success",
+  "data": [
+    { "jid": "5511999999999@s.whatsapp.net", "url": "https://pps.whatsapp.net/v/...", "id": "abc123", "type": "preview" },
+    { "jid": "120363000000000001@g.us" },
+    { "jid": "5511888888888@s.whatsapp.net", "error": "rate_limited" }
+  ]
+}
+```
+
+- `url` vazio **sem** `error`: sem foto (não definida/oculta, miss em
+  cache, ou newsletter/broadcast, que a query de foto não resolve) —
+  pode tratar como ausência definitiva.
+- `error` presente (`rate_limited`, `timeout`, `invalid_jid`, `error`):
+  item **não buscado**; não guarde como "sem foto". Se todos os itens
+  buscarem estiverem limitados, a resposta é `429` com
+  `code: "AVATAR_RATE_LIMITED"` (como no endpoint individual).
+
 ---
 
 ## Listar Contatos

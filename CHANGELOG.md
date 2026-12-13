@@ -76,6 +76,16 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **`POST /user/avatars` resolves a whole chat list in one call.** Up to
+  100 numbers per request (string or array, like `/user/info`), one result
+  per input in input order. Cache hits cost no limiter tokens, duplicates
+  and PN/LID forms of the same chat collapse into one WhatsApp query, and
+  the limiter is charged once per unique uncached JID. Empty `url` with no
+  `error` is a definitive no-picture (newsletters/broadcasts settle
+  immediately instead of timing out); tagged per-item errors
+  (`rate_limited`, `timeout`, `invalid_jid`) mean "not fetched" and must
+  not be cached as missing. When every fetched entry is rate-limited the
+  endpoint answers `429 AVATAR_RATE_LIMITED` like the single-avatar one.
 - **Manager calls panel.** New Calls page lists an instance's active calls
   (2s polling), starts outgoing voice/video calls, and answers/rejects/ends
   them. "Join audio" opens the media bridge in the browser — microphone

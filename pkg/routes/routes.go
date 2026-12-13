@@ -508,6 +508,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/info", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.userHandler.GetUser)
 			routes.POST("/check", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.userHandler.CheckUser)
 			routes.POST("/avatar", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.userHandler.GetAvatar)
+			routes.POST("/avatars", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.userHandler.GetAvatars)
 			routes.GET("/contacts", whatsAppWebOnly(), r.userHandler.GetContacts)
 			routes.POST("/savecontact", whatsAppWebOnly(), r.jidValidationMiddleware.ValidateNumberField(), r.userHandler.SaveContact)
 			routes.POST("/contacts", whatsAppWebOnly(), r.userHandler.SaveContact) // legacy alias for /savecontact

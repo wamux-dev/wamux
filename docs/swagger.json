@@ -12351,6 +12351,79 @@
                 }
             }
         },
+        "/user/avatars": {
+            "post": {
+                "description": "Batch profile pictures: one result per input number, in input order. Empty url with no error means no picture (not set, hidden, cached miss, or newsletter); a tagged error (rate_limited, timeout, invalid_jid, error) means not fetched and must not be cached as missing. The limiter is charged once per unique uncached JID.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get avatars for many users at once",
+                "parameters": [
+                    {
+                        "description": "Avatar data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.GetAvatarsStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.AvatarBatchResult"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "WhatsApp rate limit",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "WhatsApp query timeout",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/user/block": {
             "post": {
                 "description": "Block a contact",
@@ -13782,6 +13855,31 @@
                 "type": {
                     "type": "string",
                     "example": "image"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://pps.whatsapp.net/v/t61.24694-24/example.jpg"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_docmodels.AvatarBatchResult": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "rate_limited"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "1062917621"
+                },
+                "jid": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "preview"
                 },
                 "url": {
                     "type": "string",
@@ -18098,6 +18196,24 @@
                 "preview": {
                     "type": "boolean",
                     "example": false
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_user_service.GetAvatarsStruct": {
+            "type": "object",
+            "properties": {
+                "number": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "5511999999999"
+                    ]
+                },
+                "preview": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },

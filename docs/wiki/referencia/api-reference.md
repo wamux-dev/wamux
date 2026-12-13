@@ -143,6 +143,7 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `POST /user/info` — Informações (WA Web)
 - `POST /user/check` — Número tem WhatsApp? (WA Web)
 - `POST /user/avatar` — Foto de perfil (WA Web)
+- `POST /user/avatars` — Fotos de perfil em lote (WA Web, até 100 por chamada)
 - `POST /user/lid` — Resolver um LID para o número (WA Web)
 - `GET /user/contacts` — Contatos (WA Web)
 - `POST /user/savecontact` (alias `POST /user/contacts`) — Salvar contato (WA Web)
