@@ -29,7 +29,9 @@ and why.
   the revision meowcaller's VoIP stack targets (newer hypermeow restructured
   dispatch). Compat shims cover fields the fork's proto predates
   (sticker-with-sound unknown fields, blocklist wire shape, join-request
-  LID resolution, sender-key preview dedupe). VoIP calls run on
+  LID resolution, sender-key preview dedupe). Run
+  `scripts/check-engine-surface.sh` before any engine bump to re-audit
+  method/proto/event surface gaps. VoIP calls run on
   [`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) (MIT,
   pure Go), wrapped pre-connect in `StartClient`.
 - **Features.** Versioned manager source, per-instance overview (picture,
