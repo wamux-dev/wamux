@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
@@ -67,7 +68,7 @@ type UserService interface {
 // hypermeow engine swap (Items with PN/LID + Active), which hypermeow's
 // Blocklist type (bare JIDs) would otherwise change.
 type BlocklistResponse struct {
-	AddressingMode int             `json:"AddressingMode"`
+	AddressingMode string          `json:"AddressingMode"`
 	DHash          string          `json:"DHash"`
 	Items          []BlocklistItem `json:"Items"`
 }
@@ -78,22 +79,44 @@ type BlocklistItem struct {
 	Active bool      `json:"Active"`
 }
 
-func blocklistResponse(bl *types.Blocklist) *BlocklistResponse {
+// fetchBlocklist reads the blocklist via raw IQ so pn_jid/active attrs
+// survive (the Sep engine's typed parser drops both, which degraded
+// BlocklistResponse items to LID-only with Active=true). Mirrors the
+// newer engine's parse: LID = jid attr, PN = pn_jid attr, Active =
+// active attr.
+func fetchBlocklist(client *whatsmeow.Client) (*BlocklistResponse, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	resp, err := client.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
+		Namespace: "blocklist",
+		Type:      whatsmeow.DangerousInfoQueryType("get"),
+		To:        types.ServerJID,
+		Timeout:   30 * time.Second,
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, ok := resp.GetOptionalChildByTag("list")
+	if !ok {
+		return nil, errors.New("blocklist response has no list")
+	}
 	out := &BlocklistResponse{Items: []BlocklistItem{}}
-	if bl == nil {
-		return out
-	}
-	out.DHash = bl.DHash
-	for _, jid := range bl.JIDs {
-		item := BlocklistItem{Active: true}
-		if jid.Server == types.HiddenUserServer {
-			item.LID = jid
-		} else {
-			item.PN = jid
+	ag := list.AttrGetter()
+	out.DHash = ag.String("dhash")
+	out.AddressingMode = ag.OptionalString("addressing_mode")
+	for _, child := range list.GetChildren() {
+		cag := child.AttrGetter()
+		jid := cag.JID("jid")
+		if !cag.OK() {
+			continue
 		}
-		out.Items = append(out.Items, item)
+		out.Items = append(out.Items, BlocklistItem{
+			LID:    jid,
+			PN:     cag.OptionalJIDOrEmpty("pn_jid"),
+			Active: cag.OptionalBool("active"),
+		})
 	}
-	return out
+	return out, nil
 }
 
 type userService struct {
@@ -627,25 +650,88 @@ func (u *userService) SetPrivacy(data *PrivacyStruct, instance *instance_model.I
 	return &privacy, nil
 }
 
+// blockTarget resolves the blocklist target to its (LID, PN) pair. The
+// JID middleware leaves a "+" on the user part; LID-addressed contacts
+// must be blocked by LID with pn_jid attached (see updateBlocklist);
+// sending jid="+<pn>@s.whatsapp.net" made the server never answer
+// (IQ timeout, reproduced live).
+func (u *userService) blockTarget(client *whatsmeow.Client, number string) (lid, pn types.JID, err error) {
+	jid, ok := utils.ParseJID(number)
+	if !ok {
+		return types.EmptyJID, types.EmptyJID, errors.New("invalid phone number")
+	}
+	jid.User = strings.TrimPrefix(jid.User, "+")
+	jid = jid.ToNonAD()
+	if jid.Server == types.HiddenUserServer {
+		lid = jid
+		if client != nil && client.Store != nil && client.Store.LIDs != nil {
+			if p, err := client.Store.LIDs.GetPNForLID(context.Background(), jid); err == nil && !p.IsEmpty() {
+				pn = p.ToNonAD()
+			}
+		}
+		return lid, pn, nil
+	}
+	pn = jid
+	if client != nil {
+		// Store lookups first (both "+" spellings occur in stored
+		// mappings), then a bounded usync resolve. The timeout must be
+		// generous: a cold usync for this contact took longer than 10s
+		// once (observed live).
+		if client.Store != nil && client.Store.LIDs != nil {
+			for _, user := range []string{jid.User, "+" + jid.User} {
+				probe := jid
+				probe.User = user
+				if l, err := client.Store.LIDs.GetLIDForPN(context.Background(), probe); err == nil && !l.IsEmpty() {
+					return l.ToNonAD(), pn, nil
+				}
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if l, err := client.ResolveLID(ctx, jid); err == nil && !l.IsEmpty() {
+			return l.ToNonAD(), pn, nil
+		}
+	}
+	return pn, pn, nil
+}
+
+// updateBlocklist performs the block/unblock IQ. Hypermeow's typed
+// UpdateBlocklist (Sep revision) sends only jid=<lid>, which the server
+// rejects 400 for blocks in LID mode; newer engines attach pn_jid for
+// blocks. Send the raw IQ with both attrs, then read the list back with
+// the typed getter.
+func (u *userService) updateBlocklist(client *whatsmeow.Client, lid, pn types.JID, action events.BlocklistChangeAction) (*BlocklistResponse, error) {
+	attrs := waBinary.Attrs{"jid": lid, "action": string(action)}
+	if action == events.BlocklistChangeActionBlock && !pn.IsEmpty() {
+		attrs["pn_jid"] = pn
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, err := client.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
+		Namespace: "blocklist",
+		Type:      whatsmeow.DangerousInfoQueryType("set"),
+		To:        types.ServerJID,
+		Content:   []waBinary.Node{{Tag: "item", Attrs: attrs}},
+		Timeout:   30 * time.Second,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return fetchBlocklist(client)
+}
+
 func (u *userService) BlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error) {
 	client, err := u.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	jid, ok := utils.ParseJID(data.Number)
-	if !ok {
-		return nil, errors.New("invalid phone number")
-	}
-
-	// An empty dhash asks the server for the updated list. A matching hash
-	// comes back with no list, which would change this response.
-	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionBlock)
+	lid, pn, err := u.blockTarget(client, data.Number)
 	if err != nil {
 		return nil, err
 	}
 
-	return blocklistResponse(resp), nil
+	return u.updateBlocklist(client, lid, pn, events.BlocklistChangeActionBlock)
 }
 
 func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error) {
@@ -654,17 +740,12 @@ func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.
 		return nil, err
 	}
 
-	jid, ok := utils.ParseJID(data.Number)
-	if !ok {
-		return nil, errors.New("invalid phone number")
-	}
-
-	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionUnblock)
+	lid, pn, err := u.blockTarget(client, data.Number)
 	if err != nil {
 		return nil, err
 	}
 
-	return blocklistResponse(resp), nil
+	return u.updateBlocklist(client, lid, pn, events.BlocklistChangeActionUnblock)
 }
 
 func (u *userService) GetBlockList(instance *instance_model.Instance) (*BlocklistResponse, error) {
@@ -673,16 +754,7 @@ func (u *userService) GetBlockList(instance *instance_model.Instance) (*Blocklis
 		return nil, err
 	}
 
-	// whatsmeow now accepts an optional server-side cache hash (dhash): when it
-	// is non-empty and the list is unchanged the server returns no <list> and
-	// this returns (nil, nil). We pass "" to always fetch the full list, which
-	// keeps the endpoint's existing semantics.
-	resp, err := client.GetBlocklist(context.Background())
-	if err != nil {
-		return nil, err
-	}
-
-	return blocklistResponse(resp), nil
+	return fetchBlocklist(client)
 }
 
 // maxProfilePictureBytes caps a profile picture download. The bytes are held in
