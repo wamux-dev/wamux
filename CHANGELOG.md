@@ -30,6 +30,16 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **Real voice/video calls with a media bridge.** `POST /call/start`
+  (`{number, video}`), `/call/accept`, `/call/end`, `GET /call/active`,
+  and `GET /call/media/{callId}` — a WebSocket carrying PCM16LE 16 kHz
+  audio frames and Annex-B H.264 video access units both ways — powered
+  by meowcaller's pure-Go VoIP stack on the hypermeow engine (wrapped
+  pre-connect in StartClient; inbound offers still flow through the
+  existing CallOffer webhook/auto-reject path). Attaching the bridge to
+  a ringing call answers it. `/call/reject` now routes through the VoIP
+  engine when the call is tracked, falling back to the raw reject
+  stanza otherwise.
 - **Chatwoot integration (API-first).** Per-instance Chatwoot config
   (token/webhook-secret AES-encrypted at rest, never returned),
   WhatsApp↔Chatwoot contact/conversation mapping, inbound text+media

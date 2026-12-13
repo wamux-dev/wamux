@@ -142,9 +142,10 @@ pareamento por passkey, num único gateway sem gate de licença.
   nativa (além de MCP e transcrição); Chatwoot, Dify, Flowise, n8n como
   produto e SQS são território da Evolution API/WAHA. Não há SDK oficial
   (o ApiMe publica um SDK TypeScript tipado por token).
-- **Chamadas de voz/vídeo**: só rejeição de chamada (`/call/reject`) e o
-  programa opt-in de calling da Cloud API. O ApiMe expõe chamadas
-  completas com ponte de mídia (PCM/H.264).
+- **Chamadas de voz/vídeo**: chamadas 1:1 reais com ponte de mídia
+  (PCM/H.264 via WebSocket) sobre o fork hypermeow + biblioteca meowcaller
+  — o custo foi trocar a engine whatsmeow oficial pela fork. Sem chamadas
+  em grupo; o programa opt-in de calling da Cloud API continua separado.
 - **Sem engine de browser**: se o protocolo mudar, o WaMux espera o
   whatsmeow atualizar — WAHA/WPPConnect podem trocar para o engine browser
   na mesma instalação.

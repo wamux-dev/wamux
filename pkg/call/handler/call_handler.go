@@ -1,12 +1,20 @@
 package call_handler
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	"crypto/subtle"
+	"errors"
 	"net/http"
+	"sync"
+	"time"
 
 	call_service "github.com/felipeestevanatto/wamux/pkg/call/service"
+	"github.com/felipeestevanatto/wamux/pkg/channel"
 	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	websocket_producer "github.com/felipeestevanatto/wamux/pkg/events/websocket"
+	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -15,10 +23,30 @@ var _ = docmodels.Envelope{}
 
 type CallHandler interface {
 	RejectCall(ctx *gin.Context)
+	StartCall(ctx *gin.Context)
+	AcceptCall(ctx *gin.Context)
+	EndCall(ctx *gin.Context)
+	ActiveCalls(ctx *gin.Context)
+	MediaBridge(ctx *gin.Context)
+}
+
+// instanceByToken resolves an instance token (header auth fallback) and
+// loads instances (cloud-channel check on the media bridge).
+type instanceByToken interface {
+	GetInstanceByToken(token string) (*instance_model.Instance, error)
+	GetInstanceByID(id string) (*instance_model.Instance, error)
 }
 
 type callHandler struct {
 	callService call_service.CallService
+	globalKey   string
+	byToken     instanceByToken
+}
+
+var mediaUpgrader = websocket.Upgrader{
+	ReadBufferSize:  4096,
+	WriteBufferSize: 4096,
+	CheckOrigin:     func(r *http.Request) bool { return true },
 }
 
 // Reject call
@@ -54,10 +82,259 @@ func (g *callHandler) RejectCall(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
 }
 
+// Start call
+// @Summary Start a call
+// @Description Place an outbound 1:1 WhatsApp voice (or video) call. Attach the media bridge (WS /call/media/{callId}) to speak.
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.StartCallStruct true "Call data"
+// @Success 200 {object} docmodels.Envelope{data=call_service.CallInfo} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /call/start [post]
+func (g *callHandler) StartCall(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.StartCallStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.Number == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "number is required"})
+		return
+	}
+	info, err := g.callService.StartCall(data, instance)
+	if err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
+// Accept call
+// @Summary Accept a ringing call
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.CallIDStruct true "Call data"
+// @Success 200 {object} docmodels.Envelope{data=call_service.CallInfo} "success"
+// @Failure 404 {object} docmodels.ErrorResponse "Call not found"
+// @Router /call/accept [post]
+func (g *callHandler) AcceptCall(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.CallIDStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.CallID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "callId is required"})
+		return
+	}
+	info, err := g.callService.AcceptCall(data, instance)
+	if err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
+// End call
+// @Summary End an active call
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.CallIDStruct true "Call data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 404 {object} docmodels.ErrorResponse "Call not found"
+// @Router /call/end [post]
+func (g *callHandler) EndCall(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.CallIDStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.CallID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "callId is required"})
+		return
+	}
+	if err := g.callService.EndCall(data, instance); err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// Active calls
+// @Summary List active calls
+// @Tags Call
+// @Produce json
+// @Success 200 {array} call_service.CallInfo "success"
+// @Router /call/active [get]
+func (g *callHandler) ActiveCalls(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": g.callService.ListActiveCalls(instance)})
+}
+
+func writeCallError(ctx *gin.Context, err error) {
+	switch {
+	case errors.Is(err, call_service.ErrCallNotFound):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "call not found"})
+	case errors.Is(err, call_service.ErrCallsUnavailable):
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+	default:
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	}
+}
+
+// mediaInstanceID authenticates a media-bridge connection: an instance
+// ticket (?ticket=, scope pins the instance), or the apikey header
+// (instance token, or the global key with ?instanceId=).
+func (g *callHandler) mediaInstanceID(ctx *gin.Context) (string, bool) {
+	// Primary path: the auth middleware already resolved the instance
+	// from the apikey header (the /call group runs behind it).
+	if inst, ok := auth_middleware.Instance(ctx); ok && inst != nil && inst.Id != "" {
+		return inst.Id, true
+	}
+	if scope, ok := websocket_producer.ParseTicket(g.globalKey, ctx.Query("ticket"), time.Now()); ok {
+		if !scope.Global {
+			return scope.InstanceID, true
+		}
+		if id := ctx.Query("instanceId"); id != "" {
+			return id, true
+		}
+		return "", false
+	}
+	token := ctx.GetHeader("apikey")
+	if token == "" {
+		return "", false
+	}
+	if subtle.ConstantTimeCompare([]byte(token), []byte(g.globalKey)) == 1 {
+		id := ctx.Query("instanceId")
+		return id, id != ""
+	}
+	if g.byToken != nil {
+		if inst, err := g.byToken.GetInstanceByToken(token); err == nil && inst != nil && inst.Id != "" {
+			return inst.Id, true
+		}
+	}
+	return "", false
+}
+
+// Media bridge
+// @Summary Call media bridge (WebSocket)
+// @Description Binary frames: first byte 0x01 = audio (s16le mono 16kHz PCM), 0x02 = video (Annex-B H.264 access unit). Auth: apikey header, or ?ticket= instance ticket from POST /ws/ticket.
+// @Tags Call
+// @Param callId path string true "Call ID"
+// @Success 101 "Switching Protocols"
+// @Router /call/media/{callId} [get]
+func (g *callHandler) MediaBridge(ctx *gin.Context) {
+	instanceID, ok := g.mediaInstanceID(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "not authorized"})
+		return
+	}
+	callID := ctx.Param("callId")
+
+	// Cloud instances have no WhatsApp Web call transport: same 422 the
+	// channel guard gives the other /call routes.
+	if g.byToken != nil {
+		if inst, err := g.byToken.GetInstanceByID(instanceID); err == nil && inst != nil &&
+			channel.Normalize(inst.Integration) == channel.KindCloud {
+			ctx.JSON(http.StatusUnprocessableEntity, gin.H{
+				"error":   "unsupported_on_channel",
+				"message": "calls are not supported on the Cloud API channel",
+			})
+			return
+		}
+	}
+
+	conn, err := mediaUpgrader.Upgrade(ctx.Writer, ctx.Request, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+
+	var writeMu sync.Mutex
+	sendFrame := func(kind byte, payload []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		frame := make([]byte, 1+len(payload))
+		frame[0] = kind
+		copy(frame[1:], payload)
+		return conn.WriteMessage(websocket.BinaryMessage, frame)
+	}
+
+	pushAudio, pushVideo, detach, err := g.callService.AttachMedia(instanceID, callID, sendFrame)
+	if err != nil {
+		writeMu.Lock()
+		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = conn.WriteMessage(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseNormalClosure, err.Error()))
+		writeMu.Unlock()
+		return
+	}
+	defer detach()
+
+	// Audio writes block on the codec's pull cadence; pump them from a
+	// bounded queue so one slow stretch cannot stall video frames or
+	// socket reads (backpressure drops to a disconnect past the bound).
+	audioQueue := make(chan []byte, 256)
+	pumpDone := make(chan struct{})
+	go func() {
+		defer close(pumpDone)
+		for chunk := range audioQueue {
+			if err := pushAudio(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		close(audioQueue)
+		<-pumpDone
+	}()
+
+	conn.SetReadLimit(1 << 20)
+	for {
+		_, msg, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		if len(msg) == 0 {
+			continue
+		}
+		switch msg[0] {
+		case 0x01: // audio PCM16LE → peer
+			select {
+			case audioQueue <- msg[1:]:
+			default:
+				return // consumer fell too far behind; disconnect
+			}
+		case 0x02: // video Annex-B AU → peer
+			_ = pushVideo(msg[1:])
+		}
+	}
+}
+
 func NewCallHandler(
 	callService call_service.CallService,
+	globalKey string,
+	byToken instanceByToken,
 ) CallHandler {
-	return &callHandler{
-		callService: callService,
-	}
+	return &callHandler{callService: callService, globalKey: globalKey, byToken: byToken}
 }

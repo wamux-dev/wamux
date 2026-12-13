@@ -41,6 +41,7 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/polymorfa/hypermeow/types/events"
 	waLog "github.com/polymorfa/hypermeow/util/log"
+	meowcaller "github.com/purpshell/meowcaller"
 	"github.com/skip2/go-qrcode"
 
 	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
@@ -79,6 +80,12 @@ type WhatsmeowService interface {
 	// package — importing it directly would close a cycle.
 	SetTypebotService(processor TypebotProcessor)
 	SetChatwootService(processor ChatwootProcessor)
+	// CallClientFor returns the meowcaller (VoIP) client bound to the
+	// instance's WhatsApp client at creation time, or nil when none exists.
+	CallClientFor(instanceId string) *meowcaller.Client
+	// SetIncomingCallHandler registers the hook fired for each inbound call
+	// offer on every instance's meowcaller client.
+	SetIncomingCallHandler(fn func(instanceID string, call *meowcaller.Call))
 	DispatchToTypebot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
@@ -281,6 +288,9 @@ type whatsmeowService struct {
 	groupInfoCache     *cache.Cache
 	clientPointer      *safemap.Map[*whatsmeow.Client]
 	myClientPointer    *safemap.Map[*MyClient]
+	callClients        *safemap.Map[*meowcaller.Client]
+	callHookMu         *sync.Mutex // pointer: the service is copied by value-receiver methods
+	incomingCallHook   func(instanceID string, call *meowcaller.Call)
 	rabbitmqProducer   producer_interfaces.Producer
 	webhookProducer    producer_interfaces.Producer
 	websocketProducer  producer_interfaces.Producer
@@ -871,6 +881,9 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 
 	// Remover das estruturas
 	w.clientPointer.Delete(instanceId)
+	if w.callClients != nil {
+		w.callClients.Delete(instanceId)
+	}
 	w.myClientPointer.Delete(instanceId)
 	w.killChannel.Delete(instanceId)
 
@@ -920,6 +933,9 @@ func (w whatsmeowService) StopClientRuntime(instanceId string) {
 		client.Disconnect()
 	}
 	w.clientPointer.Delete(instanceId)
+	if w.callClients != nil {
+		w.callClients.Delete(instanceId)
+	}
 	w.myClientPointer.Delete(instanceId)
 	w.killChannel.Delete(instanceId)
 
@@ -1448,6 +1464,26 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 
 	w.clientPointer.Set(cd.Instance.Id, client)
 
+	// meowcaller must wrap the WhatsApp client before it connects: it
+	// installs a raw <call> node-handler hook via reflection, and
+	// NewClient after Connect reports HookError. Inbound offers still
+	// reach processEvent (CallOffer webhooks, auto-reject) unchanged —
+	// meowcaller's handler is additive.
+	{
+		mc := meowcaller.NewClient(client)
+		w.callClients.Set(cd.Instance.Id, mc)
+		w.callHookMu.Lock()
+		hook := w.incomingCallHook
+		w.callHookMu.Unlock()
+		if hook != nil {
+			id := cd.Instance.Id
+			mc.OnIncomingCall(func(call *meowcaller.Call) { hook(id, call) })
+		}
+		if err := mc.HookError(); err != nil {
+			w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] calls unavailable: %v", cd.Instance.Id, err)
+		}
+	}
+
 	if cd.IsProxy {
 		var proxyConfig ProxyConfig
 		err := json.Unmarshal([]byte(cd.Instance.Proxy), &proxyConfig)
@@ -1629,6 +1665,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	// Only clear what is still ours: a replacement may already be registered.
 	if w.clientPointer.Get(cd.Instance.Id) == client {
 		w.clientPointer.Delete(cd.Instance.Id)
+		if w.callClients != nil {
+			w.callClients.Delete(cd.Instance.Id)
+		}
 	}
 	if w.myClientPointer.Get(cd.Instance.Id) == mycli {
 		w.myClientPointer.Delete(cd.Instance.Id)
@@ -5167,6 +5206,9 @@ func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) er
 	// Limpar clientPointer se existir
 	if _, exists := w.clientPointer.Lookup(instanceId); exists {
 		w.clientPointer.Delete(instanceId)
+		if w.callClients != nil {
+			w.callClients.Delete(instanceId)
+		}
 		w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client pointer cleared", instanceId)
 	}
 
@@ -5227,6 +5269,8 @@ func NewWhatsmeowService(
 		groupInfoCache:     cache.New(5*time.Minute, 10*time.Minute),
 		clientPointer:      clientPointer,
 		myClientPointer:    safemap.New[*MyClient](),
+		callClients:        safemap.New[*meowcaller.Client](),
+		callHookMu:         &sync.Mutex{},
 		rabbitmqProducer:   rabbitmqProducer,
 		webhookProducer:    webhookProducer,
 		websocketProducer:  websocketProducer,
@@ -5813,4 +5857,31 @@ func cleanSenderID(senderID string) string {
 		}
 	}
 	return senderID
+}
+
+// CallClientFor returns the meowcaller client bound to the instance's
+// WhatsApp client, or nil if none was created (e.g. client not started).
+func (w *whatsmeowService) CallClientFor(instanceId string) *meowcaller.Client {
+	if w.callClients == nil {
+		return nil
+	}
+	return w.callClients.Get(instanceId)
+}
+
+// SetIncomingCallHandler registers the inbound-call hook on the service
+// and on every already-created meowcaller client.
+func (w *whatsmeowService) SetIncomingCallHandler(fn func(instanceID string, call *meowcaller.Call)) {
+	if w.callHookMu == nil {
+		w.callHookMu = &sync.Mutex{}
+	}
+	w.callHookMu.Lock()
+	w.incomingCallHook = fn
+	w.callHookMu.Unlock()
+	if w.callClients == nil || fn == nil {
+		return
+	}
+	for id, mc := range w.callClients.Snapshot() {
+		id, mc := id, mc
+		mc.OnIncomingCall(func(call *meowcaller.Call) { fn(id, call) })
+	}
 }

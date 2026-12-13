@@ -14,6 +14,27 @@ definitions:
       target:
         type: string
     type: object
+  github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct:
+    properties:
+      callId:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo:
+    properties:
+      callId:
+        type: string
+      incoming:
+        type: boolean
+      peer:
+        type: string
+      startedAt:
+        type: string
+      state:
+        type: string
+      video:
+        type: boolean
+    type: object
   github_com_felipeestevanatto_wamux_pkg_call_service.RejectCallStruct:
     properties:
       callCreator:
@@ -21,6 +42,15 @@ definitions:
       callId:
         example: 3EB0A1B2C3D4E5F6A7B8C9
         type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct:
+    properties:
+      number:
+        example: "5511999999999"
+        type: string
+      video:
+        example: false
+        type: boolean
     type: object
   github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct:
     properties:
@@ -3623,13 +3653,11 @@ definitions:
     - first
     - inner
     - last
-    - full
     type: string
     x-enum-varnames:
     - EditTypeFirst
     - EditTypeInner
     - EditTypeLast
-    - EditTypeFull
   types.BroadcastRecipient:
     properties:
       lid:
@@ -3725,6 +3753,8 @@ definitions:
       isGroup:
         description: Whether the chat is a group chat or broadcast list.
         type: boolean
+      isNewsletterStatus:
+        type: boolean
       mediaType:
         type: string
       msgBotInfo:
@@ -3749,10 +3779,6 @@ definitions:
         description: The alternative address of the user who sent the message
       serverID:
         type: integer
-      stanzaTag:
-        description: message for normal messages, status for newsletters and status
-          broadcasts, appdata for some other things
-        type: string
       timestamp:
         type: string
       type:
@@ -3762,9 +3788,6 @@ definitions:
     type: object
   types.MsgBotInfo:
     properties:
-      clientThreadID:
-        description: For messages sent to bots
-        type: string
       editSenderTimestampMS:
         type: string
       editTargetID:
@@ -3879,8 +3902,6 @@ definitions:
     type: object
   waAICommon.AIMetadataOperation:
     properties:
-      bizAiMetadataSync:
-        $ref: '#/definitions/waAICommon.BizAIMetadataSync'
       hatchMetadataSync:
         $ref: '#/definitions/waAICommon.HatchMetadataSync'
     type: object
@@ -3950,7 +3971,6 @@ definitions:
     - 1
     - 2
     - 3
-    - 4
     format: int32
     type: integer
     x-enum-varnames:
@@ -3958,16 +3978,10 @@ definitions:
     - AIThreadInfo_AIThreadClientInfo_DEFAULT
     - AIThreadInfo_AIThreadClientInfo_INCOGNITO
     - AIThreadInfo_AIThreadClientInfo_SIDE_CHAT
-    - AIThreadInfo_AIThreadClientInfo_PRIVATE_SEARCH_CHAT
   waAICommon.AIThreadInfo_AIThreadServerInfo:
     properties:
       title:
         type: string
-    type: object
-  waAICommon.BizAIMetadataSync:
-    properties:
-      operation:
-        description: "Types that are valid to be assigned to Operation:\n\n\t*BizAIMetadataSync_ServerEvent_"
     type: object
   waAICommon.BotAgeCollectionMetadata:
     properties:
@@ -4080,26 +4094,6 @@ definitions:
     - 67
     - 68
     - 69
-    - 70
-    - 71
-    - 72
-    - 73
-    - 74
-    - 75
-    - 76
-    - 77
-    - 78
-    - 79
-    - 80
-    - 81
-    - 82
-    - 83
-    - 84
-    - 85
-    - 86
-    - 87
-    - 88
-    - 89
     format: int32
     type: integer
     x-enum-varnames:
@@ -4173,26 +4167,6 @@ definitions:
     - BotCapabilityMetadata_AI_RICH_RESPONSE_ARTIFACTS_ENABLED
     - BotCapabilityMetadata_AI_RICH_RESPONSE_EMAIL_CALENDAR_ENABLED
     - BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED
-    - BotCapabilityMetadata_AI_STOP_GENERATION_ENABLED
-    - BotCapabilityMetadata_AI_RICH_RESPONSE_3P_LINKING_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_NOTIFICATION_METADATA_EVENT_ENABLED
-    - BotCapabilityMetadata_AI_SUGGESTED_REPLIES_ENABLED
-    - BotCapabilityMetadata_RICH_RESPONSE_IN_APP_SURVEY_BLOKS
-    - BotCapabilityMetadata_RICH_RESPONSE_IMAGE_SOURCE_ATTRIBUTION
-    - BotCapabilityMetadata_HATCH_CONNECTOR_ACTION_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_SECURE_CREDENTIAL_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_BROWSER_TASK_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_ARTIFACT_CARD_ENABLED
-    - BotCapabilityMetadata_AI_STUDY_CENTER_ENABLED
-    - BotCapabilityMetadata_AI_MUSE_JARVIS_SCHEMA_ENABLED
-    - BotCapabilityMetadata_AI_STUDY_QUIZ_ENABLED
-    - BotCapabilityMetadata_HATCH_CVM_ENABLED
-    - BotCapabilityMetadata_RICH_RESPONSE_SOCIAL_ENTITY_PREFETCH_SCHEDULER_ENABLED
-    - BotCapabilityMetadata_AI_MUSE_JARVIS_EXTENDED_CARDS_ENABLED
-    - BotCapabilityMetadata_AI_INTERJECTIONS_ENABLED
-    - BotCapabilityMetadata_AI_RICH_RESPONSE_READ_ALOUD_ENABLED
-    - BotCapabilityMetadata_AI_RICH_RESPONSE_ITEM_LISTS_ENABLED
-    - BotCapabilityMetadata_RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH
   waAICommon.BotCommandMetadata:
     properties:
       commandDescription:
@@ -4415,15 +4389,6 @@ definitions:
     x-enum-varnames:
     - BotInfrastructureDiagnostics_AAPI
     - BotInfrastructureDiagnostics_CLIPPY
-  waAICommon.BotInterjectionMetadata:
-    properties:
-      foldedPromptMessageIDs:
-        items:
-          type: string
-        type: array
-      targetPromptMessageID:
-        type: string
-    type: object
   waAICommon.BotLinkedAccount:
     properties:
       type:
@@ -4506,20 +4471,16 @@ definitions:
     type: object
   waAICommon.BotMessageOrigin:
     properties:
-      proactiveMessageCampaignID:
-        type: string
       type:
         $ref: '#/definitions/waAICommon.BotMessageOrigin_BotMessageOriginType'
     type: object
   waAICommon.BotMessageOrigin_BotMessageOriginType:
     enum:
     - 0
-    - 1
     format: int32
     type: integer
     x-enum-varnames:
     - BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED
-    - BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_META_AI_THREAD_WELCOME
   waAICommon.BotMessageOriginMetadata:
     properties:
       origins:
@@ -4580,8 +4541,6 @@ definitions:
         $ref: '#/definitions/waAICommon.BotImagineMetadata'
       inThreadSurveyMetadata:
         $ref: '#/definitions/waAICommon.InThreadSurveyMetadata'
-      interjectionMetadata:
-        $ref: '#/definitions/waAICommon.BotInterjectionMetadata'
       internalMetadata:
         items:
           type: integer
@@ -4612,8 +4571,6 @@ definitions:
         $ref: '#/definitions/waAICommon.BotRenderingMetadata'
       resolvedToolCallMetadata:
         $ref: '#/definitions/waAICommon.BotResolvedToolCallMetadata'
-      responseStoppedByUser:
-        type: boolean
       richResponseSourcesMetadata:
         $ref: '#/definitions/waAICommon.BotSourcesMetadata'
       sessionMetadata:
@@ -4682,9 +4639,6 @@ definitions:
     - 55
     - 56
     - 57
-    - 58
-    - 59
-    - 60
     format: int32
     type: integer
     x-enum-varnames:
@@ -4737,9 +4691,6 @@ definitions:
     - BotMetricsEntryPoint_CHATLIST_SEARCH
     - BotMetricsEntryPoint_NEW_CHAT_LIST
     - BotMetricsEntryPoint_CONTACTS_TAB
-    - BotMetricsEntryPoint_NEW_3P_AGENT_CREATION
-    - BotMetricsEntryPoint_SHARE
-    - BotMetricsEntryPoint_BIRTHDAY_BANNER
   waAICommon.BotMetricsMetadata:
     properties:
       destinationEntryPoint:
@@ -5647,17 +5598,6 @@ definitions:
     - NonE2EEAttestation_E2EE
     - NonE2EEAttestation_HYBRID_E2EE
     - NonE2EEAttestation_NON_E2EE
-  waCommon.ACP2Setting:
-    properties:
-      enabled:
-        type: boolean
-      initiatedByMe:
-        type: boolean
-      settingTimestamp:
-        type: integer
-      trigger:
-        $ref: '#/definitions/waCommon.LimitSharing_Trigger'
-    type: object
   waCommon.LimitSharing:
     properties:
       initiatedByMe:
@@ -5761,8 +5701,6 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo'
       messageType:
         $ref: '#/definitions/waAICommonDeprecated.AIRichResponseMessageType'
-      originalRecipientMetadata:
-        $ref: '#/definitions/waAICommon.AIRichResponseUnifiedResponse'
       submessages:
         items:
           $ref: '#/definitions/waAICommonDeprecated.AIRichResponseSubMessage'
@@ -6123,7 +6061,7 @@ definitions:
       settingTimestampMS:
         type: integer
       wallpaper:
-        description: "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage\n\t*ChatThemeSetting_AnimatedWallpaper"
+        description: "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage"
     type: object
   waE2E.CloudAPIThreadControlNotification:
     properties:
@@ -6159,13 +6097,6 @@ definitions:
         type: string
       handoffNotificationText:
         type: string
-    type: object
-  waE2E.CoexConnectionDescriptor:
-    properties:
-      product:
-        type: string
-      providerID:
-        type: integer
     type: object
   waE2E.CommentMessage:
     properties:
@@ -6272,24 +6203,14 @@ definitions:
         items:
           type: integer
         type: array
-      experienceIDs:
-        items:
-          type: integer
-        type: array
       expiration:
         type: integer
       externalAdReply:
         $ref: '#/definitions/waE2E.ContextInfo_ExternalAdReplyInfo'
       featureEligibilities:
         $ref: '#/definitions/waE2E.ContextInfo_FeatureEligibilities'
-      foaMutualsSignature:
-        items:
-          type: integer
-        type: array
       forwardOrigin:
         $ref: '#/definitions/waE2E.ContextInfo_ForwardOrigin'
-      forwardReachScore:
-        type: integer
       forwardedAiBotMessageInfo:
         $ref: '#/definitions/waAICommon.ForwardedAIBotMessageInfo'
       forwardedNewsletterMessageInfo:
@@ -6332,8 +6253,6 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo_PartiallySelectedContent'
       participant:
         type: string
-      partnerDeepLinkToken:
-        type: string
       placeholderKey:
         $ref: '#/definitions/waCommon.MessageKey'
       posterStatusID:
@@ -6354,12 +6273,6 @@ definitions:
         type: string
       smbServerCampaignID:
         type: string
-      sourceExperienceID:
-        type: integer
-      sourceExperienceIDs:
-        items:
-          type: integer
-        type: array
       stanzaID:
         type: string
       statusAttributionType:
@@ -6558,28 +6471,12 @@ definitions:
         type: boolean
       containsAutoReply:
         type: boolean
-      containsCtwaFlowsAutoLabel:
-        type: boolean
       containsCtwaFlowsAutoReply:
-        type: boolean
-      containsCtwaPromo:
         type: boolean
       ctaPayload:
         type: string
       ctwaClid:
         type: string
-      ctwaPromoAdEntryID:
-        type: string
-      ctwaPromoAdgroupID:
-        type: string
-      ctwaPromoOfferID:
-        type: string
-      ctwaPromoResponseExpiresAtSeconds:
-        type: integer
-      ctwaPromoResponseID:
-        type: string
-      ctwaPromoSchemaVersion:
-        type: integer
       disableNudge:
         type: boolean
       greetingMessageBody:
@@ -6589,8 +6486,6 @@ definitions:
       mediaURL:
         type: string
       originalImageURL:
-        type: string
-      productID:
         type: string
       ref:
         type: string
@@ -6711,12 +6606,6 @@ definitions:
     - 6
     - 7
     - 8
-    - 9
-    - 10
-    - 11
-    - 12
-    - 13
-    - 14
     format: int32
     type: integer
     x-enum-varnames:
@@ -6729,12 +6618,6 @@ definitions:
     - ContextInfo_MOTION_PHOTO_CHILD
     - ContextInfo_HEVC_VIDEO_PARENT
     - ContextInfo_HEVC_VIDEO_CHILD
-    - ContextInfo_AV1_VIDEO_PARENT
-    - ContextInfo_AV1_VIDEO_CHILD
-    - ContextInfo_STREAMED_VIDEO_PARENT
-    - ContextInfo_STREAMED_VIDEO_CHILD
-    - ContextInfo_ORIGINAL_VIDEO_CHILD
-    - ContextInfo_ORIGINAL_IMAGE_CHILD
   waE2E.ContextInfo_PartiallySelectedContent:
     properties:
       text:
@@ -6781,22 +6664,16 @@ definitions:
         type: string
       listName:
         type: string
-      orgID:
-        type: string
     type: object
   waE2E.ContextInfo_StatusAudienceMetadata_AudienceType:
     enum:
     - 0
     - 1
-    - 2
-    - 3
     format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_StatusAudienceMetadata_UNKNOWN
     - ContextInfo_StatusAudienceMetadata_CLOSE_FRIENDS
-    - ContextInfo_StatusAudienceMetadata_CUSTOM_LIST
-    - ContextInfo_StatusAudienceMetadata_ORG
   waE2E.ContextInfo_StatusSourceType:
     enum:
     - 0
@@ -6943,8 +6820,6 @@ definitions:
         type: string
       pageCount:
         type: integer
-      qrURL:
-        type: string
       thumbnailDirectPath:
         type: string
       thumbnailEncSHA256:
@@ -7057,8 +6932,6 @@ definitions:
         type: string
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
-      coverImageHandle:
-        type: string
       endTime:
         type: integer
       eventID:
@@ -7067,34 +6940,9 @@ definitions:
         type: string
       isCanceled:
         type: boolean
-      lastUpdatedTSUsec:
-        type: integer
-      locationName:
-        type: string
       startTime:
         type: integer
-      status:
-        $ref: '#/definitions/waE2E.EventInviteMessage_EventStatus'
     type: object
-  waE2E.EventInviteMessage_EventStatus:
-    enum:
-    - 0
-    - 1
-    - 2
-    - 3
-    - 4
-    - 5
-    - 6
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - EventInviteMessage_UNKNOWN
-    - EventInviteMessage_ACTIVE
-    - EventInviteMessage_CANCELED
-    - EventInviteMessage_SUSPENDED
-    - EventInviteMessage_DELETED
-    - EventInviteMessage_LEFT_EVENT
-    - EventInviteMessage_REMOVED_FROM_INVITE_LIST
   waE2E.EventMessage:
     properties:
       contextInfo:
@@ -7263,8 +7111,6 @@ definitions:
     properties:
       businessProduct:
         type: string
-      connection:
-        $ref: '#/definitions/waE2E.CoexConnectionDescriptor'
       opaqueClientData:
         items:
           type: integer
@@ -7312,11 +7158,6 @@ definitions:
       groupJID:
         type: string
       groupSubject:
-        type: string
-    type: object
-  waE2E.GroupRootKeyRequest:
-    properties:
-      keyID:
         type: string
     type: object
   waE2E.GroupRootKeyShare:
@@ -7437,7 +7278,6 @@ definitions:
     - 6
     - 7
     - 8
-    - 9
     format: int32
     type: integer
     x-enum-varnames:
@@ -7450,7 +7290,6 @@ definitions:
     - HistorySyncType_ON_DEMAND
     - HistorySyncType_NO_HISTORY
     - HistorySyncType_MESSAGE_ACCESS_STATUS
-    - HistorySyncType_RECENT_CONVERSATIONS_ON_DEMAND
   waE2E.HydratedTemplateButton:
     properties:
       hydratedButton:
@@ -7773,8 +7612,6 @@ definitions:
         type: string
       videoContentURL:
         type: string
-      videoID:
-        type: string
     type: object
   waE2E.LinkPreviewMetadata_SocialMediaPostType:
     enum:
@@ -8031,37 +7868,18 @@ definitions:
         type: string
       labelTimestamp:
         type: integer
-      showAdminBadge:
-        type: boolean
-    type: object
-  waE2E.MembershipFormKeyFingerprintVerification:
-    properties:
-      keyFingerprint:
-        items:
-          type: integer
-        type: array
-      keyID:
-        type: string
-      requestID:
-        type: string
     type: object
   waE2E.Message:
     properties:
-      acp2SettingMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       albumMessage:
         $ref: '#/definitions/waE2E.AlbumMessage'
       associatedChildMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       audioMessage:
         $ref: '#/definitions/waE2E.AudioMessage'
-      audioStickerMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       bcallMessage:
         $ref: '#/definitions/waE2E.BCallMessage'
       botForwardedMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
-      botGroupParticipantMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       botInvokeMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
@@ -8135,10 +7953,6 @@ definitions:
         $ref: '#/definitions/waE2E.HighlyStructuredMessage'
       imageMessage:
         $ref: '#/definitions/waE2E.ImageMessage'
-      instantImageMessage:
-        $ref: '#/definitions/waE2E.ImageMessage'
-      instantVideoMessage:
-        $ref: '#/definitions/waE2E.VideoMessage'
       interactiveMessage:
         $ref: '#/definitions/waE2E.InteractiveMessage'
       interactiveResponseMessage:
@@ -8171,16 +7985,14 @@ definitions:
         $ref: '#/definitions/waE2E.NewsletterAdminInviteMessage'
       newsletterAdminProfileMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
+      newsletterAdminProfileMessageV2:
+        $ref: '#/definitions/waE2E.FutureProofMessage'
       newsletterAdminProfileStatusMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       newsletterFollowerInviteMessageV2:
         $ref: '#/definitions/waE2E.NewsletterFollowerInviteMessage'
-      newsletterScheduledMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       orderMessage:
         $ref: '#/definitions/waE2E.OrderMessage'
-      paymentDetailsMessage:
-        $ref: '#/definitions/waE2E.PaymentDetailsMessage'
       paymentInviteMessage:
         $ref: '#/definitions/waE2E.PaymentInviteMessage'
       paymentReminderMessage:
@@ -8225,10 +8037,6 @@ definitions:
         $ref: '#/definitions/waE2E.QuestionResponseMessage'
       reactionMessage:
         $ref: '#/definitions/waE2E.ReactionMessage'
-      requestLocationMessage:
-        $ref: '#/definitions/waE2E.RequestLocationMessage'
-      requestLocationUpdateMessage:
-        $ref: '#/definitions/waE2E.RequestLocationUpdateMessage'
       requestPaymentMessage:
         $ref: '#/definitions/waE2E.RequestPaymentMessage'
       requestPhoneNumberMessage:
@@ -8285,8 +8093,6 @@ definitions:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       viewOnceMessageV2Extension:
         $ref: '#/definitions/waE2E.FutureProofMessage'
-      vpcRequestMessage:
-        $ref: '#/definitions/waE2E.VpcRequestMessage'
     type: object
   waE2E.MessageAssociation:
     properties:
@@ -8320,10 +8126,6 @@ definitions:
     - 18
     - 19
     - 20
-    - 21
-    - 22
-    - 23
-    - 24
     format: int32
     type: integer
     x-enum-varnames:
@@ -8348,16 +8150,10 @@ definitions:
     - MessageAssociation_STATUS_REACTION
     - MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD
     - MessageAssociation_POLL_ADD_OPTION
-    - MessageAssociation_AV1_VIDEO_DUAL_UPLOAD
-    - MessageAssociation_STREAMED_HD_VIDEO_DUAL_UPLOAD
-    - MessageAssociation_ORIGINAL_VIDEO_DUAL_UPLOAD
-    - MessageAssociation_ORIGINAL_IMAGE_DUAL_UPLOAD
   waE2E.MessageContextInfo:
     properties:
       accountEncryptionAttestation:
         $ref: '#/definitions/waAea.NonE2EEAttestation'
-      acp2Setting:
-        $ref: '#/definitions/waCommon.ACP2Setting'
       associatedPrimaryIdentityKey:
         items:
           type: integer
@@ -8374,8 +8170,6 @@ definitions:
         $ref: '#/definitions/waE2E.DeviceListMetadata'
       deviceListMetadataVersion:
         type: integer
-      lightE2Ee:
-        type: boolean
       limitSharing:
         $ref: '#/definitions/waCommon.LimitSharing'
       limitSharingV2:
@@ -8402,8 +8196,6 @@ definitions:
         items:
           type: integer
         type: array
-      teeContextAnchorMessageID:
-        type: string
       threadID:
         items:
           $ref: '#/definitions/waE2E.ThreadID'
@@ -8451,8 +8243,6 @@ definitions:
         items:
           type: string
         type: array
-      includesChatTheme:
-        type: boolean
       messageCount:
         type: integer
       nonHistoryReceivers:
@@ -8490,42 +8280,9 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo'
       embeddedMusic:
         $ref: '#/definitions/waE2E.EmbeddedMusic'
-      lyrics:
-        $ref: '#/definitions/waE2E.MusicMessage_Lyrics'
       songUri:
         type: string
       style:
-        type: integer
-    type: object
-  waE2E.MusicMessage_Lyrics:
-    properties:
-      lines:
-        items:
-          $ref: '#/definitions/waE2E.MusicMessage_Lyrics_Line'
-        type: array
-    type: object
-  waE2E.MusicMessage_Lyrics_Line:
-    properties:
-      endTimeInMS:
-        type: integer
-      startTimeInMS:
-        type: integer
-      text:
-        type: string
-      wordOffsets:
-        items:
-          $ref: '#/definitions/waE2E.MusicMessage_Lyrics_Line_WordOffset'
-        type: array
-    type: object
-  waE2E.MusicMessage_Lyrics_Line_WordOffset:
-    properties:
-      endIndex:
-        type: integer
-      endOffsetMS:
-        type: integer
-      startIndex:
-        type: integer
-      startOffsetMS:
         type: integer
     type: object
   waE2E.NewsletterAdminInviteMessage:
@@ -8664,43 +8421,6 @@ definitions:
     x-enum-varnames:
     - PaymentBackground_UNKNOWN
     - PaymentBackground_DEFAULT
-  waE2E.PaymentDetailsMessage:
-    properties:
-      amount:
-        $ref: '#/definitions/waE2E.Money'
-      contextInfo:
-        $ref: '#/definitions/waE2E.ContextInfo'
-      payeeName:
-        type: string
-      payerName:
-        type: string
-      serviceType:
-        $ref: '#/definitions/waE2E.PaymentDetailsMessage_ServiceType'
-      status:
-        $ref: '#/definitions/waE2E.PaymentDetailsMessage_Status'
-      transactionID:
-        type: string
-      transactionTimestampMS:
-        type: integer
-    type: object
-  waE2E.PaymentDetailsMessage_ServiceType:
-    enum:
-    - 0
-    - 1
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - PaymentDetailsMessage_UNKNOWN
-    - PaymentDetailsMessage_UPI
-  waE2E.PaymentDetailsMessage_Status:
-    enum:
-    - 0
-    - 1
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - PaymentDetailsMessage_STATUS_UNKNOWN
-    - PaymentDetailsMessage_SUCCESS
   waE2E.PaymentExtendedMetadata:
     properties:
       messageParamsJSON:
@@ -8855,8 +8575,6 @@ definitions:
         items:
           $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest'
         type: array
-      recentConversationsOnDemandRequest:
-        $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest'
       requestStickerReupload:
         items:
           $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_RequestStickerReupload'
@@ -8931,8 +8649,6 @@ definitions:
         type: string
       chatJID:
         type: string
-      mode:
-        $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode'
       oldestMsgFromMe:
         type: boolean
       oldestMsgID:
@@ -8944,26 +8660,10 @@ definitions:
       supportInlineResponse:
         type: boolean
     type: object
-  waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode:
-    enum:
-    - 0
-    - 1
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_MODE_UNSPECIFIED
-    - PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_INITIAL_REVERSE_HISTORY
   waE2E.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest:
     properties:
       messageKey:
         $ref: '#/definitions/waCommon.MessageKey'
-    type: object
-  waE2E.PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest:
-    properties:
-      conversationCount:
-        type: integer
-      messagesPerConversation:
-        type: integer
     type: object
   waE2E.PeerDataOperationRequestMessage_RequestStickerReupload:
     properties:
@@ -9249,7 +8949,6 @@ definitions:
     - 12
     - 13
     - 14
-    - 15
     format: int32
     type: integer
     x-enum-varnames:
@@ -9268,7 +8967,6 @@ definitions:
     - PeerDataOperationRequestType_BUSINESS_BROADCAST_INSIGHTS_DELIVERED_TO
     - PeerDataOperationRequestType_BUSINESS_BROADCAST_INSIGHTS_REFRESH
     - PeerDataOperationRequestType_CONTACT_REFRESH_REQUEST
-    - PeerDataOperationRequestType_RECENT_CONVERSATIONS_ON_DEMAND_REQUEST
   waE2E.PinInChatMessage:
     properties:
       key:
@@ -9517,12 +9215,6 @@ definitions:
     type: object
   waE2E.ProtocolMessage:
     properties:
-      acp2Setting:
-        $ref: '#/definitions/waCommon.ACP2Setting'
-      additionalPromptIDs:
-        items:
-          type: string
-        type: array
       afterReadDuration:
         type: integer
       aiMediaCollectionMessage:
@@ -9557,10 +9249,6 @@ definitions:
         type: integer
       ephemeralSettingTimestamp:
         type: integer
-      groupRootKeyRequest:
-        $ref: '#/definitions/waE2E.GroupRootKeyRequest'
-      groupRootKeyShare:
-        $ref: '#/definitions/waE2E.GroupRootKeyShare'
       historySyncNotification:
         $ref: '#/definitions/waE2E.HistorySyncNotification'
       initialSecurityNotificationSettingSync:
@@ -9579,18 +9267,12 @@ definitions:
         $ref: '#/definitions/waE2E.MediaNotifyMessage'
       memberLabel:
         $ref: '#/definitions/waE2E.MemberLabel'
-      membershipFormKeyFingerprintVerification:
-        $ref: '#/definitions/waE2E.MembershipFormKeyFingerprintVerification'
       peerDataOperationRequestMessage:
         $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage'
       peerDataOperationRequestResponseMessage:
         $ref: '#/definitions/waE2E.PeerDataOperationRequestResponseMessage'
       requestWelcomeMessageMetadata:
         $ref: '#/definitions/waE2E.RequestWelcomeMessageMetadata'
-      sharedDeviceContactHashKeyRequest:
-        $ref: '#/definitions/waE2E.SharedDeviceContactHashKeyRequest'
-      sharedDeviceContactHashKeyShare:
-        $ref: '#/definitions/waE2E.SharedDeviceContactHashKeyShare'
       timestampMS:
         type: integer
       type:
@@ -9630,12 +9312,6 @@ definitions:
     - 35
     - 36
     - 37
-    - 39
-    - 40
-    - 41
-    - 42
-    - 43
-    - 44
     format: int32
     type: integer
     x-enum-varnames:
@@ -9671,12 +9347,6 @@ definitions:
     - ProtocolMessage_AI_METADATA_OPERATION
     - ProtocolMessage_MARK_AS_VERIFIED_ACTION
     - ProtocolMessage_COEX_STATE_SYNC
-    - ProtocolMessage_ACP2_SETTING
-    - ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_SHARE
-    - ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST
-    - ProtocolMessage_GROUP_ROOT_KEY_REQUEST
-    - ProtocolMessage_MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION
-    - ProtocolMessage_GROUP_ROOT_KEY_SHARE
   waE2E.QuestionResponseMessage:
     properties:
       key:
@@ -9695,29 +9365,6 @@ definitions:
       text:
         type: string
     type: object
-  waE2E.RequestLocationMessage:
-    properties:
-      contextInfo:
-        $ref: '#/definitions/waE2E.ContextInfo'
-    type: object
-  waE2E.RequestLocationUpdateMessage:
-    properties:
-      key:
-        $ref: '#/definitions/waCommon.MessageKey'
-      senderTimestampMS:
-        type: integer
-      updateType:
-        $ref: '#/definitions/waE2E.RequestLocationUpdateMessage_UpdateType'
-    type: object
-  waE2E.RequestLocationUpdateMessage_UpdateType:
-    enum:
-    - 0
-    - 1
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - RequestLocationUpdateMessage_UNKNOWN
-    - RequestLocationUpdateMessage_CANCEL
   waE2E.RequestPaymentMessage:
     properties:
       amount:
@@ -9862,40 +9509,6 @@ definitions:
       groupID:
         type: string
     type: object
-  waE2E.SharedDeviceContactHashKey:
-    properties:
-      epoch:
-        type: integer
-      keyData:
-        items:
-          type: integer
-        type: array
-      kind:
-        $ref: '#/definitions/waE2E.SharedDeviceContactHashKey_Kind'
-    type: object
-  waE2E.SharedDeviceContactHashKey_Kind:
-    enum:
-    - 0
-    - 1
-    - 2
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - SharedDeviceContactHashKey_UNKNOWN
-    - SharedDeviceContactHashKey_LID
-    - SharedDeviceContactHashKey_PHONE_NUMBER
-  waE2E.SharedDeviceContactHashKeyRequest:
-    properties:
-      knownEpoch:
-        type: integer
-    type: object
-  waE2E.SharedDeviceContactHashKeyShare:
-    properties:
-      keys:
-        items:
-          $ref: '#/definitions/waE2E.SharedDeviceContactHashKey'
-        type: array
-    type: object
   waE2E.SplitPaymentMessage:
     properties:
       contextInfo:
@@ -10033,8 +9646,6 @@ definitions:
         type: string
       accessibilityLabel:
         type: string
-      audio:
-        description: "Types that are valid to be assigned to Audio:\n\n\t*StickerMessage_AudioMessage"
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
       directPath:
@@ -10297,8 +9908,6 @@ definitions:
         type: string
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
-      dashManifestURL:
-        type: string
       directPath:
         type: string
       externalShareFullVideoDurationInSeconds:
@@ -10340,8 +9949,6 @@ definitions:
           $ref: '#/definitions/waE2E.ProcessedVideo'
         type: array
       seconds:
-        type: integer
-      smartThumbnailTS:
         type: integer
       staticURL:
         type: string
@@ -10388,32 +9995,6 @@ definitions:
     x-enum-varnames:
     - VideoMessage_USER_VIDEO
     - VideoMessage_AI_GENERATED
-  waE2E.VpcRequestMessage:
-    properties:
-      payloadSchemaVersion:
-        type: integer
-      requestID:
-        type: string
-      scopeHint:
-        $ref: '#/definitions/waE2E.VpcRequestMessage_ScopeHint'
-    type: object
-  waE2E.VpcRequestMessage_ScopeHint:
-    enum:
-    - 0
-    - 1
-    - 2
-    - 3
-    - 4
-    - 5
-    format: int32
-    type: integer
-    x-enum-varnames:
-    - VpcRequestMessage_UNKNOWN
-    - VpcRequestMessage_WA_ONLY
-    - VpcRequestMessage_WAFFLE
-    - VpcRequestMessage_WA_META_AI
-    - VpcRequestMessage_META_AI_ONLY
-    - VpcRequestMessage_FOA_ONLY
   waE2E.WebLinkRenderConfig:
     enum:
     - 0
@@ -10593,6 +10174,92 @@ paths:
       summary: Service info
       tags:
       - Server
+  /call/accept:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo'
+              type: object
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Accept a ringing call
+      tags:
+      - Call
+  /call/active:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            items:
+              $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo'
+            type: array
+      summary: List active calls
+      tags:
+      - Call
+  /call/end:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: End an active call
+      tags:
+      - Call
+  /call/media/{callId}:
+    get:
+      description: 'Binary frames: first byte 0x01 = audio (s16le mono 16kHz PCM),
+        0x02 = video (Annex-B H.264 access unit). Auth: apikey header, or ?ticket=
+        instance ticket from POST /ws/ticket.'
+      parameters:
+      - description: Call ID
+        in: path
+        name: callId
+        required: true
+        type: string
+      responses:
+        "101":
+          description: Switching Protocols
+      summary: Call media bridge (WebSocket)
+      tags:
+      - Call
   /call/reject:
     post:
       consumes:
@@ -10621,6 +10288,42 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Reject call
+      tags:
+      - Call
+  /call/start:
+    post:
+      consumes:
+      - application/json
+      description: Place an outbound 1:1 WhatsApp voice (or video) call. Attach the
+        media bridge (WS /call/media/{callId}) to speak.
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Start a call
       tags:
       - Call
   /chat/archive:

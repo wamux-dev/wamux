@@ -516,6 +516,11 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		routes.Use(whatsAppWebOnly())
 		{
 			routes.POST("/reject", r.jidValidationMiddleware.ValidateNumberField(), r.callHandler.RejectCall)
+			routes.POST("/start", r.callHandler.StartCall)
+			routes.POST("/accept", r.callHandler.AcceptCall)
+			routes.POST("/end", r.callHandler.EndCall)
+			routes.GET("/active", r.callHandler.ActiveCalls)
+			routes.GET("/media/:callId", r.callHandler.MediaBridge)
 		}
 	}
 	routes = eng.Group("/community")
