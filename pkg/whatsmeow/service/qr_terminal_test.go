@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/polymorfa/hypermeow/types/events"
 	"github.com/skip2/go-qrcode"
 )

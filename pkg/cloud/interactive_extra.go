@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 func invalid(msg string) error {

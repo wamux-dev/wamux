@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
 )
 
 type selfJidRepo struct {

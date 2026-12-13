@@ -16,8 +16,8 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
 
 func revokeOf(t *testing.T, id, target string) *events.Message {

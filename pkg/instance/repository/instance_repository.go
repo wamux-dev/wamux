@@ -3,15 +3,15 @@ package instance_repository
 import (
 	"fmt"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/tokencrypt"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/tokencrypt"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	label_model "github.com/felipeestevanatto/wamux/pkg/label/model"
+	label_model "github.com/wamux-dev/wamux/pkg/label/model"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 type InstanceRepository interface {

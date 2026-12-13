@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	config_env "github.com/felipeestevanatto/wamux/pkg/config/env"
+	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 )
 
 func TestExtractDBNameAndAdminDSNURL(t *testing.T) {

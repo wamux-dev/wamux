@@ -2,7 +2,7 @@ package message_service
 
 import (
 	"errors"
-	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	"testing"
 
 	"github.com/polymorfa/hypermeow"

@@ -5,21 +5,21 @@ package handler
 
 import (
 	"errors"
-	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
+	_ "github.com/wamux-dev/wamux/pkg/docmodels"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/audit"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	cloud_calling "github.com/felipeestevanatto/wamux/pkg/cloud/calling"
-	cloud_flows "github.com/felipeestevanatto/wamux/pkg/cloud/flows"
-	cloud_groups "github.com/felipeestevanatto/wamux/pkg/cloud/groups"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/audit"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	cloud_calling "github.com/wamux-dev/wamux/pkg/cloud/calling"
+	cloud_flows "github.com/wamux-dev/wamux/pkg/cloud/flows"
+	cloud_groups "github.com/wamux-dev/wamux/pkg/cloud/groups"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
 )
 

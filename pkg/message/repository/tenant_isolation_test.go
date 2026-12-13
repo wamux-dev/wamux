@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 // Rows must order by the counter key, with the day compared on its own. Ordering

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 var errDisabled = errors.New("sqs disabled: queue URL or credentials not configured")

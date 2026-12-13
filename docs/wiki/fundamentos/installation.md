@@ -130,7 +130,7 @@ go version
 ### 4. Clonar Repositório
 
 ```bash
-git clone https://github.com/FelipeEstevanatto/wamux.git
+git clone https://github.com/wamux-dev/wamux.git
 cd wamux
 ```
 
@@ -422,7 +422,7 @@ docker service logs wamux_wamux -f
 docker service scale wamux_wamux=3
 
 # Atualizar
-docker service update --image ghcr.io/felipeestevanatto/wamux:1.2.0 wamux_wamux
+docker service update --image ghcr.io/wamux-dev/wamux:1.2.0 wamux_wamux
 
 # Remover
 docker stack rm wamux

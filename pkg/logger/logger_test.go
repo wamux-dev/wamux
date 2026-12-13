@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
+	"github.com/wamux-dev/wamux/pkg/config"
 )
 
 func testLogger(t *testing.T, instanceId string) (*Logger, string) {

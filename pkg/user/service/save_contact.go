@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"strings"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/appstate"
 	waSyncAction "github.com/polymorfa/hypermeow/proto/waSyncAction"

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"

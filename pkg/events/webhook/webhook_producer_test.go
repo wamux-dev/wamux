@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	"github.com/wamux-dev/wamux/pkg/config"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 func TestWebhookGuardBlocksPrivateByDefault(t *testing.T) {

@@ -1,7 +1,7 @@
 package chatwoot_repository
 
 import (
-	chatwoot_model "github.com/felipeestevanatto/wamux/pkg/chatwoot/model"
+	chatwoot_model "github.com/wamux-dev/wamux/pkg/chatwoot/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

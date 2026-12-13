@@ -15,17 +15,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
-	tokencrypt "github.com/felipeestevanatto/wamux/pkg/tokencrypt"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
+	tokencrypt "github.com/wamux-dev/wamux/pkg/tokencrypt"
 )
 
 // EventSink is implemented by the whatsmeow service. Cloud events use the same

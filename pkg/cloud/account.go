@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // maxBlockBatch is Meta's limit of users per block or unblock request.

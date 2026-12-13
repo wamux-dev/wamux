@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
 func carouselCard(buttons ...send_service.CarouselButtonStruct) send_service.CarouselCardStruct {

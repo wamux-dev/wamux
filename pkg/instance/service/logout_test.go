@@ -7,12 +7,12 @@ import (
 	"github.com/patrickmn/go-cache"
 	"github.com/polymorfa/hypermeow"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 )
 
 type logoutRepo struct {

@@ -9,9 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // fixedAuth authenticates every request as one instance.

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 	"github.com/gin-gonic/gin"
 )
 

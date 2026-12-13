@@ -11,10 +11,10 @@ import (
 
 	"github.com/polymorfa/hypermeow/types"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_service "github.com/felipeestevanatto/wamux/pkg/message/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_service "github.com/wamux-dev/wamux/pkg/message/service"
 )
 
 // cloudActions is the part of the Cloud service the router uses.

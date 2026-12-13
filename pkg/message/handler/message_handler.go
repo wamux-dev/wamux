@@ -2,16 +2,16 @@ package message_handler
 
 import (
 	"errors"
-	"github.com/felipeestevanatto/wamux/pkg/cloud/httperr"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	"github.com/wamux-dev/wamux/pkg/cloud/httperr"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
 	"io/fs"
 	"net/http"
 	"os"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_service "github.com/felipeestevanatto/wamux/pkg/message/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_service "github.com/wamux-dev/wamux/pkg/message/service"
 	"github.com/gin-gonic/gin"
 )
 

@@ -1,16 +1,16 @@
 package typebot_handler
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	typebot_model "github.com/felipeestevanatto/wamux/pkg/typebot/model"
-	typebot_repository "github.com/felipeestevanatto/wamux/pkg/typebot/repository"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
+	typebot_repository "github.com/wamux-dev/wamux/pkg/typebot/repository"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go

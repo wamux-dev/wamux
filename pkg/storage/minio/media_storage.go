@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )

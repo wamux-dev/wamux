@@ -13,10 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 const (

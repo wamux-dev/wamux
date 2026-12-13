@@ -2,11 +2,11 @@ package chat_handler
 
 import (
 	"errors"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	chat_service "github.com/felipeestevanatto/wamux/pkg/chat/service"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	chat_service "github.com/wamux-dev/wamux/pkg/chat/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	"github.com/gin-gonic/gin"
 )
 

@@ -4,11 +4,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	event_types "github.com/felipeestevanatto/wamux/pkg/internal/event_types"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	event_types "github.com/wamux-dev/wamux/pkg/internal/event_types"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 func TestApplyConnectSettings(t *testing.T) {

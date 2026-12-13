@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

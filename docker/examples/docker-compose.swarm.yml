@@ -15,7 +15,7 @@
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-1.2.0}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.2.0}
     security_opt:
       - no-new-privileges:true
     cap_drop:

@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_service "github.com/felipeestevanatto/wamux/pkg/instance/service"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
 )
 
 type infoStubService struct {

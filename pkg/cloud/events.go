@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 func (s *Service) publishMessage(inst *instance_model.Instance, value messageValue, msg inboundMessage, contactID string, contact webhookContact, ts time.Time, messageType, text string, media *mediaObject) {

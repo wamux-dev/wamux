@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
 )
 
 // TestMain swaps the package's outbound HTTP clients for permissive ones: the

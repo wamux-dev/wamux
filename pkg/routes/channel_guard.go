@@ -6,8 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // cloudOnly is the inverse of whatsAppWebOnly: it rejects a WhatsApp Web

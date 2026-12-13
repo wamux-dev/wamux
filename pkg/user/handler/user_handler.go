@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	"github.com/felipeestevanatto/wamux/pkg/cloud/httperr"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	"github.com/wamux-dev/wamux/pkg/cloud/httperr"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 	"github.com/gin-gonic/gin"
 	"github.com/polymorfa/hypermeow"
 )

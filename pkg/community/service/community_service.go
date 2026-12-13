@@ -3,12 +3,12 @@ package community_service
 import (
 	"context"
 	"errors"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/types"

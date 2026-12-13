@@ -13,7 +13,7 @@ import (
 	"go.mau.fi/util/jsontime"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
 )
 
 func receipt(t *testing.T, kind types.ReceiptType, ids ...string) *events.Receipt {

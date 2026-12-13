@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/FelipeEstevanatto/wamux/releases/latest"><img src="https://img.shields.io/github/v/release/FelipeEstevanatto/wamux?include_prereleases&label=version&color=00ffa7" alt="Latest version" /></a>
+  <a href="https://github.com/wamux-dev/wamux/releases/latest"><img src="https://img.shields.io/github/v/release/FelipeEstevanatto/wamux?include_prereleases&label=version&color=00ffa7" alt="Latest version" /></a>
   <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
-  <a href="https://github.com/FelipeEstevanatto/wamux/pkgs/container/wamux"><img src="https://img.shields.io/badge/Container-ghcr.io-blue" alt="Container image" /></a>
+  <a href="https://github.com/wamux-dev/wamux/pkgs/container/wamux"><img src="https://img.shields.io/badge/Container-ghcr.io-blue" alt="Container image" /></a>
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@ fully operational and never contacts a third party on its own.
 |---|---|
 | **Documentation** | [`docs/wiki/`](./docs/wiki): guides, API reference, deployment (in Portuguese) |
 | **API reference** | [Every route](./docs/wiki/referencia/api-reference.md) · Swagger at `/swagger/index.html` |
-| **Container image** | `ghcr.io/felipeestevanatto/wamux` |
+| **Container image** | `ghcr.io/wamux-dev/wamux` |
 | **Stack** | Go · hypermeow (whatsmeow fork) · PostgreSQL · React · Docker |
 | **Based on** | Forked from [Evolution Go](https://github.com/evolution-foundation/evolution-go) by Evolution Foundation (not affiliated) |
 | **License** | Apache-2.0: [`LICENSE`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARKS.md`](./TRADEMARKS.md) |
@@ -97,7 +97,7 @@ docker run -d --name wamux -p 8081:8080 \
   -e POSTGRES_AUTH_DB='postgresql://user:pass@host:5432/wamux_auth?sslmode=disable' \
   -e POSTGRES_USERS_DB='postgresql://user:pass@host:5432/wamux_users?sslmode=disable' \
   -v wamux_data:/app/data \
-  ghcr.io/felipeestevanatto/wamux:1.2.0
+  ghcr.io/wamux-dev/wamux:1.2.0
 ```
 
 ## Features
@@ -237,9 +237,9 @@ RabbitMQ, NATS, MinIO and Cloud API settings are in the same `.env.example`.
 ## Build from source
 
 ```bash
-git clone https://github.com/FelipeEstevanatto/wamux.git
+git clone https://github.com/wamux-dev/wamux.git
 cd wamux
-docker build -t ghcr.io/felipeestevanatto/wamux:local .
+docker build -t ghcr.io/wamux-dev/wamux:local .
 WAMUX_VERSION=local docker compose -f docker/examples/docker-compose.yml up -d
 ```
 

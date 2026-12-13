@@ -3,7 +3,7 @@ package message_repository
 import (
 	"testing"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 const orphanInstance = "sem-orphan"

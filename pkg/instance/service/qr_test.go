@@ -4,11 +4,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"github.com/polymorfa/hypermeow"
 )
 

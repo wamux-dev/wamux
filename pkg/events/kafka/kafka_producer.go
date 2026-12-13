@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/segmentio/kafka-go"
 	"github.com/segmentio/kafka-go/sasl/plain"
 	"github.com/segmentio/kafka-go/sasl/scram"

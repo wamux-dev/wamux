@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/utils"
+	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/polymorfa/hypermeow/types"
 )
 

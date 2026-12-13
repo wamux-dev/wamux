@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	poll_model "github.com/felipeestevanatto/wamux/pkg/poll/model"
-	poll_service "github.com/felipeestevanatto/wamux/pkg/poll/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	poll_model "github.com/wamux-dev/wamux/pkg/poll/model"
+	poll_service "github.com/wamux-dev/wamux/pkg/poll/service"
 	"github.com/gin-gonic/gin"
 )
 

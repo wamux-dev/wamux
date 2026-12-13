@@ -2,12 +2,12 @@ package calling
 
 import (
 	"errors"
-	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	_ "github.com/wamux-dev/wamux/pkg/docmodels"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
 )
 

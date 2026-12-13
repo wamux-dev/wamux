@@ -21,10 +21,10 @@ import (
 	"github.com/polymorfa/hypermeow/util/hkdfutil"
 	"google.golang.org/protobuf/proto"
 
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	poll_model "github.com/felipeestevanatto/wamux/pkg/poll/model"
-	poll_service "github.com/felipeestevanatto/wamux/pkg/poll/service"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	poll_model "github.com/wamux-dev/wamux/pkg/poll/model"
+	poll_service "github.com/wamux-dev/wamux/pkg/poll/service"
 )
 
 type recordingStorage struct {

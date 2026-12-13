@@ -3,8 +3,8 @@ package instance_service
 import (
 	"strings"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	event_types "github.com/felipeestevanatto/wamux/pkg/internal/event_types"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	event_types "github.com/wamux-dev/wamux/pkg/internal/event_types"
 )
 
 // applyConnectSettings mutates instance only for fields explicitly provided.

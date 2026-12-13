@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_service "github.com/felipeestevanatto/wamux/pkg/message/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_service "github.com/wamux-dev/wamux/pkg/message/service"
 )
 
 type reactStubService struct {

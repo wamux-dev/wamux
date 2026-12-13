@@ -8,12 +8,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/types"
 	meowcaller "github.com/purpshell/meowcaller"

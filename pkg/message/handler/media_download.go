@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"mime"
 	"net/http"
 	"net/url"
@@ -15,8 +15,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	_ "github.com/felipeestevanatto/wamux/pkg/docmodels" // Swagger types.
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	_ "github.com/wamux-dev/wamux/pkg/docmodels" // Swagger types.
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 const (

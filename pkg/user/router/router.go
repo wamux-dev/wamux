@@ -9,10 +9,10 @@ import (
 
 	"github.com/polymorfa/hypermeow/types"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 )
 
 // cloudAccount is the part of the Cloud service the router uses.

@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	group_service "github.com/felipeestevanatto/wamux/pkg/group/service"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	group_service "github.com/wamux-dev/wamux/pkg/group/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/polymorfa/hypermeow/types"
 )
 

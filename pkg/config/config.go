@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	config_env "github.com/felipeestevanatto/wamux/pkg/config/env"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	config_env "github.com/wamux-dev/wamux/pkg/config/env"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 type Config struct {

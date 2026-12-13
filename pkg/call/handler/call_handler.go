@@ -7,12 +7,12 @@ import (
 	"sync"
 	"time"
 
-	call_service "github.com/felipeestevanatto/wamux/pkg/call/service"
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	websocket_producer "github.com/felipeestevanatto/wamux/pkg/events/websocket"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	call_service "github.com/wamux-dev/wamux/pkg/call/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	websocket_producer "github.com/wamux-dev/wamux/pkg/events/websocket"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )

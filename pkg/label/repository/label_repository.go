@@ -1,7 +1,7 @@
 package label_repository
 
 import (
-	label_model "github.com/felipeestevanatto/wamux/pkg/label/model"
+	label_model "github.com/wamux-dev/wamux/pkg/label/model"
 	"gorm.io/gorm"
 )
 

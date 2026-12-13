@@ -3,7 +3,7 @@ package whatsmeow_service
 import (
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/utils"
+	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/polymorfa/hypermeow/proto/waCommon"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 )

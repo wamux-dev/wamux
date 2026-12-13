@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"github.com/felipeestevanatto/wamux/pkg/config"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/config"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 

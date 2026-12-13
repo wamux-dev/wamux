@@ -4,11 +4,11 @@ package user_handler
 // See the rationale in pkg/user/service/save_contact.go.
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 	"github.com/gin-gonic/gin"
 )
 

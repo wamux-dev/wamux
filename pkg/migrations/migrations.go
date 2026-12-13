@@ -34,7 +34,7 @@ import (
 	"fmt"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 )
 
 // migration is one ordered step. Statements run in order; `Postgres` and

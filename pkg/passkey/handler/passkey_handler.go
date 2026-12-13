@@ -13,8 +13,8 @@ package handler
 import (
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
 	"github.com/polymorfa/hypermeow/types"
 )

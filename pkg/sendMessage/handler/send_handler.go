@@ -3,18 +3,18 @@ package send_handler
 import (
 	"encoding/base64"
 	"errors"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 	"github.com/gin-gonic/gin"
 )
 

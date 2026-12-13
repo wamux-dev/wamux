@@ -47,7 +47,7 @@ Guia de deploy do WaMux usando Docker, Docker Compose, Swarm e Kubernetes.
 
 ### Imagem Docker
 
-- **Registry**: `ghcr.io/felipeestevanatto/wamux`
+- **Registry**: `ghcr.io/wamux-dev/wamux`
 - **Tags**: `1.2.0` (release), `sha-…`; `latest` e `1.2` só após a promoção manual
 - **Base**: Alpine Linux 3.25.0
 - **Tamanho**: ~50MB (compactada)
@@ -68,7 +68,7 @@ version: '3.8'
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:1.2.0
+    image: ghcr.io/wamux-dev/wamux:1.2.0
     container_name: wamux
     restart: unless-stopped
     ports:
@@ -147,7 +147,7 @@ version: '3.8'
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:1.2.0
+    image: ghcr.io/wamux-dev/wamux:1.2.0
     restart: unless-stopped
     ports:
       - "8081:8080"
@@ -263,7 +263,7 @@ Referência no compose:
 ```yaml
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-1.2.0}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.2.0}
     ports:
       - "${WAMUX_PORT:-8081}:8080"
     environment:
@@ -357,7 +357,7 @@ version: '3.8'
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:1.2.0
+    image: ghcr.io/wamux-dev/wamux:1.2.0
     networks:
       - network_public
     environment:
@@ -424,7 +424,7 @@ docker service logs wamux_wamux -f
 docker service scale wamux_wamux=5
 
 # Atualizar (rolling update)
-docker service update --image ghcr.io/felipeestevanatto/wamux:1.2.0 wamux_wamux
+docker service update --image ghcr.io/wamux-dev/wamux:1.2.0 wamux_wamux
 
 # Remover
 docker stack rm wamux
@@ -495,7 +495,7 @@ spec:
     spec:
       containers:
       - name: wamux
-        image: ghcr.io/felipeestevanatto/wamux:1.2.0
+        image: ghcr.io/wamux-dev/wamux:1.2.0
         ports:
         - containerPort: 8080
         env:
@@ -645,7 +645,7 @@ kubectl scale deployment wamux --replicas=5 -n wamux
 
 # Atualizar
 kubectl set image deployment/wamux \
-  wamux=ghcr.io/felipeestevanatto/wamux:1.2.0 \
+  wamux=ghcr.io/wamux-dev/wamux:1.2.0 \
   -n wamux
 
 # Rollback

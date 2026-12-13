@@ -11,10 +11,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 	"github.com/polymorfa/hypermeow/types"
 )
 

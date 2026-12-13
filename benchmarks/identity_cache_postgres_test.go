@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/whatsmeow/identitycache"
+	"github.com/wamux-dev/wamux/pkg/whatsmeow/identitycache"
 	"github.com/polymorfa/hypermeow/proto/waAdv"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"

@@ -24,7 +24,7 @@ import (
 	_ "github.com/lib/pq"
 	amqp "github.com/rabbitmq/amqp091-go"
 
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 type envelope struct {

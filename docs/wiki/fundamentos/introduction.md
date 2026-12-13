@@ -185,7 +185,7 @@ O sistema coleta métricas anônimas para melhorias:
 
 ```bash
 # Clonar repositório
-git clone https://github.com/FelipeEstevanatto/wamux.git
+git clone https://github.com/wamux-dev/wamux.git
 cd wamux
 
 # Configurar ambiente
@@ -224,7 +224,7 @@ O servidor estará disponível em `http://localhost:8081` com documentação Swa
 
 - **Grupo WhatsApp**: [wamux-api.com/whatsapp](https://wamux-api.com/whatsapp)
 - **Discord**: [wamux-api.com/discord](https://wamux-api.com/discord)
-- **GitHub Issues**: [github.com/felipeestevanatto/wamux](https://github.com/felipeestevanatto/wamux/issues)
+- **GitHub Issues**: [github.com/wamux-dev/wamux](https://github.com/wamux-dev/wamux/issues)
 - **Documentação**: [doc.wamux-api.com](https://doc.wamux-api.com)
 
 ## Licença

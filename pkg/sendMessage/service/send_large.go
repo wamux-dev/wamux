@@ -15,8 +15,8 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // MaxInMemoryMediaBytes is the largest file sent from memory, which is what thumbnails

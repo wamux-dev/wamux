@@ -1,11 +1,11 @@
 package community_handler
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	community_service "github.com/felipeestevanatto/wamux/pkg/community/service"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	community_service "github.com/wamux-dev/wamux/pkg/community/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	"github.com/gin-gonic/gin"
 )
 

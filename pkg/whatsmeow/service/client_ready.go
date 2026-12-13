@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 	"github.com/polymorfa/hypermeow"
 )
 

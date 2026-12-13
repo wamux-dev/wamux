@@ -1,4 +1,4 @@
-module github.com/felipeestevanatto/wamux
+module github.com/wamux-dev/wamux
 
 go 1.27.5
 

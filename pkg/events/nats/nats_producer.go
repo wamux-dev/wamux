@@ -5,9 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/nats-io/nats.go"
 	"strings"
 )

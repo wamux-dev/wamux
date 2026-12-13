@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
 )
 
 // GraphError is Meta's error envelope plus request context. It is deliberately

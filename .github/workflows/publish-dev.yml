@@ -36,7 +36,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/felipeestevanatto/wamux:dev
+          tags: ghcr.io/wamux-dev/wamux:dev
           labels: |
             org.opencontainers.image.title=WaMux (community fork) — dev
             org.opencontainers.image.description=Unofficial community build of WaMux (development channel). Not affiliated with, endorsed by, or an official release of Evolution Foundation.

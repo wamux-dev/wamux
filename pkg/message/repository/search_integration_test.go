@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 func searchRows(t *testing.T, repo MessageRepository, rows ...message_model.Message) {

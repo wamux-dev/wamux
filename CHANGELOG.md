@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### 📦 Dependencies
+- **Module renamed: `github.com/felipeestevanatto/wamux` →
+  `github.com/wamux-dev/wamux`** (org transfer). GitHub redirects keep
+  old clone URLs working; downstream Go consumers should update imports
+  at the 1.3.0 boundary. GHCR images publish under
+  `ghcr.io/wamux-dev/wamux` from this release (older tags remain under
+  the old namespace). See `FORK_NOTES.md` for the transfer checklist.
 - Bumped `github.com/pion/dtls/v3` to v3.1.14 (via meowcaller), fixing
   CVE-2026-135388/135389/135390/135392 that failed the Trivy image scan.
 - **Engine swap: `go.mau.fi/whatsmeow` → `github.com/polymorfa/hypermeow`**

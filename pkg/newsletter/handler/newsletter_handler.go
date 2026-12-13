@@ -1,12 +1,12 @@
 package newsletter_handler
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	newsletter_service "github.com/felipeestevanatto/wamux/pkg/newsletter/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	newsletter_service "github.com/wamux-dev/wamux/pkg/newsletter/service"
 	"github.com/gin-gonic/gin"
 )
 

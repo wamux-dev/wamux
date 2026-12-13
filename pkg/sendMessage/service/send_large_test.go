@@ -15,7 +15,7 @@ import (
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/types"
 
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // mp4Header is enough for the type to be detected as MP4.

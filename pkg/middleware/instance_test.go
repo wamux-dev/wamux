@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
 )
 

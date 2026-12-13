@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/httpguard"
+	"github.com/wamux-dev/wamux/pkg/httpguard"
 )
 
 // Scenario: the rate-limiter and queue substrate. apime can back both with

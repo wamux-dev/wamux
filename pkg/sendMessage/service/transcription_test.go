@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	config "github.com/felipeestevanatto/wamux/pkg/config"
+	config "github.com/wamux-dev/wamux/pkg/config"
 )
 
 func TestTranscribeAudioBase64(t *testing.T) {

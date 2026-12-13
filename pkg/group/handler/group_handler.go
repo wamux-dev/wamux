@@ -1,11 +1,11 @@
 package group_handler
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	group_service "github.com/felipeestevanatto/wamux/pkg/group/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	group_service "github.com/wamux-dev/wamux/pkg/group/service"
 	"github.com/gin-gonic/gin"
 )
 

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/procstats"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/procstats"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
 )
 

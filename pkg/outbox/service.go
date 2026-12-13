@@ -10,10 +10,10 @@ import (
 
 	"github.com/google/uuid"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ownership"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ownership"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
 // Sender is the send-service surface the worker replays jobs through. The

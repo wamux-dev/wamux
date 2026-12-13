@@ -1,11 +1,11 @@
 package label_handler
 
 import (
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	label_service "github.com/felipeestevanatto/wamux/pkg/label/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	label_service "github.com/wamux-dev/wamux/pkg/label/service"
 	"github.com/gin-gonic/gin"
 )
 

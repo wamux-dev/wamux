@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/polymorfa/hypermeow/types"
 )
 

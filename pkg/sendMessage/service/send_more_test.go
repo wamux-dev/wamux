@@ -19,7 +19,7 @@ import (
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/types"
 
-	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 )
 
 const testNewsletter = "120363000000000000@newsletter"

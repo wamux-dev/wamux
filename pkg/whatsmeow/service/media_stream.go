@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 )

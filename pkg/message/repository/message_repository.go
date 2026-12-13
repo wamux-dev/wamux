@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	"github.com/google/uuid"
 	"github.com/patrickmn/go-cache"
 	"gorm.io/gorm"

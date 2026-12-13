@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/utils"
+	"github.com/wamux-dev/wamux/pkg/utils"
 )
 
 // proxyProbeTimeout bounds the whole check. A proxy that needs longer than this

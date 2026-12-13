@@ -358,13 +358,13 @@ services:
 
 ```bash
 # Trivy
-trivy image ghcr.io/felipeestevanatto/wamux:1.2.0
+trivy image ghcr.io/wamux-dev/wamux:1.2.0
 
 # Apenas críticas
-trivy image --severity CRITICAL ghcr.io/felipeestevanatto/wamux:1.2.0
+trivy image --severity CRITICAL ghcr.io/wamux-dev/wamux:1.2.0
 
 # Docker Scout
-docker scout cves ghcr.io/felipeestevanatto/wamux:1.2.0
+docker scout cves ghcr.io/wamux-dev/wamux:1.2.0
 ```
 
 ---

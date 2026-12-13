@@ -13,8 +13,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
 // fakeSender counts service calls. The embedded interface is nil, so a call to a

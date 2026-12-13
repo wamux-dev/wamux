@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/gin-gonic/gin"
 )
 

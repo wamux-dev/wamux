@@ -13,12 +13,12 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/utils"
 )
 
 // seenMessageTTL is how long a message id is remembered. The Signal ratchet already

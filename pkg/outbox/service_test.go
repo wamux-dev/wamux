@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/ownership"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/ownership"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 	"github.com/google/uuid"
 	"github.com/polymorfa/hypermeow/types"
 )

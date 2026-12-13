@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 )
 
 // globalAPIKeyFile holds the generated key, next to the logs on the data volume.
