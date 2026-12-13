@@ -12,6 +12,7 @@ import (
 	_ "github.com/felipeestevanatto/wamux/docs"
 	call_handler "github.com/felipeestevanatto/wamux/pkg/call/handler"
 	chat_handler "github.com/felipeestevanatto/wamux/pkg/chat/handler"
+	chatwoot_handler "github.com/felipeestevanatto/wamux/pkg/chatwoot/handler"
 	cloud_handler "github.com/felipeestevanatto/wamux/pkg/cloud/handler"
 	community_handler "github.com/felipeestevanatto/wamux/pkg/community/handler"
 	config "github.com/felipeestevanatto/wamux/pkg/config"
@@ -95,6 +96,7 @@ type Routes struct {
 	pollHandler             *poll_handler.PollHandler
 	serverHandler           server_handler.ServerHandler
 	typebotHandler          typebot_handler.TypebotHandler
+	chatwootHandler         chatwoot_handler.ChatwootHandler
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
 	outbox                  *outbox.Handler
@@ -594,6 +596,22 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		}
 	}
 
+	// Chatwoot. Config/sessions by instance token; the webhook receiver is
+	// unauthenticated (HMAC secret verified in the handler).
+	routes = eng.Group("/chatwoot")
+	{
+		routes.POST("/webhook/:instanceId", r.chatwootHandler.HandleWebhook)
+		routes.Use(r.authMiddleware.Auth)
+		{
+			routes.POST("", r.chatwootHandler.CreateConfig)
+			routes.GET("", r.chatwootHandler.GetConfig)
+			routes.GET("/sessions", r.chatwootHandler.ListSessions)
+			routes.DELETE("/sessions/:id", r.chatwootHandler.DeleteSession)
+			routes.PUT("/:id", r.chatwootHandler.UpdateConfig)
+			routes.DELETE("/:id", r.chatwootHandler.DeleteConfig)
+		}
+	}
+
 	// Unknown routes return a NestJS-style JSON 404 instead of Gin's default
 	// "404 page not found" text, which is wrong for both humans and API clients.
 	eng.NoRoute(func(c *gin.Context) {
@@ -636,6 +654,7 @@ func NewRouter(
 	serverHandler server_handler.ServerHandler,
 	typebotHandler typebot_handler.TypebotHandler,
 	cloudHandler *cloud_handler.Handler,
+	chatwootHandler chatwoot_handler.ChatwootHandler,
 ) *Routes {
 	return &Routes{
 		config:                  config,
@@ -654,6 +673,7 @@ func NewRouter(
 		pollHandler:             pollHandler,
 		serverHandler:           serverHandler,
 		typebotHandler:          typebotHandler,
+		chatwootHandler:         chatwootHandler,
 		cloudHandler:            cloudHandler,
 		sendGuard:               httpguard.NewSendGuard(config.SendRateLimitPerMinute, config.SendMaxConcurrent),
 	}

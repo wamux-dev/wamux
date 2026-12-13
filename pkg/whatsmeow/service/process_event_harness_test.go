@@ -88,6 +88,7 @@ type fakeService struct {
 	mediaRetries chan *events.MediaRetry
 	mu           sync.Mutex
 	typebot      []typebotCall
+	chatwoot     int
 	storage      storage_interfaces.MediaStorage
 	deliveryMode string
 }
@@ -111,6 +112,17 @@ func (f *fakeService) DispatchToTypebot(_ *instance_model.Instance, jid, pushNam
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.typebot = append(f.typebot, typebotCall{jid, pushName, text, fromMe})
+}
+
+func (f *fakeService) DispatchToChatwoot(_ *instance_model.Instance, _, _, _ string, _ bool) {
+	// Recorded separately from Typebot calls so existing Typebot
+	// assertions keep their meaning.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.chatwoot++
+}
+
+func (f *fakeService) DispatchToChatwootMedia(_ *instance_model.Instance, _, _, _, _, _ string, _ []byte, _ bool) {
 }
 
 func (f *fakeService) MediaStorageFor(*instance_model.Instance) (storage_interfaces.MediaStorage, string) {

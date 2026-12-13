@@ -1,0 +1,273 @@
+package chatwoot_service
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	chatwoot_model "github.com/felipeestevanatto/wamux/pkg/chatwoot/model"
+	"github.com/felipeestevanatto/wamux/pkg/config"
+	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
+	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
+	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+)
+
+// --- fakes ---
+
+type fakeRepo struct {
+	cfg      *chatwoot_model.ChatwootConfig
+	sessions map[string]*chatwoot_model.ChatwootSession
+}
+
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{sessions: map[string]*chatwoot_model.ChatwootSession{}}
+}
+
+func (r *fakeRepo) GetConfigByInstance(string) (*chatwoot_model.ChatwootConfig, error) {
+	return r.cfg, nil
+}
+func (r *fakeRepo) GetActiveConfig(string) (*chatwoot_model.ChatwootConfig, error) {
+	if r.cfg != nil && r.cfg.Enabled {
+		return r.cfg, nil
+	}
+	return nil, nil
+}
+func (r *fakeRepo) CreateConfig(c *chatwoot_model.ChatwootConfig) error { r.cfg = c; return nil }
+func (r *fakeRepo) UpdateConfig(_ string, updates map[string]interface{}) error {
+	for k, v := range updates {
+		switch k {
+		case "token":
+			r.cfg.Token = v.(string)
+		case "webhook_secret":
+			r.cfg.WebhookSecret = v.(string)
+		case "base_url":
+			r.cfg.BaseURL = v.(string)
+		}
+	}
+	return nil
+}
+func (r *fakeRepo) DeleteConfig(string) error { r.cfg = nil; return nil }
+func (r *fakeRepo) GetSessionByRemoteJid(_, jid string) (*chatwoot_model.ChatwootSession, error) {
+	return r.sessions[jid], nil
+}
+func (r *fakeRepo) GetSessionByConversation(_ string, id int64) (*chatwoot_model.ChatwootSession, error) {
+	for _, s := range r.sessions {
+		if s.ConversationID == id {
+			return s, nil
+		}
+	}
+	return nil, nil
+}
+func (r *fakeRepo) UpsertSession(s *chatwoot_model.ChatwootSession) error {
+	if s.Id == "" {
+		s.Id = "sess-1"
+	}
+	r.sessions[s.RemoteJid] = s
+	return nil
+}
+func (r *fakeRepo) ListSessions(string) ([]chatwoot_model.ChatwootSession, error) {
+	out := []chatwoot_model.ChatwootSession{}
+	for _, s := range r.sessions {
+		out = append(out, *s)
+	}
+	return out, nil
+}
+func (r *fakeRepo) DeleteSession(id string) error {
+	for k, s := range r.sessions {
+		if s.Id == id {
+			delete(r.sessions, k)
+		}
+	}
+	return nil
+}
+
+type fakeSender struct {
+	send_service.SendService
+	text  *send_service.TextStruct
+	media *send_service.MediaStruct
+}
+
+func (f *fakeSender) SendText(d *send_service.TextStruct, _ *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	f.text = d
+	return &send_service.MessageSendStruct{}, nil
+}
+func (f *fakeSender) SendMediaUrl(d *send_service.MediaStruct, _ *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	f.media = d
+	return &send_service.MessageSendStruct{}, nil
+}
+
+type fakeInstances struct {
+	instance_repository.InstanceRepository
+}
+
+func (f fakeInstances) GetInstanceByID(id string) (*instance_model.Instance, error) {
+	return &instance_model.Instance{Id: id}, nil
+}
+
+// --- fake Chatwoot server ---
+
+type fakeChatwoot struct {
+	mu       sync.Mutex
+	contacts int
+	convs    int
+	messages []map[string]any
+	authSeen string
+	srv      *httptest.Server
+}
+
+func newFakeChatwoot(t *testing.T) *fakeChatwoot {
+	t.Helper()
+	f := &fakeChatwoot{}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.authSeen = r.Header.Get("Authorization")
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/contacts"):
+			f.contacts++
+			_ = json.Unmarshal(body, &map[string]any{})
+			_, _ = w.Write([]byte(`{"id":42,"identifier":"5511999999999"}`))
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/conversations"):
+			f.convs++
+			_, _ = w.Write([]byte(`{"id":99}`))
+		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/messages"):
+			var m map[string]any
+			_ = json.Unmarshal(body, &m)
+			f.messages = append(f.messages, m)
+			_, _ = w.Write([]byte(`{"id":7}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func testService(t *testing.T, repo *fakeRepo, sender *fakeSender, baseURL string) ChatwootService {
+	t.Helper()
+	// The fake Chatwoot server is on loopback; the SSRF guard would
+	// otherwise refuse it (production needs INTEGRATIONS_ALLOW_PRIVATE
+	// for a self-hosted Chatwoot on a private network, same as Typebot).
+	t.Setenv("INTEGRATIONS_ALLOW_PRIVATE", "true")
+	key, err := webhooksign.DeriveEncryptionKey("test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{WebhookHmacEncryptionKey: key, DataEncryptionKey: key}
+	logger := logger_wrapper.NewLoggerManager(&config.Config{})
+	return NewChatwootService(repo, fakeInstances{}, sender, cfg, logger)
+}
+
+func enabledConfig(t *testing.T, svc ChatwootService, baseURL string) {
+	t.Helper()
+	_, err := svc.CreateConfig("inst-1", &chatwoot_model.ConfigRequest{
+		BaseURL: baseURL, AccountID: 1, InboxID: 5, Token: "cw-token", WebhookSecret: "whsec",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProcessMessageCreatesChain(t *testing.T) {
+	fake := newFakeChatwoot(t)
+	sender := &fakeSender{}
+	svc := testService(t, newFakeRepo(), sender, fake.srv.URL)
+	enabledConfig(t, svc, fake.srv.URL)
+
+	inst := &instance_model.Instance{Id: "inst-1"}
+	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "oi", false)
+
+	if fake.contacts != 1 || fake.convs != 1 {
+		t.Fatalf("contacts=%d convs=%d", fake.contacts, fake.convs)
+	}
+	if fake.authSeen != "Bearer cw-token" {
+		t.Fatalf("auth = %q", fake.authSeen)
+	}
+	if len(fake.messages) != 1 || fake.messages[0]["content"] != "oi" || fake.messages[0]["message_type"] != "incoming" {
+		t.Fatalf("messages = %v", fake.messages)
+	}
+	// fromMe and groups are skipped.
+	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "echo", true)
+	svc.ProcessMessage(inst, "120363@g.us", "Grupo", "oi grupo", false)
+	if len(fake.messages) != 1 {
+		t.Fatalf("messages after skips = %v", fake.messages)
+	}
+}
+
+func sign(secret, ts string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(ts + "."))
+	mac.Write(body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+func TestHandleWebhookForwardsAgentReply(t *testing.T) {
+	fake := newFakeChatwoot(t)
+	repo := newFakeRepo()
+	sender := &fakeSender{}
+	svc := testService(t, repo, sender, fake.srv.URL)
+	enabledConfig(t, svc, fake.srv.URL)
+	repo.sessions["5511999999999@s.whatsapp.net"] = &chatwoot_model.ChatwootSession{
+		Id: "sess-1", InstanceID: "inst-1", RemoteJid: "5511999999999@s.whatsapp.net", ConversationID: 99,
+	}
+
+	body := []byte(`{"event":"message_created","message_type":"outgoing","private":false,"content":"ola de volta","conversation":{"id":99}}`)
+	ts := "1700000000"
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", ts, body), ts); err != nil {
+		t.Fatal(err)
+	}
+	if sender.text == nil || sender.text.Text != "ola de volta" || sender.text.Number != "5511999999999" {
+		t.Fatalf("sent = %+v", sender.text)
+	}
+
+	// Bad signature rejected.
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, "sha256=deadbeef", ts); !errors.Is(err, ErrWebhookBadSignature) {
+		t.Fatalf("err = %v", err)
+	}
+	// Incoming echoes ignored (no loop).
+	sender.text = nil
+	echo := []byte(`{"event":"message_created","message_type":"incoming","private":false,"content":"oi","conversation":{"id":99}}`)
+	if err := svc.HandleWebhook(context.Background(), "inst-1", echo, sign("whsec", ts, echo), ts); err != nil {
+		t.Fatal(err)
+	}
+	if sender.text != nil {
+		t.Fatal("incoming echo must not be sent to WhatsApp")
+	}
+	// Attachment forwards as media.
+	sender2 := sender
+	sender2.media = nil
+	att := []byte(`{"event":"message_created","message_type":"outgoing","private":false,"content":"foto","conversation":{"id":99},"attachments":[{"data_url":"https://example.com/a.jpg","file_type":"image"}]}`)
+	if err := svc.HandleWebhook(context.Background(), "inst-1", att, sign("whsec", ts, att), ts); err != nil {
+		t.Fatal(err)
+	}
+	if sender.media == nil || sender.media.Type != "image" || sender.media.Url != "https://example.com/a.jpg" {
+		t.Fatalf("media = %+v", sender.media)
+	}
+}
+
+func TestWaIdentity(t *testing.T) {
+	id, phone := waIdentity("5511999999999@s.whatsapp.net")
+	if id != "5511999999999" || phone != "+5511999999999" {
+		t.Fatalf("pn: %q %q", id, phone)
+	}
+	id, phone = waIdentity("123456789012345@lid")
+	if id != "123456789012345" || phone != "" {
+		t.Fatalf("lid: %q %q", id, phone)
+	}
+	if got := waNumber("5511999999999:15@s.whatsapp.net"); got != "5511999999999" {
+		t.Fatalf("waNumber device suffix = %q", got)
+	}
+}

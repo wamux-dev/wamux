@@ -446,6 +446,9 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 	if s.typebot != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
 		go s.typebot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
 	}
+	if s.chatwoot != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
+		go s.chatwoot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
+	}
 	s.markWebhook(inst.Id)
 	_ = s.repo.MarkWebhookProcessed(key)
 	ok = true

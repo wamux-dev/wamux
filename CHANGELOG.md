@@ -19,6 +19,13 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **Chatwoot integration (API-first).** Per-instance Chatwoot config
+  (token/webhook-secret AES-encrypted at rest, never returned),
+  WhatsApp↔Chatwoot contact/conversation mapping, inbound text+media
+  forwarded as incoming Chatwoot messages, and a secret-signed webhook
+  receiver that routes agent replies (text and attachments) back to
+  WhatsApp. 1:1 only; groups/status/own messages ignored; no tick sync
+  or manager page yet. Migration 0041.
 - **File-backed media pipeline for unknown-size attachments.** Inbound
   media with no declared length previously downloaded fully into RAM
   (`[]byte` + base64 + JSON copies, unbounded). It now downloads to a

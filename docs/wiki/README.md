@@ -89,6 +89,7 @@ Referência completa de todos os endpoints disponíveis.
 | [**Comunidades**](./guias-api/api-community.md) | 3 | Criar e gerenciar comunidades |
 | [**Newsletters**](./guias-api/api-newsletter.md) | 6 | Canais do WhatsApp |
 | [**WhatsApp Cloud API**](./guias-api/api-cloud.md) | — | Canal oficial WABA: credenciais, webhook, templates, BSUID e janela de 24h |
+| [**Chatwoot**](./guias-api/api-chatwoot.md) | 7 | Espelhar conversas 1:1 num helpdesk Chatwoot |
 | [**Webhooks**](./recursos-avancados/events-system.md) | - | Configurar eventos em tempo real |
 
 ### 🚀 Recursos Avançados

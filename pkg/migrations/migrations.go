@@ -1014,6 +1014,69 @@ var steps = []migration{
 			`ALTER TABLE instances ADD COLUMN sqs_enable TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		// Chatwoot integration: per-instance config + WhatsApp↔Chatwoot
+		// conversation mapping (mirrors the Typebot tables' role).
+		Name: "0041_chatwoot",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS chatwoot_configs (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				base_url TEXT NOT NULL,
+				account_id INTEGER NOT NULL,
+				inbox_id INTEGER NOT NULL DEFAULT 0,
+				token TEXT NOT NULL DEFAULT '',
+				webhook_secret TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_configs_instance ON chatwoot_configs (instance_id)`,
+			`CREATE TABLE IF NOT EXISTS chatwoot_sessions (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				config_id UUID NOT NULL,
+				remote_jid TEXT NOT NULL,
+				push_name TEXT NOT NULL DEFAULT '',
+				contact_id INTEGER NOT NULL DEFAULT 0,
+				conversation_id INTEGER NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_chatwoot_session ON chatwoot_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_instance ON chatwoot_sessions (instance_id)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_conversation ON chatwoot_sessions (instance_id, conversation_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS chatwoot_configs (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				base_url TEXT NOT NULL,
+				account_id INTEGER NOT NULL,
+				inbox_id INTEGER NOT NULL DEFAULT 0,
+				token TEXT NOT NULL DEFAULT '',
+				webhook_secret TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_configs_instance ON chatwoot_configs (instance_id)`,
+			`CREATE TABLE IF NOT EXISTS chatwoot_sessions (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				config_id TEXT NOT NULL,
+				remote_jid TEXT NOT NULL,
+				push_name TEXT NOT NULL DEFAULT '',
+				contact_id INTEGER NOT NULL DEFAULT 0,
+				conversation_id INTEGER NOT NULL DEFAULT 0,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_chatwoot_session ON chatwoot_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_instance ON chatwoot_sessions (instance_id)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_conversation ON chatwoot_sessions (instance_id, conversation_id)`,
+		},
+	},
 }
 
 const createMigrationsTable = `

@@ -182,6 +182,15 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 [Labels](../guias-api/api-labels.md) · [Comunidades](../guias-api/api-community.md) ·
 [Newsletters](../guias-api/api-newsletter.md) · [Chamadas](../guias-api/api-call.md)
 
+## Chatwoot (instância)
+
+- `POST /chatwoot`, `GET /chatwoot` — Criar/ler a configuração (segredos nunca retornam)
+- `PUT|DELETE /chatwoot/:id` — Editar/remover
+- `GET /chatwoot/sessions`, `DELETE /chatwoot/sessions/:id` — Mapeamentos de conversa
+- `POST /chatwoot/webhook/:instanceId` — Webhook do Chatwoot (HMAC, sem apikey)
+
+[Guia do Chatwoot](../guias-api/api-chatwoot.md)
+
 ## Typebot (instância)
 
 - `GET|POST /typebot` — Listar/criar bots

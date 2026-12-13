@@ -78,7 +78,10 @@ type WhatsmeowService interface {
 	// typebot_service depends on sendMessage_service, which depends on this
 	// package — importing it directly would close a cycle.
 	SetTypebotService(processor TypebotProcessor)
+	SetChatwootService(processor ChatwootProcessor)
 	DispatchToTypebot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+	DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+	DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
 	// SendOperationalEvent publishes an operational event (today only the
 	// Typebot auto-pause) WITHOUT going through CallWebhook's subscription
 	// filter: a protection alert must not depend on the instance having
@@ -233,6 +236,13 @@ type TypebotProcessor interface {
 	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 }
 
+// ChatwootProcessor is the slice of the Chatwoot service this package
+// consumes (same consumer-interface pattern as TypebotProcessor).
+type ChatwootProcessor interface {
+	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+	ProcessMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
+}
+
 type clientVersion struct {
 	Major int
 	Minor int
@@ -260,6 +270,7 @@ type whatsmeowService struct {
 	instanceRepository instance_repository.InstanceRepository
 	authDB             *sql.DB
 	typebotProcessor   TypebotProcessor
+	chatwootProcessor  ChatwootProcessor
 	messageRepository  message_repository.MessageRepository
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
@@ -2582,8 +2593,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// conversation.
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 		}
 
 		// Verifica advanced settings para ignorar grupos
@@ -3072,6 +3085,44 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					if actualSize > 13*1024*1024 { // 13MB
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Processing large file (>13MB) - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, actualSize)
 					}
+				}
+
+				// Forward downloaded media to Chatwoot as an attachment (bytes are
+
+				// already in hand on this path; streamed files have none here).
+
+				if err == nil && len(data) > 0 {
+
+					caption := ""
+
+					fileName := ""
+
+					switch {
+
+					case evt.Message.GetImageMessage() != nil:
+
+						caption = evt.Message.GetImageMessage().GetCaption()
+
+					case evt.Message.GetVideoMessage() != nil:
+
+						caption = evt.Message.GetVideoMessage().GetCaption()
+
+					case evt.Message.GetDocumentMessage() != nil:
+
+						caption = evt.Message.GetDocumentMessage().GetCaption()
+
+						fileName = evt.Message.GetDocumentMessage().GetFileName()
+
+					}
+
+					if fileName == "" {
+
+						fileName = "media" + extension
+
+					}
+
+					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, evt.Info.IsFromMe)
+
 				}
 
 				mediaBody := payload.media()
@@ -4121,6 +4172,30 @@ func (w whatsmeowService) DispatchToTypebot(instance *instance_model.Instance, r
 		return
 	}
 	go w.typebotProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+}
+
+// SetChatwootService wires the Chatwoot processor. Same boot-time,
+// lock-free contract as SetTypebotService.
+func (w *whatsmeowService) SetChatwootService(processor ChatwootProcessor) {
+	w.chatwootProcessor = processor
+}
+
+// DispatchToChatwoot forwards a received text message to Chatwoot in its
+// own goroutine (the API calls must not hold the event dispatch).
+func (w whatsmeowService) DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
+	if w.chatwootProcessor == nil || instance == nil {
+		return
+	}
+	go w.chatwootProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+}
+
+// DispatchToChatwootMedia forwards downloaded inbound media bytes to
+// Chatwoot as an attachment, in its own goroutine.
+func (w whatsmeowService) DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool) {
+	if w.chatwootProcessor == nil || instance == nil || len(data) == 0 {
+		return
+	}
+	go w.chatwootProcessor.ProcessMedia(instance, remoteJid, pushName, caption, mimeType, fileName, data, fromMe)
 }
 
 // SendOperationalEvent publishes an operational event (today only the Typebot

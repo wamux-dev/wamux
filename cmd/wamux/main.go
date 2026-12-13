@@ -33,6 +33,10 @@ import (
 	call_service "github.com/felipeestevanatto/wamux/pkg/call/service"
 	chat_handler "github.com/felipeestevanatto/wamux/pkg/chat/handler"
 	chat_service "github.com/felipeestevanatto/wamux/pkg/chat/service"
+	chatwoot_handler "github.com/felipeestevanatto/wamux/pkg/chatwoot/handler"
+	chatwoot_model "github.com/felipeestevanatto/wamux/pkg/chatwoot/model"
+	chatwoot_repository "github.com/felipeestevanatto/wamux/pkg/chatwoot/repository"
+	chatwoot_service "github.com/felipeestevanatto/wamux/pkg/chatwoot/service"
 	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
 	cloud_handler "github.com/felipeestevanatto/wamux/pkg/cloud/handler"
 	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
@@ -237,6 +241,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	instanceRepository := instance_repository.NewInstanceRepository(db, instanceTokenCodec)
 	labelRepository := label_repository.NewLabelRepository(db)
 	typebotRepository := typebot_repository.NewTypebotRepository(db)
+	chatwootRepository := chatwoot_repository.NewChatwootRepository(db)
 
 	// Single-writer guard for horizontal scaling: one node connects an instance
 	// at a time. Postgres advisory locks hold it for the life of the instance.
@@ -351,6 +356,18 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	)
 	whatsmeowService.SetTypebotService(typebotService)
 	cloudService.SetTypebotSink(typebotService)
+
+	// Chatwoot mirrors inbound WhatsApp conversations into a helpdesk and
+	// routes agent replies back through the same send router.
+	chatwootService := chatwoot_service.NewChatwootService(
+		chatwootRepository,
+		instanceRepository,
+		sendMessageService,
+		config,
+		loggerWrapper,
+	)
+	whatsmeowService.SetChatwootService(chatwootService)
+	cloudService.SetChatwootSink(chatwootService)
 
 	// NOVO: PollHandler usando PollService já inicializado no whatsmeowService (evita dupla inicialização)
 	pollHandler := poll_handler.NewPollHandler(whatsmeowService.GetPollService(), loggerWrapper)
@@ -480,6 +497,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes),
 		typebot_handler.NewTypebotHandler(typebotRepository, loggerWrapper),
 		cloudHandler,
+		chatwoot_handler.NewChatwootHandler(chatwootService, loggerWrapper),
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
 	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))
@@ -618,6 +636,8 @@ func migrate(db *gorm.DB) {
 		&label_model.Label{},
 		&typebot_model.Typebot{},
 		&typebot_model.TypebotSession{},
+		&chatwoot_model.ChatwootConfig{},
+		&chatwoot_model.ChatwootSession{},
 	)
 
 	if err != nil {

@@ -81,6 +81,77 @@ definitions:
           type: string
         type: array
     type: object
+  github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession:
+    properties:
+      configId:
+        example: 11111111-2222-3333-4444-555555555555
+        type: string
+      contactId:
+        example: 42
+        type: integer
+      conversationId:
+        example: 99
+        type: integer
+      createdAt:
+        example: "2026-01-15T10:30:00Z"
+        type: string
+      id:
+        example: 11111111-2222-3333-4444-555555555555
+        type: string
+      instanceId:
+        example: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+        type: string
+      pushName:
+        example: Maria
+        type: string
+      remoteJid:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      updatedAt:
+        example: "2026-01-15T10:30:00Z"
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest:
+    properties:
+      accountId:
+        example: 1
+        type: integer
+      baseUrl:
+        example: https://app.chatwoot.com
+        type: string
+      enabled:
+        type: boolean
+      inboxId:
+        example: 5
+        type: integer
+      token:
+        type: string
+      webhookSecret:
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse:
+    properties:
+      accountId:
+        type: integer
+      baseUrl:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: string
+      inboxId:
+        type: integer
+      instanceId:
+        type: string
+      tokenConfigured:
+        type: boolean
+      updatedAt:
+        type: string
+      webhookSecretConfigured:
+        type: boolean
+    type: object
   github_com_felipeestevanatto_wamux_pkg_cloud.BusinessProfile:
     properties:
       about:
@@ -11214,6 +11285,175 @@ paths:
       summary: Unpin a chat
       tags:
       - Chat
+  /chatwoot:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get the instance's Chatwoot configuration
+      tags:
+      - Chatwoot
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Chatwoot configuration
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Create a Chatwoot configuration for the instance
+      tags:
+      - Chatwoot
+  /chatwoot/{id}:
+    delete:
+      parameters:
+      - description: Config ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Deleted
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Delete the instance's Chatwoot configuration
+      tags:
+      - Chatwoot
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Config ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Chatwoot configuration
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Update the instance's Chatwoot configuration
+      tags:
+      - Chatwoot
+  /chatwoot/sessions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession'
+            type: array
+      summary: List Chatwoot conversation mappings for the instance
+      tags:
+      - Chatwoot
+  /chatwoot/sessions/{id}:
+    delete:
+      parameters:
+      - description: Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Deleted
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Delete a Chatwoot conversation mapping
+      tags:
+      - Chatwoot
+  /chatwoot/webhook/{instanceId}:
+    post:
+      consumes:
+      - application/json
+      description: Verified by the config's webhook secret (X-Chatwoot-Signature).
+        No instance apikey.
+      parameters:
+      - description: Instance ID
+        in: path
+        name: instanceId
+        required: true
+        type: string
+      - description: X-Chatwoot-Signature
+        in: header
+        name: signature
+        type: string
+      - description: X-Chatwoot-Timestamp
+        in: header
+        name: timestamp
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "401":
+          description: Bad signature
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Not configured
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Chatwoot webhook receiver (agent replies → WhatsApp)
+      tags:
+      - Chatwoot
   /cloud/account-events:
     get:
       description: Account, template, quality and coexistence webhooks as received.

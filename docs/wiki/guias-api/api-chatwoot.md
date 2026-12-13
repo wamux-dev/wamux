@@ -1,0 +1,67 @@
+# Integração Chatwoot
+
+O WaMux pode espelhar as conversas 1:1 de uma instância WhatsApp (canal
+Baileys ou Cloud) dentro de um helpdesk [Chatwoot](https://www.chatwoot.com): mensagens do
+cliente viram mensagens da conversa no Chatwoot, e respostas de agentes
+voltam para o WhatsApp. É o mesmo papel do Typebot, mas para atendimento
+humano em vez de um fluxo de bot.
+
+## Configurar
+
+`POST /chatwoot` (com o token da instância):
+
+```json
+{
+  "baseUrl": "https://app.chatwoot.com",
+  "accountId": 1,
+  "inboxId": 5,
+  "token": "TOKEN-DE-USUARIO-CHATWOOT",
+  "webhookSecret": "um-segredo-comprido"
+}
+```
+
+- `token`: token de usuário do Chatwoot (Perfil → Access Token). Fica
+  criptografado no banco e nunca é devolvido pela API (a resposta só diz
+  `tokenConfigured: true`).
+- `webhookSecret`: segredo do webhook criado no Chatwoot (mesma tela onde
+  a URL é cadastrada).
+- `enabled`: padrão `true`. Remova com `DELETE /chatwoot/:id`;
+  `GET /chatwoot` lê a configuração (sem segredos); `PUT /chatwoot/:id`
+  atualiza campos enviados (token/segredo vazios mantêm os atuais).
+- Destinos em rede privada (Chatwoot self-hosted no mesmo Docker)
+  exigem `INTEGRATIONS_ALLOW_PRIVATE=true`, igual ao Typebot.
+
+## Webhook do Chatwoot → WhatsApp
+
+Cadastre no Chatwoot (Integrações → Webhooks, evento `message_created`):
+
+```
+POST https://seu-wamux/chatwoot/webhook/{instanceId}
+```
+
+O endpoint **não** usa apikey: ele exige a assinatura HMAC do Chatwoot
+(`X-Chatwoot-Signature: sha256=...` sobre `{timestamp}.{body}` com o
+`webhookSecret`). Sem segredo configurado, responde `503`; assinatura
+inválida, `401`.
+
+Só mensagens de agentes (`message_type: "outgoing"`, não-privadas) são
+encaminhadas ao WhatsApp — notas privadas e o eco das mensagens que o
+WaMux mesmo empurrou ao Chatwoot são ignorados, sem loop.
+
+## Como as conversas são ligadas
+
+Na primeira mensagem de um contato, o WaMux cria o contato no Chatwoot
+(identificador = número do WhatsApp; para chats `@lid`, o usuário do
+LID), cria a conversa na inbox configurada e guarda o mapeamento
+(`GET /chatwoot/sessions`). Mensagens seguintes reusam a mesma conversa.
+Mídia recebida vai como anexo; anexos de agente voltam como envio de
+mídia.
+
+## Limites desta versão
+
+- Apenas conversas **1:1**: grupos, canais e status são ignorados.
+- Mensagens **enviadas pelo próprio número** (painel do WhatsApp) não
+  são espelhadas (`fromMe` é ignorado) — o agente atende só pelo
+  Chatwoot.
+- Sem sincronização de ticks/leituras.
+- Sem página no manager ainda: configuração e sessões pela API.
