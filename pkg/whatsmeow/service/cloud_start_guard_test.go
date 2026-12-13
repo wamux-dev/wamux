@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/polymorfa/hypermeow"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/safemap"
-	"github.com/polymorfa/hypermeow"
 )
 
 type oneInstanceRepo struct {

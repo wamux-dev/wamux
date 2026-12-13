@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	"github.com/nats-io/nats.go"
 )
 
 // Runs against a real server: set WAMUX_TEST_NATS_URL.

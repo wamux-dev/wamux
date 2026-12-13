@@ -9,12 +9,12 @@ import (
 	"os"
 	"testing"
 
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
-	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 )
 

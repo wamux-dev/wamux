@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 

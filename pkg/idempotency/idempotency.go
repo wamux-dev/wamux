@@ -14,11 +14,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced for swag's source parser.

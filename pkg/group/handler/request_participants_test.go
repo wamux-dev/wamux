@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/polymorfa/hypermeow/types"
 	group_service "github.com/wamux-dev/wamux/pkg/group/service"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 type stubGroupService struct {

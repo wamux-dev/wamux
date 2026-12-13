@@ -16,10 +16,10 @@ import (
 	"testing"
 
 	"github.com/chai2010/webp"
-	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/polymorfa/hypermeow"
 	waBinary "github.com/polymorfa/hypermeow/binary"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/wamux-dev/wamux/pkg/utils"
 )
 
 type flowButton = waE2E.InteractiveMessage_NativeFlowMessage_NativeFlowButton

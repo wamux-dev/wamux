@@ -1,8 +1,8 @@
 package instance_handler
 
 import (
-	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // auditActor identifies who performed an administrative action. Admin-key routes

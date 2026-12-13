@@ -4,9 +4,9 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so the import is not dropped

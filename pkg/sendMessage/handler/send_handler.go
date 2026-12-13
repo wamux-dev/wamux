@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so the import is not dropped

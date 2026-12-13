@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/gin-gonic/gin"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	message_service "github.com/wamux-dev/wamux/pkg/message/service"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go

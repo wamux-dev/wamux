@@ -6,12 +6,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/wamux-dev/wamux/pkg/whatsmeow/identitycache"
 	"github.com/polymorfa/hypermeow/proto/waAdv"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
 	"github.com/polymorfa/hypermeow/types"
 	waLog "github.com/polymorfa/hypermeow/util/log"
+	"github.com/wamux-dev/wamux/pkg/whatsmeow/identitycache"
 )
 
 // Scenario: the identity trust lookup against a REAL Postgres, cached vs

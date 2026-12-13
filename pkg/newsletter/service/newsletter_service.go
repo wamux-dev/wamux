@@ -4,11 +4,11 @@ import (
 	"context"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 type NewsletterService interface {

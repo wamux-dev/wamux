@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/wamux-dev/wamux/pkg/procstats"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go

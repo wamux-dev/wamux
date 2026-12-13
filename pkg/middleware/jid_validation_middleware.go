@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"github.com/wamux-dev/wamux/pkg/utils"
-	"github.com/gin-gonic/gin"
 )
 
 // JIDValidationMiddleware validates JID parameters in request bodies

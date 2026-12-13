@@ -5,14 +5,14 @@ import (
 	"errors"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/appstate"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	label_model "github.com/wamux-dev/wamux/pkg/label/model"
 	label_repository "github.com/wamux-dev/wamux/pkg/label/repository"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/appstate"
 )
 
 type LabelService interface {

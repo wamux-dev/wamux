@@ -18,6 +18,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/patrickmn/go-cache"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	"github.com/wamux-dev/wamux/pkg/config"
@@ -30,10 +34,6 @@ import (
 	"github.com/wamux-dev/wamux/pkg/walimits"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/google/uuid"
-	"github.com/patrickmn/go-cache"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 type InstanceService interface {

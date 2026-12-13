@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // streamDownloadTimeout allows for WhatsApp's largest attachments, which the

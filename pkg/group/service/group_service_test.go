@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/polymorfa/hypermeow/types"
+	"github.com/wamux-dev/wamux/pkg/utils"
 )
 
 // Realistic identifiers taken from a live LID-addressed account:

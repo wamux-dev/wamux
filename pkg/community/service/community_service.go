@@ -5,13 +5,13 @@ import (
 	"errors"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 
+	"github.com/gin-gonic/gin"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/gin-gonic/gin"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 type CommunityService interface {

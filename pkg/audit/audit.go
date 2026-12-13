@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"github.com/google/uuid"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/gorm"
 )
 

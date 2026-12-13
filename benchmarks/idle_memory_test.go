@@ -11,6 +11,8 @@ import (
 
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/util/keys"
 )
 
 // TestClientMemory measures the live-heap overhead of N idle whatsmeow clients.
@@ -25,9 +27,7 @@ func TestClientMemory(t *testing.T) {
 
 	clients := make([]*whatsmeow.Client, 0, n)
 	for i := 0; i < n; i++ {
-		// Distinct Device per client; all-backed stores are shared no-ops.
-		d := *store.NoopDevice
-		clients = append(clients, whatsmeow.NewClient(&d, nil))
+		clients = append(clients, whatsmeow.NewClient(freshNoopDevice(), nil))
 	}
 
 	runtime.GC()
@@ -55,8 +55,7 @@ func BenchmarkNewClient(b *testing.B) {
 	b.ReportAllocs()
 	var sink *whatsmeow.Client
 	for i := 0; i < b.N; i++ {
-		d := *store.NoopDevice
-		sink = whatsmeow.NewClient(&d, nil)
+		sink = whatsmeow.NewClient(freshNoopDevice(), nil)
 	}
 	runtime.KeepAlive(sink)
 }
@@ -165,4 +164,31 @@ func TestGOMEMLIMITBoundsHeap(t *testing.T) {
 			peak>>20, limit>>20)
 	}
 	runtime.KeepAlive(hold)
+}
+
+// freshNoopDevice builds a distinct no-op Device per client. Copying
+// store.NoopDevice (the previous approach) trips go vet's copylocks on
+// hypermeow: Device carries a sync.Once for its save/delete lock.
+func freshNoopDevice() *store.Device {
+	s := &store.NoopStore{}
+	key := &keys.KeyPair{Priv: &[32]byte{}, Pub: &[32]byte{}}
+	return &store.Device{
+		ID:            &types.EmptyJID,
+		NoiseKey:      key,
+		IdentityKey:   key,
+		Identities:    s,
+		Sessions:      s,
+		PreKeys:       s,
+		SenderKeys:    s,
+		AppStateKeys:  s,
+		AppState:      s,
+		Contacts:      s,
+		ChatSettings:  s,
+		MsgSecrets:    s,
+		PrivacyTokens: s,
+		NCTSalt:       s,
+		EventBuffer:   s,
+		LIDs:          s,
+		Container:     s,
+	}
 }

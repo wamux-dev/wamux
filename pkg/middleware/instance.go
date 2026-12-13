@@ -3,8 +3,8 @@ package auth_middleware
 import (
 	"net/http"
 
-	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // Instance returns the instance the Auth middleware attached to the request,

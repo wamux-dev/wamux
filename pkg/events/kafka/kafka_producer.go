@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/segmentio/kafka-go"
 	"github.com/segmentio/kafka-go/sasl/plain"
 	"github.com/segmentio/kafka-go/sasl/scram"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 var errDisabled = errors.New("kafka disabled: no brokers configured")

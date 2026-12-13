@@ -10,10 +10,10 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
-	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 	"github.com/gin-gonic/gin"
 	"github.com/polymorfa/hypermeow"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 )
 
 // Keep docmodels referenced so the package import is not dropped

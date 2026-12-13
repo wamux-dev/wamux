@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 // These run against a real broker: set WAMUX_TEST_AMQP_URL.

@@ -9,10 +9,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
 	"github.com/wamux-dev/wamux/pkg/config"
-	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

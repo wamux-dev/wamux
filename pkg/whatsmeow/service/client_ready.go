@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/polymorfa/hypermeow"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/safemap"
-	"github.com/polymorfa/hypermeow"
 )
 
 // ErrNoActiveSession and ErrClientDisconnected are the sentinel forms of the

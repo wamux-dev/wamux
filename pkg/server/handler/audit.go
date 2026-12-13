@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
 	"github.com/wamux-dev/wamux/pkg/audit"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so swag can resolve Envelope from this file.

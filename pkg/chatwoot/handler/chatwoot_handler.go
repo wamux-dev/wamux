@@ -5,12 +5,12 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	chatwoot_model "github.com/wamux-dev/wamux/pkg/chatwoot/model"
 	chatwoot_service "github.com/wamux-dev/wamux/pkg/chatwoot/service"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go

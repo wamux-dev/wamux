@@ -15,6 +15,10 @@ import (
 
 	"github.com/chai2010/webp"
 
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
 	config "github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
@@ -23,10 +27,6 @@ import (
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/proto/waE2E"
-	"github.com/polymorfa/hypermeow/store"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 const (

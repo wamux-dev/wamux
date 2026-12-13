@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/patrickmn/go-cache"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
-	"github.com/patrickmn/go-cache"
 )
 
 // countingRepo embeds the repository interface and only implements the token

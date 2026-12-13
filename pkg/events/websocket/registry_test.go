@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	"github.com/gorilla/websocket"
 )
 
 // newTestProducer builds a producer backed by a real file logger (the registry

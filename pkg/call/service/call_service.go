@@ -10,13 +10,13 @@ import (
 
 	"github.com/wamux-dev/wamux/pkg/safemap"
 
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
+	meowcaller "github.com/purpshell/meowcaller"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/types"
-	meowcaller "github.com/purpshell/meowcaller"
 )
 
 var (

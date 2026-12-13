@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
-	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

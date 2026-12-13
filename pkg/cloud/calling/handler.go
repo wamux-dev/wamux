@@ -6,9 +6,9 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
-	"github.com/gin-gonic/gin"
 )
 
 type Handler struct{ svc *Service }

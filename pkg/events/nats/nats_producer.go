@@ -5,10 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
+	"github.com/nats-io/nats.go"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	"github.com/nats-io/nats.go"
 	"strings"
 )
 

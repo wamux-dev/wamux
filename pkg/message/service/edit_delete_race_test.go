@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polymorfa/hypermeow/types"
 	config "github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 type raceRepo struct {

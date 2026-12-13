@@ -5,9 +5,9 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	chat_service "github.com/wamux-dev/wamux/pkg/chat/service"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go

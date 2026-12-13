@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // sendRouter mounts the guard behind a fake auth that sets the instance.

@@ -11,11 +11,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 // Router implements send_service.SendService.

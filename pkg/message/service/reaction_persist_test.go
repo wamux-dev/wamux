@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 func TestReactionHistoryRowShape(t *testing.T) {

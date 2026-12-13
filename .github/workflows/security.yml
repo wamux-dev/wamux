@@ -215,7 +215,17 @@ jobs:
       # Fails the build if a credential-shaped string (API key, token, private
       # key) is committed. The instance tokens are encrypted at rest in the DB,
       # but a leaked .env or test fixture would still be caught here.
+      # The gitleaks GitHub Action now requires a paid license key for
+      # organizations, so run the pinned upstream binary directly
+      # (checksum-verified) instead of adding a license secret.
       - name: gitleaks
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: v8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}"
+          curl -sSfL -o /tmp/gitleaks.tar.gz "$base/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz"
+          curl -sSfL -o /tmp/checksums.txt "$base/gitleaks_${GITLEAKS_VERSION#v}_checksums.txt"
+          grep "gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" /tmp/checksums.txt > /tmp/gitleaks.sha256
+          (cd /tmp && sha256sum -c gitleaks.sha256)
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --log-opts="--all" --verbose

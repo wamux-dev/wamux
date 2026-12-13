@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 // publishChannels caps the channels kept open for reuse. Opening one per event cost

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	"github.com/wamux-dev/wamux/pkg/poll/model"
 	"github.com/google/uuid"
 	waProto "github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/types"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/poll/model"
 )
 
 // PollService define a interface para gerenciamento de votos de enquetes

@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	whatsmeow_types "github.com/polymorfa/hypermeow/types"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 )
 
 type Values struct {

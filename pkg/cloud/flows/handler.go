@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
-	"github.com/gin-gonic/gin"
 )
 
 // Handler exposes the Flows HTTP surface. Routes are registered only when

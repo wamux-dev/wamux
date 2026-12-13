@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/polymorfa/hypermeow/types"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 type lastMessageRepo struct {

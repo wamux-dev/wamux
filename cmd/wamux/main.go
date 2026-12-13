@@ -18,16 +18,17 @@ import (
 	"syscall"
 	"time"
 
-	applog "github.com/wamux-dev/wamux/pkg/applog"
-	"github.com/wamux-dev/wamux/pkg/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"github.com/polymorfa/hypermeow"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/audit"
 	"gorm.io/gorm"
 	_ "modernc.org/sqlite"
 
 	"net/http/pprof"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
@@ -94,7 +95,6 @@ import (
 	user_handler "github.com/wamux-dev/wamux/pkg/user/handler"
 	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 var devMode = flag.Bool("dev", false, "Enable development mode")

@@ -7,9 +7,6 @@ import (
 	"testing"
 	"time"
 
-	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
-	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
-	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/polymorfa/libsignal-protocol-go/groups"
@@ -22,6 +19,9 @@ import (
 	sigstore "github.com/polymorfa/libsignal-protocol-go/state/store"
 	"github.com/polymorfa/libsignal-protocol-go/tests"
 	"github.com/polymorfa/libsignal-protocol-go/util/keyhelper"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 	"google.golang.org/protobuf/proto"
 )
 

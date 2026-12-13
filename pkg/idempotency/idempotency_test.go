@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
-	"github.com/gin-gonic/gin"
 )
 
 type memStore struct {

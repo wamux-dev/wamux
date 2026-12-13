@@ -3,8 +3,8 @@ package typebot_repository
 import (
 	"time"
 
-	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
 	"github.com/patrickmn/go-cache"
+	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
 	"gorm.io/gorm"
 )
 

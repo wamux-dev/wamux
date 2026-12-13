@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/segmentio/kafka-go"
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
-	"github.com/segmentio/kafka-go"
 )
 
 type fakeWriter struct {

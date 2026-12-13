@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // serve runs a handler as the tenant "own" against path id. The service is nil on

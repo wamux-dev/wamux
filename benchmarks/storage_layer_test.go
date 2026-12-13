@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	message_model "github.com/wamux-dev/wamux/pkg/message/model"
-	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/google/uuid"
 	_ "github.com/lib/pq"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"

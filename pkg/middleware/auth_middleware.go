@@ -4,9 +4,9 @@ import (
 	"crypto/subtle"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
-	"github.com/gin-gonic/gin"
 )
 
 type Middleware interface {

@@ -7,14 +7,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	websocket_producer "github.com/wamux-dev/wamux/pkg/events/websocket"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/polymorfa/hypermeow/types"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"github.com/wamux-dev/wamux/pkg/ownership"
 	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
-	"github.com/google/uuid"
-	"github.com/polymorfa/hypermeow/types"
 )
 
 // fakeStore mirrors the GormStore claim semantics in memory.

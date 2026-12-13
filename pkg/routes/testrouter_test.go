@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/gin-gonic/gin"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
@@ -19,7 +20,6 @@ import (
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
 	user_handler "github.com/wamux-dev/wamux/pkg/user/handler"
-	"github.com/gin-gonic/gin"
 )
 
 // The no-op handlers below satisfy their interfaces by embedding the interface

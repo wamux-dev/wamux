@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
-	"github.com/gin-gonic/gin"
 )
 
 // Keep docmodels referenced for swag's source parser.

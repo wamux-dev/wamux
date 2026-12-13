@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	config "github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
-	"github.com/gin-gonic/gin"
 )
 
 // stubInstanceService resolves exactly one token, so the auth middleware can be

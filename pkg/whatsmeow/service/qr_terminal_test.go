@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wamux-dev/wamux/pkg/config"
-	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/polymorfa/hypermeow/types/events"
 	"github.com/skip2/go-qrcode"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 // A pairing code is about this long.

@@ -103,6 +103,11 @@ describe('Instance settings sections', () => {
 
   it('lists the sections and marks only the form that changed', async () => {
     await render();
+    // The page loads async (instance query); under CI load a single act
+    // flush may leave it in the skeleton state. Wait for the sections.
+    await vi.waitFor(() => {
+      expect(document.querySelector('button[data-section="connection"]')).toBeTruthy();
+    });
 
     for (const id of ['connection', 'webhooks', 'events', 'proxy', 'behavior', 'danger']) {
       expect(section(id)?.textContent).toBeTruthy();
@@ -143,6 +148,9 @@ describe('Instance settings sections', () => {
       .spyOn(instancesApi, 'connectInstance')
       .mockResolvedValue({ jid: '', webhookUrl: '', eventString: '' });
     await render();
+    await vi.waitFor(() => {
+      expect(document.querySelector<HTMLSelectElement>('#kafkaEnable')).toBeTruthy();
+    });
 
     const kafka = document.querySelector<HTMLSelectElement>('#kafkaEnable');
     expect(kafka?.value).toBe('enabled');
