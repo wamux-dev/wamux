@@ -542,7 +542,9 @@ func (u *userService) GetAvatar(ctx context.Context, data *GetAvatarStruct, inst
 
 	if pic, hit, missing := avatarcache.Get(instance.Id, jid, data.Preview); hit {
 		if missing {
-			return nil, errors.New("no profile picture found")
+			// No picture is a normal outcome, not an error: the API
+			// returns data:null and clients render their fallback glyph.
+			return nil, nil
 		}
 		u.loggerWrapper.GetLogger(instance.Id).LogDebug("[%s] avatar cache hit for %s", instance.Id, jid.String())
 		return pic, nil
@@ -558,6 +560,12 @@ func (u *userService) GetAvatar(ctx context.Context, data *GetAvatarStruct, inst
 		u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Requesting avatar for JID: %s, Preview: %v", instance.Id, jid, data.Preview)
 		pic, err := u.fetchProfilePicture(ctx, client, jid, data.Preview, avatarRequestTimeout)
 		if err != nil {
+			// Not-set and hidden pictures are stable outcomes, not
+			// transient failures: cache the miss like a nil picture.
+			if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) {
+				avatarcache.SetMiss(instance.Id, jid, data.Preview)
+				return nil, nil
+			}
 			// Do not cache a transient failure as "no picture".
 			return nil, err
 		}
@@ -574,7 +582,7 @@ func (u *userService) GetAvatar(ctx context.Context, data *GetAvatarStruct, inst
 	}
 	pic, ok := value.(*types.ProfilePictureInfo)
 	if !ok || pic == nil {
-		return nil, errors.New("no profile picture found")
+		return nil, nil
 	}
 	u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Got avatar %s", instance.Id, pic.URL)
 	return pic, nil

@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Group avatars now show in the manager, and missing pictures are not
+  errors.** `ChatAvatar` never fetched group pictures (a wrong assumption
+  that the avatar endpoint cannot resolve group JIDs — it can), so groups
+  always showed the generic glyph. Groups now fetch through the same
+  endpoint (channels still show the glyph: newsletter avatars time out
+  there). The backend avatar service also maps not-set/hidden pictures
+  to `200 data:null` with a cached miss instead of propagating WhatsApp's
+  error text as a 500. Avatar rate-limit defaults raised (120/min, burst
+  20 — sized for a chat-list load) and the UI retries rate-limited
+  avatars with jittered backoff instead of caching the failure for the
+  session (transient 429s may still appear in DevTools on a cold load).
 - **Browser media-bridge clients can authenticate; outgoing calls survive
   sibling dismissals.** The `/call/media` WebSocket sat behind the
   header-auth group, so ticket-authenticated browser clients got a 401

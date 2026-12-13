@@ -515,8 +515,10 @@ func Load() *Config {
 	default:
 		metricsAuth = "admin"
 	}
-	avatarRate := envInt(config_env.AVATAR_RATE_LIMIT_PER_MINUTE, 30)
-	avatarBurst := envInt(config_env.AVATAR_RATE_LIMIT_BURST, 5)
+	// Defaults sized for a manager chat-list load (dozens of avatars):
+	// 30/min exhausted on the first paint and the UI cached the failures.
+	avatarRate := envInt(config_env.AVATAR_RATE_LIMIT_PER_MINUTE, 120)
+	avatarBurst := envInt(config_env.AVATAR_RATE_LIMIT_BURST, 20)
 	pprofEnabled := config_env.Bool(config_env.PPROF_ENABLED, false)
 
 	rerequestFromPhone := config_env.Bool(config_env.REREQUEST_FROM_PHONE, false)
