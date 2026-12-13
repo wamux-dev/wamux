@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+
 	"github.com/felipeestevanatto/wamux/pkg/channel"
 	json "github.com/felipeestevanatto/wamux/pkg/jsonx"
 	"github.com/felipeestevanatto/wamux/pkg/killswitch"

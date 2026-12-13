@@ -33,6 +33,17 @@ func (mycli *MyClient) firstDelivery(evt *events.Message) bool {
 	if mycli.processedMessages == nil {
 		return true
 	}
+	// Sender-key-distribution-only previews must not consume the dedupe
+	// slot: on hypermeow a group stanza first dispatches the SKDM as a
+	// Message (key not yet installed for the skmsg sibling), then retries
+	// and dispatches the real content under the same id. Recording the
+	// preview would drop the real message as a "repeat" — this lost every
+	// inbound group message peer-to-peer (found live; phones received
+	// them, history did not). The ignore-type return in processEvent
+	// drops previews before webhook/persist regardless.
+	if utils.GetMessageType(evt.Message) == "ignore" {
+		return true
+	}
 	chat := CanonicalChatJID(context.Background(), mycli.WAClient, evt.Info.Chat)
 	key := fmt.Sprintf("%s_%s_%t_%s", mycli.userID, evt.Info.ID, evt.Info.IsFromMe, chat)
 	return mycli.processedMessages.Add(key, true, seenMessageTTL) == nil

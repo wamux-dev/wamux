@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	cache "github.com/patrickmn/go-cache"
 	"github.com/polymorfa/hypermeow/proto/waCommon"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waHistorySync"
@@ -373,5 +374,30 @@ func TestBackfillMovesLIDsWithAKnownPhone(t *testing.T) {
 	broken := &lidRepo{jids: []string{"111@lid"}, failOn: "111@lid"}
 	if _, err := backfillLIDMessages(broken, known); err == nil {
 		t.Fatal("expected the failure to be reported")
+	}
+}
+
+func TestFirstDeliveryIgnoresSenderKeyDistributionPreviews(t *testing.T) {
+	cli := &MyClient{processedMessages: cache.New(time.Hour, time.Hour)}
+	chat := types.NewJID("120363000000000000", types.GroupServer)
+	skdm := &events.Message{
+		Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: chat}, ID: "SKDM1"},
+		Message: &waE2E.Message{SenderKeyDistributionMessage: &waE2E.SenderKeyDistributionMessage{}},
+	}
+	if !cli.firstDelivery(skdm) {
+		t.Fatal("SKDM preview must pass firstDelivery without consuming the slot")
+	}
+	if !cli.firstDelivery(skdm) {
+		t.Fatal("SKDM preview must never consume the dedupe slot")
+	}
+	text := &events.Message{
+		Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: chat}, ID: "SKDM1"},
+		Message: &waE2E.Message{Conversation: proto.String("real text")},
+	}
+	if !cli.firstDelivery(text) {
+		t.Fatal("real content after SKDM preview must be first delivery")
+	}
+	if cli.firstDelivery(text) {
+		t.Fatal("repeat of real content must be deduped")
 	}
 }
