@@ -19,6 +19,11 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **Kafka SASL/TLS for managed clusters.** `KAFKA_SASL_MECHANISM`
+  (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `KAFKA_SASL_USERNAME` /
+  `KAFKA_SASL_PASSWORD`, `KAFKA_TLS_ENABLED` and
+  `KAFKA_TLS_INSECURE_SKIP_VERIFY` env vars. Invalid combinations disable
+  the producer loudly instead of silently connecting unauthenticated.
 - **History-sync progress fields on the Baileys channel.** `HistorySync`
   webhook events now carry additive `progress`, `chunkOrder`, `syncType`,
   `isLatest` and storage counters (inserted/skipped/failed) next to the raw

@@ -460,6 +460,18 @@ mesmo JSON enviado ao webhook.
 KAFKA_BROKERS=localhost:9092
 ```
 
+Para clusters gerenciados (Confluent, MSK, etc.), autenticação SASL e TLS:
+
+```env
+KAFKA_SASL_MECHANISM=SCRAM-SHA-256   # PLAIN, SCRAM-SHA-256 ou SCRAM-SHA-512
+KAFKA_SASL_USERNAME=...
+KAFKA_SASL_PASSWORD=...
+KAFKA_TLS_ENABLED=true
+```
+
+Mecanismo desconhecido ou sem usuário desabilita o produtor com o motivo
+no log (nunca conecta sem autenticação silenciosamente).
+
 E, por instância, `kafkaEnable: "enabled"` (na criação ou via
 `POST /instance/connect`). Tópicos são criados automaticamente pelo broker;
 a publicação é síncrona com `acks=all`. Diferente do RabbitMQ, o Kafka não

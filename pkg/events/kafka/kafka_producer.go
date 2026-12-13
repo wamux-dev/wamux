@@ -7,6 +7,7 @@ package kafka_producer
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,6 +15,8 @@ import (
 
 	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	"github.com/segmentio/kafka-go"
+	"github.com/segmentio/kafka-go/sasl/plain"
+	"github.com/segmentio/kafka-go/sasl/scram"
 )
 
 var errDisabled = errors.New("kafka disabled: no brokers configured")
@@ -31,10 +34,80 @@ type Producer struct {
 	logger  *logger_wrapper.LoggerManager
 }
 
+// SaslMechanisms accepted by Options.Mechanism (case-insensitive).
+const (
+	MechanismPlain       = "PLAIN"
+	MechanismScramSHA256 = "SCRAM-SHA-256"
+	MechanismScramSHA512 = "SCRAM-SHA-512"
+)
+
+// Options carries the optional security settings for managed Kafka
+// clusters (SASL authentication and/or TLS). The zero value is the plain,
+// unauthenticated local-broker setup.
+type Options struct {
+	// Mechanism is "", PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512.
+	Mechanism string
+	Username  string
+	Password  string
+	// TLS enables TLS to the brokers. Managed clusters require it.
+	TLS bool
+	// TLSSkipVerify skips CA verification (self-signed brokers only).
+	TLSSkipVerify bool
+}
+
+// buildTransport turns Options into a kafka.Transport, or nil for the plain
+// default. An unknown mechanism or missing credentials is an error: silently
+// connecting without auth would fail later with a worse message.
+func buildTransport(opts Options) (*kafka.Transport, error) {
+	transport := &kafka.Transport{}
+	mechanism := strings.ToUpper(strings.TrimSpace(opts.Mechanism))
+	mechanism = strings.ReplaceAll(mechanism, "_", "-")
+	if mechanism != "" {
+		if strings.TrimSpace(opts.Username) == "" {
+			return nil, fmt.Errorf("kafka SASL mechanism %s requires a username", mechanism)
+		}
+		switch mechanism {
+		case MechanismPlain:
+			transport.SASL = plain.Mechanism{Username: opts.Username, Password: opts.Password}
+		case MechanismScramSHA256:
+			m, err := scram.Mechanism(scram.SHA256, opts.Username, opts.Password)
+			if err != nil {
+				return nil, fmt.Errorf("kafka SASL SCRAM-SHA-256: %w", err)
+			}
+			transport.SASL = m
+		case MechanismScramSHA512:
+			m, err := scram.Mechanism(scram.SHA512, opts.Username, opts.Password)
+			if err != nil {
+				return nil, fmt.Errorf("kafka SASL SCRAM-SHA-512: %w", err)
+			}
+			transport.SASL = m
+		default:
+			return nil, fmt.Errorf("unsupported kafka SASL mechanism %q: want PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512", opts.Mechanism)
+		}
+	}
+	if opts.TLS {
+		transport.TLS = &tls.Config{
+			MinVersion:         tls.VersionTLS12,
+			InsecureSkipVerify: opts.TLSSkipVerify, //nolint:gosec // operator opt-in for self-signed brokers
+		}
+	}
+	if transport.SASL == nil && transport.TLS == nil {
+		return nil, nil
+	}
+	return transport, nil
+}
+
 // NewKafkaProducer builds a producer for the comma-separated broker list.
-// An empty list yields a disabled producer whose Produce fails loudly, so a
-// misconfigured deployment is visible in the logs instead of dropping events.
 func NewKafkaProducer(brokers string, logger *logger_wrapper.LoggerManager) *Producer {
+	return NewKafkaProducerWithOptions(brokers, Options{}, logger)
+}
+
+// NewKafkaProducerWithOptions is NewKafkaProducer with SASL/TLS options.
+// Invalid security options yield a disabled producer whose Produce fails
+// loudly (same as an empty broker list), with the reason logged — a
+// misconfigured deployment stays visible instead of dropping events or
+// silently downgrading to an unauthenticated connection.
+func NewKafkaProducerWithOptions(brokers string, opts Options, logger *logger_wrapper.LoggerManager) *Producer {
 	var list []string
 	for _, b := range strings.Split(brokers, ",") {
 		if b = strings.TrimSpace(b); b != "" {
@@ -42,13 +115,22 @@ func NewKafkaProducer(brokers string, logger *logger_wrapper.LoggerManager) *Pro
 		}
 	}
 	p := &Producer{brokers: list, logger: logger}
-	if len(list) > 0 {
-		p.writer = &kafka.Writer{
-			Addr:         kafka.TCP(list...),
-			Balancer:     &kafka.Hash{},
-			RequiredAcks: kafka.RequireAll,
-			Async:        false,
+	if len(list) == 0 {
+		return p
+	}
+	transport, err := buildTransport(opts)
+	if err != nil {
+		if logger != nil {
+			logger.GetLogger("kafka").LogError("Kafka producer disabled: %v", err)
 		}
+		return p
+	}
+	p.writer = &kafka.Writer{
+		Addr:         kafka.TCP(list...),
+		Balancer:     &kafka.Hash{},
+		RequiredAcks: kafka.RequireAll,
+		Async:        false,
+		Transport:    transport,
 	}
 	return p
 }

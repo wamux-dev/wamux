@@ -54,7 +54,16 @@ const (
 	// KAFKA_BROKERS is the comma-separated Kafka broker list for the
 	// per-instance Kafka event transport (kafkaEnable). Empty disables it.
 	KAFKA_BROKERS = "KAFKA_BROKERS"
-	WEBHOOK_URL   = "WEBHOOK_URL"
+	// KAFKA_SASL_MECHANISM / _USERNAME / _PASSWORD authenticate to managed
+	// Kafka clusters: PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512.
+	KAFKA_SASL_MECHANISM = "KAFKA_SASL_MECHANISM"
+	KAFKA_SASL_USERNAME  = "KAFKA_SASL_USERNAME"
+	KAFKA_SASL_PASSWORD  = "KAFKA_SASL_PASSWORD"
+	// KAFKA_TLS_ENABLED turns TLS on for broker connections;
+	// KAFKA_TLS_INSECURE_SKIP_VERIFY skips CA verification (self-signed only).
+	KAFKA_TLS_ENABLED              = "KAFKA_TLS_ENABLED"
+	KAFKA_TLS_INSECURE_SKIP_VERIFY = "KAFKA_TLS_INSECURE_SKIP_VERIFY"
+	WEBHOOK_URL                    = "WEBHOOK_URL"
 	// WEBHOOK_HMAC_KEY is a process-global webhook signing key. It is used for
 	// instances that have no per-instance key configured.
 	WEBHOOK_HMAC_KEY = "WEBHOOK_HMAC_KEY"

@@ -62,10 +62,16 @@ type Config struct {
 	AmqpGlobalEvents     []string
 	AmqpSpecificEvents   []string
 	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
-	KafkaBrokers      string
-	NatsUrl           string
-	NatsGlobalEnabled bool
-	NatsGlobalEvents  []string
+	KafkaBrokers string
+	// Kafka SASL/TLS for managed clusters (KAFKA_SASL_*, KAFKA_TLS_*).
+	KafkaSaslMechanism         string
+	KafkaSaslUsername          string
+	KafkaSaslPassword          string
+	KafkaTLSEnabled            bool
+	KafkaTLSInsecureSkipVerify bool
+	NatsUrl                    string
+	NatsGlobalEnabled          bool
+	NatsGlobalEvents           []string
 	// NatsJetStream publishes through NATS_STREAM instead of core NATS. The
 	// stream must already exist; a missing stream falls back to core NATS.
 	NatsJetStream     bool
@@ -838,6 +844,11 @@ func Load() *Config {
 		AmqpGlobalEvents:            amqpGlobalEvents,
 		AmqpSpecificEvents:          amqpSpecificEvents,
 		KafkaBrokers:                strings.TrimSpace(os.Getenv(config_env.KAFKA_BROKERS)),
+		KafkaSaslMechanism:          strings.TrimSpace(os.Getenv(config_env.KAFKA_SASL_MECHANISM)),
+		KafkaSaslUsername:           strings.TrimSpace(os.Getenv(config_env.KAFKA_SASL_USERNAME)),
+		KafkaSaslPassword:           os.Getenv(config_env.KAFKA_SASL_PASSWORD),
+		KafkaTLSEnabled:             config_env.Bool(config_env.KAFKA_TLS_ENABLED, false),
+		KafkaTLSInsecureSkipVerify:  config_env.Bool(config_env.KAFKA_TLS_INSECURE_SKIP_VERIFY, false),
 		NatsUrl:                     natsUrl,
 		NatsGlobalEnabled:           natsGlobalEnabled,
 		NatsGlobalEvents:            natsGlobalEvents,

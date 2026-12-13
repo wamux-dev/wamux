@@ -122,6 +122,10 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 |----------|-----------|
 | `AMQP_URL` | URL de conexão RabbitMQ |
 | `KAFKA_BROKERS` | _(vazio)_ | Lista separada por vírgulas | Brokers Kafka para o transporte de eventos por instância (`kafkaEnable`); vazio desabilita |
+| `KAFKA_SASL_MECHANISM` | _(vazio)_ | `PLAIN`, `SCRAM-SHA-256` ou `SCRAM-SHA-512` | Autenticação SASL para clusters Kafka gerenciados |
+| `KAFKA_SASL_USERNAME` / `KAFKA_SASL_PASSWORD` | _(vazio)_ | — | Credenciais SASL (obrigatórias com o mecanismo) |
+| `KAFKA_TLS_ENABLED` | `false` | bool | TLS nas conexões com os brokers |
+| `KAFKA_TLS_INSECURE_SKIP_VERIFY` | `false` | bool | Pular a verificação de CA dos brokers (apenas brokers autoassinados) |
 | `AMQP_GLOBAL_ENABLED` | Habilitar filas globais |
 | `AMQP_GLOBAL_EVENTS` | Eventos a publicar (separados por vírgula) |
 | `AMQP_SPECIFIC_EVENTS` | Eventos específicos por instância |

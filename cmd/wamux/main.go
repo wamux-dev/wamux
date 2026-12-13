@@ -168,7 +168,13 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	var kafkaProducer producer_interfaces.Producer
 	if config.KafkaBrokers != "" {
 		applog.Logger.LogInfo("Kafka enabled")
-		kafkaProducer = kafka_producer.NewKafkaProducer(config.KafkaBrokers, loggerWrapper)
+		kafkaProducer = kafka_producer.NewKafkaProducerWithOptions(config.KafkaBrokers, kafka_producer.Options{
+			Mechanism:     config.KafkaSaslMechanism,
+			Username:      config.KafkaSaslUsername,
+			Password:      config.KafkaSaslPassword,
+			TLS:           config.KafkaTLSEnabled,
+			TLSSkipVerify: config.KafkaTLSInsecureSkipVerify,
+		}, loggerWrapper)
 	} else {
 		kafkaProducer = kafka_producer.NewKafkaProducer("", loggerWrapper)
 	}

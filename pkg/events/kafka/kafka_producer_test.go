@@ -63,6 +63,40 @@ func TestProducePropagatesWriterError(t *testing.T) {
 	}
 }
 
+func TestBuildTransport(t *testing.T) {
+	if tr, err := buildTransport(Options{}); err != nil || tr != nil {
+		t.Fatalf("empty options: tr=%v err=%v, want nil transport", tr, err)
+	}
+	if tr, err := buildTransport(Options{Mechanism: "SCRAM-SHA-256", Username: "u", Password: "p", TLS: true}); err != nil || tr == nil || tr.SASL == nil || tr.TLS == nil {
+		t.Fatalf("scram+tls: tr=%v err=%v", tr, err)
+	} else if tr.SASL.Name() != "SCRAM-SHA-256" {
+		t.Fatalf("sasl mechanism = %q", tr.SASL.Name())
+	}
+	if tr, err := buildTransport(Options{Mechanism: "plain", Username: "u"}); err != nil || tr == nil || tr.SASL.Name() != "PLAIN" {
+		t.Fatalf("plain: tr=%v err=%v", tr, err)
+	}
+	if tr, err := buildTransport(Options{Mechanism: "SCRAM_SHA_512", Username: "u", Password: "p"}); err != nil || tr == nil || tr.SASL.Name() != "SCRAM-SHA-512" {
+		t.Fatalf("underscore scram-512: tr=%v err=%v", tr, err)
+	}
+	if _, err := buildTransport(Options{Mechanism: "OAUTHBEARER", Username: "u"}); err == nil {
+		t.Fatal("unknown mechanism must error, not silently downgrade")
+	}
+	if _, err := buildTransport(Options{Mechanism: "PLAIN"}); err == nil {
+		t.Fatal("mechanism without username must error")
+	}
+}
+
+func TestProducerWithInvalidOptionsIsDisabledLoudly(t *testing.T) {
+	p := NewKafkaProducerWithOptions("localhost:9092", Options{Mechanism: "BOGUS", Username: "u"}, testLogger())
+	if err := p.Produce("t", []byte("x"), "enabled", "u"); !errors.Is(err, errDisabled) {
+		t.Fatalf("err = %v, want errDisabled", err)
+	}
+	p = NewKafkaProducerWithOptions("localhost:9092", Options{Mechanism: "SCRAM-SHA-256", Username: "u", Password: "p", TLS: true}, testLogger())
+	if p.writer == nil {
+		t.Fatal("valid SASL/TLS options must build a writer")
+	}
+}
+
 func TestCreateGlobalQueuesIsNoOp(t *testing.T) {
 	if err := NewKafkaProducer("", testLogger()).CreateGlobalQueues(); err != nil {
 		t.Fatal(err)
