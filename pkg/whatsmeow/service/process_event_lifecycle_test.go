@@ -597,6 +597,27 @@ func TestPassThroughEvents(t *testing.T) {
 	}
 }
 
+func TestHistorySyncProgressFields(t *testing.T) {
+	h := newEventHarness(t)
+	got := h.one(t, &events.HistorySync{Data: &waHistorySync.HistorySync{
+		SyncType:   waHistorySync.HistorySync_FULL.Enum(),
+		ChunkOrder: proto.Uint32(3),
+		Progress:   proto.Uint32(100),
+		Conversations: []*waHistorySync.Conversation{{
+			ID: proto.String(testContact),
+		}},
+	}})
+	wantField(t, got, "HistorySync", "event")
+	wantField(t, got, float64(100), "progress")
+	wantField(t, got, float64(3), "chunkOrder")
+	wantField(t, got, "FULL", "syncType")
+	wantField(t, got, true, "isLatest")
+	wantField(t, got, float64(1), "conversations")
+	if _, hasData := got["data"]; !hasData {
+		t.Fatal("raw payload under data must be kept (additive contract)")
+	}
+}
+
 func TestEventsWithNoWebhook(t *testing.T) {
 	cases := map[string]interface{}{
 		"AppState":               &events.AppState{},

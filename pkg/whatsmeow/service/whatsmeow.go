@@ -3468,8 +3468,27 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		postMap["event"] = "HistorySync"
 
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] History sync received: %s, %d conversations", mycli.userID, evt.Data.GetSyncType(), len(evt.Data.GetConversations()))
+		// Additive progress summary (mirrors the Cloud channel's chunk
+		// event): subscribers can track an import without parsing the raw
+		// HistorySync payload under "data".
+		progress := evt.Data.GetProgress()
+		postMap["progress"] = progress
+		postMap["chunkOrder"] = evt.Data.GetChunkOrder()
+		postMap["syncType"] = evt.Data.GetSyncType().String()
+		postMap["isLatest"] = progress >= 100
+		postMap["conversations"] = len(evt.Data.GetConversations())
 		if mycli.config.DatabaseSaveMessages && mycli.config.DatabaseSaveHistorySync {
-			mycli.storeHistorySync(evt.Data)
+			report, skipped := mycli.storeHistorySync(evt.Data)
+			postMap["messages"] = report.Total
+			postMap["stored"] = report.Inserted
+			postMap["skippedExisting"] = report.SkippedExisting
+			postMap["duplicates"] = report.Duplicates
+			postMap["failed"] = report.Failed
+			postMap["skippedNoContent"] = skipped.NoContent
+			postMap["skippedParse"] = skipped.Parse
+			postMap["skippedOld"] = skipped.Old
+			postMap["skippedAlbum"] = skipped.Album
+			postMap["skippedInvalidChat"] = skipped.InvalidChat
 		}
 	case *events.AppState:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] App state event received: %s", mycli.userID, appStateName(evt))

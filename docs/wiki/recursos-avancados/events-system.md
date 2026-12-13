@@ -668,7 +668,7 @@ O WaMux usa dois níveis de classificação de eventos:
 | `READ_RECEIPT` | `Receipt` |
 | `PRESENCE` | `Presence` |
 | `CHAT_PRESENCE` | `ChatPresence`, `Archive` |
-| `HISTORY_SYNC` | `HistorySync` |
+| `HISTORY_SYNC` | `HistorySync` (com campos de progresso `progress`, `chunkOrder`, `syncType`, `isLatest` e contadores de armazenamento ao lado do payload bruto em `data`) |
 | `GROUP` | `GroupInfo`, `JoinedGroup`; também `Message`, `SendMessage` e `Receipt` de grupos |
 | `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave`, `NewsletterLiveUpdate`, `NewsletterMuteChange`; também `Message`, `SendMessage` e `Receipt` de canais |
 | `CALL` | `CallOffer`, `CallAccept`, `CallTerminate`, `CallOfferNotice`, `CallRelayLatency` |

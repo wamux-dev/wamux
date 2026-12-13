@@ -127,21 +127,25 @@ func ForgetSentMessage(client *whatsmeow.Client, id types.MessageID, chats ...ty
 
 // storeHistorySync writes the messages of a history batch to the history. Media is
 // not fetched: the row keeps the name, size and preview, as WhatsApp sent them.
-func (mycli *MyClient) storeHistorySync(data *waHistorySync.HistorySync) {
+// It returns the insert report and skip stats so the caller can surface
+// progress fields on the HistorySync event (additive alongside the raw data).
+func (mycli *MyClient) storeHistorySync(data *waHistorySync.HistorySync) (message_repository.HistoryInsertReport, historySkipStats) {
 	mycli.storeHistoryChatStates(data)
 	rows, skipped := mycli.historyRows(data)
 	if len(rows) == 0 {
-		mycli.logHistoryBatch(data, skipped, message_repository.HistoryInsertReport{})
-		return
+		report := message_repository.HistoryInsertReport{}
+		mycli.logHistoryBatch(data, skipped, report)
+		return report, skipped
 	}
 	report, err := mycli.messageRepository.InsertHistoryMessages(rows)
 	if err != nil {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to store history sync: %v", mycli.userID, err)
 		mycli.logHistoryBatch(data, skipped, report)
-		return
+		return report, skipped
 	}
 	mycli.logHistoryBatch(data, skipped, report)
 	mycli.markHistoryRead(rows)
+	return report, skipped
 }
 
 // logHistoryBatch emits counts only: never message content or JIDs. It is the one

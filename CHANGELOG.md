@@ -19,6 +19,11 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **History-sync progress fields on the Baileys channel.** `HistorySync`
+  webhook events now carry additive `progress`, `chunkOrder`, `syncType`,
+  `isLatest` and storage counters (inserted/skipped/failed) next to the raw
+  payload, mirroring the Cloud channel's chunk event — subscribers no
+  longer parse the whole proto to track an import.
 - **Auto-mentions from `@number` tokens in group sends.** `@<digits>`
   already typed in the text/caption now resolve to that participant's
   mention JID automatically (best-effort: a failed group lookup logs and
