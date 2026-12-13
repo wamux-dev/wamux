@@ -1,0 +1,296 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Alert, AlertTitle, Button, Input } from '@/components/ui';
+import useAuth from '@/hooks/useAuth';
+import useCallAudio from '@/hooks/useCallAudio';
+import useInstances from '@/hooks/useInstances';
+import { useI18n } from '@/i18n/I18nContext';
+import * as callsApi from '@/services/api/calls';
+import type { CallInfo } from '@/services/api/calls';
+import { cn } from '@/utils/cn';
+import '@/i18n/namespaces/calls';
+
+const POLL_MS = 2000;
+const KNOWN_STATES = new Set(['calling', 'ringing', 'connecting', 'active', 'ended']);
+
+/** Phone-number JIDs read as the bare number; LID/group JIDs show as-is. */
+function peerLabel(peer: string): string {
+  const at = peer.indexOf('@');
+  if (at > 0 && peer.slice(at) === '@s.whatsapp.net') {
+    return peer.slice(0, at).split(':')[0].replace(/^\+/, '');
+  }
+  return peer;
+}
+
+function startedLabel(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString();
+}
+
+function Calls() {
+  const { t } = useI18n();
+  const { apiUrl } = useAuth();
+  const { instances } = useInstances();
+  const [searchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const audio = useCallAudio(apiUrl);
+
+  const connected = useMemo(() => instances.filter((i) => i.connected), [instances]);
+  const requestedId = searchParams.get('instance') || '';
+  const requested = instances.find((i) => i.id === requestedId);
+  const [pickedId, setPickedId] = useState('');
+  const instanceId = pickedId && instances.some((i) => i.id === pickedId && i.connected)
+    ? pickedId
+    : requested?.connected
+      ? requestedId
+      : (connected[0]?.id ?? '');
+  const instance = instances.find((i) => i.id === instanceId);
+  const token = instance?.apikey ?? '';
+
+  const [number, setNumber] = useState('');
+  const [video, setVideo] = useState(false);
+
+  const callsQuery = useQuery<CallInfo[]>({
+    queryKey: ['calls', instanceId],
+    queryFn: () => callsApi.listActiveCalls(token),
+    enabled: Boolean(token),
+    refetchInterval: POLL_MS,
+  });
+  const calls = useMemo(() => callsQuery.data ?? [], [callsQuery.data]);
+
+  // If the joined call disappears (peer hung up), drop the audio bridge.
+  useEffect(() => {
+    if (audio.callId && callsQuery.isSuccess && !calls.some((c) => c.callId === audio.callId)) {
+      audio.leave();
+    }
+  }, [audio, calls, callsQuery.isSuccess]);
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ['calls', instanceId] });
+
+  const onError = (err: unknown) => {
+    toast.error(err instanceof Error ? err.message : t('common.error'));
+  };
+
+  const startMutation = useMutation({
+    mutationFn: () => callsApi.startCall(token, number.trim(), video),
+    onSuccess: () => {
+      setNumber('');
+      void invalidate();
+    },
+    onError,
+  });
+  const acceptMutation = useMutation({
+    mutationFn: (callId: string) => callsApi.acceptCall(token, callId),
+    onSuccess: async (_info, callId) => {
+      void invalidate();
+      await audio.join(token, callId);
+    },
+    onError,
+  });
+  const endMutation = useMutation({
+    mutationFn: (callId: string) => callsApi.endCall(token, callId),
+    onSuccess: (_v, callId) => {
+      if (audio.callId === callId) audio.leave();
+      void invalidate();
+    },
+    onError,
+  });
+  const rejectMutation = useMutation({
+    mutationFn: (call: CallInfo) => callsApi.rejectCall(token, call.peer, call.callId),
+    onSuccess: () => void invalidate(),
+    onError,
+  });
+
+  const submitStart = (e: FormEvent) => {
+    e.preventDefault();
+    if (!token || !number.trim()) return;
+    startMutation.mutate();
+  };
+
+  const stateLabel = (state: string) =>
+    KNOWN_STATES.has(state) ? t(`calls.state.${state}`) : state;
+
+  return (
+    <div className="space-y-4 p-4 sm:p-6">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold text-foreground">{t('calls.title')}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t('calls.subtitle')}</p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="calls-instance" className="text-sm text-muted-foreground">
+          {t('calls.instance')}
+        </label>
+        <select
+          id="calls-instance"
+          value={instanceId}
+          onChange={(e) => setPickedId(e.target.value)}
+          className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+        >
+          {connected.length === 0 && <option value="">{t('calls.noInstance')}</option>}
+          {connected.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.instanceName}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <form
+        onSubmit={submitStart}
+        className="flex flex-wrap items-end gap-2 rounded-xl border border-sidebar-border bg-sidebar p-3"
+      >
+        <div className="min-w-48 flex-1 sm:max-w-xs">
+          <label htmlFor="calls-number" className="mb-1 block text-xs text-muted-foreground">
+            {t('calls.number')}
+          </label>
+          <Input
+            id="calls-number"
+            inputMode="tel"
+            value={number}
+            onChange={(e) => setNumber(e.target.value)}
+            placeholder="5511999999999"
+          />
+        </div>
+        <label className="flex h-9 items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={video} onChange={(e) => setVideo(e.target.checked)} />
+          <Video className="h-4 w-4" />
+          {t('calls.video')}
+        </label>
+        <Button type="submit" disabled={!token || !number.trim() || startMutation.isPending} className="gap-1.5">
+          <Phone className="h-4 w-4" />
+          {t('calls.start')}
+        </Button>
+      </form>
+
+      {audio.state === 'error' && (
+        <Alert>
+          <AlertTitle>{t('calls.audioError')}</AlertTitle>
+        </Alert>
+      )}
+
+      <section aria-label={t('calls.activeTitle')} className="space-y-2">
+        <h2 className="text-base font-semibold text-foreground">{t('calls.activeTitle')}</h2>
+        {calls.length === 0 ? (
+          <p className="rounded-xl border border-sidebar-border bg-sidebar p-8 text-center text-sm text-muted-foreground">
+            {t('calls.empty')}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {calls.map((call) => {
+              const joined = audio.callId === call.callId;
+              const ringing = call.incoming && call.state === 'ringing';
+              return (
+                <li
+                  key={call.callId}
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{peerLabel(call.peer)}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 font-medium',
+                          call.state === 'active'
+                            ? 'bg-green-500/10 text-green-600 dark:text-green-400'
+                            : call.state === 'ringing'
+                              ? 'bg-yellow-500/10 text-yellow-700 dark:text-yellow-400'
+                              : 'bg-muted text-muted-foreground'
+                        )}
+                      >
+                        {stateLabel(call.state)}
+                      </span>
+                      <span>{call.incoming ? t('calls.incoming') : t('calls.outgoing')}</span>
+                      <span>{call.video ? t('calls.videoCall') : t('calls.audioCall')}</span>
+                      <span>{startedLabel(call.startedAt)}</span>
+                      {joined && audio.state === 'live' && (
+                        <span className="text-green-600 dark:text-green-400">{t('calls.audioLive')}</span>
+                      )}
+                    </p>
+                    {joined && call.video && (
+                      <p className="mt-1 text-xs text-muted-foreground">{t('calls.videoNotShown')}</p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ringing && (
+                      <>
+                        <Button
+                          size="sm"
+                          className="gap-1.5"
+                          disabled={acceptMutation.isPending}
+                          onClick={() => acceptMutation.mutate(call.callId)}
+                        >
+                          <PhoneIncoming className="h-4 w-4" />
+                          {t('calls.answer')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          disabled={rejectMutation.isPending}
+                          onClick={() => rejectMutation.mutate(call)}
+                        >
+                          <PhoneOff className="h-4 w-4" />
+                          {t('calls.reject')}
+                        </Button>
+                      </>
+                    )}
+                    {!ringing && !joined && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5"
+                        disabled={audio.state === 'connecting'}
+                        onClick={() => void audio.join(token, call.callId)}
+                      >
+                        <Mic className="h-4 w-4" />
+                        {t('calls.joinAudio')}
+                      </Button>
+                    )}
+                    {joined && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          onClick={audio.toggleMute}
+                          aria-pressed={audio.muted}
+                        >
+                          {audio.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                          {audio.muted ? t('calls.unmute') : t('calls.mute')}
+                        </Button>
+                        <Button size="sm" variant="outline" className="gap-1.5" onClick={audio.leave}>
+                          {t('calls.leaveAudio')}
+                        </Button>
+                      </>
+                    )}
+                    {!ringing && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5 text-destructive"
+                        disabled={endMutation.isPending}
+                        onClick={() => endMutation.mutate(call.callId)}
+                      >
+                        <PhoneOff className="h-4 w-4" />
+                        {t('calls.end')}
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default Calls;

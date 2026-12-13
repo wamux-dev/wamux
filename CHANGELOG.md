@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Browser media-bridge clients can authenticate; outgoing calls survive
+  sibling dismissals.** The `/call/media` WebSocket sat behind the
+  header-auth group, so ticket-authenticated browser clients got a 401
+  before the handler's ticket logic ran — ticketed media requests now
+  pass through to the handler's own auth. The vendored meowcaller's
+  dismissal guard also honors peer acceptance on outgoing calls (they
+  stay in the Calling phase until first RTP), so the echo of our own
+  sibling dismissal no longer tears down a just-answered outgoing call.
 - **Typing indicators (`composing`) now reach recipients in LID-addressed
   chats.** `POST /message/presence` sends the raw chatstate node, which
   WhatsApp routes in the conversation's addressing mode: addressed to the
@@ -17,6 +25,12 @@
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Manager calls panel.** New Calls page lists an instance's active calls
+  (2s polling), starts outgoing voice/video calls, and answers/rejects/ends
+  them. "Join audio" opens the media bridge in the browser — microphone
+  captured and resampled to 16 kHz PCM, peer audio played back (video
+  frames are not rendered in the browser). Attaching the bridge to a
+  ringing call answers it, as with the API.
 - **`POST /send/contact` can send several contact cards at once.** The
   optional `contacts` array (`[{fullName, phone, organization}]`, plus an
   optional `displayName` title) sends a `ContactsArrayMessage` when it has

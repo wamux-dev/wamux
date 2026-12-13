@@ -55,6 +55,30 @@ func TestGetMediaRelayEndpointPrefersFNAForBothDirections(t *testing.T) {
 	}
 }
 
+// Outgoing calls stay in Calling until first RTP (no Calling->Connecting
+// transition), so the guard must also honor peer acceptance — the echo of
+// our own sibling dismissal otherwise tears the call down right after the
+// peer answers (found live instance->phone).
+func TestOutgoingDismissalIgnoredAfterPeerAccepts(t *testing.T) {
+	eng, call := testEngineWithOutgoingCall()
+	call.phase = CallPhaseCalling
+	call.markPeerAccepted()
+	eng.onTerminate("CID", terminateReasonAcceptedElsewhere)
+	if call.State() == CallPhaseEnded {
+		t.Fatal("dismissal ended an outgoing call the peer already accepted")
+	}
+	if _, ok := eng.calls["CID"]; !ok {
+		t.Fatal("dismissal removed the live outgoing call")
+	}
+
+	eng, call = testEngineWithOutgoingCall()
+	call.phase = CallPhaseCalling
+	eng.onTerminate("CID", terminateReasonAcceptedElsewhere)
+	if call.State() != CallPhaseEnded {
+		t.Fatal("dismissal did not end an outgoing call with no acceptance yet")
+	}
+}
+
 func TestGenuineTerminateStillEndsAcceptedCall(t *testing.T) {
 	for _, reason := range []string{"ended", ""} {
 		eng, call := testEngineWithOutgoingCall()

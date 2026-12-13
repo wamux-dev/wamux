@@ -195,6 +195,18 @@ Aceitar apenas chamadas de áudio:
 
 ---
 
+## Chamadas pelo Manager
+
+A página **Chamadas** do manager lista as chamadas ativas da instância
+selecionada (atualização a cada 2s) e permite iniciar chamadas, atender,
+rejeitar e encerrar. Para chamadas em curso/conectando, **Entrar com áudio**
+abre a ponte de mídia no navegador: o microfone é capturado e reamostrado
+para PCM 16 kHz e o áudio da outra parte toca nos alto-falantes — funciona
+em contexto seguro (HTTPS ou localhost). O vídeo da outra parte não é
+exibido no navegador (apenas áudio); para vídeo, use um cliente da ponte
+WebSocket, como nos exemplos desta página. Anexar a ponte a uma chamada
+tocando também a atende.
+
 ## Limitações e Observações
 
 ### Limitações do WhatsApp

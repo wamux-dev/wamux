@@ -1477,10 +1477,13 @@ func (e *engine) onVideoStanza(v *waBinary.Node) {
 // accept arrives under a different identity form than the offer's rung
 // list (phone-number vs LID), the caller's dismissal can name this device;
 // ending here would tear down the live call (found live instance-to-instance).
-// A device that is still ringing ends as before.
+// A device that is still ringing ends as before. Outgoing calls stay in
+// the Calling phase until first RTP (no Calling->Connecting transition),
+// so peer acceptance is also checked via hasPeerAccepted.
 func (e *engine) onTerminate(callID, reason string) {
 	if reason == terminateReasonAcceptedElsewhere || reason == terminateReasonRejectedElsewhere {
-		if m := e.lookup(callID); m != nil && m.call != nil && m.call.State() >= CallPhaseConnecting && m.call.State() != CallPhaseEnded {
+		if m := e.lookup(callID); m != nil && m.call != nil && m.call.State() != CallPhaseEnded &&
+			(m.call.State() >= CallPhaseConnecting || m.call.hasPeerAccepted()) {
 			e.c.log.Debug().Str("call_id", callID).Str("reason", reason).
 				Msg("ignoring dismissal terminate for another device; this device accepted the call")
 			return

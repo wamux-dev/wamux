@@ -728,6 +728,13 @@ func (c *Call) OnPeerAccept(fn func()) {
 	}
 }
 
+// hasPeerAccepted reports whether the remote peer accepted an outgoing call.
+func (c *Call) hasPeerAccepted() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.peerAccepted
+}
+
 func (c *Call) markPeerAccepted() {
 	c.mu.Lock()
 	c.peerAccepted = true

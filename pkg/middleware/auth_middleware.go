@@ -3,6 +3,7 @@ package auth_middleware
 import (
 	"crypto/subtle"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/wamux-dev/wamux/pkg/config"
@@ -32,6 +33,14 @@ type middleware struct {
 func (m middleware) Auth(ctx *gin.Context) {
 	token := ctx.GetHeader("apikey")
 	if token == "" {
+		// Browser WebSocket clients cannot send headers. The call media
+		// bridge authenticates via ?ticket= in its handler, so let those
+		// requests through without an instance in context; a missing or
+		// invalid ticket is rejected there.
+		if ctx.Query("ticket") != "" && strings.HasPrefix(ctx.Request.URL.Path, "/call/media/") {
+			ctx.Next()
+			return
+		}
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "not authorized"})
 		return
 	}

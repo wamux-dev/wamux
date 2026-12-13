@@ -69,6 +69,29 @@ func TestAuthRejectsMissingAndUnknownToken(t *testing.T) {
 	}
 }
 
+// Browser WebSocket clients cannot send the apikey header; ticketed
+// media-bridge requests pass through Auth (the handler validates the
+// ticket), everything else still needs the header.
+func TestAuthPassesTicketedMediaBridge(t *testing.T) {
+	m := NewMiddleware(&config.Config{}, &fakeInstanceService{err: http.ErrNoLocation})
+
+	serve := func(target string) int {
+		gin.SetMode(gin.TestMode)
+		r := gin.New()
+		r.GET("/call/media/:callId", m.Auth, func(c *gin.Context) { c.Status(http.StatusOK) })
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		return w.Code
+	}
+
+	if code := serve("/call/media/abc?ticket=whatever"); code != http.StatusOK {
+		t.Fatalf("ticketed media bridge: status = %d, want 200", code)
+	}
+	if code := serve("/call/media/abc"); code != http.StatusUnauthorized {
+		t.Fatalf("unticketed media bridge: status = %d, want 401", code)
+	}
+}
+
 func TestAuthSetsInstanceAndContinues(t *testing.T) {
 	inst := &instance_model.Instance{Id: "inst-1", Name: "one"}
 	m := NewMiddleware(&config.Config{}, &fakeInstanceService{instance: inst})

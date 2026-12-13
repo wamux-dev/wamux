@@ -520,6 +520,9 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/accept", r.callHandler.AcceptCall)
 			routes.POST("/end", r.callHandler.EndCall)
 			routes.GET("/active", r.callHandler.ActiveCalls)
+			// Browser WS clients authenticate with ?ticket= instead of the
+			// apikey header; Auth lets those through and the handler
+			// resolves the ticket (see mediaInstanceID).
 			routes.GET("/media/:callId", r.callHandler.MediaBridge)
 		}
 	}

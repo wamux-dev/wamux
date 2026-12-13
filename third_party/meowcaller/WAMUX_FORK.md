@@ -28,7 +28,12 @@ device itself; ending there tears down the live call — found live with
 instance-to-instance calls (the call looped instead of activating media).
 
 A device that is still ringing ends as before, and genuine terminates
-(any other reason) still end an accepted call.
+(any other reason) still end an accepted call. Outgoing calls are covered
+too: they stay in the Calling phase until first RTP (no
+Calling→Connecting transition), so the guard also honors
+`hasPeerAccepted` — without it, the echo of our own sibling dismissal
+tears down an outgoing call right after the peer answers (found live
+instance→phone).
 
 `engine.go` — `getMediaRelayEndpoint`: prefer the FNA-marked endpoint for
 outbound calls too (previously only inbound). Both sides receive the same
