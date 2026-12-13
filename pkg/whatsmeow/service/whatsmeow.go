@@ -43,6 +43,7 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 	waLog "github.com/polymorfa/hypermeow/util/log"
 	meowcaller "github.com/purpshell/meowcaller"
+	"github.com/rs/zerolog"
 	"github.com/skip2/go-qrcode"
 
 	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
@@ -290,6 +291,7 @@ type whatsmeowService struct {
 	clientPointer      *safemap.Map[*whatsmeow.Client]
 	myClientPointer    *safemap.Map[*MyClient]
 	callClients        *safemap.Map[*meowcaller.Client]
+	rejectCallAuto     *safemap.Map[*atomic.Bool]
 	callHookMu         *sync.Mutex // pointer: the service is copied by value-receiver methods
 	incomingCallHook   func(instanceID string, call *meowcaller.Call)
 	rabbitmqProducer   producer_interfaces.Producer
@@ -1472,7 +1474,27 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	// reach processEvent (CallOffer webhooks, auto-reject) unchanged —
 	// meowcaller's handler is additive.
 	{
-		mc := meowcaller.NewClient(client)
+		logLevel := zerolog.InfoLevel
+		if strings.Contains(strings.ToUpper(w.config.WaDebug), "DEBUG") {
+			logLevel = zerolog.DebugLevel
+		}
+		if w.rejectCallAuto == nil {
+			w.rejectCallAuto = safemap.New[*atomic.Bool]()
+		}
+		rejectAuto := &atomic.Bool{}
+		rejectAuto.Store(cd.Instance.RejectCall)
+		w.rejectCallAuto.Set(cd.Instance.Id, rejectAuto)
+		mc := meowcaller.NewClient(client,
+			meowcaller.WithLogger(zerolog.New(os.Stderr).Level(logLevel).With().Timestamp().Logger()),
+			// Auto-reject must keep the engine from engaging: without the
+			// gate it preaccepts instantly and the call lands in the
+			// registry ringing despite rejectCall=true (live-verified).
+			meowcaller.WithOfferGate(func(meowcaller.IncomingOffer) bool {
+				if p := w.rejectCallAuto.Get(cd.Instance.Id); p != nil && p.Load() {
+					return false
+				}
+				return true
+			}))
 		w.callClients.Set(cd.Instance.Id, mc)
 		w.callHookMu.Lock()
 		hook := w.incomingCallHook
@@ -5191,6 +5213,11 @@ func (w whatsmeowService) UpdateInstanceAdvancedSettings(instanceId string) erro
 	// Atualiza a instância no MyClient com as advanced settings atualizadas
 	previousAlwaysOnline := myClient.Instance != nil && myClient.Instance.AlwaysOnline
 	myClient.Instance = instance
+	if w.rejectCallAuto != nil {
+		if p := w.rejectCallAuto.Get(instanceId); p != nil {
+			p.Store(instance.RejectCall)
+		}
+	}
 
 	// Turning alwaysOnline off must take effect immediately: otherwise the device
 	// stays "available" until the periodic presence loop next ticks (up to hours
@@ -5290,6 +5317,7 @@ func NewWhatsmeowService(
 		clientPointer:      clientPointer,
 		myClientPointer:    safemap.New[*MyClient](),
 		callClients:        safemap.New[*meowcaller.Client](),
+		rejectCallAuto:     safemap.New[*atomic.Bool](),
 		callHookMu:         &sync.Mutex{},
 		rabbitmqProducer:   rabbitmqProducer,
 		webhookProducer:    webhookProducer,

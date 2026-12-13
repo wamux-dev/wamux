@@ -227,18 +227,37 @@ func (c *callService) EndCall(data *CallIDStruct, instance *instance_model.Insta
 	if ac == nil {
 		return ErrCallNotFound
 	}
-	return ac.handle.Hangup()
+	err := ac.handle.Hangup()
+	c.forget(instance.Id, data.CallID)
+	return err
+}
+
+// forget removes a registry entry explicitly. The state-change callback
+// is the primary cleanup, but engine-side finishes do not always surface
+// it (observed live: entries lingered in ringing after Reject), so
+// terminus operations clean up regardless.
+func (c *callService) forget(instanceID, callID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.registry, registryKey(instanceID, callID))
 }
 
 func (c *callService) ListActiveCalls(instance *instance_model.Instance) []*CallInfo {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	out := []*CallInfo{}
 	prefix := instance.Id + "\x00"
 	for key, ac := range c.registry {
-		if len(key) >= len(prefix) && key[:len(prefix)] == prefix {
-			out = append(out, c.info(ac))
+		if len(key) < len(prefix) || key[:len(prefix)] != prefix {
+			continue
 		}
+		// Lazy sweep: drop entries the engine already ended (callback
+		// cleanup is best-effort across engine versions).
+		if ac.handle != nil && ac.handle.State() == meowcaller.CallPhaseEnded {
+			delete(c.registry, key)
+			continue
+		}
+		out = append(out, c.info(ac))
 	}
 	return out
 }
@@ -310,13 +329,19 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 	return pushAudio, pushVideo, detach, nil
 }
 
+func (c *callService) rejectTracked(ac *activeCall) error {
+	err := ac.handle.Reject()
+	c.forget(ac.instanceID, ac.handle.ID())
+	return err
+}
+
 func (c *callService) RejectCall(data *RejectCallStruct, instance *instance_model.Instance) error {
 	// Registry-aware: a call meowcaller is tracking should be rejected
 	// through it so its state machine and media engine clean up. Calls
 	// the engine never registered (e.g. client started before this
 	// feature, or auto-reject races) fall back to the raw stanza.
 	if ac := c.lookup(instance.Id, data.CallID); ac != nil {
-		return ac.handle.Reject()
+		return c.rejectTracked(ac)
 	}
 	client, err := c.ensureClientConnected(instance.Id)
 	if err != nil {
