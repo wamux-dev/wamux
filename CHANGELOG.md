@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.4.0 — security hardening, manager calls, and typing indicators
+
+Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per-instance random, and migration `0042` backfills phone-side reads.
+
 ### 🔒 Security
 - **A resent message id can no longer rewrite someone else's message.** The
   sender picks a message id and every group member sees it. A content upsert
