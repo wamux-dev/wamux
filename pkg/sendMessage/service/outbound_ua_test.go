@@ -1,7 +1,9 @@
 package send_service
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -44,5 +46,22 @@ func TestOutboundFetchesSendUserAgent(t *testing.T) {
 		if ua != outboundUserAgent {
 			t.Fatalf("request %d user agent = %q, want %q", i, ua, outboundUserAgent)
 		}
+	}
+}
+
+func TestFetchStickerDataBase64AndDataURI(t *testing.T) {
+	t.Parallel()
+	raw := []byte("RIFF....WEBPVP8 ")
+	b64 := base64.StdEncoding.EncodeToString(raw)
+	got, err := fetchStickerData(context.Background(), b64)
+	if err != nil || !bytes.Equal(got, raw) {
+		t.Fatalf("raw base64: got %q err %v", got, err)
+	}
+	got, err = fetchStickerData(context.Background(), "data:image/webp;base64,"+b64)
+	if err != nil || !bytes.Equal(got, raw) {
+		t.Fatalf("data URI: got %q err %v", got, err)
+	}
+	if _, err := fetchStickerData(context.Background(), "not a url nor base64!!"); err == nil {
+		t.Fatal("garbage sticker input must fail")
 	}
 }

@@ -1551,6 +1551,19 @@ const stickerDownloadMaxBytes = 16 << 20 // 16 MiB
 var stickerHTTPClient = ssrf.DefaultClient(30 * time.Second)
 
 func fetchStickerData(ctx context.Context, rawURL string) ([]byte, error) {
+	// Base64 (optionally a data URI) is accepted alongside http(s) URLs,
+	// mirroring album media: animated stickers are rarely hostable, so
+	// callers embed them. The decoded size keeps the same download cap.
+	if !strings.Contains(rawURL, "://") {
+		decoded, derr := decodeAlbumMedia(rawURL)
+		if derr != nil {
+			return nil, fmt.Errorf("invalid sticker URL")
+		}
+		if len(decoded) > stickerDownloadMaxBytes {
+			return nil, fmt.Errorf("sticker exceeds %d byte download limit", stickerDownloadMaxBytes)
+		}
+		return decoded, nil
+	}
 	parsed, err := url.Parse(rawURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return nil, fmt.Errorf("invalid sticker URL")

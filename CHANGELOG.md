@@ -94,6 +94,16 @@
   `forwardingScore`.
 
 ### 🐛 Fixes
+- **Inbound sticker-with-sound media was never downloaded.** The media
+  block keyed only on the top-level `stickerMessage`, but sound stickers
+  arrive wrapped in field 134 — history recorded the row while the image
+  and embedded clip were never fetched (found by two-instance peer
+  testing; live-verified fix: audio now stored and served).
+- **`downloadmedia` with `{id, audio: true}` now serves the stored clip.**
+  It previously demanded a full proto payload, which sticker-with-sound
+  fields don't survive in JSON on engines without the generated fields.
+  Sticker sends also accept base64/data-URI sticker bytes (mirroring
+  album media), so animated stickers no longer need a public URL.
 - **Manager shows the server's error message again.** The API client rejected
   with plain objects, so the `error instanceof Error` checks used across the
   manager never matched and every failure showed a generic fallback (login

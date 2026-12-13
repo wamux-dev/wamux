@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -583,6 +584,24 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 
 	var ts time.Time
 
+	// Stored-audio shortcut: {id, audio:true} is how API/manager clients
+	// actually call this (they hold a history id, not the proto). Serve
+	// the locally stored clip instead of failing "invalid media type" —
+	// the sticker-with-sound fields do not survive JSON round-trips on
+	// engines without the generated proto fields.
+	if data.Audio && data.Id != "" {
+		if f, info, mime, ferr := m.GetStoredAudioMedia(data.Id, instance); ferr == nil && f != nil {
+			defer f.Close()
+			stored, rerr := io.ReadAll(io.LimitReader(f, 64<<20))
+			if rerr == nil && info != nil && info.Size() == int64(len(stored)) {
+				if mime == "" {
+					mime = "audio/ogg"
+				}
+				return dataurl.New(stored, mime), ts.String(), nil
+			}
+		}
+	}
+
 	msg := data.Message
 
 	mimetype := ""
@@ -593,6 +612,11 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	document := msg.GetDocumentMessage()
 	video := msg.GetVideoMessage()
 	sticker := msg.GetStickerMessage()
+	if sticker == nil {
+		if inner := message_content.AudioStickerInner(msg); inner != nil {
+			sticker = inner.GetStickerMessage()
+		}
+	}
 
 	if img == nil && audio == nil && document == nil && video == nil && sticker == nil {
 		return nil, "", errors.New("invalid media type")
@@ -673,6 +697,18 @@ func isMediaGoneError(err error) bool {
 		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410)
 }
 
+// stickerOf resolves the sticker proto for plain and field-134-wrapped
+// (sticker-with-sound) messages.
+func stickerOf(msg *waE2E.Message) *waE2E.StickerMessage {
+	if s := msg.GetStickerMessage(); s != nil {
+		return s
+	}
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
+		return inner.GetStickerMessage()
+	}
+	return nil
+}
+
 // mediaKeyOf returns the media key of whichever media the message carries.
 // With audio set on a sticker-with-sound, it is the embedded clip's key.
 func mediaKeyOf(msg *waE2E.Message, audio bool) []byte {
@@ -685,13 +721,14 @@ func mediaKeyOf(msg *waE2E.Message, audio bool) []byte {
 		return msg.GetDocumentMessage().GetMediaKey()
 	case msg.GetVideoMessage() != nil:
 		return msg.GetVideoMessage().GetMediaKey()
-	case msg.GetStickerMessage() != nil:
+	case msg.GetStickerMessage() != nil || stickerOf(msg) != nil:
+		sticker := stickerOf(msg)
 		if audio {
-			if clip := message_content.StickerAudioClip(msg.GetStickerMessage()); clip != nil {
+			if clip := message_content.StickerAudioClip(sticker); clip != nil {
 				return clip.GetMediaKey()
 			}
 		}
-		return msg.GetStickerMessage().GetMediaKey()
+		return sticker.GetMediaKey()
 	}
 	return nil
 }
