@@ -325,3 +325,78 @@ func TestAdoptRejectsTempPathOutsideRoot(t *testing.T) {
 		t.Fatal("Adopt moved a file it should have refused")
 	}
 }
+
+func TestSaveNewNeverReplaces(t *testing.T) {
+	root := t.TempDir()
+	if err := Configure(filepath.Join(root, "media")); err != nil {
+		t.Fatalf("Configure: %v", err)
+	}
+	if err := SaveNew("inst", "msg", []byte("first")); err != nil {
+		t.Fatalf("SaveNew: %v", err)
+	}
+	if err := SaveNew("inst", "msg", []byte("second")); !errors.Is(err, ErrExists) {
+		t.Fatalf("second SaveNew err = %v, want ErrExists", err)
+	}
+
+	temp, err := CreateTemp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = temp.WriteString("streamed")
+	temp.Close()
+	if err := AdoptNew("inst", "msg", temp.Name()); !errors.Is(err, ErrExists) {
+		t.Fatalf("AdoptNew over existing err = %v, want ErrExists", err)
+	}
+	os.Remove(temp.Name())
+
+	f, _, err := Open("inst", "msg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	got, _ := io.ReadAll(f)
+	if string(got) != "first" {
+		t.Fatalf("stored file replaced: %q", got)
+	}
+
+	// AdoptNew into a free slot moves the temp file in.
+	temp2, _ := CreateTemp()
+	_, _ = temp2.WriteString("fresh")
+	temp2.Close()
+	if err := AdoptNew("inst", "msg2", temp2.Name()); err != nil {
+		t.Fatalf("AdoptNew: %v", err)
+	}
+	if _, err := os.Stat(temp2.Name()); !os.IsNotExist(err) {
+		t.Fatalf("temp file left behind: %v", err)
+	}
+	if !Exists("inst", "msg2") {
+		t.Fatal("adopted file missing")
+	}
+}
+
+func TestMessageIDCannotNameCompanionFile(t *testing.T) {
+	root := t.TempDir()
+	if err := Configure(filepath.Join(root, "media")); err != nil {
+		t.Fatalf("Configure: %v", err)
+	}
+	for _, id := range []string{"X" + AudioSuffix, "X" + previewSuffix} {
+		if err := Save("inst", id, []byte("x")); err == nil {
+			t.Errorf("Save accepted companion-file id %q", id)
+		}
+	}
+}
+
+func TestObjectNameIsScopedAndUnique(t *testing.T) {
+	a := ObjectName("inst-1", "ABC", ".jpg")
+	b := ObjectName("inst-1", "ABC", ".jpg")
+	if a == b {
+		t.Fatalf("names collide: %q", a)
+	}
+	if !strings.HasPrefix(a, "inst-1_ABC_") || !strings.HasSuffix(a, ".jpg") {
+		t.Fatalf("unexpected name %q", a)
+	}
+	evil := ObjectName("inst", "../../x/y", "_../../etc/passwd")
+	if strings.Contains(evil, "/") || strings.Contains(evil, "..") {
+		t.Fatalf("unsafe name %q", evil)
+	}
+}

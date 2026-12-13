@@ -121,3 +121,71 @@ func TestBatchReceiptCreatesRowWhenAbsent(t *testing.T) {
 		t.Fatalf("status = %q, want Read", got.Status)
 	}
 }
+
+// A received message re-sent with the same id by someone else must not replace
+// the stored one: the id is the sender's choice and group members all see it.
+func TestContentUpsertRejectsForeignAuthor(t *testing.T) {
+	db := realDB(t)
+	repo := NewMessageRepository(db)
+	id := "sem-foreign-author"
+
+	original := contentRow(id, "original")
+	if err := repo.InsertMessage(original); err != nil {
+		t.Fatalf("insert original: %v", err)
+	}
+
+	forged := contentRow(id, "forged")
+	forged.SenderJid = "attacker@s.whatsapp.net"
+	forged.ChatJid = "attacker@s.whatsapp.net"
+	if err := repo.InsertMessage(forged); err != nil {
+		t.Fatalf("insert forged: %v", err)
+	}
+	// Batched writes go through the same clause.
+	if err := repo.InsertMessages([]message_model.Message{forged}); err != nil {
+		t.Fatalf("batch forged: %v", err)
+	}
+
+	var got message_model.Message
+	if err := db.Where("message_id = ?", id).First(&got).Error; err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if got.TextContent != "original" || got.SenderJid != "c@s.whatsapp.net" {
+		t.Fatalf("foreign author overwrote the row: %+v", got)
+	}
+
+	// The real author may still update it (e.g. a re-delivery).
+	again := contentRow(id, "same author")
+	if err := repo.InsertMessage(again); err != nil {
+		t.Fatalf("insert same author: %v", err)
+	}
+	if err := db.Where("message_id = ?", id).First(&got).Error; err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if got.TextContent != "same author" {
+		t.Fatalf("same-author update blocked: text=%q", got.TextContent)
+	}
+}
+
+// A receipt that arrives before its message leaves a placeholder with no chat;
+// the content row must still fill it in, whatever its direction.
+func TestContentUpsertFillsReceiptPlaceholder(t *testing.T) {
+	db := realDB(t)
+	repo := NewMessageRepository(db)
+	id := "sem-placeholder-fromme"
+
+	if err := repo.InsertMessage(receiptRow(id)); err != nil {
+		t.Fatalf("insert receipt: %v", err)
+	}
+	mine := contentRow(id, "sent by me")
+	mine.IsFromMe = true
+	if err := repo.InsertMessage(mine); err != nil {
+		t.Fatalf("insert content: %v", err)
+	}
+	var got message_model.Message
+	if err := db.Where("message_id = ?", id).First(&got).Error; err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if got.TextContent != "sent by me" || !got.IsFromMe || got.Status != "Read" {
+		t.Fatalf("placeholder not filled: %+v", got)
+	}
+}

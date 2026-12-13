@@ -8,6 +8,8 @@
 package media
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -68,6 +70,12 @@ func messagePath(s *LocalStore, instanceID, messageID string) (string, error) {
 			strings.Contains(part, "/") || strings.Contains(part, "\\") || strings.Contains(part, "..") {
 			return "", errors.New("invalid media id")
 		}
+	}
+	// Message ids come from the sender. An id ending in a companion-file suffix
+	// would name another message's sticker audio or PDF preview ("X.audio" is
+	// X's audio), letting a stranger overwrite or serve it.
+	if strings.HasSuffix(messageID, AudioSuffix) || strings.HasSuffix(messageID, previewSuffix) {
+		return "", errors.New("invalid media id")
 	}
 	root, err := filepath.Abs(s.root)
 	if err != nil {
@@ -323,4 +331,105 @@ func RemoveOlderThan(cutoff time.Time) (int, error) {
 		firstErr = err
 	}
 	return removed, firstErr
+}
+
+// ErrExists is returned by SaveNew and AdoptNew when the message already has a
+// stored file.
+var ErrExists = fs.ErrExist
+
+// SaveNew is Save for inbound media: it never replaces a file that is already
+// stored. A message id is chosen by the sender, so anyone who saw an id (every
+// group member does) could otherwise resend it and swap the stored file.
+func SaveNew(instanceID, messageID string, data []byte) error {
+	s := current()
+	if s == nil {
+		return ErrNotConfigured
+	}
+	path, err := messagePath(s, instanceID, messageID)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o751); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		os.Remove(path)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+// AdoptNew is Adopt for inbound media: the temp file is linked into place only
+// if the message has no stored file yet (link fails on an existing name, where
+// rename would replace it). The temp file is removed either way.
+func AdoptNew(instanceID, messageID, tempPath string) error {
+	s := current()
+	if s == nil {
+		return ErrNotConfigured
+	}
+	path, err := messagePath(s, instanceID, messageID)
+	if err != nil {
+		return err
+	}
+	absRoot, err := filepath.Abs(s.root)
+	if err != nil {
+		return err
+	}
+	absTemp, err := filepath.Abs(tempPath)
+	if err != nil {
+		return err
+	}
+	if filepath.Dir(absTemp) != absRoot || !strings.HasPrefix(absTemp, absRoot+string(os.PathSeparator)) {
+		return errors.New("invalid temp path")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o751); err != nil {
+		return err
+	}
+	if err := os.Chmod(absTemp, 0o640); err != nil {
+		return err
+	}
+	if err := os.Link(absTemp, path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			// A stored file already exists: this temp copy is redundant.
+			// Remove it (the comment above promises removal either way)
+			// instead of leaking one spool file per replay.
+			_ = os.Remove(absTemp)
+		}
+		return err
+	}
+	return os.Remove(absTemp)
+}
+
+// ObjectName is the object-store key for one message's media. The global bucket
+// is shared by every instance and message ids (and document file names) come
+// from the sender, so the name carries the instance and a random part: two
+// tenants, or a stranger replaying an id, can never land on the same object.
+// Only [A-Za-z0-9._-] survive from the inputs, so a key never gains a folder.
+func ObjectName(instanceID, messageID, suffix string) string {
+	nonce := make([]byte, 6)
+	_, _ = rand.Read(nonce)
+	return objectSafe(instanceID) + "_" + objectSafe(messageID) + "_" + hex.EncodeToString(nonce) + objectSafe(suffix)
+}
+
+func objectSafe(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return strings.ReplaceAll(b.String(), "..", "__")
 }

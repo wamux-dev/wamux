@@ -3250,7 +3250,9 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					// attachment from history even without MinIO/S3 configured.
 					storedMediaMimetype = mimeType
 					if mycli.config.MediaLocalStore {
-						if saveErr := localmedia.Save(mycli.userID, evt.Info.ID, data); saveErr == nil {
+						// SaveNew: the sender picks the id, so an inbound message
+						// must not replace another message's stored file.
+						if saveErr := localmedia.SaveNew(mycli.userID, evt.Info.ID, data); saveErr == nil || errors.Is(saveErr, localmedia.ErrExists) {
 							storedLocalMedia = true
 						} else if saveErr != localmedia.ErrNotConfigured {
 							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to store media locally - ID: %s: %v", mycli.userID, evt.Info.ID, saveErr)
@@ -3262,7 +3264,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					storage, delivery := mycli.service.MediaStorageFor(mycli.Instance)
 
 					if storage != nil && (delivery == "s3" || delivery == "both") {
-						fileName := evt.Info.ID + extension
+						fileName := localmedia.ObjectName(mycli.userID, evt.Info.ID, extension)
 						storageStart := time.Now()
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Uploading to S3/Minio - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, fileName, len(data))

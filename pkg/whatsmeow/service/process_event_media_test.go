@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,14 +120,18 @@ func TestMediaGoesToObjectStorage(t *testing.T) {
 			h.svc.storage, h.svc.deliveryMode = storage, tc.mode
 			got := h.one(t, mediaMessage(t, &waE2E.Message{VideoMessage: &waE2E.VideoMessage{}}))
 
-			if string(storage.stored) != "the file" || storage.name != "MSG1.mp4" || storage.mime != "video/mp4" {
+			// The key is scoped to the instance and made unique, so another
+			// tenant or a replayed id can never overwrite the object.
+			if string(storage.stored) != "the file" || storage.mime != "video/mp4" ||
+				!strings.HasPrefix(storage.name, "11111111-2222-3333-4444-555555555555_MSG1_") || !strings.HasSuffix(storage.name, ".mp4") {
 				t.Errorf("stored %q as %s (%s)", storage.stored, storage.name, storage.mime)
 			}
-			wantField(t, got, "https://cdn.example/MSG1.mp4", "data", "Message", "mediaUrl")
+			wantURL := "https://cdn.example/" + storage.name
+			wantField(t, got, wantURL, "data", "Message", "mediaUrl")
 			if (field(got, "data", "Message", "base64") != nil) != tc.wantBase64 {
 				t.Errorf("base64 present = %v, want %v", field(got, "data", "Message", "base64") != nil, tc.wantBase64)
 			}
-			if m := h.messages.stored()[0]; m.MediaUrl != "https://cdn.example/MSG1.mp4" {
+			if m := h.messages.stored()[0]; m.MediaUrl != wantURL {
 				t.Errorf("stored url %q", m.MediaUrl)
 			}
 		})

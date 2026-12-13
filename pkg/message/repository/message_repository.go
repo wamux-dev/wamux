@@ -353,10 +353,21 @@ func upsertClause(cols []string) clause.OnConflict {
 	if len(cols) > 1 {
 		conflict.Where = clause.Where{Exprs: []clause.Expression{
 			clause.Expr{SQL: "messages.message_type IS DISTINCT FROM ?", Vars: []any{message_model.TypeDeleted}},
+			sameAuthor,
 		}}
 	}
 	return conflict
 }
+
+// sameAuthor keeps a content row from replacing a message someone else wrote.
+// The sender picks a message id, and every member of a group sees every id, so
+// without it anyone could resend a known id and rewrite that message's chat,
+// text and media in the history. A placeholder (a receipt that overtook its
+// message, which has no chat yet) may always be filled in; otherwise the
+// direction must match and, for received messages, the author too.
+var sameAuthor = clause.Expr{SQL: "(COALESCE(messages.chat_jid, '') = '' OR " +
+	"(messages.is_from_me = excluded.is_from_me AND " +
+	"(excluded.is_from_me OR messages.sender_jid IS NOT DISTINCT FROM excluded.sender_jid)))"}
 
 // tombstoneAssignments empties everything a revoked message said. Its place in the
 // conversation (timestamp, chat, sender, direction) and its delivery state stay.
