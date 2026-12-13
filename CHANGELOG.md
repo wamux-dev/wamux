@@ -43,6 +43,13 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   `GLOBAL_API_KEY` can be rotated independently.
 
 ### 🐛 Fixes
+- **Media spool temps no longer leak or fill the disk silently.**
+  Multipart temp parts are removed after every upload request (the guard
+  now defers `RemoveAll`), crash-orphaned `.incoming-*` spool files are
+  swept after 24h even with retention disabled, and spooling paths
+  (outbound URL/media, inbound large/unknown-size downloads, multipart
+  intake) refuse up front with a clear error when the filesystem cannot
+  hold the declared size instead of dying mid-copy.
 - **Group avatars now show in the manager, and missing pictures are not
   errors.** `ChatAvatar` never fetched group pictures (a wrong assumption
   that the avatar endpoint cannot resolve group JIDs — it can), so groups

@@ -282,3 +282,25 @@ func TestOrphanReceiptsAreSweptEvenWithoutRetention(t *testing.T) {
 		t.Fatalf("deleted messages with retention off: %v", repo.cutoffs)
 	}
 }
+
+func TestSweepPrunesTempsEvenWhenRetentionDisabled(t *testing.T) {
+	repo := &fakeDeleter{}
+	calls := 0
+	var gotCutoff time.Time
+	c := NewCleaner(repo, 0, WithTempPruning(func(cutoff time.Time) (int, error) {
+		calls++
+		gotCutoff = cutoff
+		return 3, nil
+	})).(*cleaner)
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	c.now = func() time.Time { return now }
+
+	c.sweep()
+
+	if calls != 1 {
+		t.Fatalf("temp pruner calls = %d, want 1 with retention disabled", calls)
+	}
+	if want := now.Add(-tempSweepAge); !gotCutoff.Equal(want) {
+		t.Fatalf("temp cutoff = %v, want %v", gotCutoff, want)
+	}
+}

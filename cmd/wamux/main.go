@@ -857,6 +857,9 @@ func main() {
 	tableDeleter := message_cleanup.GormTableDeleter{DB: db}
 	cleanerOpts := []message_cleanup.Option{
 		message_cleanup.WithMediaRetention(cfg.MediaRetentionDays, localmedia.RemoveOlderThan),
+		message_cleanup.WithTempPruning(func(cutoff time.Time) (int, error) {
+			return localmedia.RemoveStaleTemps(cutoff, cfg.MediaTmpDir)
+		}),
 		message_cleanup.WithCleanupMetrics(observability),
 		message_cleanup.WithTableRetention(tableDeleter, message_cleanup.TableRetention{Table: "send_operations", Column: "created_at", Days: cfg.SendOperationRetentionDays}),
 		message_cleanup.WithTableRetention(tableDeleter, message_cleanup.TableRetention{Table: "chat_reads", Column: "read_at", Days: cfg.ChatReadRetentionDays, TextColumn: true}),

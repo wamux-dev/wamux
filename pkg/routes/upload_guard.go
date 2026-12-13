@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // uploadWindow replaces the server's read and write timeouts on upload routes.
@@ -44,9 +46,20 @@ func uploadGuard(maxBytes int64) gin.HandlerFunc {
 			return
 		}
 
+		// The multipart parser spools large parts to the OS temp dir; refuse
+		// up front when that filesystem cannot hold the declared size
+		// instead of failing mid-parse with ENOSPC.
+		if err := localmedia.EnsureFreeSpace(os.TempDir(), c.Request.ContentLength); err != nil {
+			c.AbortWithStatusJSON(http.StatusInsufficientStorage, gin.H{"error": err.Error()})
+			return
+		}
+
 		// Parsed here because later steps ignore this error: a chunked body over the
 		// limit would read as a request with no fields.
 		if err := c.Request.ParseMultipartForm(multipartMemory); err != nil {
+			if c.Request.MultipartForm != nil {
+				_ = c.Request.MultipartForm.RemoveAll()
+			}
 			var limit *http.MaxBytesError
 			if errors.As(err, &limit) {
 				tooLarge()
@@ -55,6 +68,9 @@ func uploadGuard(maxBytes int64) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid multipart form"})
 			return
 		}
+		// Temp parts are removed only after the handler has consumed them:
+		// handlers read them synchronously inside the request.
+		defer func() { _ = c.Request.MultipartForm.RemoveAll() }()
 		c.Next()
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -167,5 +168,49 @@ func TestUploadGuardCapsAChunkedJSONBody(t *testing.T) {
 	var tooLarge *http.MaxBytesError
 	if !errors.As(readErr, &tooLarge) {
 		t.Fatalf("read err = %v, want MaxBytesError", readErr)
+	}
+}
+
+func TestUploadGuardRemovesMultipartTempsAfterHandler(t *testing.T) {
+	var tempPath string
+	gin.SetMode(gin.TestMode)
+	eng := gin.New()
+	eng.POST("/media", uploadGuard(1<<30), func(c *gin.Context) {
+		file, err := c.FormFile("file")
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		opened, err := file.Open()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer opened.Close()
+		if osFile, ok := opened.(*os.File); ok {
+			tempPath = osFile.Name()
+		}
+		if _, err := io.Copy(io.Discard, opened); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true})
+	})
+
+	// One byte past the in-memory multipart budget forces a temp file part.
+	body, kind := multipartBody(t, multipartMemory+1)
+	req := httptest.NewRequest(http.MethodPost, "/media", body)
+	req.Header.Set("Content-Type", kind)
+	w := httptest.NewRecorder()
+	eng.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (%s)", w.Code, w.Body.String())
+	}
+	if tempPath == "" {
+		t.Fatal("handler did not see an on-disk multipart part; test setup invalid")
+	}
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("multipart temp %s still exists after the request (err %v)", tempPath, err)
 	}
 }

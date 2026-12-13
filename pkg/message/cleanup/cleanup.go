@@ -22,6 +22,11 @@ const (
 	// orphanReceiptAge is how long a receipt waits for its message to arrive.
 	orphanReceiptAge = 24 * time.Hour
 
+	// tempSweepAge is how long a crash-orphaned media spool temp may sit
+	// before the sweep removes it. Temps are never kept data, so this runs
+	// even with retention disabled.
+	tempSweepAge = 24 * time.Hour
+
 	// defaultStartDelay lets the process finish starting (database, instances)
 	// before the first sweep touches the messages table.
 	defaultStartDelay = time.Minute
@@ -148,6 +153,10 @@ func WithMediaRetention(days int, prune MediaPruner) Option {
 		c.mediaRetentionDays = days
 		c.pruneMedia = prune
 	}
+} // WithTempPruning deletes crash-orphaned media spool temps older than a
+// day. It runs even when retention is disabled.
+func WithTempPruning(prune MediaPruner) Option {
+	return func(c *cleaner) { c.pruneTemps = prune }
 }
 
 type cleaner struct {
@@ -156,6 +165,7 @@ type cleaner struct {
 
 	mediaRetentionDays int
 	pruneMedia         MediaPruner
+	pruneTemps         MediaPruner
 	tableRetentions    []tableRetention
 	metrics            MetricsSink
 	mediaURLDeleter    MediaURLDeleter
@@ -226,6 +236,7 @@ func (c *cleaner) loop(ctx context.Context) {
 
 // sweep deletes one batch-run and logs the outcome.
 func (c *cleaner) sweep() {
+	c.sweepTemps()
 	c.sweepOrphanReceipts()
 	c.sweepTables()
 	if c.prunesMedia() {
@@ -233,6 +244,19 @@ func (c *cleaner) sweep() {
 	}
 	if c.retentionDays > 0 {
 		c.sweepMessages()
+	}
+}
+
+func (c *cleaner) sweepTemps() {
+	if c.pruneTemps == nil {
+		return
+	}
+	removed, err := c.pruneTemps(c.now().Add(-tempSweepAge))
+	if err != nil {
+		applog.Logger.LogError("[cleanup] failed to prune stale media temps: %v", err)
+	}
+	if removed > 0 {
+		applog.Logger.LogInfo("[cleanup] deleted %d stale media temp file(s)", removed)
 	}
 }
 

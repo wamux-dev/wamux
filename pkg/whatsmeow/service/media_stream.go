@@ -21,6 +21,9 @@ type mediaSource struct {
 	media     whatsmeow.DownloadableMessage
 	extension string
 	mimeType  string
+	// declaredSize is the sender-declared length (0 when undeclared). It
+	// only sizes the disk-space pre-check, never trust decisions.
+	declaredSize int64
 }
 
 // streamableMedia returns the message's attachment when it is larger than limit,
@@ -32,16 +35,16 @@ func streamableMedia(msg *waE2E.Message, limit int64) *mediaSource {
 			continue
 		}
 		if img := m.GetImageMessage(); img != nil && int64(img.GetFileLength()) > limit {
-			return &mediaSource{media: img, extension: ".jpg", mimeType: "image/jpeg"}
+			return &mediaSource{media: img, extension: ".jpg", mimeType: "image/jpeg", declaredSize: int64(img.GetFileLength())}
 		}
 		if audio := m.GetAudioMessage(); audio != nil && int64(audio.GetFileLength()) > limit {
-			return &mediaSource{media: audio, extension: ".ogg", mimeType: "audio/ogg"}
+			return &mediaSource{media: audio, extension: ".ogg", mimeType: "audio/ogg", declaredSize: int64(audio.GetFileLength())}
 		}
 		if doc := m.GetDocumentMessage(); doc != nil && int64(doc.GetFileLength()) > limit {
-			return &mediaSource{media: doc, extension: getExtensionFromMimeType(doc.GetMimetype()), mimeType: doc.GetMimetype()}
+			return &mediaSource{media: doc, extension: getExtensionFromMimeType(doc.GetMimetype()), mimeType: doc.GetMimetype(), declaredSize: int64(doc.GetFileLength())}
 		}
 		if video := m.GetVideoMessage(); video != nil && int64(video.GetFileLength()) > limit {
-			return &mediaSource{media: video, extension: ".mp4", mimeType: "video/mp4"}
+			return &mediaSource{media: video, extension: ".mp4", mimeType: "video/mp4", declaredSize: int64(video.GetFileLength())}
 		}
 	}
 	return nil
@@ -75,6 +78,10 @@ func unknownSizeMedia(msg *waE2E.Message) *mediaSource {
 func (mycli *MyClient) downloadUnknownSize(messageID string, source *mediaSource, limit int64) (data []byte, streamed streamedMedia, handled bool) {
 	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
 
+	if err := localmedia.EnsureFreeSpace("", 0); err != nil {
+		logger.LogError("[%s] Not downloading unknown-size media %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
 	file, err := localmedia.CreateTemp()
 	if err != nil {
 		logger.LogError("[%s] Could not create a file for unknown-size media %s: %v", mycli.userID, messageID, err)
@@ -142,6 +149,11 @@ func (mycli *MyClient) streamMedia(messageID string, source *mediaSource, downlo
 	toLocal := mycli.config.MediaLocalStore && localmedia.Configured()
 	if !toObjectStore && !toLocal {
 		logger.LogWarn("[%s] Media too large to embed and no store is configured; not downloading - ID: %s", mycli.userID, messageID)
+		return result
+	}
+
+	if err := localmedia.EnsureFreeSpace("", source.declaredSize); err != nil {
+		logger.LogWarn("[%s] Not downloading media %s: %v", mycli.userID, messageID, err)
 		return result
 	}
 

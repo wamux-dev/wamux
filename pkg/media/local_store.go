@@ -224,14 +224,80 @@ func Configured() bool {
 // Adopt is a rename on the same filesystem.
 const tempPattern = ".incoming-*"
 
+// SpoolDir is the directory CreateTemp writes to: the store root when a
+// local store is configured, else the OS temp dir.
+func SpoolDir() string {
+	if s := current(); s != nil {
+		return s.root
+	}
+	return os.TempDir()
+}
+
 // CreateTemp opens a file to download into. Without a store it uses the system
 // temp directory, for media that is only passing through to an object store.
 func CreateTemp() (*os.File, error) {
-	dir := ""
 	if s := current(); s != nil {
-		dir = s.root
+		return os.CreateTemp(s.root, tempPattern)
 	}
-	return os.CreateTemp(dir, tempPattern)
+	return os.CreateTemp("", tempPattern)
+}
+
+// RemoveStaleTemps deletes crash-orphaned spool files (CreateTemp's temps)
+// last modified before cutoff. It only looks one level deep: stored media
+// lives in per-instance subdirectories and is never touched here
+// (retention owns those). Dirs default to the spool dir (os.TempDir when no
+// store is configured) plus any extras; empty entries are skipped and a
+// missing dir is not an error.
+func RemoveStaleTemps(cutoff time.Time, dirs ...string) (int, error) {
+	roots := []string{}
+	seen := map[string]bool{}
+	add := func(d string) {
+		if d == "" {
+			return
+		}
+		abs, err := filepath.Abs(d)
+		if err != nil {
+			abs = d
+		}
+		if !seen[abs] {
+			seen[abs] = true
+			roots = append(roots, abs)
+		}
+	}
+	add(SpoolDir())
+	for _, d := range dirs {
+		add(d)
+	}
+
+	prefix := strings.TrimSuffix(tempPattern, "*")
+	removed := 0
+	var firstErr error
+	for _, root := range roots {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			if firstErr == nil && !errors.Is(err, fs.ErrNotExist) {
+				firstErr = err
+			}
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil || !info.ModTime().Before(cutoff) {
+				continue
+			}
+			if err := os.Remove(filepath.Join(root, e.Name())); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			removed++
+		}
+	}
+	return removed, firstErr
 }
 
 // SaveFrom stores a file too large to hold in memory.

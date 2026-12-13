@@ -157,7 +157,7 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 // without first materializing a MaxInMemoryMediaBytes head in RAM.
 func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *os.File, error) {
 	if contentLength > MaxInMemoryMediaBytes {
-		return spoolToFile(body, maxBytes)
+		return spoolToFile(body, maxBytes, contentLength)
 	}
 	head, err := io.ReadAll(io.LimitReader(body, MaxInMemoryMediaBytes+1))
 	if err != nil {
@@ -166,11 +166,14 @@ func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *
 	if int64(len(head)) <= MaxInMemoryMediaBytes {
 		return head, nil, nil
 	}
-	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes)
+	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes, 0)
 }
 
 // spoolToFile streams r into a temp file, enforcing maxBytes.
-func spoolToFile(r io.Reader, maxBytes int64) ([]byte, *os.File, error) {
+func spoolToFile(r io.Reader, maxBytes int64, needed int64) ([]byte, *os.File, error) {
+	if err := localmedia.EnsureFreeSpace("", needed); err != nil {
+		return nil, nil, err
+	}
 	file, err := localmedia.CreateTemp()
 	if err != nil {
 		return nil, nil, err
