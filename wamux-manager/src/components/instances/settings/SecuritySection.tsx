@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import * as instancesApi from "@/services/api/instances";
@@ -21,10 +21,12 @@ export default function SecuritySection({
   const [hmacGenerated, setHmacGenerated] = useState<string | null>(null);
   const [hmacBusy, setHmacBusy] = useState<null | "save" | "generate" | "delete">(null);
 
-  useMountLoad(async () => {
+  // Stable load identity (see ChatwootSection).
+  const loadHmac = useCallback(async () => {
     const status = await instancesApi.getHmacStatus(token).catch(() => null);
     if (status) setHmac(status);
-  });
+  }, [token]);
+  useMountLoad(loadHmac);
 
   const handleSaveHmac = async () => {
     setHmacBusy("save");

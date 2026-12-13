@@ -1351,6 +1351,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Config already exists for this instance",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "schema": {

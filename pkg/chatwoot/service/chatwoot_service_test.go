@@ -333,3 +333,16 @@ func TestFreshTimestamp(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateConfigRejectsSecondConfig(t *testing.T) {
+	svc := testService(t, newFakeRepo(), &fakeSender{}, "https://chatwoot.example")
+	req := &chatwoot_model.ConfigRequest{
+		BaseURL: "https://chatwoot.example", AccountID: 1, InboxID: 5, Token: "tok",
+	}
+	if _, err := svc.CreateConfig("inst-1", req); err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	if _, err := svc.CreateConfig("inst-1", req); !errors.Is(err, ErrConfigExists) {
+		t.Fatalf("second create err = %v, want ErrConfigExists", err)
+	}
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Network, RefreshCw, Save, Trash2 } from "lucide-react";
@@ -27,7 +27,8 @@ export default function ProxySection({
   const [proxyBusy, setProxyBusy] = useState<null | "save" | "test" | "reconnect" | "delete">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  useMountLoad(async () => {
+  // Stable load identity (see ChatwootSection).
+  const loadProxy = useCallback(async () => {
     if (!instanceId) return;
     const proxyData = await instancesApi.getProxy(instanceId).catch(() => null);
     setProxy(proxyData);
@@ -40,7 +41,8 @@ export default function ProxySection({
         password: proxyData.password || "",
       });
     }
-  });
+  }, [instanceId, reset]);
+  useMountLoad(loadProxy);
 
   // watch() subscription drives the saved-vs-edited compare below.
   // eslint-disable-next-line react-hooks/incompatible-library

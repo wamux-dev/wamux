@@ -83,6 +83,13 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Chatwoot now has a manager page.** Instance settings gain a Chatwoot
+  section (enabled, base URL, account/inbox IDs, write-only agent token and
+  webhook secret, public webhook URL with copy button, linked sessions
+  with unlink) over the existing instance-token API. Creating a second
+  config for an instance is now refused with `409 CHATWOOT_CONFIG_EXISTS`
+  instead of silently shadowing the first row, which reads/writes only
+  ever see.
 - **`POST /user/avatars` resolves a whole chat list in one call.** Up to
   100 numbers per request (string or array, like `/user/info`), one result
   per input in input order. Cache hits cost no limiter tokens, duplicates
