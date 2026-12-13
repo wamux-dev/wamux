@@ -1077,6 +1077,39 @@ var steps = []migration{
 			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_conversation ON chatwoot_sessions (instance_id, conversation_id)`,
 		},
 	},
+	{
+		// Before the ReadSelf fix, a chat read on the phone flipped the inbound
+		// messages to Read/Played but never advanced chat_reads, so the manager
+		// kept showing those chats as unread with no receipt left to clear them.
+		// An inbound row can only be Read/Played from such a receipt (history
+		// rows are Received), so advancing each chat to its newest one clears
+		// exactly the stuck badges, and never moves a position backwards.
+		Name: "0042_chat_reads_phone_backfill",
+		Postgres: []string{
+			`INSERT INTO chat_reads (instance_id, chat_jid, read_at)
+				SELECT instance_id, chat_jid, max("timestamp") FROM messages
+				WHERE COALESCE(chat_jid, '') <> '' AND COALESCE("timestamp", '') <> ''
+					AND NOT is_from_me
+					AND status IN ('Read', 'Played')
+					AND message_type NOT IN ('edit', 'delete', 'deleted', 'reaction', 'poll_update', 'unknown')
+				GROUP BY instance_id, chat_jid
+				ON CONFLICT (instance_id, chat_jid) DO UPDATE SET read_at =
+					CASE WHEN excluded.read_at > COALESCE(chat_reads.read_at, '')
+						THEN excluded.read_at ELSE chat_reads.read_at END`,
+		},
+		SQLite: []string{
+			`INSERT INTO chat_reads (instance_id, chat_jid, read_at)
+				SELECT instance_id, chat_jid, max("timestamp") FROM messages
+				WHERE COALESCE(chat_jid, '') <> '' AND COALESCE("timestamp", '') <> ''
+					AND NOT is_from_me
+					AND status IN ('Read', 'Played')
+					AND message_type NOT IN ('edit', 'delete', 'deleted', 'reaction', 'poll_update', 'unknown')
+				GROUP BY instance_id, chat_jid
+				ON CONFLICT (instance_id, chat_jid) DO UPDATE SET read_at =
+					CASE WHEN excluded.read_at > COALESCE(chat_reads.read_at, '')
+						THEN excluded.read_at ELSE chat_reads.read_at END`,
+		},
+	},
 }
 
 const createMigrationsTable = `

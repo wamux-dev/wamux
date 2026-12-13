@@ -25,6 +25,9 @@ func newSQLite(t *testing.T) *sql.DB {
 		instance_id TEXT,
 		chat_jid TEXT,
 		"timestamp" TEXT,
+		status TEXT,
+		is_from_me INTEGER NOT NULL DEFAULT 0,
+		message_type TEXT,
 		channel TEXT NOT NULL DEFAULT 'baileys',
 		contact_id TEXT
 	)`)
@@ -208,6 +211,72 @@ func TestAutoReconnectBackfillPreservesExplicitDisconnect(t *testing.T) {
 	}
 	if readAutoReconnect("paused") {
 		t.Fatal("an instance disconnected via the API must stay down after a restart")
+	}
+}
+
+// The phone-read backfill advances each chat to its newest inbound Read/Played
+// message (those statuses on inbound rows only came from phone reads), never
+// backwards, and ignores outbound rows and still-unread inbound rows.
+func TestPhoneReadBackfillAdvancesChatReadsForwardOnly(t *testing.T) {
+	ctx := context.Background()
+	db := newSQLite(t)
+	if _, err := Apply(ctx, db, "sqlite"); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	seed := []struct {
+		id, chat, ts, status string
+		fromMe               bool
+	}{
+		{"m1", "chat1@s.whatsapp.net", "2026-01-01 10:00:00", "Received", false},
+		{"m2", "chat1@s.whatsapp.net", "2026-01-01 11:00:00", "Read", false},
+		{"m3", "chat1@s.whatsapp.net", "2026-01-01 12:00:00", "Received", false},
+		{"m4", "chat1@s.whatsapp.net", "2026-01-01 13:00:00", "Read", true},
+		{"m5", "chat2@s.whatsapp.net", "2026-01-01 08:00:00", "Played", false},
+	}
+	for _, m := range seed {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO messages (id, message_id, instance_id, chat_jid, "timestamp", status, is_from_me, message_type)
+			 VALUES (?, ?, 'i1', ?, ?, ?, ?, 'text')`,
+			m.id, m.id, m.chat, m.ts, m.status, m.fromMe); err != nil {
+			t.Fatalf("seed %s: %v", m.id, err)
+		}
+	}
+	// chat1's position predates the phone read; chat2's is already past it.
+	for _, r := range []struct{ chat, at string }{
+		{"chat1@s.whatsapp.net", "2026-01-01 09:00:00"},
+		{"chat2@s.whatsapp.net", "2026-01-02 00:00:00"},
+	} {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO chat_reads (instance_id, chat_jid, read_at) VALUES ('i1', ?, ?)`,
+			r.chat, r.at); err != nil {
+			t.Fatalf("seed read %s: %v", r.chat, err)
+		}
+	}
+
+	// Re-run only the backfill step.
+	if _, err := db.ExecContext(ctx,
+		`DELETE FROM schema_migrations WHERE version = '0042_chat_reads_phone_backfill'`); err != nil {
+		t.Fatalf("reset backfill: %v", err)
+	}
+	if _, err := Apply(ctx, db, "sqlite"); err != nil {
+		t.Fatalf("re-apply: %v", err)
+	}
+
+	readAt := func(chat string) string {
+		t.Helper()
+		var at string
+		if err := db.QueryRowContext(ctx,
+			`SELECT read_at FROM chat_reads WHERE instance_id = 'i1' AND chat_jid = ?`, chat).Scan(&at); err != nil {
+			t.Fatalf("read_at %s: %v", chat, err)
+		}
+		return at
+	}
+	if got := readAt("chat1@s.whatsapp.net"); got != "2026-01-01 11:00:00" {
+		t.Fatalf("chat1 read_at = %q, want the newest phone-read inbound", got)
+	}
+	if got := readAt("chat2@s.whatsapp.net"); got != "2026-01-02 00:00:00" {
+		t.Fatalf("chat2 read_at moved backwards to %q", got)
 	}
 }
 

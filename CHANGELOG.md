@@ -10,7 +10,10 @@
   alternate JID forms) and clears the marked-unread flag, like the existing
   app-state path. Previously the receipt only fired its webhook and flipped
   message statuses, so chats read on the primary device kept showing as
-  unread in the manager until opened there.
+  unread in the manager until opened there. Migration `0042` backfills
+  `chat_reads` from inbound messages already marked `Read`/`Played` (that
+  status on inbound rows only ever came from phone reads), clearing badges
+  that were stuck before this fix. It only ever moves a position forward.
 
 ## 1.3.0 — real calls, Chatwoot, and the hypermeow engine
 
