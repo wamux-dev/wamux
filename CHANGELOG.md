@@ -126,6 +126,13 @@
   fields don't survive in JSON on engines without the generated fields.
   Sticker sends also accept base64/data-URI sticker bytes (mirroring
   album media), so animated stickers no longer need a public URL.
+- **`/user/info` and `/user/check` accept a single-string `number`.** The
+  JID middleware normalizes `number` to a JID string, but the DTO bound
+  `[]string`, so the common single-number shape always 400'd on unmarshal.
+- **Global history search and react validation.** `/chat/history/search`
+  rejected an empty `chat`, breaking the manager's cross-conversation
+  palette search (the service already supports all-chats search);
+  `/message/react` without an id returned 500 instead of 400.
 - **Manager shows the server's error message again.** The API client rejected
   with plain objects, so the `error instanceof Error` checks used across the
   manager never matched and every failure showed a generic fallback (login

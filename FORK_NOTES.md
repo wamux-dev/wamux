@@ -17,13 +17,21 @@ and why.
   the Manager keeps a local `/license/*` compatibility stub so the prebuilt UI
   works without re-enabling activation.
 - **Stability.** One shared whatsmeow `sqlstore` container (no leaked Postgres
-  pool per reconnect), mutex-guarded shared maps, a newer whatsmeow, reconnect
+  pool per reconnect), mutex-guarded shared maps, reconnect
   backoff, paired-session restore on startup, WebSocket multi-subscriber races,
   app-state desync recovery, NATS skipped when unconfigured.
 - **Correctness.** Decrypt edits/revokes before forwarding, canonical JIDs,
   bounded avatar/HTTP calls, LID→phone resolution, contact saving, multi-device
   destination routing, disappearing-messages timers, and modern interactive
   message payloads (buttons/lists/carousels/PIX).
+- **Engine.** `go.mau.fi/whatsmeow` was replaced by the
+  [`polymorfa/hypermeow`](https://github.com/polymorfa/hypermeow) fork, pinned to
+  the revision meowcaller's VoIP stack targets (newer hypermeow restructured
+  dispatch). Compat shims cover fields the fork's proto predates
+  (sticker-with-sound unknown fields, blocklist wire shape, join-request
+  LID resolution, sender-key preview dedupe). VoIP calls run on
+  [`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) (MIT,
+  pure Go), wrapped pre-connect in `StartClient`.
 - **Features.** Versioned manager source, per-instance overview (picture,
   platform, counts), proxy settings and checks, account limits, Typebot,
   webhook HMAC signing, SSRF protection, message history readback, per-instance

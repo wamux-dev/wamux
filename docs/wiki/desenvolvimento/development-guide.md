@@ -25,7 +25,7 @@ O WaMux é um **gateway de API WhatsApp** escrito em Go, utilizando:
 - **Framework Web**: Gin
 - **ORM**: GORM
 - **Banco de Dados**: PostgreSQL / SQLite
-- **WhatsApp Library**: whatsmeow
+- **WhatsApp Library**: hypermeow (fork do whatsmeow, pinado na revisão que o meowcaller usa)
 - **Documentação API**: Swagger
 
 ---

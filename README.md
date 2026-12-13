@@ -20,7 +20,7 @@
 
 WaMux is a self-hosted WhatsApp API written in Go. Each **instance** is one
 WhatsApp number, connected either as a linked device through
-[whatsmeow](https://github.com/tulir/whatsmeow) (**WhatsApp Web**) or through
+[hypermeow](https://github.com/polymorfa/hypermeow) (a whatsmeow fork; **WhatsApp Web**) or through
 Meta's **official Cloud API**. Both are driven by the same REST API, report to
 the same webhook / WebSocket / RabbitMQ / NATS events, and are managed from a
 bundled React admin panel.
@@ -33,7 +33,7 @@ fully operational and never contacts a third party on its own.
 | **Documentation** | [`docs/wiki/`](./docs/wiki): guides, API reference, deployment (in Portuguese) |
 | **API reference** | [Every route](./docs/wiki/referencia/api-reference.md) · Swagger at `/swagger/index.html` |
 | **Container image** | `ghcr.io/felipeestevanatto/wamux` |
-| **Stack** | Go · whatsmeow · PostgreSQL · React · Docker |
+| **Stack** | Go · hypermeow (whatsmeow fork) · PostgreSQL · React · Docker |
 | **Based on** | Forked from [Evolution Go](https://github.com/evolution-foundation/evolution-go) by Evolution Foundation (not affiliated) |
 | **License** | Apache-2.0: [`LICENSE`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARKS.md`](./TRADEMARKS.md) |
 | **Security** | [`SECURITY.md`](./SECURITY.md) · what changed vs. upstream: [`FORK_NOTES.md`](./FORK_NOTES.md) |
@@ -103,7 +103,7 @@ docker run -d --name wamux -p 8081:8080 \
 ## Features
 
 **Two channels, one API**
-- **WhatsApp Web** through whatsmeow: pair with a QR code, a pairing code or a
+- **WhatsApp Web** through hypermeow: pair with a QR code, a pairing code or a
   passkey; proxy per instance; reconnects on boot.
 - **Official Cloud API (WABA)**, opt-in with `CLOUD_API_ENABLED=true`: encrypted
   Meta credentials, Embedded Signup, templates, the Marketing Messages API,
@@ -148,6 +148,12 @@ docker run -d --name wamux -p 8081:8080 \
 
 **Typebot**
 - Optional chatbot integration for both channels (inert until configured).
+
+**Calls, Chatwoot, MCP**
+- Real 1:1 voice/video calls with a PCM/H.264 media bridge over WebSocket
+  (`/call/*`), powered by the pure-Go meowcaller VoIP stack on hypermeow.
+- Chatwoot helpdesk mirroring (API-first; see the wiki) and an MCP server
+  (stdio + stateless HTTP) for agent tooling.
 
 ## Authentication
 

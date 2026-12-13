@@ -146,7 +146,7 @@ Consulta rápida para desenvolvedores.
 
 ### 🔗 Links Importantes
 - 🌐 [Repositório Oficial](https://github.com/FelipeEstevanatto/wamux)
-- 📚 [Biblioteca Whatsmeow](https://github.com/tulir/whatsmeow)
+- 📚 [Biblioteca hypermeow](https://github.com/polymorfa/hypermeow) (fork do whatsmeow)
 - 🔧 [API Swagger](http://localhost:8081/swagger/index.html) (quando servidor estiver rodando)
 - 🐛 [Reportar Issues](https://github.com/FelipeEstevanatto/wamux/issues)
 

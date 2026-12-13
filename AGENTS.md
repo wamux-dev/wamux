@@ -1,7 +1,9 @@
 # Working in WaMux
 
-WaMux is a self-hosted WhatsApp API: Go on [whatsmeow](https://github.com/tulir/whatsmeow),
-with a React manager in `wamux-manager/`. This file is for anyone changing the code,
+WaMux is a self-hosted WhatsApp API: Go on the
+[hypermeow](https://github.com/polymorfa/hypermeow) fork of whatsmeow (pinned to the
+revision meowcaller's VoIP stack targets — see `CHANGELOG.md`), with a React
+manager in `wamux-manager/`. This file is for anyone changing the code,
 people and coding agents alike. `scripts/check-docs.sh` keeps it honest.
 
 ## Layout

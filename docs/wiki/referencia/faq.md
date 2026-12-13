@@ -10,7 +10,7 @@ Gateway de API WhatsApp construído em Go que fornece interface RESTful para com
 
 ### Diferença entre WaMux e Evolution API (Node.js)?
 
-- **WaMux**: Implementação em Go sobre `whatsmeow`, foco em performance e baixo consumo de recursos
+- **WaMux**: Implementação em Go sobre `hypermeow` (fork do whatsmeow), foco em performance e baixo consumo de recursos
 - **Evolution API V2**: Implementação em Node.js/TypeScript sobre `Baileys`, maior maturidade e conjunto de features
 
 São bibliotecas diferentes (whatsmeow × Baileys), então os recursos e o formato

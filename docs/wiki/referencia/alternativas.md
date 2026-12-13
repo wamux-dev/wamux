@@ -13,7 +13,7 @@ comparativo da WACrew com dados de nov/2026 e os repositórios no GitHub);
 
 | Projeto | Engine | Linguagem | Licença | Banco | Maturidade |
 |---|---|---|---|---|---|
-| **WaMux** (este projeto) | whatsmeow (protocolo Web) + canal Cloud oficial (Meta) | Go | Apache-2.0, sem ativação nem telemetria | PostgreSQL (SQLite só para dev) | 1.2.0; fork muito modificado do Evolution Go 0.7.2 |
+| **WaMux** (este projeto) | hypermeow (fork whatsmeow, protocolo Web) + meowcaller (chamadas) + canal Cloud oficial (Meta) | Go | Apache-2.0, sem ativação nem telemetria | PostgreSQL (SQLite só para dev) | 1.2.0; fork muito modificado do Evolution Go 0.7.2 |
 | [Evolution API](https://github.com/evolution-foundation/evolution-api) | Baileys **ou** Cloud oficial (Meta) | TypeScript | Apache-2.0 **com condições extras** (logo e crédito na UI) | PostgreSQL ou MySQL (Prisma) | ~10.100 stars (nov/2026)¹ |
 | [Evolution in Purple](https://github.com/purple-dice/evolution-in-purple) | Baileys ou Cloud oficial (herdados) | TypeScript | Apache-2.0 + condições (herdada) | PostgreSQL ou MySQL (herdado) | Fork pessoal do Evolution API (3 stars) |
 | [Evolution Go](https://github.com/evolution-foundation/evolution-go) | whatsmeow | Go | Apache-2.0 + ativação por licença (gate/heartbeat) | PostgreSQL | Base original do WaMux (0.7.2) |
@@ -129,19 +129,21 @@ condições de marca ao Apache-2.0; ZapMeow e WhatsGoAPI não incluem arquivo
 de licença (todos os direitos reservados por padrão).
 
 **Maturidade.** Evolution API e WAHA lideram em comunidade e integrações
-prontas (Chatwoot, n8n, Dify, OpenAI, Kafka/SQS na Evolution). O WaMux é o
+prontas (n8n, Dify, OpenAI-chatbot na Evolution). O WaMux é o
 mais jovem dos três "completos" (1.2.0, fork do Evolution Go 0.7.2 muito
 modificado): seu diferencial é combinar a classe de performance do
 whatsmeow com canal oficial Cloud completo — coexistence, identidade
 BSUID, Embedded Signup, programas opt-in de grupos/calling/flows — e
-pareamento por passkey, num único gateway sem gate de licença.
+pareamento por passkey, num único gateway sem gate de licença. Transmissões de eventos: webhook HMAC,
+RabbitMQ, NATS, Kafka (SASL/TLS), SQS e WebSocket.
 
 ## Limitações relativas do WaMux
 
-- **Ecossistema de integrações**: Typebot é a única integração de chatbot
-  nativa (além de MCP e transcrição); Chatwoot, Dify, Flowise, n8n como
-  produto e SQS são território da Evolution API/WAHA. Não há SDK oficial
-  (o ApiMe publica um SDK TypeScript tipado por token).
+- **Ecossistema de integrações**: Typebot e Chatwoot (API-first, sem
+  página no manager) são as integrações de atendimento nativas, além de
+  MCP e transcrição; Dify, Flowise e n8n como produto continuam
+  território da Evolution API/WAHA. Também não há SDK oficial (o ApiMe
+  publica um SDK TypeScript tipado por token).
 - **Chamadas de voz/vídeo**: chamadas 1:1 reais com ponte de mídia
   (PCM/H.264 via WebSocket) sobre o fork hypermeow + biblioteca meowcaller
   — o custo foi trocar a engine whatsmeow oficial pela fork. Sem chamadas
@@ -149,9 +151,10 @@ pareamento por passkey, num único gateway sem gate de licença.
 - **Sem engine de browser**: se o protocolo mudar, o WaMux espera o
   whatsmeow atualizar — WAHA/WPPConnect podem trocar para o engine browser
   na mesma instalação.
-- **Pipeline de mídia em memória**: downloads de entrada e a preparação
-  de payloads webhooks ainda materializam bytes em memória (com tetos e
-  spool acima de 64 MiB na saída); o WuzAPI faz o pipeline inteiro
+- **Pipeline de mídia parcialmente em memória**: mídia grande ou sem
+  tamanho declarado já baixa direto para disco (entrada) e o envio por
+  URL usa spool acima de 64 MiB; arquivos dentro dos limites ainda
+  trafegam como bytes (com tetos). O WuzAPI faz o pipeline inteiro
   file-backed com alocação ~constante por operação (ver a nota de
   performance acima).
 - **Deploy Postgres-centrado**: instalações mínimas são mais simples com

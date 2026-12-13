@@ -472,6 +472,16 @@ KAFKA_TLS_ENABLED=true
 Mecanismo desconhecido ou sem usuário desabilita o produtor com o motivo
 no log (nunca conecta sem autenticação silenciosamente).
 
+E, por instância, `kafkaEnable: "enabled"` (na criação ou via
+`POST /instance/connect`). A publicação é síncrona com `acks=all`.
+**Os tópicos precisam existir** (um por `<instanceId>.<evento>`): o
+produtor não cria tópicos — crie-os com o seu cliente de admin ou
+habilite `auto.create.topics.enable` no broker. Diferente do RabbitMQ, o
+Kafka não aplica a lista global de eventos (`AMQP_GLOBAL_EVENTS`) nesta
+versão — vale o `kafkaEnable` da instância. Sem brokers configurados,
+publicar falha com erro registrado no log em vez de descartar
+silenciosamente.
+
 ## SQS
 
 ### Visão Geral
@@ -493,13 +503,6 @@ AWS_SECRET_ACCESS_KEY=...
 E, por instância, `sqsEnable: "enabled"` (na criação, via
 `POST /instance/connect` ou no manager). A fila precisa existir antes;
 sem URL ou credenciais, publicar falha com erro no log.
-
-E, por instância, `kafkaEnable: "enabled"` (na criação ou via
-`POST /instance/connect`). Tópicos são criados automaticamente pelo broker;
-a publicação é síncrona com `acks=all`. Diferente do RabbitMQ, o Kafka não
-aplica a lista global de eventos (`AMQP_GLOBAL_EVENTS`) nesta versão —
-vale o `kafkaEnable` da instância. Sem brokers configurados, publicar falha
-com erro registrado no log em vez de descartar silenciosamente.
 
 ## WebSocket
 

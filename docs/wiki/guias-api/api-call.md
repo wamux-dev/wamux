@@ -199,11 +199,23 @@ Aceitar apenas chamadas de áudio:
 
 ### Limitações do WhatsApp
 
-1. **Não é possível aceitar chamadas via API**: A API do WhatsApp Multi-Device não permite aceitar chamadas programaticamente. Você só pode rejeitá-las.
+1. **Somente chamadas 1:1**: não há chamadas em grupo pela API (o evento
+   de uma chamada de grupo recebida vem com `isGroup=true`, mas
+   atender/mídia de grupo não é suportado).
 
-2. **Chamadas em grupos**: Chamadas em grupos também disparam o evento, mas o campo `isGroup` será `true`.
+2. **Timing**: atender/rejeitar deve ser rápido. Se demorar muito, a
+   chamada cai antes (timeout do chamador ~90s).
 
-3. **Timing**: A rejeição deve ser feita rapidamente. Se demorar muito, a chamada pode cair antes da rejeição.
+3. **Mídia é responsabilidade sua**: a ponte WebSocket entrega PCM
+   (áudio) e unidades H.264 (vídeo) crus — captura, reprodução,
+   jitter buffer e cancelamento de eco ficam no seu cliente. Sem
+   ponte anexada, a chamada conecta mas fica em silêncio.
+
+4. **Instância ligando para instância**: duas instâncias WaMux em
+   lados opostos da mesma chamada apresentam um loop conhecido da
+   engine (o `terminate` de dispensa do chamador derruba a sessão do
+   atendente, que reaceita). Chamadas entre instância e telefone
+   funcionam nos dois sentidos (verificado em teste par-a-par).
 
 ### Boas Práticas
 
@@ -287,4 +299,4 @@ Certifique-se de que seu servidor:
 
 ---
 
-**Documentação gerada para WaMux v1.0**
+**Documentação da API de Chamadas do WaMux**
