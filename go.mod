@@ -86,7 +86,7 @@ require (
 	github.com/philhofer/fwd v1.2.0 // indirect
 	github.com/pierrec/lz4/v4 v4.1.15 // indirect
 	github.com/pion/datachannel v1.6.0 // indirect
-	github.com/pion/dtls/v3 v3.1.14 // indirect
+	github.com/pion/dtls/v3 v3.1.16 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/opus v0.1.0 // indirect
 	github.com/pion/randutil v0.1.0 // indirect
@@ -119,3 +119,8 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+// Local fork of meowcaller with WaMux's dismissal-terminate guard; see
+// third_party/meowcaller and FORK_NOTES.md. The directory is a full copy of
+// upstream 59cb69003f2b (Go sources, tests, seed data, LICENSE).
+replace github.com/purpshell/meowcaller => ./third_party/meowcaller

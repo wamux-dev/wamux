@@ -1,0 +1,41 @@
+# Vendored meowcaller (third_party/meowcaller) test vectors: published
+# SRTP/MLow known-answer keys from upstream testdata. These are public
+# test fixtures, not credentials. Fingerprint-precise: new findings in
+# third_party (including WaMux's own patches) still fail CI.
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:18
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:19
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:25
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:27
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:30
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:37
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:41
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:42
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:44
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:46
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:47
+third_party/meowcaller/rtp/testdata/kats.json:generic-api-key:78
+third_party/meowcaller/srtp/sframe_test.go:generic-api-key:67
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:18
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:19
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:25
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:27
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:30
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:37
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:41
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:42
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:44
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:46
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:47
+third_party/meowcaller/srtp/testdata/kats.json:generic-api-key:77
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:18
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:19
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:25
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:27
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:30
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:37
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:41
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:42
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:44
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:46
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:47
+third_party/meowcaller/stun/testdata/kats.json:generic-api-key:77

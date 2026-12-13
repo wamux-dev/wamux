@@ -2,6 +2,129 @@
 
 ## Unreleased
 
+## 1.4.0 — security hardening, manager calls, and typing indicators
+
+Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per-instance random, and migration `0042` backfills phone-side reads.
+
+### 🔒 Security
+- **A resent message id can no longer rewrite someone else's message.** The
+  sender picks a message id and every group member sees it. A content upsert
+  now only replaces a row written by the same author (or a receipt
+  placeholder), inbound media never replaces a stored file (`SaveNew` /
+  `AdoptNew`), and ids ending in `.audio` / `.preview.jpg` are refused so they
+  cannot name another message's companion file.
+- **Object-store keys are per instance and unique.** Inbound media was stored
+  as `wamux-medias/<messageId><ext>` (Cloud: the sender's file name) in a
+  bucket shared by every instance, so tenants and senders could overwrite each
+  other's objects. Keys are now `<instance>_<message>_<random><ext>`; existing
+  objects and their URLs are unchanged.
+- **Chatwoot webhooks reject replays.** `X-Chatwoot-Timestamp` must be within
+  5 minutes, and a message id is acted on once, so a captured delivery can no
+  longer resend an agent reply.
+- **`wamux-mcp` HTTP no longer runs open.** Without `WAMUX_MCP_HTTP_TOKEN` it
+  refuses to listen on anything but loopback, and requests carrying an
+  `Origin` header (a web page) are refused.
+- **Stored media can no longer run as a page.** A file's type comes from its
+  sender: anything but raster images, audio, video and PDF is now served as an
+  `application/octet-stream` attachment, always with `nosniff` and a sandbox
+  CSP. The manager also re-types such blobs before making `blob:` URLs, and its
+  page now sends a Content-Security-Policy (inline scripts allowed by hash).
+- **Embedded Signup state is single-use and per instance.** The public callback
+  accepts a state once, so a leaked state cannot swap in another account's
+  WABA, and `/cloud/embedded/assets` only answers the instance that started it.
+  A failed callback now needs a new signup.
+- **Request bodies are capped everywhere.** 16 MiB on every route without files,
+  public ones included; file routes and `/send/transcribe` keep
+  `MAX_UPLOAD_BYTES`, now also enforced on chunked JSON bodies.
+- **CORS wildcards keep their scheme.** `https://*.example.com` no longer admits
+  `http://` origins.
+- **Startup warns when stored secrets are encrypted under the admin key.** Set
+  `WEBHOOK_HMAC_ENCRYPTION_KEY` (or `GLOBAL_ENCRYPTION_KEY`) so
+  `GLOBAL_API_KEY` can be rotated independently.
+
+### 🐛 Fixes
+- **Group avatars now show in the manager, and missing pictures are not
+  errors.** `ChatAvatar` never fetched group pictures (a wrong assumption
+  that the avatar endpoint cannot resolve group JIDs — it can), so groups
+  always showed the generic glyph. Groups now fetch through the same
+  endpoint (channels still show the glyph: newsletter avatars time out
+  there). The backend avatar service also maps not-set/hidden pictures
+  to `200 data:null` with a cached miss instead of propagating WhatsApp's
+  error text as a 500. Avatar rate-limit defaults raised (120/min, burst
+  20 — sized for a chat-list load) and the UI retries rate-limited
+  avatars with jittered backoff instead of caching the failure for the
+  session (transient 429s may still appear in DevTools on a cold load).
+- **Browser media-bridge clients can authenticate; outgoing calls survive
+  sibling dismissals.** The `/call/media` WebSocket sat behind the
+  header-auth group, so ticket-authenticated browser clients got a 401
+  before the handler's ticket logic ran — ticketed media requests now
+  pass through to the handler's own auth. The vendored meowcaller's
+  dismissal guard also honors peer acceptance on outgoing calls (they
+  stay in the Calling phase until first RTP), so the echo of our own
+  sibling dismissal no longer tears down a just-answered outgoing call.
+- **Typing indicators (`composing`) now reach recipients in LID-addressed
+  chats.** `POST /message/presence` sends the raw chatstate node, which
+  WhatsApp routes in the conversation's addressing mode: addressed to the
+  phone-number JID it was silently dropped (verified live both
+  directions, phone and companion recipients). The service now resolves
+  the recipient's LID when known and addresses chatstate there, and
+  subscribes to the recipient's presence first (the server only relays
+  chatstate between mutually subscribed devices; subscriptions reset on
+  reconnect). Receiving side: an instance now auto-subscribes to a 1:1
+  peer when their first message arrives (both addressing forms), the way
+  phones subscribe on chat activity. Receiving instances should still
+  run `alwaysOnline` — unavailable devices are skipped by the server.
+
+### ✨ Features
+- **Manager calls panel.** New Calls page lists an instance's active calls
+  (2s polling), starts outgoing voice/video calls, and answers/rejects/ends
+  them. "Join audio" opens the media bridge in the browser — microphone
+  captured and resampled to 16 kHz PCM, peer audio played back (video
+  frames are not rendered in the browser). Attaching the bridge to a
+  ringing call answers it, as with the API.
+- **`POST /send/contact` can send several contact cards at once.** The
+  optional `contacts` array (`[{fullName, phone, organization}]`, plus an
+  optional `displayName` title) sends a `ContactsArrayMessage` when it has
+  2+ entries — the same shape Baileys, WAHA (`sendContactVcard`) and
+  Evolution API expose — and keeps the single-card shape for one entry.
+  The legacy `vcard` object is unchanged; sending both is a 400. The
+  Cloud channel maps the array onto its existing multi-contact payload.
+  History rows for contact arrays now carry the display name instead of
+  empty text.
+- **Instance-to-instance calls now activate media.** Two WaMux instances
+  on opposite ends of a call previously looped (the caller's
+  accepted-elsewhere dismissal tore down the answering instance) and,
+  with that survived, never bridged RTP (caller and callee allocated
+  different relays). meowcaller is now vendored in
+  `third_party/meowcaller` with two WaMux patches — ignore
+  dismissal terminates once this device accepted, and prefer the
+  FNA-marked relay endpoint on both sides — wired via a `go.mod`
+  `replace`. See `third_party/meowcaller/WAMUX_FORK.md`. Verified live:
+  instance↔instance audio measured on both bridges, and tone/phone
+  audio in both instance↔phone directions.
+- **`POST /message/edit` now edits media captions.** Editing an image,
+  video or document message sends the same media type carrying the new
+  caption, matching what WhatsApp clients send; the media itself is
+  unchanged. Types WhatsApp does not let the sender edit (audio, stickers,
+  polls, ...) are now rejected up front with `WHATSAPP_EDIT_RESTRICTED`
+  instead of sending a text edit the peer ignores. Inbound edits that arrive
+  while their original is still landing (e.g. still downloading media) are
+  now re-verified once the original is stored instead of being dropped;
+  unverifiable edits are still dropped.
+
+### 🐛 Fixes
+- **Manager unread badges now clear when a chat is read on the phone.** A
+  read receipt from this account on another device — WhatsApp mirrors phone
+  reads to companions as a plain `read` receipt from the account's own JID,
+  not `read-self` — advances the chat's read position (canonical and
+  alternate JID forms) and clears the marked-unread flag, like the existing
+  app-state path. Previously the receipt only fired its webhook and flipped
+  message statuses, so chats read on the primary device kept showing as
+  unread in the manager until opened there. Migration `0042` backfills
+  `chat_reads` from inbound messages already marked `Read`/`Played` (that
+  status on inbound rows only ever came from phone reads), clearing badges
+  that were stuck before this fix. It only ever moves a position forward.
+
 ## 1.3.0 — real calls, Chatwoot, and the hypermeow engine
 
 Read [the release notes](.github/release-notes/1.3.0.md) first: the Go module

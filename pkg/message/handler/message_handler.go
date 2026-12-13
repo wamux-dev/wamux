@@ -6,8 +6,10 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
@@ -788,9 +790,20 @@ func (m *messageHandler) serveOpenedMedia(ctx *gin.Context, messageID string, fi
 		return
 	}
 
-	if contentType != "" {
-		ctx.Header("Content-Type", contentType)
+	// The type came from the sender. Only media a browser renders passively is
+	// served as itself; anything else (HTML, SVG, XML, scripts...) is an opaque
+	// download, so it can never run as a page on this origin and read the
+	// manager's stored API key. nosniff stops the browser guessing otherwise,
+	// and the sandbox CSP covers a direct navigation to the URL.
+	if !passiveMediaType(contentType) {
+		contentType = "application/octet-stream"
+		if ctx.Writer.Header().Get("Content-Disposition") == "" {
+			ctx.Header("Content-Disposition", attachmentHeader("", messageID))
+		}
 	}
+	ctx.Header("Content-Type", contentType)
+	ctx.Header("X-Content-Type-Options", "nosniff")
+	ctx.Header("Content-Security-Policy", "default-src 'none'; sandbox")
 	// A SectionReader bounds the range to [0, size): even if the file grows while
 	// it is served, no more than the size at open time is read.
 	http.ServeContent(ctx.Writer, ctx.Request, messageID, info.ModTime(), io.NewSectionReader(file, 0, size))
@@ -804,4 +817,24 @@ func NewMessageHandler(
 		messageService: messageService,
 		downloadSecret: downloadSecret,
 	}
+}
+
+// passiveMediaType reports whether a sender-declared MIME type is safe to serve
+// inline: raster images, audio, video and PDF. SVG is an image that can carry
+// script, so it is excluded.
+func passiveMediaType(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return false
+	}
+	switch {
+	case mediaType == "image/svg+xml":
+		return false
+	case strings.HasPrefix(mediaType, "image/"),
+		strings.HasPrefix(mediaType, "audio/"),
+		strings.HasPrefix(mediaType, "video/"),
+		mediaType == "application/pdf":
+		return true
+	}
+	return false
 }

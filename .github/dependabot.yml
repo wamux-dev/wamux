@@ -12,3 +12,25 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # Go modules (root module).
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+
+  # The vendored meowcaller fork is its own Go module. PRs here mostly need
+  # manual re-sync per third_party/meowcaller/WAMUX_FORK.md (re-apply the
+  # WaMux patches), but they surface upstream dependency drift.
+  - package-ecosystem: gomod
+    directory: /third_party/meowcaller
+    schedule:
+      interval: weekly
+
+  # Manager frontend (bun.lock). Version-update PRs only: Dependabot
+  # security updates do not support the bun ecosystem yet, and the
+  # dependency graph does not read bun.lock, so alerts stay limited.
+  - package-ecosystem: bun
+    directory: /wamux-manager
+    schedule:
+      interval: weekly

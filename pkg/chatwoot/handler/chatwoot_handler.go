@@ -210,6 +210,8 @@ func (h *chatwootHandler) HandleWebhook(ctx *gin.Context) {
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "chatwoot webhook not configured"})
 	case errors.Is(err, chatwoot_service.ErrWebhookBadSignature):
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid signature"})
+	case errors.Is(err, chatwoot_service.ErrWebhookStale):
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "stale or replayed webhook"})
 	case err != nil:
 		h.loggerWrapper.GetLogger(instanceID).LogError("[%s] chatwoot webhook: %v", instanceID, err)
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

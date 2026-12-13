@@ -15,6 +15,7 @@ const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Instances = lazy(() => import('@/pages/Instances'));
 const InstanceSettings = lazy(() => import('@/pages/InstanceSettings'));
 const Messages = lazy(() => import('@/pages/Messages'));
+const Calls = lazy(() => import('@/pages/Calls'));
 const Events = lazy(() => import('@/pages/Events'));
 const ApiTester = lazy(() => import('@/pages/ApiTester'));
 const About = lazy(() => import('@/pages/About'));
@@ -58,6 +59,7 @@ function App() {
                   <Route path="instances" element={<Instances />} />
                   <Route path="instances/:instanceId/settings" element={<InstanceSettings />} />
                   <Route path="messages" element={<Messages />} />
+                  <Route path="calls" element={<Calls />} />
                   <Route path="events" element={<Events />} />
                   <Route path="api-tester" element={<ApiTester />} />
                   <Route path="about" element={<About />} />

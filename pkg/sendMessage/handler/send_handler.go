@@ -574,7 +574,7 @@ func (s *sendHandler) SendLocation(ctx *gin.Context) {
 
 // Send a contact message
 // @Summary Send a contact message
-// @Description Send a contact message
+// @Description Send one contact card (vcard) or several at once (contacts array, optionally named with displayName)
 // @Tags Send Message
 // @Accept json
 // @Produce json
@@ -601,14 +601,31 @@ func (s *sendHandler) SendContact(ctx *gin.Context) {
 		return
 	}
 
-	if data.Vcard.Phone == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "contact phone number is required"})
-		return
-	}
+	if len(data.Contacts) > 0 {
+		if data.Vcard.FullName != "" || data.Vcard.Phone != "" || data.Vcard.Organization != "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "provide only one of vcard or contacts"})
+			return
+		}
+		for i, c := range data.Contacts {
+			if c.Phone == "" {
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": "contacts[" + strconv.Itoa(i) + "].phone is required"})
+				return
+			}
+			if c.FullName == "" {
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": "contacts[" + strconv.Itoa(i) + "].fullName is required"})
+				return
+			}
+		}
+	} else {
+		if data.Vcard.Phone == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "contact phone number is required"})
+			return
+		}
 
-	if data.Vcard.FullName == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "contact full name is required"})
-		return
+		if data.Vcard.FullName == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "contact full name is required"})
+			return
+		}
 	}
 
 	message, err := s.sendMessageService.SendContact(data, instance)

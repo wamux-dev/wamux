@@ -378,13 +378,23 @@ type MyClient struct {
 	websocketProducer producer_interfaces.Producer
 	mediaStorage      storage_interfaces.MediaStorage
 	processedMessages *cache.Cache
-	natsProducer      producer_interfaces.Producer
-	loggerWrapper     *logger_wrapper.LoggerManager
-	qrcodeCount       int
+	// presenceSubscribed tracks 1:1 peers (canonical JID) this session has
+	// already auto-subscribed to for presence/chatstate delivery. In-memory
+	// only: server subscriptions reset on reconnect, and the next inbound
+	// message from the peer re-registers.
+	presenceSubscribed sync.Map
+	natsProducer       producer_interfaces.Producer
+	loggerWrapper      *logger_wrapper.LoggerManager
+	qrcodeCount        int
 	// qrLifetime replaces the code lifetimes below when set, for tests.
-	qrLifetime      time.Duration
-	passkeyCeremony *ceremony.Store
-	persistPool     *persistPool
+	qrLifetime time.Duration
+	// editOriginalWait/Poll bound the deferred inbound-edit re-check (see
+	// persistEditWhenOriginalLands); zero uses the defaults. Tests set them
+	// on the client before dispatch.
+	editOriginalWait time.Duration
+	editOriginalPoll time.Duration
+	passkeyCeremony  *ceremony.Store
+	persistPool      *persistPool
 	// events counts in-flight event handlers so shutdown can wait for them.
 	events *eventTracker
 	health *instanceHealthTracker
@@ -2785,6 +2795,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			}
 		}
 
+		// Presence/chatstate from this peer is only delivered while we are
+		// subscribed to them (verified live); phones subscribe implicitly on
+		// chat activity, companions do not. Register once per peer per
+		// session, off the dispatch path.
+		if !evt.Info.IsFromMe && !evt.Info.IsGroup {
+			peer := readSender
+			mycli.bgPool.Go(func() { mycli.subscribePresenceToPeer(peer) })
+		}
+
 		// Auto-marca mensagens como lidas se configurado. The delay runs on a timer
 		// so it holds no pool worker, and the network call stays off dispatch.
 		if mycli.Instance.ReadMessages && !evt.Info.IsFromMe {
@@ -3231,7 +3250,9 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					// attachment from history even without MinIO/S3 configured.
 					storedMediaMimetype = mimeType
 					if mycli.config.MediaLocalStore {
-						if saveErr := localmedia.Save(mycli.userID, evt.Info.ID, data); saveErr == nil {
+						// SaveNew: the sender picks the id, so an inbound message
+						// must not replace another message's stored file.
+						if saveErr := localmedia.SaveNew(mycli.userID, evt.Info.ID, data); saveErr == nil || errors.Is(saveErr, localmedia.ErrExists) {
 							storedLocalMedia = true
 						} else if saveErr != localmedia.ErrNotConfigured {
 							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to store media locally - ID: %s: %v", mycli.userID, evt.Info.ID, saveErr)
@@ -3243,7 +3264,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					storage, delivery := mycli.service.MediaStorageFor(mycli.Instance)
 
 					if storage != nil && (delivery == "s3" || delivery == "both") {
-						fileName := evt.Info.ID + extension
+						fileName := localmedia.ObjectName(mycli.userID, evt.Info.ID, extension)
 						storageStart := time.Now()
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Uploading to S3/Minio - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, fileName, len(data))
@@ -3357,6 +3378,12 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn(
 						"[%s] Rejected edit of %s: %s", mycli.userID, summary.QuotedID, rejectedEdit,
 					)
+					if rejectedEdit == "original_not_found" {
+						// The original may still be landing (its media is
+						// downloading on another goroutine). Re-verify when
+						// it does; the row persists only if it then passes.
+						mycli.persistEditWhenOriginalLands(message, evt, summary.QuotedID, chatJID, senderJID)
+					}
 				}
 			}
 
@@ -3509,6 +3536,14 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message was read by %s", mycli.userID, evt.SourceString())
 			if evt.Type == types.ReceiptTypeRead {
 				postMap["state"] = "Read"
+				// A plain "read" receipt from our own account was read on
+				// another device (the phone): WhatsApp mirrors it to
+				// companions as "read", not "read-self" (verified live).
+				// Follow it so the manager badge clears; the status writes
+				// below stay as they are for both directions.
+				if mycli.receiptFromSelf(evt) {
+					mycli.chatReadBySelf(evt)
+				}
 				for _, v := range evt.MessageIDs {
 					messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Read")
 					if _, found := mycli.processedMessages.Get(messageKey); found {
@@ -3532,9 +3567,17 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			} else {
 				postMap["state"] = "ReadSelf"
+				// Read on the phone (or another device): follow it so the
+				// manager badge clears. See chatReadBySelf.
+				mycli.chatReadBySelf(evt)
 			}
 		} else if evt.Type == types.ReceiptTypePlayed {
 			postMap["state"] = "Played"
+
+			// Played on another device implies read there too.
+			if mycli.receiptFromSelf(evt) {
+				mycli.chatReadBySelf(evt)
+			}
 
 			fresh := false
 			for _, v := range evt.MessageIDs {
@@ -3762,7 +3805,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 	case *events.ChatPresence:
 		doWebhook = true
 		postMap["event"] = "ChatPresence"
-		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Chat presence received: %s", mycli.userID, evt.State)
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Chat presence received: %s (%s)", mycli.userID, evt.State, evt.SourceString())
 	case *events.CallOffer:
 		doWebhook = true
 		postMap["event"] = "CallOffer"

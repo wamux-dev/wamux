@@ -2,6 +2,7 @@ package routes
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -145,5 +146,26 @@ func TestUploadGuardOutlivesTheServerTimeouts(t *testing.T) {
 
 	if resp.StatusCode != http.StatusOK || !reached {
 		t.Fatalf("status %d, reached %v", resp.StatusCode, reached)
+	}
+}
+
+// A JSON body (base64 media) with no declared length is read through the cap
+// too, not just multipart.
+func TestUploadGuardCapsAChunkedJSONBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	eng := gin.New()
+	var readErr error
+	eng.POST("/media", uploadGuard(1000), func(c *gin.Context) {
+		_, readErr = io.ReadAll(c.Request.Body)
+		c.Status(http.StatusOK)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/media", io.MultiReader(strings.NewReader(`{"base64":"`+strings.Repeat("A", 5000)+`"}`)))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/json")
+	eng.ServeHTTP(httptest.NewRecorder(), req)
+
+	var tooLarge *http.MaxBytesError
+	if !errors.As(readErr, &tooLarge) {
+		t.Fatalf("read err = %v, want MaxBytesError", readErr)
 	}
 }

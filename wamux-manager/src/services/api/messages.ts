@@ -267,8 +267,25 @@ export const fetchMediaObjectUrl = async (
     ...asInstance(instanceToken),
     responseType: 'blob',
   });
-  return URL.createObjectURL(response.data as Blob);
+  return URL.createObjectURL(passiveBlob(response.data as Blob));
 };
+
+/**
+ * A blob: URL runs on the manager's origin, where the API key lives. Its type
+ * comes from whoever sent the file, so anything that is not passive media
+ * (HTML, SVG, XML...) is re-typed as opaque bytes: opened in a tab it then
+ * downloads instead of running.
+ */
+export function passiveBlob(blob: Blob): Blob {
+  const type = (blob.type || '').split(';')[0].trim().toLowerCase();
+  const passive =
+    type !== 'image/svg+xml' &&
+    (type.startsWith('image/') ||
+      type.startsWith('audio/') ||
+      type.startsWith('video/') ||
+      type === 'application/pdf');
+  return passive ? blob : new Blob([blob], { type: 'application/octet-stream' });
+}
 
 export interface Contact {
   Jid: string;

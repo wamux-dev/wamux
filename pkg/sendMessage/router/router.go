@@ -157,11 +157,16 @@ func (r *Router) SendContact(data *send_service.ContactStruct, inst *instance_mo
 	if !isCloud(inst) {
 		return r.baileys.SendContact(data, inst)
 	}
+	list := send_service.ContactList(data)
+	contacts := make([]channel.Contact, 0, len(list))
+	for _, c := range list {
+		contacts = append(contacts, channel.Contact{
+			Name: c.FullName, Phones: []string{c.Phone},
+		})
+	}
 	res, err := r.cloud.SendContact(context.Background(), inst, channel.ContactMessage{
 		To: data.Number, Recipient: data.Recipient, ReplyTo: data.Quoted.MessageID,
-		Contacts: []channel.Contact{{
-			Name: data.Vcard.FullName, Phones: []string{data.Vcard.Phone},
-		}},
+		Contacts: contacts,
 	})
 	return toMessageSend(res, err), err
 }

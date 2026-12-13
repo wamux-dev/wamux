@@ -195,6 +195,18 @@ Aceitar apenas chamadas de áudio:
 
 ---
 
+## Chamadas pelo Manager
+
+A página **Chamadas** do manager lista as chamadas ativas da instância
+selecionada (atualização a cada 2s) e permite iniciar chamadas, atender,
+rejeitar e encerrar. Para chamadas em curso/conectando, **Entrar com áudio**
+abre a ponte de mídia no navegador: o microfone é capturado e reamostrado
+para PCM 16 kHz e o áudio da outra parte toca nos alto-falantes — funciona
+em contexto seguro (HTTPS ou localhost). O vídeo da outra parte não é
+exibido no navegador (apenas áudio); para vídeo, use um cliente da ponte
+WebSocket, como nos exemplos desta página. Anexar a ponte a uma chamada
+tocando também a atende.
+
 ## Limitações e Observações
 
 ### Limitações do WhatsApp
@@ -211,11 +223,13 @@ Aceitar apenas chamadas de áudio:
    jitter buffer e cancelamento de eco ficam no seu cliente. Sem
    ponte anexada, a chamada conecta mas fica em silêncio.
 
-4. **Instância ligando para instância**: duas instâncias WaMux em
-   lados opostos da mesma chamada apresentam um loop conhecido da
-   engine (o `terminate` de dispensa do chamador derruba a sessão do
-   atendente, que reaceita). Chamadas entre instância e telefone
-   funcionam nos dois sentidos (verificado em teste par-a-par).
+4. **Instância ligando para instância**: funciona — duas instâncias
+   WaMux em lados opostos da mesma chamada estabelecem mídia nos dois
+   sentidos (verificado em teste par-a-par, incluindo áudio medido nas
+   duas pontes). Como a engine é embutida no WaMux (fork local do
+   meowcaller, ver `third_party/meowcaller/WAMUX_FORK.md`), chamadas
+   entre instâncias usam o mesmo caminho de sinalização das chamadas
+   para telefones.
 
 ### Boas Práticas
 

@@ -1087,7 +1087,11 @@ func (h *Handler) EmbeddedCallback(c *gin.Context) {
 // @Router /instance/cloud/embedded/assets [get]
 // @Router /cloud/embedded/assets [get]
 func (h *Handler) EmbeddedAssets(c *gin.Context) {
-	assets, err := h.svc.EmbeddedAssets(c.Query("state"))
+	inst, ok := auth_middleware.Instance(c)
+	if !ok {
+		return
+	}
+	assets, err := h.svc.EmbeddedAssets(inst, c.Query("state"))
 	if err != nil {
 		writeError(c, err)
 		return

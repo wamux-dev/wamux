@@ -2,6 +2,7 @@ package whatsmeow_service
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"time"
@@ -185,7 +186,7 @@ func (mycli *MyClient) storeStreamedFile(ctx context.Context, messageID string, 
 	if toObjectStore {
 		if _, err := file.Seek(0, 0); err != nil {
 			logger.LogError("[%s] Could not rewind media %s: %v", mycli.userID, messageID, err)
-		} else if url, err := storage.StoreReader(ctx, file, size, messageID+source.extension, source.mimeType); err != nil {
+		} else if url, err := storage.StoreReader(ctx, file, size, localmedia.ObjectName(mycli.userID, messageID, source.extension), source.mimeType); err != nil {
 			logger.LogError("[%s] Failed to store media %s in S3/Minio: %v", mycli.userID, messageID, err)
 		} else {
 			result.objectURL, result.url = url, url
@@ -193,7 +194,9 @@ func (mycli *MyClient) storeStreamedFile(ctx context.Context, messageID string, 
 	}
 
 	if toLocal {
-		if err := localmedia.Adopt(mycli.userID, messageID, file.Name()); err != nil {
+		// Inbound: never replace a stored file (the sender picks the id). An
+		// existing file is this message's earlier copy, so it still counts.
+		if err := localmedia.AdoptNew(mycli.userID, messageID, file.Name()); err != nil && !errors.Is(err, localmedia.ErrExists) {
 			logger.LogWarn("[%s] Failed to store media locally - ID: %s: %v", mycli.userID, messageID, err)
 		} else {
 			result.local = true

@@ -397,11 +397,19 @@ type ContactStruct struct {
 	RecipientType string            `json:"recipientType,omitempty" example:"individual"`
 	Id            string            `json:"id" example:"3EB0A1B2C3D4E5F6A7B8C9"`
 	Vcard         utils.VCardStruct `json:"vcard"`
-	Delay         int32             `json:"delay" example:"1200"`
-	MentionedJID  []string          `json:"mentionedJid" example:"5511999999999@s.whatsapp.net"`
-	MentionAll    bool              `json:"mentionAll" example:"false"`
-	FormatJid     *bool             `json:"formatJid,omitempty" example:"true"`
-	Quoted        QuotedStruct      `json:"quoted"`
+	// Contacts sends several contact cards in one message. Mutually
+	// exclusive with Vcard. Two or more entries send a ContactsArrayMessage;
+	// a single entry keeps the single-card ContactMessage shape.
+	Contacts []utils.VCardStruct `json:"contacts,omitempty"`
+	// DisplayName names a multi-contact message (used as its
+	// history/preview text; WhatsApp clients may not render it as a bubble
+	// title). Empty defaults to the first contact's full name.
+	DisplayName  string       `json:"displayName,omitempty" example:"My Contacts"`
+	Delay        int32        `json:"delay" example:"1200"`
+	MentionedJID []string     `json:"mentionedJid" example:"5511999999999@s.whatsapp.net"`
+	MentionAll   bool         `json:"mentionAll" example:"false"`
+	FormatJid    *bool        `json:"formatJid,omitempty" example:"true"`
+	Quoted       QuotedStruct `json:"quoted"`
 }
 
 // Button represents a single interactive button for /send/button.
@@ -1768,24 +1776,62 @@ func (s *sendService) SendLocation(data *LocationStruct, instance *instance_mode
 	return message, nil
 }
 
+// ContactList resolves the effective contact cards for a send: the contacts
+// array when present, else the legacy single vcard as a one-element list,
+// else nil.
+func ContactList(data *ContactStruct) []utils.VCardStruct {
+	if len(data.Contacts) > 0 {
+		return data.Contacts
+	}
+	if data.Vcard.FullName == "" && data.Vcard.Phone == "" && data.Vcard.Organization == "" {
+		return nil
+	}
+	return []utils.VCardStruct{data.Vcard}
+}
+
 func (s *sendService) SendContact(data *ContactStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
 	_, err := s.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	VCstring := utils.GenerateVC(utils.VCardStruct{
-		FullName:     data.Vcard.FullName,
-		Phone:        data.Vcard.Phone,
-		Organization: data.Vcard.Organization,
-	})
+	list := ContactList(data)
+	if len(list) == 0 {
+		return nil, errors.New("contact phone number is required")
+	}
 
-	msg := &waE2E.Message{ContactMessage: &waE2E.ContactMessage{
-		DisplayName: &data.Vcard.FullName,
-		Vcard:       &VCstring,
-	}}
+	var msg *waE2E.Message
+	var kind string
+	if len(list) == 1 {
+		vc := utils.GenerateVC(list[0])
+		name := list[0].FullName
+		msg = &waE2E.Message{ContactMessage: &waE2E.ContactMessage{
+			DisplayName: &name,
+			Vcard:       &vc,
+		}}
+		kind = "ContactMessage"
+	} else {
+		contacts := make([]*waE2E.ContactMessage, 0, len(list))
+		for _, c := range list {
+			vc := utils.GenerateVC(c)
+			name := c.FullName
+			contacts = append(contacts, &waE2E.ContactMessage{
+				DisplayName: &name,
+				Vcard:       &vc,
+			})
+		}
+		displayName := data.DisplayName
+		if displayName == "" {
+			displayName = list[0].FullName
+		}
+		msg = &waE2E.Message{ContactsArrayMessage: &waE2E.ContactsArrayMessage{
+			DisplayName: &displayName,
+			Contacts:    contacts,
+		}}
+		kind = "ContactsArrayMessage"
+	}
 
-	messaged, err := s.SendMessage(instance, msg, "ContactMessage", &SendDataStruct{
+	messaged, err := s.SendMessage(instance, msg, kind, &SendDataStruct{
 		Id:           data.Id,
 		Number:       data.Number,
 		Quoted:       data.Quoted,
@@ -2505,6 +2551,8 @@ func contextInfoFor(msg *waE2E.Message, messageType string) *waE2E.ContextInfo {
 		return msg.GetLocationMessage().GetContextInfo()
 	case "ContactMessage":
 		return msg.GetContactMessage().GetContextInfo()
+	case "ContactsArrayMessage":
+		return msg.GetContactsArrayMessage().GetContextInfo()
 	case "InteractiveMessage":
 		if ctx := msg.GetInteractiveMessage().GetContextInfo(); ctx != nil {
 			return ctx
@@ -2856,6 +2904,10 @@ func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.Conte
 		}
 	case "ContactMessage":
 		if m := msg.GetContactMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ContactsArrayMessage":
+		if m := msg.GetContactsArrayMessage(); m != nil {
 			return &m.ContextInfo, true
 		}
 	case "InteractiveMessage":

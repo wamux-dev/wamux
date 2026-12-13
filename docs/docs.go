@@ -29,7 +29,7 @@ const docTemplate = `{
                     "200": {
                         "description": "service info",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.RootInfo"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.RootInfo"
                         }
                     }
                 }
@@ -54,7 +54,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct"
                         }
                     }
                 ],
@@ -64,13 +64,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallInfo"
                                         }
                                     }
                                 }
@@ -80,7 +80,7 @@ const docTemplate = `{
                     "404": {
                         "description": "Call not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -101,7 +101,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo"
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallInfo"
                             }
                         }
                     }
@@ -127,7 +127,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct"
                         }
                     }
                 ],
@@ -135,13 +135,13 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "404": {
                         "description": "Call not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -190,7 +190,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.RejectCallStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.RejectCallStruct"
                         }
                     }
                 ],
@@ -198,19 +198,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -236,7 +236,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.StartCallStruct"
                         }
                     }
                 ],
@@ -246,13 +246,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallInfo"
                                         }
                                     }
                                 }
@@ -262,13 +262,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -294,7 +294,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -304,13 +304,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -320,13 +320,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -354,13 +354,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Conversations",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -380,13 +380,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Contacts",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -412,7 +412,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.EphemeralStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.EphemeralStruct"
                         }
                     }
                 ],
@@ -420,19 +420,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -497,19 +497,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Messages, newest first",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -535,7 +535,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.HistorySyncRequestStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncRequestStruct"
                         }
                     }
                 ],
@@ -545,13 +545,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.HistorySyncResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.HistorySyncResult"
                                         }
                                     }
                                 }
@@ -561,13 +561,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -589,13 +589,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.HistoryCapabilities"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryCapabilities"
                                         }
                                     }
                                 }
@@ -670,19 +670,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Matching messages, newest first",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -708,7 +708,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.LidMappingStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.LidMappingStruct"
                         }
                     }
                 ],
@@ -718,13 +718,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.LidMappingResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.LidMappingResult"
                                         }
                                     }
                                 }
@@ -734,13 +734,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -766,7 +766,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -776,13 +776,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -792,13 +792,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -839,7 +839,7 @@ const docTemplate = `{
                     "404": {
                         "description": "Media not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -868,13 +868,13 @@ const docTemplate = `{
                     "200": {
                         "description": "The link",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "404": {
                         "description": "No stored file",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -909,7 +909,7 @@ const docTemplate = `{
                     "404": {
                         "description": "No preview for this message",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -935,7 +935,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -945,13 +945,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -961,13 +961,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -993,7 +993,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -1003,13 +1003,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -1019,13 +1019,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1051,7 +1051,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.ChatReadStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.ChatReadStruct"
                         }
                     }
                 ],
@@ -1059,19 +1059,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1100,19 +1100,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Map of sender user -\u003e display name",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1138,7 +1138,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -1148,13 +1148,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -1164,13 +1164,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1196,7 +1196,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -1206,13 +1206,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -1222,13 +1222,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1254,7 +1254,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct"
                         }
                     }
                 ],
@@ -1264,13 +1264,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult"
                                         }
                                     }
                                 }
@@ -1280,13 +1280,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1305,13 +1305,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigResponse"
                         }
                     },
                     "404": {
                         "description": "Not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1334,7 +1334,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigRequest"
                         }
                     }
                 ],
@@ -1342,19 +1342,19 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigResponse"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1375,7 +1375,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession"
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ChatwootSession"
                             }
                         }
                     }
@@ -1401,13 +1401,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Deleted",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "404": {
                         "description": "Not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1451,19 +1451,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "401": {
                         "description": "Bad signature",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Not configured",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1495,7 +1495,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigRequest"
                         }
                     }
                 ],
@@ -1503,19 +1503,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigResponse"
                         }
                     },
                     "404": {
                         "description": "Not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1538,13 +1538,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Deleted",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "404": {
                         "description": "Not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1584,19 +1584,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1624,19 +1624,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1665,19 +1665,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1697,19 +1697,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1733,7 +1733,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudApp"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudApp"
                         }
                     }
                 ],
@@ -1741,19 +1741,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1786,7 +1786,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudApp"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudApp"
                         }
                     }
                 ],
@@ -1794,19 +1794,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1833,19 +1833,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1891,19 +1891,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1922,19 +1922,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1957,7 +1957,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudCatalog"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudCatalog"
                         }
                     }
                 ],
@@ -1965,19 +1965,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2005,19 +2005,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2056,19 +2056,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2087,19 +2087,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2127,19 +2127,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2167,19 +2167,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2211,7 +2211,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudPin"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudPin"
                         }
                     }
                 ],
@@ -2219,19 +2219,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2264,7 +2264,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudRequestCode"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudRequestCode"
                         }
                     }
                 ],
@@ -2272,19 +2272,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2316,7 +2316,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudVerifyCode"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudVerifyCode"
                         }
                     }
                 ],
@@ -2324,19 +2324,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2355,19 +2355,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2394,19 +2394,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2440,7 +2440,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2475,7 +2475,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2514,7 +2514,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudAction"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudAction"
                         }
                     }
                 ],
@@ -2522,7 +2522,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2585,7 +2585,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2611,7 +2611,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2649,7 +2649,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2675,7 +2675,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2713,7 +2713,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -2745,7 +2745,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudCoexistenceSync"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudCoexistenceSync"
                         }
                     }
                 ],
@@ -2753,19 +2753,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2794,19 +2794,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2839,7 +2839,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudReconcile"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudReconcile"
                         }
                     }
                 ],
@@ -2847,19 +2847,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2879,19 +2879,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2915,7 +2915,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.CredentialsInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.CredentialsInput"
                         }
                     }
                 ],
@@ -2923,19 +2923,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2955,19 +2955,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -2987,19 +2987,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -3027,19 +3027,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -3073,13 +3073,13 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -3105,7 +3105,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudEmbeddedSelect"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudEmbeddedSelect"
                         }
                     }
                 ],
@@ -3113,19 +3113,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -3157,7 +3157,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.EmbeddedOptions"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.EmbeddedOptions"
                         }
                     }
                 ],
@@ -3165,19 +3165,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -3197,7 +3197,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3235,7 +3235,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3269,7 +3269,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3304,7 +3304,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3349,7 +3349,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3382,7 +3382,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3417,7 +3417,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3452,7 +3452,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3487,7 +3487,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3526,7 +3526,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudFlowSend"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudFlowSend"
                         }
                     }
                 ],
@@ -3534,7 +3534,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3560,7 +3560,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3590,7 +3590,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudGroupCreate"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudGroupCreate"
                         }
                     }
                 ],
@@ -3598,7 +3598,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3632,7 +3632,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3667,7 +3667,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3700,7 +3700,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3735,7 +3735,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3770,7 +3770,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3816,7 +3816,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudAction"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudAction"
                         }
                     }
                 ],
@@ -3824,7 +3824,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3871,7 +3871,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3906,7 +3906,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3943,7 +3943,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudParticipants"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudParticipants"
                         }
                     }
                 ],
@@ -3951,7 +3951,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -3996,7 +3996,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -4043,7 +4043,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -4077,19 +4077,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4109,19 +4109,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4140,19 +4140,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4176,7 +4176,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.BusinessProfile"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.BusinessProfile"
                         }
                     }
                 ],
@@ -4184,19 +4184,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4222,7 +4222,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudImage"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudImage"
                         }
                     }
                 ],
@@ -4230,19 +4230,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4268,7 +4268,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudMarkRead"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudMarkRead"
                         }
                     }
                 ],
@@ -4276,19 +4276,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4314,7 +4314,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudPin"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudPin"
                         }
                     }
                 ],
@@ -4322,19 +4322,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4354,19 +4354,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4390,7 +4390,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.TemplateInput"
                         }
                     }
                 ],
@@ -4398,19 +4398,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4430,19 +4430,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4477,19 +4477,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4527,7 +4527,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.TemplateInput"
                         }
                     }
                 ],
@@ -4535,19 +4535,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4580,19 +4580,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4612,19 +4612,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4650,7 +4650,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_community_service.AddParticipantStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_community_service.AddParticipantStruct"
                         }
                     }
                 ],
@@ -4660,13 +4660,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CommunityMutation"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CommunityMutation"
                                         }
                                     }
                                 }
@@ -4676,13 +4676,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4708,7 +4708,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_community_service.CreateCommunityStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_community_service.CreateCommunityStruct"
                         }
                     }
                 ],
@@ -4718,13 +4718,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Community"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Community"
                                         }
                                     }
                                 }
@@ -4734,13 +4734,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4766,7 +4766,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_community_service.AddParticipantStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_community_service.AddParticipantStruct"
                         }
                     }
                 ],
@@ -4776,13 +4776,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CommunityMutation"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CommunityMutation"
                                         }
                                     }
                                 }
@@ -4792,13 +4792,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4854,13 +4854,13 @@ const docTemplate = `{
                     "403": {
                         "description": "Invalid or expired link",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "No stored file",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4886,7 +4886,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.CreateGroupStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.CreateGroupStruct"
                         }
                     }
                 ],
@@ -4896,13 +4896,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.GroupCreateResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.GroupCreateResult"
                                         }
                                     }
                                 }
@@ -4912,13 +4912,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4944,7 +4944,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.SetGroupDescriptionStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupDescriptionStruct"
                         }
                     }
                 ],
@@ -4952,19 +4952,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -4990,7 +4990,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.GetGroupInfoStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GetGroupInfoStruct"
                         }
                     }
                 ],
@@ -5000,13 +5000,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Group"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Group"
                                         }
                                     }
                                 }
@@ -5016,13 +5016,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5048,7 +5048,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.GetGroupInviteLinkStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GetGroupInviteLinkStruct"
                         }
                     }
                 ],
@@ -5058,7 +5058,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -5074,13 +5074,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5106,7 +5106,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.JoinGroupStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.JoinGroupStruct"
                         }
                     }
                 ],
@@ -5114,19 +5114,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5152,7 +5152,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.LeaveGroupStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.LeaveGroupStruct"
                         }
                     }
                 ],
@@ -5160,19 +5160,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5197,7 +5197,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -5205,7 +5205,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Group"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Group"
                                             }
                                         }
                                     }
@@ -5216,7 +5216,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5241,7 +5241,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -5249,7 +5249,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Group"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Group"
                                             }
                                         }
                                     }
@@ -5260,7 +5260,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5286,7 +5286,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.SetGroupNameStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupNameStruct"
                         }
                     }
                 ],
@@ -5294,19 +5294,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5332,7 +5332,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.AddParticipantStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.AddParticipantStruct"
                         }
                     }
                 ],
@@ -5340,19 +5340,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5378,7 +5378,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.SetGroupPhotoStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupPhotoStruct"
                         }
                     }
                 ],
@@ -5388,7 +5388,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -5404,13 +5404,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5436,7 +5436,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.GetGroupRequestParticipantsStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GetGroupRequestParticipantsStruct"
                         }
                     }
                 ],
@@ -5444,19 +5444,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5482,7 +5482,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.UpdateGroupSettingsStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupSettingsStruct"
                         }
                     }
                 ],
@@ -5490,19 +5490,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5528,7 +5528,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_group_service.UpdateGroupRequestParticipantsStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupRequestParticipantsStruct"
                         }
                     }
                 ],
@@ -5536,19 +5536,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5573,7 +5573,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -5581,7 +5581,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Instance"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Instance"
                                             }
                                         }
                                     }
@@ -5592,7 +5592,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5632,19 +5632,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5672,19 +5672,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5730,19 +5730,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5761,19 +5761,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5796,7 +5796,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudCatalog"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudCatalog"
                         }
                     }
                 ],
@@ -5804,19 +5804,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5844,19 +5844,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5895,19 +5895,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5926,19 +5926,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -5966,19 +5966,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6006,19 +6006,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6050,7 +6050,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudPin"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudPin"
                         }
                     }
                 ],
@@ -6058,19 +6058,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6103,7 +6103,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudRequestCode"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudRequestCode"
                         }
                     }
                 ],
@@ -6111,19 +6111,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6155,7 +6155,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudVerifyCode"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudVerifyCode"
                         }
                     }
                 ],
@@ -6163,19 +6163,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6194,19 +6194,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6233,19 +6233,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6274,19 +6274,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6319,7 +6319,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudReconcile"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudReconcile"
                         }
                     }
                 ],
@@ -6327,19 +6327,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6359,19 +6359,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6395,7 +6395,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.CredentialsInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.CredentialsInput"
                         }
                     }
                 ],
@@ -6403,19 +6403,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6435,19 +6435,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6467,19 +6467,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6507,19 +6507,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6545,7 +6545,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudEmbeddedSelect"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudEmbeddedSelect"
                         }
                     }
                 ],
@@ -6553,19 +6553,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6597,7 +6597,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.EmbeddedOptions"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.EmbeddedOptions"
                         }
                     }
                 ],
@@ -6605,19 +6605,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6645,19 +6645,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6683,7 +6683,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudMarkRead"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudMarkRead"
                         }
                     }
                 ],
@@ -6691,19 +6691,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6729,7 +6729,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudPin"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudPin"
                         }
                     }
                 ],
@@ -6737,19 +6737,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6769,19 +6769,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6805,7 +6805,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.TemplateInput"
                         }
                     }
                 ],
@@ -6813,19 +6813,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6845,19 +6845,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6892,19 +6892,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6942,7 +6942,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.TemplateInput"
                         }
                     }
                 ],
@@ -6950,19 +6950,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -6995,19 +6995,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7027,19 +7027,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7065,7 +7065,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ConnectStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.ConnectStruct"
                         }
                     }
                 ],
@@ -7075,13 +7075,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.QRCode"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.QRCode"
                                         }
                                     }
                                 }
@@ -7091,13 +7091,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7123,7 +7123,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.CreateStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.CreateStruct"
                         }
                     }
                 ],
@@ -7133,13 +7133,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Instance"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Instance"
                                         }
                                     }
                                 }
@@ -7149,13 +7149,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7187,19 +7187,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Instance deleted successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7222,13 +7222,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Instance disconnected successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7261,7 +7261,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ForceReconnectStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.ForceReconnectStruct"
                         }
                     }
                 ],
@@ -7269,19 +7269,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Instance force reconnected successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7303,13 +7303,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.HmacConfigStatus"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.HmacConfigStatus"
                                         }
                                     }
                                 }
@@ -7319,7 +7319,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7353,7 +7353,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -7369,13 +7369,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7393,13 +7393,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Key deleted",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7433,13 +7433,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Instance"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Instance"
                                         }
                                     }
                                 }
@@ -7449,19 +7449,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Instance not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7483,7 +7483,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -7499,7 +7499,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7533,13 +7533,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Limits"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Limits"
                                         }
                                     }
                                 }
@@ -7549,13 +7549,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7578,13 +7578,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Instance logged out successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7639,20 +7639,20 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.LogEntry"
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.LogEntry"
                             }
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7685,7 +7685,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.RenameStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.RenameStruct"
                         }
                     }
                 ],
@@ -7695,13 +7695,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Instance"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Instance"
                                         }
                                     }
                                 }
@@ -7711,13 +7711,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7748,13 +7748,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.InstanceOverview"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.InstanceOverview"
                                         }
                                     }
                                 }
@@ -7764,13 +7764,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7796,7 +7796,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.PairStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.PairStruct"
                         }
                     }
                 ],
@@ -7806,13 +7806,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.PairResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.PairResult"
                                         }
                                     }
                                 }
@@ -7822,13 +7822,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7862,13 +7862,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ProxyGet"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ProxyGet"
                                         }
                                     }
                                 }
@@ -7878,13 +7878,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7915,7 +7915,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.SetProxyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.SetProxyStruct"
                         }
                     }
                 ],
@@ -7925,13 +7925,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ProxySet"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ProxySet"
                                         }
                                     }
                                 }
@@ -7941,13 +7941,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -7977,19 +7977,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Proxy deleted successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8021,19 +8021,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Proxy reconnected successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8065,7 +8065,7 @@ const docTemplate = `{
                         "name": "proxy",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyConfig"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.ProxyConfig"
                         }
                     }
                 ],
@@ -8073,19 +8073,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Proxy test result",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyTestResult"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.ProxyTestResult"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8110,13 +8110,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.QRCode"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.QRCode"
                                         }
                                     }
                                 }
@@ -8126,7 +8126,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8149,13 +8149,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Instance reconnected successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8175,13 +8175,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Configuration",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8205,7 +8205,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.S3ConfigStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.S3ConfigStruct"
                         }
                     }
                 ],
@@ -8213,19 +8213,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Configured",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8243,13 +8243,13 @@ const docTemplate = `{
                     "200": {
                         "description": "Cleared",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8274,7 +8274,7 @@ const docTemplate = `{
                         "name": "request",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.S3ConfigStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.S3ConfigStruct"
                         }
                     }
                 ],
@@ -8282,19 +8282,19 @@ const docTemplate = `{
                     "200": {
                         "description": "Reachable",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8319,13 +8319,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ConnectionStatus"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ConnectionStatus"
                                         }
                                     }
                                 }
@@ -8335,7 +8335,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8364,31 +8364,31 @@ const docTemplate = `{
                     "200": {
                         "description": "Advanced settings retrieved successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_model.AdvancedSettings"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_model.AdvancedSettings"
                         }
                     },
                     "400": {
                         "description": "Invalid instance ID",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Token belongs to another instance",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Instance not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8419,7 +8419,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_model.AdvancedSettings"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_model.AdvancedSettings"
                         }
                     }
                 ],
@@ -8427,31 +8427,31 @@ const docTemplate = `{
                     "200": {
                         "description": "Advanced settings updated successfully",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_model.AdvancedSettings"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_model.AdvancedSettings"
                         }
                     },
                     "400": {
                         "description": "Invalid request data",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Token belongs to another instance",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "Instance not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8477,7 +8477,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_label_service.ChatLabelStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_label_service.ChatLabelStruct"
                         }
                     }
                 ],
@@ -8485,19 +8485,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8523,7 +8523,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_label_service.EditLabelStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_label_service.EditLabelStruct"
                         }
                     }
                 ],
@@ -8531,19 +8531,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8568,14 +8568,14 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Label"
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Label"
                             }
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8601,7 +8601,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_label_service.MessageLabelStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_label_service.MessageLabelStruct"
                         }
                     }
                 ],
@@ -8609,19 +8609,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8647,7 +8647,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.MessageStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MessageStruct"
                         }
                     }
                 ],
@@ -8657,13 +8657,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageMutationResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageMutationResult"
                                         }
                                     }
                                 }
@@ -8673,13 +8673,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8705,7 +8705,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.DownloadMediaStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.DownloadMediaStruct"
                         }
                     }
                 ],
@@ -8715,13 +8715,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.DownloadMedia"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.DownloadMedia"
                                         }
                                     }
                                 }
@@ -8731,13 +8731,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8763,7 +8763,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.EditMessageStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.EditMessageStruct"
                         }
                     }
                 ],
@@ -8773,13 +8773,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageMutationResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageMutationResult"
                                         }
                                     }
                                 }
@@ -8789,13 +8789,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8821,7 +8821,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.MarkPlayedStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MarkPlayedStruct"
                         }
                     }
                 ],
@@ -8831,13 +8831,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageActionResult"
                                         }
                                     }
                                 }
@@ -8847,13 +8847,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8879,7 +8879,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.MarkReadStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MarkReadStruct"
                         }
                     }
                 ],
@@ -8889,13 +8889,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageActionResult"
                                         }
                                     }
                                 }
@@ -8905,13 +8905,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8937,7 +8937,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.ChatPresenceStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.ChatPresenceStruct"
                         }
                     }
                 ],
@@ -8947,13 +8947,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageActionResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageActionResult"
                                         }
                                     }
                                 }
@@ -8963,13 +8963,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -8995,7 +8995,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.ReactStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.ReactStruct"
                         }
                     }
                 ],
@@ -9005,13 +9005,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -9021,13 +9021,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9053,7 +9053,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.MessageStatusStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MessageStatusStruct"
                         }
                     }
                 ],
@@ -9063,13 +9063,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageStatus"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageStatus"
                                         }
                                     }
                                 }
@@ -9079,13 +9079,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9111,7 +9111,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_message_service.SubscribePresenceStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.SubscribePresenceStruct"
                         }
                     }
                 ],
@@ -9119,19 +9119,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9183,7 +9183,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.CreateNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.CreateNewsletterStruct"
                         }
                     }
                 ],
@@ -9193,13 +9193,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Newsletter"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Newsletter"
                                         }
                                     }
                                 }
@@ -9209,13 +9209,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9241,7 +9241,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct"
                         }
                     }
                 ],
@@ -9249,19 +9249,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9287,7 +9287,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct"
                         }
                     }
                 ],
@@ -9297,13 +9297,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Newsletter"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Newsletter"
                                         }
                                     }
                                 }
@@ -9313,13 +9313,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9345,7 +9345,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct"
                         }
                     }
                 ],
@@ -9353,19 +9353,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9391,7 +9391,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterInviteStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterInviteStruct"
                         }
                     }
                 ],
@@ -9401,13 +9401,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Newsletter"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Newsletter"
                                         }
                                     }
                                 }
@@ -9417,13 +9417,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9448,7 +9448,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -9456,7 +9456,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Newsletter"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Newsletter"
                                             }
                                         }
                                     }
@@ -9467,7 +9467,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9493,7 +9493,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterMessagesStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterMessagesStruct"
                         }
                     }
                 ],
@@ -9503,7 +9503,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -9511,7 +9511,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterMessage"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterMessage"
                                             }
                                         }
                                     }
@@ -9522,13 +9522,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9554,7 +9554,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct"
                         }
                     }
                 ],
@@ -9562,19 +9562,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9600,7 +9600,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct"
                         }
                     }
                 ],
@@ -9608,19 +9608,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9646,7 +9646,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct"
                         }
                     }
                 ],
@@ -9654,19 +9654,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9695,25 +9695,25 @@ const docTemplate = `{
                     "200": {
                         "description": "Ceremony state ({stage, skipHandoffUX, publicKey?, code?, error?})",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.PasskeyCeremony"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.PasskeyCeremony"
                         }
                     },
                     "400": {
                         "description": "token is required",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "ceremony not found or expired",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "passkey ceremony unavailable",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9742,31 +9742,31 @@ const docTemplate = `{
                     "200": {
                         "description": "ok",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.PasskeyOK"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.PasskeyOK"
                         }
                     },
                     "400": {
                         "description": "token is required",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "ceremony not found or expired",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "passkey ceremony unavailable",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9807,31 +9807,31 @@ const docTemplate = `{
                     "200": {
                         "description": "ok",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.PasskeyOK"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.PasskeyOK"
                         }
                     },
                     "400": {
                         "description": "token is required / invalid body",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "ceremony not found or expired",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "passkey ceremony unavailable",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9863,25 +9863,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_poll_model.PollResults"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_poll_model.PollResults"
                         }
                     },
                     "400": {
                         "description": "pollMessageId is required",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "No votes found for this poll",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Failed to fetch poll results",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9907,7 +9907,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AddressMessageStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.AddressMessageStruct"
                         }
                     }
                 ],
@@ -9917,13 +9917,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -9933,13 +9933,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -9965,7 +9965,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumStruct"
                         }
                     }
                 ],
@@ -9975,13 +9975,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumSendResult"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumSendResult"
                                         }
                                     }
                                 }
@@ -9991,13 +9991,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10023,7 +10023,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MediaStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct"
                         }
                     }
                 ],
@@ -10033,13 +10033,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.AsyncJob"
                                         }
                                     }
                                 }
@@ -10049,13 +10049,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10081,7 +10081,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TextStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.TextStruct"
                         }
                     }
                 ],
@@ -10091,13 +10091,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.AsyncJob"
                                         }
                                     }
                                 }
@@ -10107,13 +10107,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10144,13 +10144,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.AsyncJob"
                                         }
                                     }
                                 }
@@ -10160,7 +10160,7 @@ const docTemplate = `{
                     "404": {
                         "description": "Job not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10186,7 +10186,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ButtonStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ButtonStruct"
                         }
                     }
                 ],
@@ -10196,13 +10196,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10212,13 +10212,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10244,7 +10244,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CallButtonStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CallButtonStruct"
                         }
                     }
                 ],
@@ -10254,13 +10254,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10270,13 +10270,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10302,7 +10302,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselStruct"
                         }
                     }
                 ],
@@ -10312,13 +10312,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10328,13 +10328,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10360,7 +10360,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CatalogStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CatalogStruct"
                         }
                     }
                 ],
@@ -10370,13 +10370,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10386,13 +10386,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10400,7 +10400,7 @@ const docTemplate = `{
         },
         "/send/contact": {
             "post": {
-                "description": "Send a contact message",
+                "description": "Send one contact card (vcard) or several at once (contacts array, optionally named with displayName)",
                 "consumes": [
                     "application/json"
                 ],
@@ -10418,7 +10418,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ContactStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ContactStruct"
                         }
                     }
                 ],
@@ -10428,13 +10428,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10444,13 +10444,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10476,7 +10476,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ContactRequestStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ContactRequestStruct"
                         }
                     }
                 ],
@@ -10486,13 +10486,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10502,13 +10502,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10534,7 +10534,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.EventStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.EventStruct"
                         }
                     }
                 ],
@@ -10544,13 +10544,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10560,13 +10560,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10592,7 +10592,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.LinkStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.LinkStruct"
                         }
                     }
                 ],
@@ -10602,13 +10602,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10618,13 +10618,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10650,7 +10650,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ListStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ListStruct"
                         }
                     }
                 ],
@@ -10660,13 +10660,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10676,13 +10676,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10708,7 +10708,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.LocationStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.LocationStruct"
                         }
                     }
                 ],
@@ -10718,13 +10718,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10734,13 +10734,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10766,7 +10766,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.LocationRequestStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.LocationRequestStruct"
                         }
                     }
                 ],
@@ -10776,13 +10776,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10792,13 +10792,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10824,7 +10824,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MediaStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct"
                         }
                     }
                 ],
@@ -10834,13 +10834,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10850,13 +10850,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10890,7 +10890,7 @@ const docTemplate = `{
                     "200": {
                         "description": "operations",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     }
                 }
@@ -10919,13 +10919,13 @@ const docTemplate = `{
                     "200": {
                         "description": "operation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "404": {
                         "description": "Unknown operation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -10951,7 +10951,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.PollStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollStruct"
                         }
                     }
                 ],
@@ -10961,13 +10961,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -10977,13 +10977,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11009,7 +11009,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ProductStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductStruct"
                         }
                     }
                 ],
@@ -11019,13 +11019,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11035,13 +11035,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11067,7 +11067,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ProductListStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductListStruct"
                         }
                     }
                 ],
@@ -11077,13 +11077,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11093,13 +11093,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11125,7 +11125,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ContactRequestStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ContactRequestStruct"
                         }
                     }
                 ],
@@ -11135,13 +11135,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11151,13 +11151,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel, or Cloud window closed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11216,13 +11216,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11232,13 +11232,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11264,7 +11264,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StatusTextStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.StatusTextStruct"
                         }
                     }
                 ],
@@ -11274,13 +11274,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11290,13 +11290,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11322,7 +11322,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StickerStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.StickerStruct"
                         }
                     }
                 ],
@@ -11332,13 +11332,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11348,13 +11348,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11380,7 +11380,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TemplateStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.TemplateStruct"
                         }
                     }
                 ],
@@ -11390,13 +11390,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11406,13 +11406,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "422": {
                         "description": "Unsupported on this channel",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11438,7 +11438,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TextStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.TextStruct"
                         }
                     }
                 ],
@@ -11448,13 +11448,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
                                         }
                                     }
                                 }
@@ -11464,13 +11464,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11496,7 +11496,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.TranscribeStruct"
                         }
                     }
                 ],
@@ -11506,13 +11506,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Transcription"
                                         }
                                     }
                                 }
@@ -11522,19 +11522,19 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "502": {
                         "description": "Upstream transcription failed",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "Transcription not configured",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11565,7 +11565,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -11573,7 +11573,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_audit.Entry"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_audit.Entry"
                                             }
                                         }
                                     }
@@ -11584,7 +11584,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11624,7 +11624,7 @@ const docTemplate = `{
                     "200": {
                         "description": "status",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ServerOK"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ServerOK"
                         }
                     }
                 }
@@ -11644,7 +11644,7 @@ const docTemplate = `{
                     "200": {
                         "description": "system and messages",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ServerStats"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ServerStats"
                         }
                     }
                 }
@@ -11664,19 +11664,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11700,7 +11700,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.TemplateInput"
                         }
                     }
                 ],
@@ -11708,19 +11708,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11740,19 +11740,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11792,7 +11792,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.TemplateInput"
                         }
                     }
                 ],
@@ -11800,19 +11800,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11845,19 +11845,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "401": {
                         "description": "Missing or invalid apikey",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11878,14 +11878,14 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_typebot_model.Typebot"
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_typebot_model.Typebot"
                             }
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11908,7 +11908,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_typebot_model.TypebotRequest"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_typebot_model.TypebotRequest"
                         }
                     }
                 ],
@@ -11916,19 +11916,19 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_typebot_model.Typebot"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_typebot_model.Typebot"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -11970,25 +11970,25 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotStatusChange"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.TypebotStatusChange"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "404": {
                         "description": "No session for that contact",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12009,14 +12009,14 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_typebot_model.TypebotSession"
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_typebot_model.TypebotSession"
                             }
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12044,13 +12044,13 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotSuccess"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.TypebotSuccess"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12095,19 +12095,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotSuccess"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.TypebotSuccess"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12139,7 +12139,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_typebot_model.TypebotRequest"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_typebot_model.TypebotRequest"
                         }
                     }
                 ],
@@ -12147,19 +12147,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_typebot_model.Typebot"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_typebot_model.Typebot"
                         }
                     },
                     "404": {
                         "description": "Not found",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12185,13 +12185,13 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotSuccess"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.TypebotSuccess"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12217,7 +12217,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_label_service.ChatLabelStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_label_service.ChatLabelStruct"
                         }
                     }
                 ],
@@ -12225,19 +12225,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12263,7 +12263,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_label_service.MessageLabelStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_label_service.MessageLabelStruct"
                         }
                     }
                 ],
@@ -12271,19 +12271,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12309,7 +12309,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.GetAvatarStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.GetAvatarStruct"
                         }
                     }
                 ],
@@ -12319,13 +12319,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Avatar"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Avatar"
                                         }
                                     }
                                 }
@@ -12335,25 +12335,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "429": {
                         "description": "WhatsApp rate limit",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "504": {
                         "description": "WhatsApp query timeout",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12379,7 +12379,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.BlockStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.BlockStruct"
                         }
                     }
                 ],
@@ -12389,13 +12389,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Blocklist"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Blocklist"
                                         }
                                     }
                                 }
@@ -12405,13 +12405,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12436,13 +12436,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Blocklist"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Blocklist"
                                         }
                                     }
                                 }
@@ -12452,7 +12452,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12478,7 +12478,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.CheckUserStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.CheckUserStruct"
                         }
                     }
                 ],
@@ -12488,13 +12488,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CheckUserCollection"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CheckUserCollection"
                                         }
                                     }
                                 }
@@ -12504,13 +12504,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12535,7 +12535,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
@@ -12543,7 +12543,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Contact"
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Contact"
                                             }
                                         }
                                     }
@@ -12554,7 +12554,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12578,7 +12578,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.SaveContactStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.SaveContactStruct"
                         }
                     }
                 ],
@@ -12586,19 +12586,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12624,7 +12624,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.CheckUserStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.CheckUserStruct"
                         }
                     }
                 ],
@@ -12634,13 +12634,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.UserCollection"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.UserCollection"
                                         }
                                     }
                                 }
@@ -12650,25 +12650,25 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "429": {
                         "description": "WhatsApp rate limit",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "504": {
                         "description": "WhatsApp query timeout",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12694,7 +12694,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.ResolveLidStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.ResolveLidStruct"
                         }
                     }
                 ],
@@ -12704,13 +12704,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ResolveLid"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ResolveLid"
                                         }
                                     }
                                 }
@@ -12720,13 +12720,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12751,13 +12751,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Privacy"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Privacy"
                                         }
                                     }
                                 }
@@ -12767,7 +12767,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12791,7 +12791,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.PrivacyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.PrivacyStruct"
                         }
                     }
                 ],
@@ -12801,13 +12801,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Privacy"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Privacy"
                                         }
                                     }
                                 }
@@ -12817,7 +12817,7 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12843,7 +12843,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.SetProfileNameStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.SetProfileNameStruct"
                         }
                     }
                 ],
@@ -12853,13 +12853,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ProfileName"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ProfileName"
                                         }
                                     }
                                 }
@@ -12869,13 +12869,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12901,7 +12901,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.SetProfilePictureStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.SetProfilePictureStruct"
                         }
                     }
                 ],
@@ -12911,13 +12911,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ProfilePicture"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ProfilePicture"
                                         }
                                     }
                                 }
@@ -12927,13 +12927,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -12959,7 +12959,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.SetProfileStatusStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.SetProfileStatusStruct"
                         }
                     }
                 ],
@@ -12969,13 +12969,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ProfileStatus"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ProfileStatus"
                                         }
                                     }
                                 }
@@ -12985,13 +12985,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13017,7 +13017,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.SaveContactStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.SaveContactStruct"
                         }
                     }
                 ],
@@ -13025,19 +13025,19 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13063,7 +13063,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_user_service.BlockStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.BlockStruct"
                         }
                     }
                 ],
@@ -13073,13 +13073,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Blocklist"
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Blocklist"
                                         }
                                     }
                                 }
@@ -13089,13 +13089,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Error on validation",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13141,13 +13141,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Bad token or signature",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13185,13 +13185,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Bad token or signature",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13232,7 +13232,7 @@ const docTemplate = `{
                     "200": {
                         "description": "success",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudData"
                         }
                     },
                     "400": {
@@ -13291,13 +13291,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Bad token or signature",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13342,13 +13342,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Invalid request",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
                     "403": {
                         "description": "Bad token or signature",
                         "schema": {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -13356,7 +13356,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "github_com_felipeestevanatto_wamux_pkg_audit.Entry": {
+        "github_com_wamux-dev_wamux_pkg_audit.Entry": {
             "type": "object",
             "properties": {
                 "action": {
@@ -13379,7 +13379,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct": {
+        "github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct": {
             "type": "object",
             "properties": {
                 "callId": {
@@ -13388,7 +13388,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo": {
+        "github_com_wamux-dev_wamux_pkg_call_service.CallInfo": {
             "type": "object",
             "properties": {
                 "callId": {
@@ -13411,7 +13411,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_call_service.RejectCallStruct": {
+        "github_com_wamux-dev_wamux_pkg_call_service.RejectCallStruct": {
             "type": "object",
             "properties": {
                 "callCreator": {
@@ -13423,7 +13423,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct": {
+        "github_com_wamux-dev_wamux_pkg_call_service.StartCallStruct": {
             "type": "object",
             "properties": {
                 "number": {
@@ -13436,7 +13436,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct": {
+        "github_com_wamux-dev_wamux_pkg_chat_service.BodyStruct": {
             "type": "object",
             "properties": {
                 "chat": {
@@ -13445,7 +13445,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chat_service.EphemeralStruct": {
+        "github_com_wamux-dev_wamux_pkg_chat_service.EphemeralStruct": {
             "type": "object",
             "properties": {
                 "chat": {
@@ -13459,7 +13459,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chat_service.HistorySyncRequestStruct": {
+        "github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncRequestStruct": {
             "type": "object",
             "properties": {
                 "chat": {
@@ -13479,7 +13479,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chat_service.LidMappingResult": {
+        "github_com_wamux-dev_wamux_pkg_chat_service.LidMappingResult": {
             "type": "object",
             "properties": {
                 "lids": {
@@ -13497,7 +13497,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chat_service.LidMappingStruct": {
+        "github_com_wamux-dev_wamux_pkg_chat_service.LidMappingStruct": {
             "type": "object",
             "properties": {
                 "lids": {
@@ -13520,7 +13520,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession": {
+        "github_com_wamux-dev_wamux_pkg_chatwoot_model.ChatwootSession": {
             "type": "object",
             "properties": {
                 "configId": {
@@ -13561,7 +13561,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest": {
+        "github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigRequest": {
             "type": "object",
             "properties": {
                 "accountId": {
@@ -13587,7 +13587,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse": {
+        "github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigResponse": {
             "type": "object",
             "properties": {
                 "accountId": {
@@ -13622,7 +13622,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_cloud.BusinessProfile": {
+        "github_com_wamux-dev_wamux_pkg_cloud.BusinessProfile": {
             "type": "object",
             "properties": {
                 "about": {
@@ -13651,7 +13651,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_cloud.CredentialsInput": {
+        "github_com_wamux-dev_wamux_pkg_cloud.CredentialsInput": {
             "type": "object",
             "properties": {
                 "accessToken": {
@@ -13680,7 +13680,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_cloud.EmbeddedOptions": {
+        "github_com_wamux-dev_wamux_pkg_cloud.EmbeddedOptions": {
             "type": "object",
             "properties": {
                 "coexistence": {
@@ -13689,7 +13689,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_cloud.TemplateInput": {
+        "github_com_wamux-dev_wamux_pkg_cloud.TemplateInput": {
             "type": "object",
             "properties": {
                 "category": {
@@ -13704,7 +13704,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_community_service.AddParticipantStruct": {
+        "github_com_wamux-dev_wamux_pkg_community_service.AddParticipantStruct": {
             "type": "object",
             "properties": {
                 "communityJid": {
@@ -13722,7 +13722,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_community_service.CreateCommunityStruct": {
+        "github_com_wamux-dev_wamux_pkg_community_service.CreateCommunityStruct": {
             "type": "object",
             "properties": {
                 "communityName": {
@@ -13731,7 +13731,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.AsyncJob": {
             "type": "object",
             "properties": {
                 "attempts": {
@@ -13772,7 +13772,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Avatar": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Avatar": {
             "type": "object",
             "properties": {
                 "direct_path": {
@@ -13797,7 +13797,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Blocklist": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Blocklist": {
             "type": "object",
             "properties": {
                 "DHash": {
@@ -13815,7 +13815,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ChatActionResult": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ChatActionResult": {
             "type": "object",
             "properties": {
                 "timestamp": {
@@ -13824,7 +13824,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CheckUser": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CheckUser": {
             "type": "object",
             "properties": {
                 "IsInWhatsapp": {
@@ -13850,18 +13850,18 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CheckUserCollection": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CheckUserCollection": {
             "type": "object",
             "properties": {
                 "Users": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CheckUser"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CheckUser"
                     }
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudAction": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudAction": {
             "type": "object",
             "properties": {
                 "action": {
@@ -13874,7 +13874,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudApp": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudApp": {
             "type": "object",
             "properties": {
                 "appId": {
@@ -13895,7 +13895,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudCatalog": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudCatalog": {
             "type": "object",
             "properties": {
                 "name": {
@@ -13904,7 +13904,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudCoexistenceSync": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudCoexistenceSync": {
             "type": "object",
             "properties": {
                 "types": {
@@ -13920,13 +13920,13 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudData": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudData": {
             "type": "object",
             "properties": {
                 "data": {}
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudEmbeddedSelect": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudEmbeddedSelect": {
             "type": "object",
             "properties": {
                 "phoneNumberId": {
@@ -13943,7 +13943,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudFlowSend": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudFlowSend": {
             "type": "object",
             "properties": {
                 "body": {
@@ -13986,7 +13986,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudGroupCreate": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudGroupCreate": {
             "type": "object",
             "properties": {
                 "description": {
@@ -14008,7 +14008,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudImage": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudImage": {
             "type": "object",
             "properties": {
                 "image": {
@@ -14017,7 +14017,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudMarkRead": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudMarkRead": {
             "type": "object",
             "properties": {
                 "messageId": {
@@ -14031,7 +14031,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudParticipants": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudParticipants": {
             "type": "object",
             "properties": {
                 "participants": {
@@ -14045,7 +14045,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudPin": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudPin": {
             "type": "object",
             "properties": {
                 "pin": {
@@ -14054,7 +14054,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudReconcile": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudReconcile": {
             "type": "object",
             "properties": {
                 "newBsuid": {
@@ -14074,7 +14074,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudRequestCode": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudRequestCode": {
             "type": "object",
             "properties": {
                 "language": {
@@ -14091,7 +14091,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudSend": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudSend": {
             "type": "object",
             "properties": {
                 "recipient": {
@@ -14108,7 +14108,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CloudVerifyCode": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CloudVerifyCode": {
             "type": "object",
             "properties": {
                 "code": {
@@ -14117,7 +14117,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Community": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Community": {
             "type": "object",
             "properties": {
                 "JID": {
@@ -14130,7 +14130,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.CommunityMutation": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.CommunityMutation": {
             "type": "object",
             "properties": {
                 "JID": {
@@ -14155,7 +14155,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ConnectionStatus": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ConnectionStatus": {
             "type": "object",
             "properties": {
                 "Connected": {
@@ -14176,7 +14176,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Contact": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Contact": {
             "type": "object",
             "properties": {
                 "BusinessName": {
@@ -14205,7 +14205,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.DownloadMedia": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.DownloadMedia": {
             "type": "object",
             "properties": {
                 "base64": {
@@ -14214,7 +14214,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Envelope": {
             "type": "object",
             "properties": {
                 "data": {},
@@ -14224,7 +14224,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse": {
             "type": "object",
             "properties": {
                 "error": {
@@ -14233,7 +14233,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Group": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Group": {
             "type": "object",
             "properties": {
                 "AddressingMode": {
@@ -14335,7 +14335,7 @@ const docTemplate = `{
                 "Participants": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.GroupParticipant"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.GroupParticipant"
                     }
                 },
                 "Suspended": {
@@ -14368,7 +14368,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.GroupCreateResult": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.GroupCreateResult": {
             "type": "object",
             "properties": {
                 "added": {
@@ -14404,7 +14404,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.GroupParticipant": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.GroupParticipant": {
             "type": "object",
             "properties": {
                 "AddRequest": {},
@@ -14438,7 +14438,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.HistorySyncResult": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.HistorySyncResult": {
             "type": "object",
             "properties": {
                 "ID": {
@@ -14451,7 +14451,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Instance": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Instance": {
             "type": "object",
             "properties": {
                 "alwaysOnline": {
@@ -14564,7 +14564,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.InstanceOverview": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.InstanceOverview": {
             "type": "object",
             "properties": {
                 "chatsCount": {
@@ -14597,7 +14597,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Label": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Label": {
             "type": "object",
             "properties": {
                 "color": {
@@ -14622,18 +14622,18 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Limits": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Limits": {
             "type": "object",
             "properties": {
                 "newChatCapping": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewChatCapping"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewChatCapping"
                 },
                 "reachoutTimelock": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ReachoutTimelock"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ReachoutTimelock"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.LogEntry": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.LogEntry": {
             "type": "object",
             "properties": {
                 "instance_id": {
@@ -14654,7 +14654,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageActionResult": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageActionResult": {
             "type": "object",
             "properties": {
                 "timestamp": {
@@ -14663,7 +14663,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageBody": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageBody": {
             "type": "object",
             "properties": {
                 "conversation": {
@@ -14672,7 +14672,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageInfo": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageInfo": {
             "type": "object",
             "properties": {
                 "Chat": {
@@ -14701,7 +14701,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageMutationResult": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageMutationResult": {
             "type": "object",
             "properties": {
                 "messageId": {
@@ -14714,25 +14714,25 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageSend": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageSend": {
             "type": "object",
             "properties": {
                 "Info": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageInfo"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageInfo"
                 },
                 "Message": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageBody"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageBody"
                 },
                 "channel": {
                     "type": "string",
                     "example": "cloud"
                 },
                 "cloud": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.CloudSend"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.CloudSend"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageStats": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageStats": {
             "type": "object",
             "properties": {
                 "byDay": {
@@ -14797,11 +14797,11 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageStatus": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageStatus": {
             "type": "object",
             "properties": {
                 "result": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageStatusRow"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageStatusRow"
                 },
                 "timestamp": {
                     "type": "string",
@@ -14809,7 +14809,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.MessageStatusRow": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.MessageStatusRow": {
             "type": "object",
             "properties": {
                 "id": {
@@ -14838,7 +14838,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewChatCapping": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewChatCapping": {
             "type": "object",
             "properties": {
                 "cappingStatus": {
@@ -14859,7 +14859,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Newsletter": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Newsletter": {
             "type": "object",
             "properties": {
                 "id": {
@@ -14867,17 +14867,17 @@ const docTemplate = `{
                     "example": "120363000000000000@newsletter"
                 },
                 "state": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterState"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterState"
                 },
                 "thread_metadata": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterThreadMetadata"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterThreadMetadata"
                 },
                 "viewer_metadata": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterViewerMetadata"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterViewerMetadata"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterMedia": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterMedia": {
             "type": "object",
             "properties": {
                 "direct_path": {
@@ -14899,7 +14899,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterMessage": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterMessage": {
             "type": "object",
             "properties": {
                 "id": {
@@ -14925,7 +14925,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterSettings": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterSettings": {
             "type": "object",
             "properties": {
                 "reaction_codes": {
@@ -14939,7 +14939,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterState": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterState": {
             "type": "object",
             "properties": {
                 "type": {
@@ -14948,7 +14948,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterTextField": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterTextField": {
             "type": "object",
             "properties": {
                 "id": {
@@ -14965,7 +14965,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterThreadMetadata": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterThreadMetadata": {
             "type": "object",
             "properties": {
                 "creation_time": {
@@ -14973,23 +14973,23 @@ const docTemplate = `{
                     "example": "1790227149"
                 },
                 "description": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterTextField"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterTextField"
                 },
                 "invite": {
                     "type": "string",
                     "example": "0029Vb8UfYvBadmcTuuhZC28"
                 },
                 "name": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterTextField"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterTextField"
                 },
                 "picture": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterMedia"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterMedia"
                 },
                 "preview": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterMedia"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterMedia"
                 },
                 "settings": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterSettings"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.NewsletterSettings"
                 },
                 "subscribers_count": {
                     "type": "string",
@@ -15001,7 +15001,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.NewsletterViewerMetadata": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.NewsletterViewerMetadata": {
             "type": "object",
             "properties": {
                 "mute": {
@@ -15014,7 +15014,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.PairResult": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.PairResult": {
             "type": "object",
             "properties": {
                 "pairingCode": {
@@ -15023,7 +15023,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.PasskeyCeremony": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.PasskeyCeremony": {
             "type": "object",
             "properties": {
                 "code": {
@@ -15045,7 +15045,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.PasskeyOK": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.PasskeyOK": {
             "type": "object",
             "properties": {
                 "ok": {
@@ -15054,7 +15054,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Privacy": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Privacy": {
             "type": "object",
             "properties": {
                 "CallAdd": {
@@ -15099,7 +15099,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ProfileName": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ProfileName": {
             "type": "object",
             "properties": {
                 "name": {
@@ -15108,7 +15108,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ProfilePicture": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ProfilePicture": {
             "type": "object",
             "properties": {
                 "image": {
@@ -15117,7 +15117,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ProfileStatus": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ProfileStatus": {
             "type": "object",
             "properties": {
                 "status": {
@@ -15126,7 +15126,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ProxyGet": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ProxyGet": {
             "type": "object",
             "properties": {
                 "hasPassword": {
@@ -15151,7 +15151,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ProxySet": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ProxySet": {
             "type": "object",
             "properties": {
                 "hasAuth": {
@@ -15172,7 +15172,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.QRCode": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.QRCode": {
             "type": "object",
             "properties": {
                 "connected": {
@@ -15190,7 +15190,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ReachoutTimelock": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ReachoutTimelock": {
             "type": "object",
             "properties": {
                 "enforcementType": {
@@ -15207,7 +15207,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ResolveLid": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ResolveLid": {
             "type": "object",
             "properties": {
                 "jid": {
@@ -15224,7 +15224,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.RootInfo": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.RootInfo": {
             "type": "object",
             "properties": {
                 "clientName": {
@@ -15261,7 +15261,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ServerOK": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ServerOK": {
             "type": "object",
             "properties": {
                 "status": {
@@ -15270,21 +15270,21 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.ServerStats": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.ServerStats": {
             "type": "object",
             "properties": {
                 "messages": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.MessageStats"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageStats"
                 },
                 "storage": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.StorageStats"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.StorageStats"
                 },
                 "system": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.SystemStats"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.SystemStats"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.StorageStats": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.StorageStats": {
             "type": "object",
             "properties": {
                 "dataDir": {
@@ -15333,7 +15333,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.SystemStats": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.SystemStats": {
             "type": "object",
             "properties": {
                 "goVersion": {
@@ -15398,7 +15398,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.Transcription": {
             "type": "object",
             "properties": {
                 "text": {
@@ -15407,7 +15407,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotStatusChange": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.TypebotStatusChange": {
             "type": "object",
             "properties": {
                 "remoteJid": {
@@ -15424,7 +15424,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotSuccess": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.TypebotSuccess": {
             "type": "object",
             "properties": {
                 "success": {
@@ -15433,18 +15433,18 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.UserCollection": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.UserCollection": {
             "type": "object",
             "properties": {
                 "Users": {
                     "type": "object",
                     "additionalProperties": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.UserInfo"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.UserInfo"
                     }
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_docmodels.UserInfo": {
+        "github_com_wamux-dev_wamux_pkg_docmodels.UserInfo": {
             "type": "object",
             "properties": {
                 "Devices": {
@@ -15476,7 +15476,7 @@ const docTemplate = `{
                 "VerifiedName": {}
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.AddParticipantStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.AddParticipantStruct": {
             "type": "object",
             "properties": {
                 "action": {
@@ -15501,7 +15501,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.CreateGroupStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.CreateGroupStruct": {
             "type": "object",
             "properties": {
                 "groupName": {
@@ -15520,7 +15520,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.GetGroupInfoStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.GetGroupInfoStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -15529,7 +15529,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.GetGroupInviteLinkStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.GetGroupInviteLinkStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -15542,7 +15542,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.GetGroupRequestParticipantsStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.GetGroupRequestParticipantsStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -15550,7 +15550,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.JoinGroupStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.JoinGroupStruct": {
             "type": "object",
             "properties": {
                 "code": {
@@ -15559,7 +15559,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.LeaveGroupStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.LeaveGroupStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -15567,7 +15567,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.SetGroupDescriptionStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.SetGroupDescriptionStruct": {
             "type": "object",
             "properties": {
                 "description": {
@@ -15580,7 +15580,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.SetGroupNameStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.SetGroupNameStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -15593,7 +15593,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.SetGroupPhotoStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.SetGroupPhotoStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -15606,7 +15606,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.UpdateGroupRequestParticipantsStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupRequestParticipantsStruct": {
             "type": "object",
             "properties": {
                 "action": {
@@ -15624,7 +15624,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_group_service.UpdateGroupSettingsStruct": {
+        "github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupSettingsStruct": {
             "type": "object",
             "properties": {
                 "action": {
@@ -15638,7 +15638,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_model.AdvancedSettings": {
+        "github_com_wamux-dev_wamux_pkg_instance_model.AdvancedSettings": {
             "type": "object",
             "properties": {
                 "alwaysOnline": {
@@ -15667,7 +15667,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.ConnectStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.ConnectStruct": {
             "type": "object",
             "properties": {
                 "immediate": {
@@ -15709,14 +15709,14 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.CreateStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.CreateStruct": {
             "type": "object",
             "properties": {
                 "advancedSettings": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_model.AdvancedSettings"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_model.AdvancedSettings"
                 },
                 "cloud": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_cloud.CredentialsInput"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_cloud.CredentialsInput"
                 },
                 "instanceId": {
                     "type": "string"
@@ -15731,7 +15731,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "proxy": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyConfig"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.ProxyConfig"
                 },
                 "sendDelayMs": {
                     "type": "integer"
@@ -15751,7 +15751,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.ForceReconnectStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.ForceReconnectStruct": {
             "type": "object",
             "properties": {
                 "number": {
@@ -15759,7 +15759,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.HmacConfigStatus": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.HmacConfigStatus": {
             "type": "object",
             "properties": {
                 "configured": {
@@ -15772,7 +15772,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.PairStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.PairStruct": {
             "type": "object",
             "properties": {
                 "phone": {
@@ -15786,7 +15786,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyConfig": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.ProxyConfig": {
             "type": "object",
             "properties": {
                 "host": {
@@ -15806,7 +15806,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyTestResult": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.ProxyTestResult": {
             "type": "object",
             "properties": {
                 "anonymous": {
@@ -15847,7 +15847,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.RenameStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.RenameStruct": {
             "type": "object",
             "properties": {
                 "name": {
@@ -15855,7 +15855,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.S3ConfigStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.S3ConfigStruct": {
             "type": "object",
             "properties": {
                 "accessKey": {
@@ -15896,7 +15896,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_instance_service.SetProxyStruct": {
+        "github_com_wamux-dev_wamux_pkg_instance_service.SetProxyStruct": {
             "type": "object",
             "required": [
                 "host",
@@ -15920,7 +15920,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_label_service.ChatLabelStruct": {
+        "github_com_wamux-dev_wamux_pkg_label_service.ChatLabelStruct": {
             "type": "object",
             "properties": {
                 "jid": {
@@ -15933,7 +15933,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_label_service.EditLabelStruct": {
+        "github_com_wamux-dev_wamux_pkg_label_service.EditLabelStruct": {
             "type": "object",
             "properties": {
                 "color": {
@@ -15954,7 +15954,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_label_service.MessageLabelStruct": {
+        "github_com_wamux-dev_wamux_pkg_label_service.MessageLabelStruct": {
             "type": "object",
             "properties": {
                 "jid": {
@@ -15971,7 +15971,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.ChatPresenceStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.ChatPresenceStruct": {
             "type": "object",
             "properties": {
                 "delay": {
@@ -15993,7 +15993,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.ChatReadStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.ChatReadStruct": {
             "type": "object",
             "properties": {
                 "chat": {
@@ -16006,7 +16006,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.DownloadMediaStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.DownloadMediaStruct": {
             "type": "object",
             "properties": {
                 "audio": {
@@ -16040,7 +16040,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.EditMessageStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.EditMessageStruct": {
             "type": "object",
             "properties": {
                 "chat": {
@@ -16057,7 +16057,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.HistoryCapabilities": {
+        "github_com_wamux-dev_wamux_pkg_message_service.HistoryCapabilities": {
             "type": "object",
             "properties": {
                 "contractVersion": {
@@ -16084,7 +16084,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.MarkPlayedStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.MarkPlayedStruct": {
             "type": "object",
             "properties": {
                 "id": {
@@ -16102,7 +16102,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.MarkReadStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.MarkReadStruct": {
             "type": "object",
             "properties": {
                 "id": {
@@ -16120,7 +16120,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.MessageStatusStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.MessageStatusStruct": {
             "type": "object",
             "properties": {
                 "id": {
@@ -16129,7 +16129,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.MessageStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.MessageStruct": {
             "type": "object",
             "properties": {
                 "chat": {
@@ -16142,7 +16142,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.ReactStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.ReactStruct": {
             "type": "object",
             "properties": {
                 "fromMe": {
@@ -16167,7 +16167,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_message_service.SubscribePresenceStruct": {
+        "github_com_wamux-dev_wamux_pkg_message_service.SubscribePresenceStruct": {
             "type": "object",
             "properties": {
                 "number": {
@@ -16176,7 +16176,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_newsletter_service.CreateNewsletterStruct": {
+        "github_com_wamux-dev_wamux_pkg_newsletter_service.CreateNewsletterStruct": {
             "type": "object",
             "properties": {
                 "description": {
@@ -16189,7 +16189,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterInviteStruct": {
+        "github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterInviteStruct": {
             "type": "object",
             "properties": {
                 "key": {
@@ -16198,7 +16198,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterMessagesStruct": {
+        "github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterMessagesStruct": {
             "type": "object",
             "properties": {
                 "before_id": {
@@ -16214,7 +16214,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct": {
+        "github_com_wamux-dev_wamux_pkg_newsletter_service.GetNewsletterStruct": {
             "type": "object",
             "properties": {
                 "jid": {
@@ -16222,7 +16222,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_poll_model.PollResults": {
+        "github_com_wamux-dev_wamux_pkg_poll_model.PollResults": {
             "type": "object",
             "properties": {
                 "optionCounts": {
@@ -16250,18 +16250,18 @@ const docTemplate = `{
                 "voters": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_poll_model.VoterInfo"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_poll_model.VoterInfo"
                     }
                 },
                 "votes": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_poll_model.PollVote"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_poll_model.PollVote"
                     }
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_poll_model.PollVote": {
+        "github_com_wamux-dev_wamux_pkg_poll_model.PollVote": {
             "type": "object",
             "properties": {
                 "companyId": {
@@ -16320,7 +16320,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_poll_model.VoterInfo": {
+        "github_com_wamux-dev_wamux_pkg_poll_model.VoterInfo": {
             "type": "object",
             "properties": {
                 "jid": {
@@ -16350,7 +16350,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AddressMessageStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.AddressMessageStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -16370,7 +16370,7 @@ const docTemplate = `{
                     "example": "919999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string"
@@ -16398,7 +16398,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumContainer": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumContainer": {
             "type": "object",
             "properties": {
                 "expectedImageCount": {
@@ -16419,7 +16419,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumItem": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumItem": {
             "type": "object",
             "properties": {
                 "caption": {
@@ -16453,21 +16453,21 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumSendResult": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumSendResult": {
             "type": "object",
             "properties": {
                 "album": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumContainer"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumContainer"
                 },
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MessageSendStruct"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MessageSendStruct"
                     }
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumStruct": {
             "type": "object",
             "properties": {
                 "delay": {
@@ -16486,7 +16486,7 @@ const docTemplate = `{
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.AlbumItem"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.AlbumItem"
                     }
                 },
                 "mentionAll": {
@@ -16507,11 +16507,11 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.Button": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.Button": {
             "type": "object",
             "properties": {
                 "copyCode": {
@@ -16580,14 +16580,14 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ButtonStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ButtonStruct": {
             "type": "object",
             "properties": {
                 "buttons": {
                     "description": "Buttons array. See combination rules on the parent type description.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.Button"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.Button"
                     }
                 },
                 "delay": {
@@ -16644,7 +16644,7 @@ const docTemplate = `{
                     "description": "Quoted (reply-to) context.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                         }
                     ]
                 },
@@ -16668,7 +16668,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CallButtonStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CallButtonStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -16693,7 +16693,7 @@ const docTemplate = `{
                     "example": "order-123"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -16710,7 +16710,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselButtonStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselButtonStruct": {
             "type": "object",
             "properties": {
                 "copyCode": {
@@ -16745,7 +16745,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselCardBodyStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselCardBodyStruct": {
             "type": "object",
             "properties": {
                 "text": {
@@ -16755,7 +16755,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselCardHeaderStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselCardHeaderStruct": {
             "type": "object",
             "properties": {
                 "imageUrl": {
@@ -16780,14 +16780,14 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselCardStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselCardStruct": {
             "type": "object",
             "properties": {
                 "body": {
                     "description": "Card body text (required).",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselCardBodyStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselCardBodyStruct"
                         }
                     ]
                 },
@@ -16795,7 +16795,7 @@ const docTemplate = `{
                     "description": "Buttons shown on the card. See CarouselButtonStruct for combination rules.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselButtonStruct"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselButtonStruct"
                     }
                 },
                 "footer": {
@@ -16807,13 +16807,13 @@ const docTemplate = `{
                     "description": "Card header (media + title/subtitle).",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselCardHeaderStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselCardHeaderStruct"
                         }
                     ]
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -16825,7 +16825,7 @@ const docTemplate = `{
                     "description": "Cards displayed in order. At least one card is required.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CarouselCardStruct"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CarouselCardStruct"
                     }
                 },
                 "delay": {
@@ -16857,13 +16857,13 @@ const docTemplate = `{
                     "description": "Quoted (reply-to) context.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                         }
                     ]
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CatalogStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CatalogStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -16883,7 +16883,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -16899,7 +16899,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CloudSendInfo": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.CloudSendInfo": {
             "type": "object",
             "properties": {
                 "recipient": {
@@ -16913,7 +16913,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ContactRequestStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ContactRequestStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -16929,7 +16929,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -16941,12 +16941,24 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ContactStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ContactStruct": {
             "type": "object",
             "properties": {
+                "contacts": {
+                    "description": "Contacts sends several contact cards in one message. Mutually\nexclusive with Vcard. Two or more entries send a ContactsArrayMessage;\na single entry keeps the single-card ContactMessage shape.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_utils.VCardStruct"
+                    }
+                },
                 "delay": {
                     "type": "integer",
                     "example": 1200
+                },
+                "displayName": {
+                    "description": "DisplayName names a multi-contact message (used as its\nhistory/preview text; WhatsApp clients may not render it as a bubble\ntitle). Empty defaults to the first contact's full name.",
+                    "type": "string",
+                    "example": "My Contacts"
                 },
                 "formatJid": {
                     "type": "boolean",
@@ -16974,7 +16986,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -16985,11 +16997,11 @@ const docTemplate = `{
                     "example": "individual"
                 },
                 "vcard": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_utils.VCardStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_utils.VCardStruct"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.EventLocationStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.EventLocationStruct": {
             "type": "object",
             "properties": {
                 "address": {
@@ -17010,7 +17022,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.EventStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.EventStruct": {
             "type": "object",
             "properties": {
                 "delay": {
@@ -17055,7 +17067,7 @@ const docTemplate = `{
                     "example": "https://call.whatsapp.com/video/AbCdEf123456"
                 },
                 "location": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.EventLocationStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.EventLocationStruct"
                 },
                 "mentionAll": {
                     "type": "boolean",
@@ -17079,7 +17091,7 @@ const docTemplate = `{
                     "example": "120363000000000000@g.us"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "reminderOffsetSec": {
                     "type": "integer",
@@ -17096,7 +17108,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.LinkStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.LinkStruct": {
             "type": "object",
             "properties": {
                 "delay": {
@@ -17137,7 +17149,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -17161,7 +17173,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ListStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ListStruct": {
             "type": "object",
             "properties": {
                 "buttonText": {
@@ -17218,7 +17230,7 @@ const docTemplate = `{
                     "description": "Quoted (reply-to) context.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                         }
                     ]
                 },
@@ -17234,7 +17246,7 @@ const docTemplate = `{
                     "description": "Sections with rows. At least one section with one row is required.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.Section"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.Section"
                     }
                 },
                 "title": {
@@ -17244,7 +17256,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.LocationRequestStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.LocationRequestStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -17259,7 +17271,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -17271,7 +17283,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.LocationStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.LocationStruct": {
             "type": "object",
             "properties": {
                 "address": {
@@ -17320,7 +17332,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -17332,7 +17344,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MediaStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct": {
             "type": "object",
             "properties": {
                 "caption": {
@@ -17387,7 +17399,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -17411,7 +17423,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MessageSendStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.MessageSendStruct": {
             "type": "object",
             "properties": {
                 "channel": {
@@ -17422,7 +17434,7 @@ const docTemplate = `{
                     "description": "Cloud carries the Graph message id and BSUID/phone actually used.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.CloudSendInfo"
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.CloudSendInfo"
                         }
                     ]
                 },
@@ -17437,7 +17449,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.PollStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.PollStruct": {
             "type": "object",
             "properties": {
                 "delay": {
@@ -17489,11 +17501,11 @@ const docTemplate = `{
                     "example": "Vamos confirmar a reuniao?"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ProductListSection": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductListSection": {
             "type": "object",
             "properties": {
                 "productRetailerIds": {
@@ -17512,7 +17524,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ProductListStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductListStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -17536,7 +17548,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string"
@@ -17547,12 +17559,12 @@ const docTemplate = `{
                 "sections": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ProductListSection"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductListSection"
                     }
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.ProductStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductStruct": {
             "type": "object",
             "properties": {
                 "body": {
@@ -17635,7 +17647,7 @@ const docTemplate = `{
                     "example": "SKU-001"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -17659,7 +17671,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct": {
             "type": "object",
             "properties": {
                 "message": {
@@ -17677,7 +17689,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.Row": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.Row": {
             "type": "object",
             "properties": {
                 "description": {
@@ -17697,14 +17709,14 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.Section": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.Section": {
             "type": "object",
             "properties": {
                 "rows": {
                     "description": "Rows inside this section.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.Row"
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.Row"
                     }
                 },
                 "title": {
@@ -17714,7 +17726,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StatusTextStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.StatusTextStruct": {
             "type": "object",
             "properties": {
                 "id": {
@@ -17727,7 +17739,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StickerStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.StickerStruct": {
             "type": "object",
             "properties": {
                 "audio": {
@@ -17765,7 +17777,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "sticker": {
                     "type": "string",
@@ -17773,7 +17785,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TemplateStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.TemplateStruct": {
             "type": "object",
             "properties": {
                 "components": {},
@@ -17811,7 +17823,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TextStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.TextStruct": {
             "type": "object",
             "properties": {
                 "delay": {
@@ -17848,7 +17860,7 @@ const docTemplate = `{
                     "example": "5511999999999"
                 },
                 "quoted": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.QuotedStruct"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
                 },
                 "recipient": {
                     "type": "string",
@@ -17864,7 +17876,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct": {
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.TranscribeStruct": {
             "type": "object",
             "properties": {
                 "base64": {
@@ -17884,7 +17896,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_typebot_model.Typebot": {
+        "github_com_wamux-dev_wamux_pkg_typebot_model.Typebot": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -17951,7 +17963,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_typebot_model.TypebotRequest": {
+        "github_com_wamux-dev_wamux_pkg_typebot_model.TypebotRequest": {
             "type": "object",
             "properties": {
                 "delayMessage": {
@@ -17996,7 +18008,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_typebot_model.TypebotSession": {
+        "github_com_wamux-dev_wamux_pkg_typebot_model.TypebotSession": {
             "type": "object",
             "properties": {
                 "awaitUser": {
@@ -18057,7 +18069,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.BlockStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.BlockStruct": {
             "type": "object",
             "properties": {
                 "number": {
@@ -18066,7 +18078,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.CheckUserStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.CheckUserStruct": {
             "type": "object",
             "properties": {
                 "formatJid": {
@@ -18084,7 +18096,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.GetAvatarStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.GetAvatarStruct": {
             "type": "object",
             "properties": {
                 "number": {
@@ -18097,7 +18109,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.PrivacyStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.PrivacyStruct": {
             "type": "object",
             "properties": {
                 "callAdd": {
@@ -18158,7 +18170,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.ResolveLidStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.ResolveLidStruct": {
             "type": "object",
             "properties": {
                 "groupJid": {
@@ -18171,7 +18183,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.SaveContactStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.SaveContactStruct": {
             "type": "object",
             "properties": {
                 "firstName": {
@@ -18195,7 +18207,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.SetProfileNameStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.SetProfileNameStruct": {
             "type": "object",
             "properties": {
                 "name": {
@@ -18204,7 +18216,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.SetProfilePictureStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.SetProfilePictureStruct": {
             "type": "object",
             "properties": {
                 "image": {
@@ -18213,7 +18225,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_user_service.SetProfileStatusStruct": {
+        "github_com_wamux-dev_wamux_pkg_user_service.SetProfileStatusStruct": {
             "type": "object",
             "properties": {
                 "status": {
@@ -18222,7 +18234,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_utils.VCardStruct": {
+        "github_com_wamux-dev_wamux_pkg_utils.VCardStruct": {
             "type": "object",
             "properties": {
                 "fullName": {
@@ -18239,7 +18251,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_felipeestevanatto_wamux_pkg_whatsmeow_service.InstanceHealth": {
+        "github_com_wamux-dev_wamux_pkg_whatsmeow_service.InstanceHealth": {
             "type": "object",
             "properties": {
                 "blockedReason": {
@@ -18375,7 +18387,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "health": {
-                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_whatsmeow_service.InstanceHealth"
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_whatsmeow_service.InstanceHealth"
                 },
                 "instanceId": {
                     "type": "string"

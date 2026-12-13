@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,6 +45,10 @@ func main() {
 // WaMux credentials, so bind it to loopback or a private network only.
 func runHTTP(addr string) int {
 	token := strings.TrimSpace(os.Getenv("WAMUX_MCP_HTTP_TOKEN"))
+	if token == "" && !loopbackAddr(addr) {
+		fmt.Fprintf(os.Stderr, "wamux-mcp HTTP: refusing to listen on %q without WAMUX_MCP_HTTP_TOKEN; set a token or bind to 127.0.0.1\n", addr)
+		return 1
+	}
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mcpHTTPHandler(newAPIClient(), token),
@@ -63,6 +68,13 @@ func mcpHTTPHandler(c *apiClient, token string) http.Handler {
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		// MCP clients are not browsers and send no Origin. A request that has
+		// one came from a web page (cross-site POST or DNS rebinding against a
+		// loopback listener) and must never reach the configured WaMux keys.
+		if r.Header.Get("Origin") != "" {
+			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		if token != "" {
@@ -452,4 +464,18 @@ func (c *apiClient) unwrap(text string, err error) (string, bool) {
 		return err.Error(), true
 	}
 	return text, false
+}
+
+// loopbackAddr reports whether a listen address binds only to loopback. An
+// empty host (":8080") listens on every interface and is not loopback.
+func loopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/types"
 	config "github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
@@ -108,6 +109,43 @@ func TestValidateEditTarget(t *testing.T) {
 
 	if err := validateEditTarget(fresh, []string{"5511888888888@s.whatsapp.net"}, now); err != ErrEditRestricted {
 		t.Fatalf("wrong chat edit = %v, want ErrEditRestricted", err)
+	}
+}
+
+// The edited payload must match the original's kind: text for text, the same
+// media type with the new caption for media, and a rejection for types
+// WhatsApp does not let the sender edit.
+func TestBuildEditedContentMatchesOriginalType(t *testing.T) {
+	for _, typ := range []string{"", "text"} {
+		got, ok := buildEditedContent(typ, "fixed")
+		if !ok || got.GetExtendedTextMessage().GetText() != "fixed" {
+			t.Fatalf("type %q: got %+v ok=%v", typ, got, ok)
+		}
+	}
+	captions := []struct {
+		typ string
+		get func(*waE2E.Message) string
+	}{
+		{"image", func(m *waE2E.Message) string { return m.GetImageMessage().GetCaption() }},
+		{"video", func(m *waE2E.Message) string { return m.GetVideoMessage().GetCaption() }},
+		{"document", func(m *waE2E.Message) string { return m.GetDocumentMessage().GetCaption() }},
+	}
+	for _, tc := range captions {
+		got, ok := buildEditedContent(tc.typ, "new caption")
+		if !ok {
+			t.Fatalf("type %q: not editable", tc.typ)
+		}
+		if caption := tc.get(got); caption != "new caption" {
+			t.Errorf("type %q: caption = %q", tc.typ, caption)
+		}
+		if got.GetExtendedTextMessage() != nil {
+			t.Errorf("type %q: media edit must not be an ExtendedTextMessage", tc.typ)
+		}
+	}
+	for _, typ := range []string{"audio", "sticker", "poll", "location", "contact", "album", "edit", "deleted"} {
+		if got, ok := buildEditedContent(typ, "fixed"); ok || got != nil {
+			t.Errorf("type %q: got %+v ok=%v, want rejection", typ, got, ok)
+		}
 	}
 }
 

@@ -486,9 +486,13 @@ Envia um cartão de contato (VCard).
 | Campo | Tipo | Obrigatório | Descrição |
 |-------|------|-------------|-----------|
 | `number` | string | ✅ Sim | Número do destinatário |
-| `vcard.fullName` | string | ✅ Sim | Nome completo do contato |
-| `vcard.phone` | string | ✅ Sim | Telefone do contato |
+| `vcard.fullName` | string | ✅ Sim* | Nome completo do contato |
+| `vcard.phone` | string | ✅ Sim* | Telefone do contato |
 | `vcard.organization` | string | ❌ Não | Empresa/organização |
+| `contacts` | array | ❌ Não | Vários cartões de uma vez (`[{fullName, phone, organization}]`); alternativo ao `vcard` |
+| `displayName` | string | ❌ Não | Nome da mensagem com vários contatos, usado como texto no histórico/prévia do WaMux (padrão: nome do primeiro contato; o WhatsApp pode não exibi-lo como título) |
+
+\* Obrigatório quando `contacts` não é informado. Envie **um** dos dois: `vcard` (um cartão, formato legado) ou `contacts` (vários cartões; com um único item o comportamento é o mesmo do `vcard`). Com dois ou mais itens, a mensagem vai como contatos múltiplos (`ContactsArrayMessage`), exibida como uma lista pelo WhatsApp.
 
 **Resposta de Sucesso (200)**:
 ```json
@@ -515,6 +519,21 @@ curl -X POST http://localhost:8081/send/contact \
       "phone": "5511777777777",
       "organization": "Vendas LTDA"
     }
+  }'
+```
+
+**Vários contatos de uma vez**:
+```bash
+curl -X POST http://localhost:8081/send/contact \
+  -H "Content-Type: application/json" \
+  -H "apikey: SUA-CHAVE-API" \
+  -d '{
+    "number": "5511999999999",
+    "displayName": "Meus contatos",
+    "contacts": [
+      {"fullName": "Maria Santos", "phone": "5511777777777"},
+      {"fullName": "João Silva", "phone": "5511888888888", "organization": "Empresa LTDA"}
+    ]
   }'
 ```
 
@@ -892,7 +911,7 @@ Edita o conteúdo de uma mensagem enviada.
 | `messageId` | string | ✅ Sim | ID da mensagem a editar |
 | `message` | string | ✅ Sim | Novo texto da mensagem |
 
-**Nota**: Só é possível editar mensagens de texto enviadas por você (fromMe=true).
+**Nota**: Só é possível editar mensagens enviadas por você (fromMe=true), dentro da janela de edição do WhatsApp. Em mensagens de texto, `message` substitui o texto; em imagens, vídeos e documentos, `message` substitui a **legenda** (a mídia em si não muda). Áudios, stickers, enquetes e demais tipos não são editáveis e retornam `WHATSAPP_EDIT_RESTRICTED`.
 
 **Resposta de Sucesso (200)**:
 ```json
@@ -997,6 +1016,8 @@ Define o status de presença no chat (digitando, gravando áudio, online).
 - `recording` - Gravando áudio (use isAudio=true)
 - `available` - Online
 - `unavailable` - Offline
+
+> **Como o WaMux entrega**: ao enviar `composing`, a instância assina a presença do destinatário (assinaturas expiram a cada reconexão) e endereça o chatstate pelo LID do destinatário quando o mapeamento é conhecido — o WhatsApp só encaminha indicadores no modo de endereçamento da conversa (verificado em teste par-a-par: endereçamento por número de telefone era descartado silenciosamente). Para *receber* `ChatPresence` de outra parte, a instância precisa estar marcada como disponível (`alwaysOnline`); instâncias com `alwaysOnline=false` podem não receber indicadores de digitação de outros dispositivos. A assinatura ao remetente é automática: ao receber uma mensagem 1:1 de um par, a instância assina a presença dele nas duas formas de endereçamento (as assinaturas são refeitas após reconexões, na próxima mensagem do par).
 
 **Resposta de Sucesso (200)**:
 ```json

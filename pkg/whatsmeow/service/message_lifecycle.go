@@ -119,6 +119,139 @@ func (mycli *MyClient) rejectInboundEdit(evt *events.Message, targetID string, c
 	return ""
 }
 
+const (
+	defaultEditOriginalWait = 30 * time.Second
+	defaultEditOriginalPoll = 250 * time.Millisecond
+)
+
+// editOriginalDelays resolves the deferred edit re-check bounds: the
+// per-client overrides when set (tests), else the defaults. Resolved once
+// at schedule time, so the timer chain captures plain values.
+func (mycli *MyClient) editOriginalDelays() (wait, poll time.Duration) {
+	wait, poll = mycli.editOriginalWait, mycli.editOriginalPoll
+	if wait <= 0 {
+		wait = defaultEditOriginalWait
+	}
+	if poll <= 0 {
+		poll = defaultEditOriginalPoll
+	}
+	return wait, poll
+}
+
+// persistEditWhenOriginalLands re-checks an edit whose original is not stored
+// yet — the original may still be downloading its media on another event
+// goroutine, which is exactly the window a sender who edits right after
+// sending hits. The edit row is persisted only once the original verifies
+// under the same rules as an immediate edit; if it never lands, or lands as
+// someone else's message, the edit is dropped, as before.
+func (mycli *MyClient) persistEditWhenOriginalLands(row message_model.Message, evt *events.Message, targetID string, chat, sender types.JID) {
+	if mycli.messageRepository == nil {
+		return
+	}
+	evtCopy := *evt // the dispatched event may be mutated by later steps
+	wait, poll := mycli.editOriginalDelays()
+	deadline := time.Now().Add(wait)
+	// A timer chain, not a pool job: sleeping between checks must not hold a
+	// bounded-pool worker for the whole wait.
+	var check func()
+	check = func() {
+		switch reason := mycli.rejectInboundEdit(&evtCopy, targetID, chat, sender); reason {
+		case "":
+			mycli.persistMessageAsync(row)
+		case "original_not_found":
+			if time.Now().After(deadline) {
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn(
+					"[%s] Dropped edit of %s: original never stored", mycli.userID, targetID)
+				return
+			}
+			time.AfterFunc(poll, check)
+		}
+	}
+	time.AfterFunc(poll, check)
+}
+
+// presenceSubscribeForms returns the addressing forms to subscribe for a
+// peer: the canonical chat JID, its alternate (LID/phone) form when known,
+// and the peer JID as addressed on the wire, deduplicated.
+func presenceSubscribeForms(client *whatsmeow.Client, peer types.JID) []types.JID {
+	ctx := context.Background()
+	canonical := CanonicalChatJID(ctx, client, peer)
+	forms := []types.JID{canonical}
+	if alt, ok := AlternateChatJID(ctx, client, canonical); ok {
+		forms = append(forms, alt)
+	}
+	if raw := peer.ToNonAD(); raw != canonical {
+		forms = append(forms, raw)
+	}
+	seen := make(map[string]bool, len(forms))
+	out := forms[:0]
+	for _, f := range forms {
+		if s := f.String(); !seen[s] {
+			seen[s] = true
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// subscribePresenceToPeer subscribes this client to a 1:1 peer's presence so
+// the server delivers their Presence/ChatPresence updates to us. WhatsApp
+// only routes presence/chatstate between mutually subscribed devices
+// (verified live: without the receiver-side subscription, a peer's
+// composing never arrived even with LID addressing and an available
+// receiver). Once per peer per session; failures clear the marker so the
+// next message from the peer retries.
+func (mycli *MyClient) subscribePresenceToPeer(peer types.JID) {
+	if mycli.WAClient == nil || peer.IsEmpty() ||
+		peer.Server == types.GroupServer || peer.Server == types.BroadcastServer || peer.Server == types.NewsletterServer {
+		return
+	}
+	key := CanonicalChatJID(context.Background(), mycli.WAClient, peer).String()
+	// Fire-and-forget on a pool goroutine: never let a provider panic on a
+	// half-initialized client take the process down, and retry next message.
+	defer func() {
+		if r := recover(); r != nil {
+			mycli.presenceSubscribed.Delete(key)
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Auto-subscribe presence to %s panicked (non-fatal): %v", mycli.userID, peer, r)
+		}
+	}()
+	if !mycli.WAClient.IsConnected() {
+		return
+	}
+	if _, loaded := mycli.presenceSubscribed.LoadOrStore(key, struct{}{}); loaded {
+		return
+	}
+	// Mirror SubscribePresence: the server only registers the subscription
+	// while we are marked available, so announce availability first and
+	// restore the configured presence afterwards (verified live: without
+	// the available stanza the subscribe silently did not take effect).
+	if err := mycli.WAClient.SendPresence(context.Background(), types.PresenceAvailable); err != nil {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] SendPresence(available) before auto-subscribe failed (non-fatal): %v", mycli.userID, err)
+	}
+	defer func() {
+		state := types.PresenceUnavailable
+		if mycli.Instance != nil && mycli.Instance.AlwaysOnline {
+			state = types.PresenceAvailable
+		}
+		if err := mycli.WAClient.SendPresence(context.Background(), state); err != nil {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to restore presence after auto-subscribe (non-fatal): %v", mycli.userID, err)
+		}
+	}()
+	ok := false
+	for _, form := range presenceSubscribeForms(mycli.WAClient, peer) {
+		if err := mycli.WAClient.SubscribePresence(context.Background(), form); err != nil {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Auto-subscribe presence to %s failed (non-fatal): %v", mycli.userID, form, err)
+			continue
+		}
+		ok = true
+	}
+	if !ok {
+		mycli.presenceSubscribed.Delete(key)
+		return
+	}
+	mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Auto-subscribed to presence of %s", mycli.userID, key)
+}
+
 // ForgetSentMessage drops a revoked message from whatsmeow's retry cache. Otherwise a
 // recipient's retry receipt would be answered by sending the deleted content again.
 // With nothing cached the receipt is not answered, which is what a revoke wants.
@@ -257,6 +390,52 @@ func (mycli *MyClient) chatReadElsewhere(evt *events.MarkChatAsRead) {
 	if err := mycli.messageRepository.MarkChatsRead(mycli.userID, chats, at); err != nil {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to mark a chat as read: %v", mycli.userID, err)
 	}
+}
+
+// receiptFromSelf reports whether a receipt was generated by this account on
+// another device. WhatsApp mirrors a phone read to companions as a plain
+// "read" receipt — "read-self" is only sent when the reader has read receipts
+// off — with the sender set to our own JID. Grouped group receipts do not
+// recompute IsFromMe per participant, so the sender is also compared against
+// our own ids.
+func (mycli *MyClient) receiptFromSelf(evt *events.Receipt) bool {
+	if evt.IsFromMe {
+		return true
+	}
+	if mycli.WAClient == nil || mycli.WAClient.Store == nil {
+		return false
+	}
+	sender := evt.Sender.ToNonAD().User
+	if sender == "" {
+		return false
+	}
+	if id := mycli.WAClient.Store.ID; id != nil && id.User == sender {
+		return true
+	}
+	lid := mycli.WAClient.Store.LID
+	return !lid.IsEmpty() && lid.User == sender
+}
+
+// chatReadBySelf follows a chat read on another linked device (the phone), so
+// the manager's badge clears without opening the chat here. The app-state
+// MarkChatAsRead path covers the same action when it arrives, but in practice
+// companions get the receipt, not the patch. MarkChatsRead only moves the
+// position forward, so a repeated receipt is a no-op write.
+func (mycli *MyClient) chatReadBySelf(evt *events.Receipt) {
+	if !mycli.config.DatabaseSaveMessages || mycli.messageRepository == nil || evt.Chat.IsEmpty() {
+		return
+	}
+	ctx := context.Background()
+	chat := CanonicalChatJID(ctx, mycli.WAClient, evt.Chat)
+	chats := []string{chat.String()}
+	if alt, ok := AlternateChatJID(ctx, mycli.WAClient, chat); ok {
+		chats = append(chats, alt.String())
+	}
+	at := evt.Timestamp.Format("2006-01-02 15:04:05")
+	if err := mycli.messageRepository.MarkChatsRead(mycli.userID, chats, at); err != nil {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to mark a chat as read on another device: %v", mycli.userID, err)
+	}
+	mycli.setChatState(evt.Chat, message_model.ChatStatePatch{MarkedUnread: proto.Bool(false)})
 }
 
 type historySkipStats struct {

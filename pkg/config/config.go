@@ -492,6 +492,14 @@ func Load() *Config {
 		// per-instance keys survive restarts without any extra configuration.
 		// Setting WEBHOOK_HMAC_ENCRYPTION_KEY decouples the two secrets.
 		hmacEncSource = config_env.GLOBAL_API_KEY + " (derived; set " + config_env.WEBHOOK_HMAC_ENCRYPTION_KEY + " to decouple)"
+		// Every secret at rest (instance tokens, Meta app secrets, Chatwoot and
+		// S3 credentials) is then encrypted under the admin key: anyone holding
+		// it plus a database dump can decrypt them all, and rotating the admin
+		// key orphans them. Pinning WEBHOOK_HMAC_ENCRYPTION_KEY to
+		// WebhookHMACDerivationLabel+<current GLOBAL_API_KEY> yields the same key
+		// bytes, so existing data stays readable after the admin key changes.
+		applog.Logger.LogWarn("[CONFIG] data at rest is encrypted with a key derived from %s; set %s (or %s) so the admin key can be rotated independently",
+			config_env.GLOBAL_API_KEY, config_env.WEBHOOK_HMAC_ENCRYPTION_KEY, config_env.GLOBAL_ENCRYPTION_KEY)
 	}
 	webhookHmacEncryptionKey, err := webhooksign.DeriveWebhookHMACEncryptionKey(hmacEncSecret, globalApiKey)
 	if err != nil {
@@ -515,8 +523,10 @@ func Load() *Config {
 	default:
 		metricsAuth = "admin"
 	}
-	avatarRate := envInt(config_env.AVATAR_RATE_LIMIT_PER_MINUTE, 30)
-	avatarBurst := envInt(config_env.AVATAR_RATE_LIMIT_BURST, 5)
+	// Defaults sized for a manager chat-list load (dozens of avatars):
+	// 30/min exhausted on the first paint and the UI cached the failures.
+	avatarRate := envInt(config_env.AVATAR_RATE_LIMIT_PER_MINUTE, 120)
+	avatarBurst := envInt(config_env.AVATAR_RATE_LIMIT_BURST, 20)
 	pprofEnabled := config_env.Bool(config_env.PPROF_ENABLED, false)
 
 	rerequestFromPhone := config_env.Bool(config_env.REREQUEST_FROM_PHONE, false)

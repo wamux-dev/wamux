@@ -544,3 +544,73 @@ func TestSendContact(t *testing.T) {
 		t.Fatalf("contact = %+v", contact)
 	}
 }
+
+var multiContacts = []utils.VCardStruct{
+	{FullName: "Ana Test", Phone: "5511999990002"},
+	{FullName: "Bob Test", Phone: "5511999990003", Organization: "Acme"},
+}
+
+func TestSendContactsArray(t *testing.T) {
+	h := newSendHarness(t)
+
+	_, err := h.SendContact(&ContactStruct{
+		Number:    testNumber,
+		Contacts:  multiContacts,
+		FormatJid: raw(),
+	}, h.instance)
+	if err != nil {
+		t.Fatalf("SendContact: %v", err)
+	}
+
+	msg := h.only(t).msg
+	arr := msg.GetContactsArrayMessage()
+	if arr == nil || len(arr.GetContacts()) != 2 {
+		t.Fatalf("contacts array = %+v", msg)
+	}
+	if msg.GetContactMessage() != nil {
+		t.Fatal("multi-contact send must not be a single ContactMessage")
+	}
+	// displayName defaults to the first contact's full name.
+	if arr.GetDisplayName() != "Ana Test" {
+		t.Fatalf("displayName = %q", arr.GetDisplayName())
+	}
+	if got := arr.GetContacts()[1]; got.GetDisplayName() != "Bob Test" || !strings.Contains(got.GetVcard(), "5511999990003") || !strings.Contains(got.GetVcard(), "Acme") {
+		t.Fatalf("second contact = %+v", got)
+	}
+}
+
+func TestSendContactsSingleEntryUsesContactMessage(t *testing.T) {
+	h := newSendHarness(t)
+
+	_, err := h.SendContact(&ContactStruct{
+		Number:    testNumber,
+		Contacts:  multiContacts[:1],
+		FormatJid: raw(),
+	}, h.instance)
+	if err != nil {
+		t.Fatalf("SendContact: %v", err)
+	}
+
+	msg := h.only(t).msg
+	if msg.GetContactsArrayMessage() != nil || msg.GetContactMessage() == nil {
+		t.Fatalf("single-entry contacts = %+v, want ContactMessage", msg)
+	}
+}
+
+func TestSendContactsExplicitDisplayName(t *testing.T) {
+	h := newSendHarness(t)
+
+	_, err := h.SendContact(&ContactStruct{
+		Number:      testNumber,
+		Contacts:    multiContacts,
+		DisplayName: "My Contacts",
+		FormatJid:   raw(),
+	}, h.instance)
+	if err != nil {
+		t.Fatalf("SendContact: %v", err)
+	}
+
+	if got := h.only(t).msg.GetContactsArrayMessage().GetDisplayName(); got != "My Contacts" {
+		t.Fatalf("displayName = %q", got)
+	}
+}

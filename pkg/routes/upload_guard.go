@@ -36,6 +36,9 @@ func uploadGuard(maxBytes int64) gin.HandlerFunc {
 		_ = controller.SetReadDeadline(deadline)
 		_ = controller.SetWriteDeadline(deadline)
 
+		// Content-Length is only a claim: a chunked body has none. Every body
+		// is read through the cap, JSON (base64 media) as well as multipart.
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		if !strings.HasPrefix(c.ContentType(), "multipart/form-data") {
 			c.Next()
 			return
@@ -43,7 +46,6 @@ func uploadGuard(maxBytes int64) gin.HandlerFunc {
 
 		// Parsed here because later steps ignore this error: a chunked body over the
 		// limit would read as a request with no fields.
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		if err := c.Request.ParseMultipartForm(multipartMemory); err != nil {
 			var limit *http.MaxBytesError
 			if errors.As(err, &limit) {

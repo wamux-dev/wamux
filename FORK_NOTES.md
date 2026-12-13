@@ -25,15 +25,46 @@ and why.
   destination routing, disappearing-messages timers, and modern interactive
   message payloads (buttons/lists/carousels/PIX).
 - **Engine.** `go.mau.fi/whatsmeow` was replaced by the
-  [`polymorfa/hypermeow`](https://github.com/polymorfa/hypermeow) fork, pinned to
-  the revision meowcaller's VoIP stack targets (newer hypermeow restructured
-  dispatch). Compat shims cover fields the fork's proto predates
+  [`polymorfa/hypermeow`](https://github.com/polymorfa/hypermeow) fork,
+  pinned to `90f9e4ec2c88` (Sep 2026), the revision meowcaller's VoIP
+  stack targets. Compat shims cover fields the fork's proto predates
   (sticker-with-sound unknown fields, blocklist wire shape, join-request
   LID resolution, sender-key preview dedupe). Run
   `scripts/check-engine-surface.sh` before any engine bump to re-audit
   method/proto/event surface gaps. VoIP calls run on
   [`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) (MIT,
   pure Go), wrapped pre-connect in `StartClient`.
+- **meowcaller is vendored** in `third_party/meowcaller` (full copy of
+  `59cb69003f2b` plus two WaMux patches, wired via a `replace` in the
+  root `go.mod`): the dismissal-terminate guard in `onTerminate` and
+  FNA-first relay endpoint selection in `getMediaRelayEndpoint`. Together
+  they fix instance-to-instance calls, which previously looped on the
+  caller's sibling dismissal and then never bridged media (caller and
+  callee allocated different relays). See
+  `third_party/meowcaller/WAMUX_FORK.md` for the patches and the re-sync
+  procedure. The Dockerfile copies the replaced module's `go.mod` before
+  `go mod download`; CI lint/test paths (`cmd pkg benchmarks`, main
+  module `./...`) deliberately exclude the nested module.
+- **Engine audit (Dec 2026): bump to hypermeow HEAD `441faed86d3a` is
+  blocked on an upstream migration bug.** HEAD is otherwise compatible
+  (vendored meowcaller builds and passes its tests against it, surface
+  audit clean, goldens purely additive, typed sticker fields gained), but
+  sqlstore upgrade `19-wasa-root-secret.sql` runs an unguarded
+  `ADD COLUMN wasa_root_secret_id` and fails with `42701` on databases
+  that already have the column from another lineage (tulir/latest-schema
+  creations) — instances then fail to start
+  (`Failed to create container: failed to upgrade database: ... already
+  exists`). Reproduced against a real deployment DB at whatsmeow_version
+  18; the pin starts it fine, so the schema is otherwise compatible.
+  Filed upstream with a suggested `IF NOT EXISTS` guard (same guard
+  advisable for v20/v21). When fixed, the bump commit additionally needs:
+  audiosticker helpers migrated to the typed fields, goldens regenerated
+  (additive fields), vendored go.mod pin aligned, surface audit rerun,
+  and live smokes (message, sticker-with-sound, call). meowcaller upstream
+  HEAD is still exactly the vendored `59cb69003f2b` — no re-sync needed.
+  tulir is 28 commits past hypermeow's merge point (Nov 10); notable
+  unmerged fixes include bot-forwarded/spoiler/audio-sticker unwrapping
+  and download hash handling.
 - **Features.** Versioned manager source, per-instance overview (picture,
   platform, counts), proxy settings and checks, account limits, Typebot,
   webhook HMAC signing, SSRF protection, message history readback, per-instance
@@ -49,7 +80,8 @@ live re-verification). The coupling was deliberately localized:
   so `/call/start|accept|end|active` and the `/call/media/{id}` bridge go
   away; `/call/reject` (raw stanza) stays. Delete the call registry/
   bridge and the offer gate; routes can return 503 or be removed (the
-  manager has no calls UI).
+  manager has no calls UI). Also delete `third_party/meowcaller` and the
+  `replace` in `go.mod`.
 - **Import paths:** mechanical rename in ~100 files + `go.mod`
   (drop hypermeow/meowcaller/pion/libsignal-fork, restore tulir +
   `go.mau.fi/libsignal`; benchmarks too).

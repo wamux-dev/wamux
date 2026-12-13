@@ -1166,7 +1166,13 @@ func (s *Service) downloadMedia(ctx context.Context, token, mediaID string) ([]b
 func (s *Service) storeInboundMedia(instance *instance_model.Instance, messageID string, data []byte, mime, filename string) (string, error) {
 	if s.media != nil {
 		if storage, delivery := s.media.MediaStorageFor(instance); storage != nil && delivery != "base64" {
-			url, err := storage.Store(context.Background(), data, filename, mime)
+			// The bucket is shared and filename is the sender's: key it per
+			// instance and message so nothing can overwrite another object.
+			instanceID := ""
+			if instance != nil {
+				instanceID = instance.Id
+			}
+			url, err := storage.Store(context.Background(), data, localmedia.ObjectName(instanceID, messageID, "_"+filename), mime)
 			if err == nil {
 				return url, nil
 			}

@@ -91,3 +91,27 @@ func TestCORSPreflightAborts204(t *testing.T) {
 		t.Fatalf("preflight missing allow-methods")
 	}
 }
+
+func TestCORSWildcardKeepsScheme(t *testing.T) {
+	r := corsTestRouter([]string{"https://*.example.com"})
+	allowed := func(origin string) string {
+		return doCORS(r, origin, http.MethodGet).Header().Get("Access-Control-Allow-Origin")
+	}
+	if got := allowed("http://a.example.com"); got != "" {
+		t.Fatalf("http origin matched an https wildcard: %q", got)
+	}
+	if got := allowed("https://.example.com"); got != "" {
+		t.Fatalf("empty subdomain matched: %q", got)
+	}
+	if got := allowed("https://a.example.com"); got != "https://a.example.com" {
+		t.Fatalf("https subdomain refused: %q", got)
+	}
+
+	// A bare "*.domain" entry still matches either scheme, as before.
+	bare := corsTestRouter([]string{"*.example.com"})
+	for _, origin := range []string{"https://a.example.com", "http://a.example.com"} {
+		if got := doCORS(bare, origin, http.MethodGet).Header().Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("bare wildcard refused %q: %q", origin, got)
+		}
+	}
+}
