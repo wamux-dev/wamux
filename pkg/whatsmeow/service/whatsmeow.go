@@ -378,9 +378,14 @@ type MyClient struct {
 	websocketProducer producer_interfaces.Producer
 	mediaStorage      storage_interfaces.MediaStorage
 	processedMessages *cache.Cache
-	natsProducer      producer_interfaces.Producer
-	loggerWrapper     *logger_wrapper.LoggerManager
-	qrcodeCount       int
+	// presenceSubscribed tracks 1:1 peers (canonical JID) this session has
+	// already auto-subscribed to for presence/chatstate delivery. In-memory
+	// only: server subscriptions reset on reconnect, and the next inbound
+	// message from the peer re-registers.
+	presenceSubscribed sync.Map
+	natsProducer       producer_interfaces.Producer
+	loggerWrapper      *logger_wrapper.LoggerManager
+	qrcodeCount        int
 	// qrLifetime replaces the code lifetimes below when set, for tests.
 	qrLifetime time.Duration
 	// editOriginalWait/Poll bound the deferred inbound-edit re-check (see
@@ -2790,6 +2795,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			}
 		}
 
+		// Presence/chatstate from this peer is only delivered while we are
+		// subscribed to them (verified live); phones subscribe implicitly on
+		// chat activity, companions do not. Register once per peer per
+		// session, off the dispatch path.
+		if !evt.Info.IsFromMe && !evt.Info.IsGroup {
+			peer := readSender
+			mycli.bgPool.Go(func() { mycli.subscribePresenceToPeer(peer) })
+		}
+
 		// Auto-marca mensagens como lidas se configurado. The delay runs on a timer
 		// so it holds no pool worker, and the network call stays off dispatch.
 		if mycli.Instance.ReadMessages && !evt.Info.IsFromMe {
@@ -3789,7 +3803,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 	case *events.ChatPresence:
 		doWebhook = true
 		postMap["event"] = "ChatPresence"
-		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Chat presence received: %s", mycli.userID, evt.State)
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Chat presence received: %s (%s)", mycli.userID, evt.State, evt.SourceString())
 	case *events.CallOffer:
 		doWebhook = true
 		postMap["event"] = "CallOffer"

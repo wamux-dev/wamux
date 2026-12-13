@@ -170,6 +170,88 @@ func (mycli *MyClient) persistEditWhenOriginalLands(row message_model.Message, e
 	time.AfterFunc(poll, check)
 }
 
+// presenceSubscribeForms returns the addressing forms to subscribe for a
+// peer: the canonical chat JID, its alternate (LID/phone) form when known,
+// and the peer JID as addressed on the wire, deduplicated.
+func presenceSubscribeForms(client *whatsmeow.Client, peer types.JID) []types.JID {
+	ctx := context.Background()
+	canonical := CanonicalChatJID(ctx, client, peer)
+	forms := []types.JID{canonical}
+	if alt, ok := AlternateChatJID(ctx, client, canonical); ok {
+		forms = append(forms, alt)
+	}
+	if raw := peer.ToNonAD(); raw != canonical {
+		forms = append(forms, raw)
+	}
+	seen := make(map[string]bool, len(forms))
+	out := forms[:0]
+	for _, f := range forms {
+		if s := f.String(); !seen[s] {
+			seen[s] = true
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// subscribePresenceToPeer subscribes this client to a 1:1 peer's presence so
+// the server delivers their Presence/ChatPresence updates to us. WhatsApp
+// only routes presence/chatstate between mutually subscribed devices
+// (verified live: without the receiver-side subscription, a peer's
+// composing never arrived even with LID addressing and an available
+// receiver). Once per peer per session; failures clear the marker so the
+// next message from the peer retries.
+func (mycli *MyClient) subscribePresenceToPeer(peer types.JID) {
+	if mycli.WAClient == nil || peer.IsEmpty() ||
+		peer.Server == types.GroupServer || peer.Server == types.BroadcastServer || peer.Server == types.NewsletterServer {
+		return
+	}
+	key := CanonicalChatJID(context.Background(), mycli.WAClient, peer).String()
+	// Fire-and-forget on a pool goroutine: never let a provider panic on a
+	// half-initialized client take the process down, and retry next message.
+	defer func() {
+		if r := recover(); r != nil {
+			mycli.presenceSubscribed.Delete(key)
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Auto-subscribe presence to %s panicked (non-fatal): %v", mycli.userID, peer, r)
+		}
+	}()
+	if !mycli.WAClient.IsConnected() {
+		return
+	}
+	if _, loaded := mycli.presenceSubscribed.LoadOrStore(key, struct{}{}); loaded {
+		return
+	}
+	// Mirror SubscribePresence: the server only registers the subscription
+	// while we are marked available, so announce availability first and
+	// restore the configured presence afterwards (verified live: without
+	// the available stanza the subscribe silently did not take effect).
+	if err := mycli.WAClient.SendPresence(context.Background(), types.PresenceAvailable); err != nil {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] SendPresence(available) before auto-subscribe failed (non-fatal): %v", mycli.userID, err)
+	}
+	defer func() {
+		state := types.PresenceUnavailable
+		if mycli.Instance != nil && mycli.Instance.AlwaysOnline {
+			state = types.PresenceAvailable
+		}
+		if err := mycli.WAClient.SendPresence(context.Background(), state); err != nil {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to restore presence after auto-subscribe (non-fatal): %v", mycli.userID, err)
+		}
+	}()
+	ok := false
+	for _, form := range presenceSubscribeForms(mycli.WAClient, peer) {
+		if err := mycli.WAClient.SubscribePresence(context.Background(), form); err != nil {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Auto-subscribe presence to %s failed (non-fatal): %v", mycli.userID, form, err)
+			continue
+		}
+		ok = true
+	}
+	if !ok {
+		mycli.presenceSubscribed.Delete(key)
+		return
+	}
+	mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Auto-subscribed to presence of %s", mycli.userID, key)
+}
+
 // ForgetSentMessage drops a revoked message from whatsmeow's retry cache. Otherwise a
 // recipient's retry receipt would be answered by sending the deleted content again.
 // With nothing cached the receipt is not answered, which is what a revoke wants.

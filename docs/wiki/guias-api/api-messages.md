@@ -1017,6 +1017,8 @@ Define o status de presença no chat (digitando, gravando áudio, online).
 - `available` - Online
 - `unavailable` - Offline
 
+> **Como o WaMux entrega**: ao enviar `composing`, a instância assina a presença do destinatário (assinaturas expiram a cada reconexão) e endereça o chatstate pelo LID do destinatário quando o mapeamento é conhecido — o WhatsApp só encaminha indicadores no modo de endereçamento da conversa (verificado em teste par-a-par: endereçamento por número de telefone era descartado silenciosamente). Para *receber* `ChatPresence` de outra parte, a instância precisa estar marcada como disponível (`alwaysOnline`); instâncias com `alwaysOnline=false` podem não receber indicadores de digitação de outros dispositivos. A assinatura ao remetente é automática: ao receber uma mensagem 1:1 de um par, a instância assina a presença dele nas duas formas de endereçamento (as assinaturas são refeitas após reconexões, na próxima mensagem do par).
+
 **Resposta de Sucesso (200)**:
 ```json
 {

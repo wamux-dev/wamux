@@ -401,6 +401,31 @@ func (m *messageService) ChatPresence(data *ChatPresenceStruct, instance *instan
 	// utils.CanonicalJID for the full rationale.
 	recipient = utils.CanonicalJID(recipient)
 
+	// WhatsApp routes chatstate in the conversation's addressing mode: in
+	// LID-addressed chats a chatstate addressed to the phone-number JID is
+	// silently dropped (verified live both directions: PN addressing never
+	// arrived at phone or companion, LID addressing did). Address the raw
+	// node at the recipient's LID when the local mapping knows it.
+	target := chatstateTarget(client, recipient)
+
+	state := types.ChatPresence(data.State)
+
+	// The server only relays chatstate from a sender subscribed to the
+	// recipient's presence, and subscriptions reset on reconnect (verified
+	// live). Subscribe in both addressing forms before composing; failures
+	// are non-fatal, matching the presence handling below.
+	if state == types.ChatPresenceComposing {
+		subs := []types.JID{recipient}
+		if target != recipient {
+			subs = append(subs, target)
+		}
+		for _, sub := range subs {
+			if err := client.SubscribePresence(context.Background(), sub); err != nil {
+				m.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SubscribePresence before chatstate failed (non-fatal): %v", instance.Id, err)
+			}
+		}
+	}
+
 	media := ""
 
 	if data.IsAudio {
@@ -429,10 +454,9 @@ func (m *messageService) ChatPresence(data *ChatPresenceStruct, instance *instan
 		}
 	}()
 
-	state := types.ChatPresence(data.State)
 	mediaType := types.ChatPresenceMedia(media)
 
-	err = client.SendChatPresence(context.Background(), recipient, state, mediaType)
+	err = client.SendChatPresence(context.Background(), target, state, mediaType)
 	if err != nil {
 		return "", err
 	}
@@ -460,13 +484,13 @@ func (m *messageService) ChatPresence(data *ChatPresenceStruct, instance *instan
 
 			if remaining > 0 {
 				// Refresh the indicator so it doesn't expire mid-delay.
-				if refreshErr := client.SendChatPresence(context.Background(), recipient, state, mediaType); refreshErr != nil {
+				if refreshErr := client.SendChatPresence(context.Background(), target, state, mediaType); refreshErr != nil {
 					m.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Refresh chatstate failed (non-fatal): %v", instance.Id, refreshErr)
 				}
 			}
 		}
 
-		if pausedErr := client.SendChatPresence(context.Background(), recipient, types.ChatPresencePaused, mediaType); pausedErr != nil {
+		if pausedErr := client.SendChatPresence(context.Background(), target, types.ChatPresencePaused, mediaType); pausedErr != nil {
 			m.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendChatPresence(paused) failed (non-fatal): %v", instance.Id, pausedErr)
 		}
 	}
@@ -474,6 +498,18 @@ func (m *messageService) ChatPresence(data *ChatPresenceStruct, instance *instan
 	m.loggerWrapper.GetLogger(instance.Id).LogInfo("Presence (%s) sent to %s", data.State, data.Number)
 
 	return ts.String(), nil
+}
+
+// chatstateTarget picks the addressing form for a raw chatstate node: the
+// recipient's LID when the local mapping knows it, else the recipient as-is.
+func chatstateTarget(client *whatsmeow.Client, recipient types.JID) types.JID {
+	if client == nil || client.Store == nil || client.Store.LIDs == nil {
+		return recipient
+	}
+	if lid, err := client.Store.LIDs.GetLIDForPN(context.Background(), recipient); err == nil && !lid.IsEmpty() {
+		return lid.ToNonAD()
+	}
+	return recipient
 }
 
 // SubscribePresence subscribes to a contact's presence (online / last-seen).

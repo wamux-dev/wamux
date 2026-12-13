@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### 🐛 Fixes
+- **Typing indicators (`composing`) now reach recipients in LID-addressed
+  chats.** `POST /message/presence` sends the raw chatstate node, which
+  WhatsApp routes in the conversation's addressing mode: addressed to the
+  phone-number JID it was silently dropped (verified live both
+  directions, phone and companion recipients). The service now resolves
+  the recipient's LID when known and addresses chatstate there, and
+  subscribes to the recipient's presence first (the server only relays
+  chatstate between mutually subscribed devices; subscriptions reset on
+  reconnect). Receiving side: an instance now auto-subscribes to a 1:1
+  peer when their first message arrives (both addressing forms), the way
+  phones subscribe on chat activity. Receiving instances should still
+  run `alwaysOnline` — unavailable devices are skipped by the server.
+
 ### ✨ Features
 - **`POST /send/contact` can send several contact cards at once.** The
   optional `contacts` array (`[{fullName, phone, organization}]`, plus an
