@@ -2764,6 +2764,13 @@ definitions:
       forwardingScore:
         example: 1
         type: integer
+      gifAttribution:
+        description: |-
+          GifAttribution credits the GIF source as WhatsApp displays it
+          (GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with
+          gifPlayback/type "gif". Empty or NONE sends no attribution.
+        example: GIPHY
+        type: string
       gifPlayback:
         description: |-
           GifPlayback sends the media as a looping animation (no sound, no video

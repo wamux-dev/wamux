@@ -18,6 +18,15 @@
   v1.4.16, `minio-go/v7` v7.4.1, `nats.go` v1.56.0, `amqp091-go` v1.17.0,
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
+### ✨ Features
+- **`gifAttribution` passthrough on media sends.** `POST /send/media`
+  accepts `gifAttribution` (`GIPHY`, `TENOR`, `KLIPY`) as a JSON field and
+  multipart form field, mapping to the proto `VideoMessage.gifAttribution`
+  so clients show the source credit on GIF bubbles. Unknown values are
+  rejected with an error instead of being silently dropped. The multipart
+  path also stopped dropping `viewOnce`, `gifPlayback` and
+  `forwardingScore`.
+
 ### 🐛 Fixes
 - **Manager shows the server's error message again.** The API client rejected
   with plain objects, so the `error instanceof Error` checks used across the

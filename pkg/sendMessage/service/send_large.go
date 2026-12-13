@@ -108,6 +108,15 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 		if data.ViewOnce {
 			video.ViewOnce = proto.Bool(true)
 		}
+		if data.GifAttribution != "" {
+			attribution, err := parseGifAttribution(data.GifAttribution)
+			if err != nil {
+				return nil, err
+			}
+			if attribution != waE2E.VideoMessage_NONE {
+				video.GifAttribution = attribution.Enum()
+			}
+		}
 		media, mediaType = &waE2E.Message{VideoMessage: video}, "VideoMessage"
 	} else {
 		document := &waE2E.DocumentMessage{

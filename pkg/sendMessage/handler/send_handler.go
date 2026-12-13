@@ -228,6 +228,20 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 		}
 
 		mentionAll := ctx.PostForm("mentionAll") == "true"
+		viewOnce := ctx.PostForm("viewOnce") == "true"
+		gifPlayback := ctx.PostForm("gifPlayback") == "true"
+		gifAttribution := ctx.PostForm("gifAttribution")
+
+		var forwardingScore *uint32
+		if fs := ctx.PostForm("forwardingScore"); fs != "" {
+			v, err := strconv.ParseUint(fs, 10, 32)
+			if err != nil {
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid forwardingScore"})
+				return
+			}
+			score := uint32(v)
+			forwardingScore = &score
+		}
 
 		var mentionedJID []string
 		// Accept multiple values (mentionedJid=x&mentionedJid=y) or a single
@@ -261,16 +275,20 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 
 		// Create MediaStruct
 		data = &send_service.MediaStruct{
-			Number:       number,
-			Recipient:    recipient,
-			Type:         mediaType,
-			Caption:      caption,
-			Filename:     filename,
-			Id:           id,
-			Delay:        delay,
-			MentionAll:   mentionAll,
-			MentionedJID: mentionedJID,
-			Quoted:       quoted,
+			Number:          number,
+			Recipient:       recipient,
+			Type:            mediaType,
+			Caption:         caption,
+			Filename:        filename,
+			Id:              id,
+			Delay:           delay,
+			MentionAll:      mentionAll,
+			MentionedJID:    mentionedJID,
+			Quoted:          quoted,
+			ForwardingScore: forwardingScore,
+			ViewOnce:        viewOnce,
+			GifPlayback:     gifPlayback,
+			GifAttribution:  gifAttribution,
 		}
 
 		// A file this large is already on disk, where the multipart parser put it.

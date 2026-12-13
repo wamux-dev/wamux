@@ -20,6 +20,24 @@ const (
 	voiceWaveform         = "OjAnExISDgsKCAkJBwgkHAQEBBEFAwMNAxAcKCgkFzM0QUE4Jh4eKAoKChcLCwkeFgkJCQo3JiQmIiIRPz8/Ow=="
 )
 
+// parseGifAttribution maps the API value to the wire enum. WhatsApp shows
+// the credit on GIF bubbles; NONE (or the empty string handled by callers)
+// leaves the field unset.
+func parseGifAttribution(value string) (waE2E.VideoMessage_Attribution, error) {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case "NONE":
+		return waE2E.VideoMessage_NONE, nil
+	case "GIPHY":
+		return waE2E.VideoMessage_GIPHY, nil
+	case "TENOR":
+		return waE2E.VideoMessage_TENOR, nil
+	case "KLIPY":
+		return waE2E.VideoMessage_KLIPY, nil
+	default:
+		return waE2E.VideoMessage_NONE, fmt.Errorf("invalid gifAttribution %q: want GIPHY, TENOR or KLIPY", value)
+	}
+}
+
 // clientGone reports an error that retrying on a reconnected client can fix.
 func clientGone(err error) bool {
 	return strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session")
@@ -327,6 +345,19 @@ func (s *sendService) deliverMedia(
 	// autoplay it without controls instead of showing a video player.
 	if data.GifPlayback && media != nil && media.VideoMessage != nil {
 		media.VideoMessage.GifPlayback = proto.Bool(true)
+	}
+
+	// Optional source credit for GIFs (GIPHY/TENOR/KLIPY), shown by clients
+	// next to the animation. Invalid values are rejected here rather than
+	// silently dropped.
+	if data.GifAttribution != "" && media != nil && media.VideoMessage != nil {
+		attribution, err := parseGifAttribution(data.GifAttribution)
+		if err != nil {
+			return nil, err
+		}
+		if attribution != waE2E.VideoMessage_NONE {
+			media.VideoMessage.GifAttribution = attribution.Enum()
+		}
 	}
 
 	return s.SendMessage(instance, media, mediaType, &SendDataStruct{

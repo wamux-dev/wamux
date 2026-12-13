@@ -336,6 +336,10 @@ type MediaStruct struct {
 	// controls). Set it for GIFs. `type: "gif"` implies it. An animated GIF is
 	// transcoded to a silent MP4 first, since WhatsApp does not accept a raw GIF.
 	GifPlayback bool `json:"gifPlayback,omitempty" example:"false"`
+	// GifAttribution credits the GIF source as WhatsApp displays it
+	// (GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with
+	// gifPlayback/type "gif". Empty or NONE sends no attribution.
+	GifAttribution string `json:"gifAttribution,omitempty" example:"GIPHY"`
 
 	// AlbumParentKey/AlbumIndex are set by SendAlbum and are not part of the
 	// public wire format.

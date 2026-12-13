@@ -16567,6 +16567,11 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "gifAttribution": {
+                    "description": "GifAttribution credits the GIF source as WhatsApp displays it\n(GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with\ngifPlayback/type \"gif\". Empty or NONE sends no attribution.",
+                    "type": "string",
+                    "example": "GIPHY"
+                },
                 "gifPlayback": {
                     "description": "GifPlayback sends the media as a looping animation (no sound, no video\ncontrols). Set it for GIFs. ` + "`" + `type: \"gif\"` + "`" + ` implies it. An animated GIF is\ntranscoded to a silent MP4 first, since WhatsApp does not accept a raw GIF.",
                     "type": "boolean",
