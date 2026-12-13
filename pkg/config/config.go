@@ -69,9 +69,15 @@ type Config struct {
 	KafkaSaslPassword          string
 	KafkaTLSEnabled            bool
 	KafkaTLSInsecureSkipVerify bool
-	NatsUrl                    string
-	NatsGlobalEnabled          bool
-	NatsGlobalEvents           []string
+	// SQS event transport (WAMUX_SQS_QUEUE_URL + standard AWS_* credentials).
+	SqsQueueURL       string
+	SqsRegion         string
+	AwsAccessKeyID    string
+	AwsSecretKey      string
+	AwsSessionToken   string
+	NatsUrl           string
+	NatsGlobalEnabled bool
+	NatsGlobalEvents  []string
 	// NatsJetStream publishes through NATS_STREAM instead of core NATS. The
 	// stream must already exist; a missing stream falls back to core NATS.
 	NatsJetStream     bool
@@ -849,6 +855,11 @@ func Load() *Config {
 		KafkaSaslPassword:           os.Getenv(config_env.KAFKA_SASL_PASSWORD),
 		KafkaTLSEnabled:             config_env.Bool(config_env.KAFKA_TLS_ENABLED, false),
 		KafkaTLSInsecureSkipVerify:  config_env.Bool(config_env.KAFKA_TLS_INSECURE_SKIP_VERIFY, false),
+		SqsQueueURL:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_SQS_QUEUE_URL)),
+		SqsRegion:                   sqsRegion(),
+		AwsAccessKeyID:              strings.TrimSpace(os.Getenv(config_env.AWS_ACCESS_KEY_ID)),
+		AwsSecretKey:                os.Getenv(config_env.AWS_SECRET_ACCESS_KEY),
+		AwsSessionToken:             os.Getenv(config_env.AWS_SESSION_TOKEN),
 		NatsUrl:                     natsUrl,
 		NatsGlobalEnabled:           natsGlobalEnabled,
 		NatsGlobalEvents:            natsGlobalEvents,
@@ -1056,6 +1067,15 @@ func positiveIntOr(raw string, fallback int) int {
 }
 
 // openAIBaseURL defaults to the public OpenAI API base.
+// sqsRegion prefers WAMUX_SQS_REGION, then the standard AWS_REGION; empty
+// lets the producer derive it from the queue URL host.
+func sqsRegion() string {
+	if v := strings.TrimSpace(os.Getenv(config_env.WAMUX_SQS_REGION)); v != "" {
+		return v
+	}
+	return strings.TrimSpace(os.Getenv(config_env.AWS_REGION))
+}
+
 func openAIBaseURL() string {
 	if v := strings.TrimRight(strings.TrimSpace(os.Getenv(config_env.OPENAI_BASE_URL)), "/"); v != "" {
 		return v

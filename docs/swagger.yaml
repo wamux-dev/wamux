@@ -1540,6 +1540,8 @@ definitions:
         type: integer
       sendJitterMs:
         type: integer
+      sqsEnable:
+        type: string
       subscribe:
         items:
           type: string
@@ -1573,6 +1575,8 @@ definitions:
         type: integer
       sendJitterMs:
         type: integer
+      sqsEnable:
+        type: string
       token:
         type: string
       websocketEnable:

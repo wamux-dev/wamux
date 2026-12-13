@@ -203,6 +203,7 @@ type CreateStruct struct {
 	SendDelayMs     *int   `json:"sendDelayMs,omitempty"`
 	SendJitterMs    *int   `json:"sendJitterMs,omitempty"`
 	KafkaEnable     string `json:"kafkaEnable"`
+	SqsEnable       string `json:"sqsEnable"`
 }
 
 type ConnectStruct struct {
@@ -219,6 +220,7 @@ type ConnectStruct struct {
 	SendDelayMs     *int     `json:"sendDelayMs,omitempty"`
 	SendJitterMs    *int     `json:"sendJitterMs,omitempty"`
 	KafkaEnable     string   `json:"kafkaEnable"`
+	SqsEnable       string   `json:"sqsEnable"`
 }
 
 type StatusStruct struct {
@@ -370,6 +372,7 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		SendDelayMs:     sendDelayMs,
 		SendJitterMs:    sendJitterMs,
 		KafkaEnable:     data.KafkaEnable,
+		SqsEnable:       data.SqsEnable,
 	}
 
 	// Set advanced settings if provided (nil pointers are left as defaults).

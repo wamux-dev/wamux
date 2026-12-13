@@ -126,6 +126,9 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | `KAFKA_SASL_USERNAME` / `KAFKA_SASL_PASSWORD` | _(vazio)_ | — | Credenciais SASL (obrigatórias com o mecanismo) |
 | `KAFKA_TLS_ENABLED` | `false` | bool | TLS nas conexões com os brokers |
 | `KAFKA_TLS_INSECURE_SKIP_VERIFY` | `false` | bool | Pular a verificação de CA dos brokers (apenas brokers autoassinados) |
+| `WAMUX_SQS_QUEUE_URL` | _(vazio)_ | URL SQS | Fila SQS do transporte de eventos por instância (`sqsEnable`); vazio desabilita |
+| `WAMUX_SQS_REGION` / `AWS_REGION` | _(vazio)_ | região AWS | Região da fila (fallback: host da URL) |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | _(vazio)_ | — | Credenciais AWS para assinar as chamadas SQS |
 | `AMQP_GLOBAL_ENABLED` | Habilitar filas globais |
 | `AMQP_GLOBAL_EVENTS` | Eventos a publicar (separados por vírgula) |
 | `AMQP_SPECIFIC_EVENTS` | Eventos específicos por instância |

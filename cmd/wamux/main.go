@@ -43,6 +43,7 @@ import (
 	kafka_producer "github.com/felipeestevanatto/wamux/pkg/events/kafka"
 	nats_producer "github.com/felipeestevanatto/wamux/pkg/events/nats"
 	rabbitmq_producer "github.com/felipeestevanatto/wamux/pkg/events/rabbitmq"
+	sqs_producer "github.com/felipeestevanatto/wamux/pkg/events/sqs"
 	webhook_producer "github.com/felipeestevanatto/wamux/pkg/events/webhook"
 	websocket_producer "github.com/felipeestevanatto/wamux/pkg/events/websocket"
 	"github.com/felipeestevanatto/wamux/pkg/gctune"
@@ -179,6 +180,12 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		kafkaProducer = kafka_producer.NewKafkaProducer("", loggerWrapper)
 	}
 
+	var sqsProducer producer_interfaces.Producer
+	if config.SqsQueueURL != "" {
+		applog.Logger.LogInfo("SQS enabled")
+	}
+	sqsProducer = sqs_producer.NewSQSProducer(config.SqsQueueURL, config.SqsRegion, config.AwsAccessKeyID, config.AwsSecretKey, config.AwsSessionToken, loggerWrapper)
+
 	// Permanently failed webhooks go to a dead-letter queue, but only when
 	// RabbitMQ is configured (there is nowhere to publish them otherwise).
 	var webhookOpts []webhook_producer.Option
@@ -270,6 +277,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		mediaStorage,
 		natsProducer,
 		kafkaProducer,
+		sqsProducer,
 		loggerWrapper,
 		ownershipGuard,
 		ownershipStore,

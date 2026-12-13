@@ -55,6 +55,7 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     websocketEnable: raw.websocketEnable || undefined,
     natsEnable: raw.natsEnable || undefined,
     kafkaEnable: raw.kafkaEnable || undefined,
+    sqsEnable: raw.sqsEnable || undefined,
     sendDelayMs: raw.sendDelayMs ?? undefined,
     sendJitterMs: raw.sendJitterMs ?? undefined,
     events: raw.events || undefined,
@@ -159,6 +160,7 @@ export interface ConnectConfig {
   websocketEnable?: string;
   natsEnable?: string;
   kafkaEnable?: string;
+  sqsEnable?: string;
   sendDelayMs?: number;
   sendJitterMs?: number;
   alwaysOnline?: boolean;
@@ -202,6 +204,7 @@ export const connectInstance = async (
   if (config?.websocketEnable !== undefined) payload.websocketEnable = config.websocketEnable;
   if (config?.natsEnable !== undefined) payload.natsEnable = config.natsEnable;
   if (config?.kafkaEnable !== undefined) payload.kafkaEnable = config.kafkaEnable;
+  if (config?.sqsEnable !== undefined) payload.sqsEnable = config.sqsEnable;
   if (config?.sendDelayMs !== undefined) payload.sendDelayMs = config.sendDelayMs;
   if (config?.sendJitterMs !== undefined) payload.sendJitterMs = config.sendJitterMs;
 

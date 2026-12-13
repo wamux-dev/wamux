@@ -30,6 +30,7 @@ const webhookSchema = z.object({
   websocketEnable: z.string().optional(),
   natsEnable: z.string().optional(),
   kafkaEnable: z.string().optional(),
+  sqsEnable: z.string().optional(),
   sendDelayMs: z.number().int("instanceSettings.validation.pacingInvalid").min(0, "instanceSettings.validation.pacingInvalid").max(60000, "instanceSettings.validation.pacingInvalid").optional(),
   sendJitterMs: z.number().int("instanceSettings.validation.pacingInvalid").min(0, "instanceSettings.validation.pacingInvalid").max(60000, "instanceSettings.validation.pacingInvalid").optional(),
 });
@@ -172,6 +173,7 @@ export default function InstanceSettings() {
       websocketEnable: instance.websocketEnable || "",
       natsEnable: instance.natsEnable || "",
       kafkaEnable: instance.kafkaEnable || "",
+      sqsEnable: instance.sqsEnable || "",
       sendDelayMs: instance.sendDelayMs ?? 0,
       sendJitterMs: instance.sendJitterMs ?? 0,
     });
@@ -258,6 +260,7 @@ export default function InstanceSettings() {
         websocketEnable: data.websocketEnable || "",
         natsEnable: data.natsEnable || "",
         kafkaEnable: data.kafkaEnable || "",
+        sqsEnable: data.sqsEnable || "",
         sendDelayMs: data.sendDelayMs ?? 0,
         sendJitterMs: data.sendJitterMs ?? 0,
       };
@@ -269,6 +272,7 @@ export default function InstanceSettings() {
         websocketEnable: data.websocketEnable || "",
         natsEnable: data.natsEnable || "",
         kafkaEnable: data.kafkaEnable || "",
+        sqsEnable: data.sqsEnable || "",
         sendDelayMs: data.sendDelayMs ?? 0,
         sendJitterMs: data.sendJitterMs ?? 0,
       });
@@ -942,6 +946,24 @@ export default function InstanceSettings() {
                     <select
                       id="kafkaEnable"
                       {...registerWebhook("kafkaEnable")}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      <option value="">{t('instanceSettings.option.default')}</option>
+                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
+                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sqsEnable"
+                      className="block text-sm font-medium text-foreground mb-1"
+                    >
+                      SQS
+                    </label>
+                    <select
+                      id="sqsEnable"
+                      {...registerWebhook("sqsEnable")}
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     >
                       <option value="">{t('instanceSettings.option.default')}</option>

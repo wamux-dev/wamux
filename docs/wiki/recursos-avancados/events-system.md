@@ -472,6 +472,28 @@ KAFKA_TLS_ENABLED=true
 Mecanismo desconhecido ou sem usuário desabilita o produtor com o motivo
 no log (nunca conecta sem autenticação silenciosamente).
 
+## SQS
+
+### Visão Geral
+
+Transporte de eventos para uma fila Amazon SQS, no mesmo contrato: o
+payload é o corpo da mensagem e atributos `InstanceId`, `QueueName` e
+`Event` identificam a origem. Em filas FIFO, o grupo é o ID da instância
+e a deduplicação usa o hash do payload.
+
+### Configuração
+
+```env
+WAMUX_SQS_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/123456789012/wamux-events
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+# AWS_REGION=us-east-1  (ou WAMUX_SQS_REGION; sem ambos, vale o host da URL)
+```
+
+E, por instância, `sqsEnable: "enabled"` (na criação, via
+`POST /instance/connect` ou no manager). A fila precisa existir antes;
+sem URL ou credenciais, publicar falha com erro no log.
+
 E, por instância, `kafkaEnable: "enabled"` (na criação ou via
 `POST /instance/connect`). Tópicos são criados automaticamente pelo broker;
 a publicação é síncrona com `acks=all`. Diferente do RabbitMQ, o Kafka não

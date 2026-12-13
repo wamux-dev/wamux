@@ -19,6 +19,12 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **SQS event transport.** Per-instance `sqsEnable` publishes events to
+  one global SQS queue (`WAMUX_SQS_QUEUE_URL` + standard `AWS_*`
+  credentials, SigV4-signed Query API with no AWS SDK). Message
+  attributes carry instance/queue/event; FIFO queues use the instance id
+  as group and a payload-hash deduplication id. Manager gains an SQS
+  enable select next to Kafka.
 - **Kafka SASL/TLS for managed clusters.** `KAFKA_SASL_MECHANISM`
   (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `KAFKA_SASL_USERNAME` /
   `KAFKA_SASL_PASSWORD`, `KAFKA_TLS_ENABLED` and

@@ -15093,6 +15093,9 @@ const docTemplate = `{
                 "sendJitterMs": {
                     "type": "integer"
                 },
+                "sqsEnable": {
+                    "type": "string"
+                },
                 "subscribe": {
                     "type": "array",
                     "items": {
@@ -15137,6 +15140,9 @@ const docTemplate = `{
                 },
                 "sendJitterMs": {
                     "type": "integer"
+                },
+                "sqsEnable": {
+                    "type": "string"
                 },
                 "token": {
                     "type": "string"

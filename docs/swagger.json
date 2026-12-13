@@ -15085,6 +15085,9 @@
                 "sendJitterMs": {
                     "type": "integer"
                 },
+                "sqsEnable": {
+                    "type": "string"
+                },
                 "subscribe": {
                     "type": "array",
                     "items": {
@@ -15129,6 +15132,9 @@
                 },
                 "sendJitterMs": {
                     "type": "integer"
+                },
+                "sqsEnable": {
+                    "type": "string"
                 },
                 "token": {
                     "type": "string"

@@ -279,6 +279,7 @@ type whatsmeowService struct {
 	processedMessages  *cache.Cache
 	natsProducer       producer_interfaces.Producer
 	kafkaProducer      producer_interfaces.Producer
+	sqsProducer        producer_interfaces.Producer
 	loggerWrapper      *logger_wrapper.LoggerManager
 	passkeyCeremony    *ceremony.Store
 	persistPool        *persistPool
@@ -4132,6 +4133,14 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to kafka successfully", instance.Id)
 		}
 	}
+	if instance.SqsEnable == "enabled" || instance.SqsEnable == "true" {
+		err := w.sqsProducer.Produce(queueName, jsonData, instance.SqsEnable, instance.Id)
+		if err != nil {
+			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to sqs: %s", instance.Id, err)
+		} else {
+			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to sqs successfully", instance.Id)
+		}
+	}
 
 	if instance.WebSocketEnable == "enabled" || instance.WebSocketEnable == "true" {
 		err := w.websocketProducer.Produce(queueName, jsonData, instance.Id, instance.Token)
@@ -5055,6 +5064,7 @@ func NewWhatsmeowService(
 	mediaStorage storage_interfaces.MediaStorage,
 	natsProducer producer_interfaces.Producer,
 	kafkaProducer producer_interfaces.Producer,
+	sqsProducer producer_interfaces.Producer,
 	loggerWrapper *logger_wrapper.LoggerManager,
 	ownershipGuard *ownership.Guard,
 	ownershipStore *ownership.Store,
@@ -5087,6 +5097,7 @@ func NewWhatsmeowService(
 		processedMessages:  cache.New(30*time.Minute, 1*time.Hour),
 		natsProducer:       natsProducer,
 		kafkaProducer:      kafkaProducer,
+		sqsProducer:        sqsProducer,
 		loggerWrapper:      loggerWrapper,
 		passkeyCeremony:    ceremony.NewStore(),
 		mediaRetryPending:  cache.New(10*time.Minute, 15*time.Minute),

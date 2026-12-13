@@ -1003,6 +1003,17 @@ var steps = []migration{
 			`ALTER TABLE messages ADD COLUMN audio_mimetype TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		// Per-instance SQS event transport opt-in ("enabled"/"disabled"),
+		// mirroring kafka_enable (0037). Queue/credentials are global env.
+		Name: "0040_instance_sqs_enable",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS sqs_enable TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN sqs_enable TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 const createMigrationsTable = `

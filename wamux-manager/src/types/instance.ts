@@ -16,6 +16,7 @@ export interface RawInstance {
   websocketEnable: string;
   natsEnable: string;
   kafkaEnable?: string;
+  sqsEnable?: string;
   sendDelayMs?: number;
   sendJitterMs?: number;
   jid: string;
@@ -58,6 +59,7 @@ export interface Instance {
   websocketEnable?: string;
   natsEnable?: string;
   kafkaEnable?: string;
+  sqsEnable?: string;
   sendDelayMs?: number;
   sendJitterMs?: number;
   events?: string;
@@ -138,6 +140,7 @@ export interface CreateInstancePayload {
   cloud?: CloudCredentialsInput;
   websocketEnable?: string;
   kafkaEnable?: string;
+  sqsEnable?: string;
   sendDelayMs?: number;
   sendJitterMs?: number;
   proxy?: {

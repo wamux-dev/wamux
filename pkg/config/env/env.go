@@ -63,7 +63,16 @@ const (
 	// KAFKA_TLS_INSECURE_SKIP_VERIFY skips CA verification (self-signed only).
 	KAFKA_TLS_ENABLED              = "KAFKA_TLS_ENABLED"
 	KAFKA_TLS_INSECURE_SKIP_VERIFY = "KAFKA_TLS_INSECURE_SKIP_VERIFY"
-	WEBHOOK_URL                    = "WEBHOOK_URL"
+	// SQS event transport: one queue for all instances (per-instance
+	// sqsEnable opt-in), standard AWS credential env names. The region
+	// falls back to AWS_REGION, then to the queue URL host.
+	WAMUX_SQS_QUEUE_URL   = "WAMUX_SQS_QUEUE_URL"
+	WAMUX_SQS_REGION      = "WAMUX_SQS_REGION"
+	AWS_REGION            = "AWS_REGION"
+	AWS_ACCESS_KEY_ID     = "AWS_ACCESS_KEY_ID"
+	AWS_SECRET_ACCESS_KEY = "AWS_SECRET_ACCESS_KEY"
+	AWS_SESSION_TOKEN     = "AWS_SESSION_TOKEN"
+	WEBHOOK_URL           = "WEBHOOK_URL"
 	// WEBHOOK_HMAC_KEY is a process-global webhook signing key. It is used for
 	// instances that have no per-instance key configured.
 	WEBHOOK_HMAC_KEY = "WEBHOOK_HMAC_KEY"
