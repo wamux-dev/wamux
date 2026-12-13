@@ -152,7 +152,13 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 
 // readOrSpool reads a body into memory, or, past the in-memory limit, into a temporary
 // file the caller must close and remove. Exactly one of the results is set.
-func readOrSpool(body io.Reader, maxBytes int64) ([]byte, *os.File, error) {
+// contentLength is the declared size when known (0 = unknown): when it
+// already exceeds the in-memory limit the body streams straight to disk
+// without first materializing a MaxInMemoryMediaBytes head in RAM.
+func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *os.File, error) {
+	if contentLength > MaxInMemoryMediaBytes {
+		return spoolToFile(body, maxBytes)
+	}
 	head, err := io.ReadAll(io.LimitReader(body, MaxInMemoryMediaBytes+1))
 	if err != nil {
 		return nil, nil, err
@@ -160,12 +166,16 @@ func readOrSpool(body io.Reader, maxBytes int64) ([]byte, *os.File, error) {
 	if int64(len(head)) <= MaxInMemoryMediaBytes {
 		return head, nil, nil
 	}
+	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes)
+}
 
+// spoolToFile streams r into a temp file, enforcing maxBytes.
+func spoolToFile(r io.Reader, maxBytes int64) ([]byte, *os.File, error) {
 	file, err := localmedia.CreateTemp()
 	if err != nil {
 		return nil, nil, err
 	}
-	written, err := io.Copy(file, io.LimitReader(io.MultiReader(bytes.NewReader(head), body), maxBytes+1))
+	written, err := io.Copy(file, io.LimitReader(r, maxBytes+1))
 	if err == nil && written > maxBytes {
 		err = ErrMediaTooLarge
 	}

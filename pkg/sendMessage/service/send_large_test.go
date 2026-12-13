@@ -229,7 +229,7 @@ func TestReadOrSpool(t *testing.T) {
 	dir := useLocalStore(t)
 
 	t.Run("small stays in memory", func(t *testing.T) {
-		data, file, err := readOrSpool(strings.NewReader("small"), 1<<30)
+		data, file, err := readOrSpool(strings.NewReader("small"), 1<<30, 5)
 		if err != nil || file != nil || string(data) != "small" {
 			t.Fatalf("data %q, file %v, err %v", data, file, err)
 		}
@@ -237,7 +237,7 @@ func TestReadOrSpool(t *testing.T) {
 
 	t.Run("large goes to disk whole", func(t *testing.T) {
 		size := int64(MaxInMemoryMediaBytes + 10)
-		data, file, err := readOrSpool(io.LimitReader(zeros{}, size), 1<<30)
+		data, file, err := readOrSpool(io.LimitReader(zeros{}, size), 1<<30, size)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,7 +250,7 @@ func TestReadOrSpool(t *testing.T) {
 	})
 
 	t.Run("over the limit is refused and cleaned up", func(t *testing.T) {
-		_, file, err := readOrSpool(io.LimitReader(zeros{}, MaxInMemoryMediaBytes+10), MaxInMemoryMediaBytes+5)
+		_, file, err := readOrSpool(io.LimitReader(zeros{}, MaxInMemoryMediaBytes+10), MaxInMemoryMediaBytes+5, MaxInMemoryMediaBytes+10)
 		if !errors.Is(err, ErrMediaTooLarge) || file != nil {
 			t.Fatalf("file %v, err %v", file, err)
 		}

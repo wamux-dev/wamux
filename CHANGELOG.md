@@ -19,6 +19,14 @@
   `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
 
 ### ✨ Features
+- **File-backed media pipeline for unknown-size attachments.** Inbound
+  media with no declared length previously downloaded fully into RAM
+  (`[]byte` + base64 + JSON copies, unbounded). It now downloads to a
+  temp file via whatsmeow's `DownloadToFile` and only enters memory when
+  the real size fits the webhook base64 limit; larger files are stored
+  streamed like declared-large ones. Outbound URL sends with a known
+  `Content-Length` above 64 MiB likewise spool straight to disk instead
+  of reading a 64 MiB head first.
 - **SQS event transport.** Per-instance `sqsEnable` publishes events to
   one global SQS queue (`WAMUX_SQS_QUEUE_URL` + standard `AWS_*`
   credentials, SigV4-signed Query API with no AWS SDK). Message

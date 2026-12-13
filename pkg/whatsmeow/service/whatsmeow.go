@@ -2814,6 +2814,37 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 
+			// Attachments with no declared length cannot take the streamable
+			// branch (nothing to compare against the limit) and must not be
+			// pulled into memory whole: fetch them to a temp file first. A
+			// real size within the limit is read back bounded and continues
+			// on the legacy path below via preloaded; over the limit it is
+			// stored like a streamed file.
+			var preloaded []byte
+			if isMedia {
+				if source := unknownSizeMedia(evt.Message); source != nil {
+					data, streamed, handled := mycli.downloadUnknownSize(evt.Info.ID, source, mycli.config.WebhookBase64MaxBytes)
+					switch {
+					case !handled:
+						// Temp path failed; legacy download below retries.
+					case data == nil:
+						body := payload.media()
+						body.Base64Omitted = true
+						body.setMimetype(source.mimeType)
+						if streamed.url != "" {
+							body.MediaURL = streamed.url
+						}
+						storedMediaURL, storedLocalMedia = streamed.objectURL, streamed.local
+						if streamed.url != "" {
+							storedMediaMimetype = source.mimeType
+						}
+						isMedia = false
+					default:
+						preloaded = data
+					}
+				}
+			}
+
 			if isMedia {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Processing media message - ID: %s", mycli.userID, evt.Info.ID)
 
@@ -2833,7 +2864,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				// Handle regular media messages
 				if img != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading image - ID: %s", mycli.userID, evt.Info.ID)
-					data, err = mycli.downloadMedia(downloadCtx, img)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, img)
+					}
 					extension = ".jpg"
 					mimeType = "image/jpeg"
 					if img.FileLength != nil {
@@ -2845,7 +2880,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				} else if audio != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading audio - ID: %s", mycli.userID, evt.Info.ID)
-					data, err = mycli.downloadMedia(downloadCtx, audio)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, audio)
+					}
 					extension = ".ogg"
 					mimeType = "audio/ogg"
 					if audio.FileLength != nil {
@@ -2857,7 +2896,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				} else if document != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading document - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, document.GetFileName(), document.GetFileLength())
-					data, err = mycli.downloadMedia(downloadCtx, document)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, document)
+					}
 					extension = getExtensionFromMimeType(document.GetMimetype())
 					mimeType = document.GetMimetype()
 					if document.FileLength != nil {
@@ -2869,7 +2912,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				} else if video != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading video - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, video.GetFileLength())
-					data, err = mycli.downloadMedia(downloadCtx, video)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, video)
+					}
 					extension = ".mp4"
 					mimeType = "video/mp4"
 					if video.FileLength != nil {

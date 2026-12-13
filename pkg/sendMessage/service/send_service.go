@@ -1332,7 +1332,7 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
 		}
 
 		downloadStart := time.Now()
-		fileData, spooled, err := readOrSpool(resp.Body, s.config.MaxUploadBytes)
+		fileData, spooled, err := readOrSpool(resp.Body, s.config.MaxUploadBytes, resp.ContentLength)
 		// Close per attempt: this is inside a retry loop, so a deferred close
 		// would hold every attempt's connection open until the function returns.
 		resp.Body.Close()
