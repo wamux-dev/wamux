@@ -1,41 +1,37 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import PageSkeleton from './PageSkeleton';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 describe('PageSkeleton', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   const blocks = async (path: string) => {
     await act(async () => {
-      root.render(
+      ui.render(
         <MemoryRouter key={path} initialEntries={[path]}>
           <PageSkeleton />
         </MemoryRouter>
       );
     });
-    return host.querySelectorAll('[data-slot="skeleton"]').length;
+    return ui.host.querySelectorAll('[data-slot="skeleton"]').length;
   };
 
   beforeEach(() => {
     localStorage.clear();
-    host = document.body.appendChild(document.createElement('div'));
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
   });
 
   // The path is written on the wrapper, so it is left out of the comparison.
-  const shape = () => host.innerHTML.replace(/data-page-skeleton="[^"]*"/, '');
+  const shape = () => ui.host.innerHTML.replace(/data-page-skeleton="[^"]*"/, '');
 
   it('gives every page its own shape', async () => {
     const paths = [
@@ -59,7 +55,7 @@ describe('PageSkeleton', () => {
   it('does not take instance settings for the instance list', async () => {
     await blocks('/manager/instances/abc/settings');
 
-    expect(host.querySelector('.max-w-4xl')).not.toBeNull();
+    expect(ui.host.querySelector('.max-w-4xl')).not.toBeNull();
   });
 
   it('falls back to the dashboard', async () => {
@@ -73,12 +69,12 @@ describe('PageSkeleton', () => {
     localStorage.setItem('wamux.messages.listWidth', '500');
     await blocks('/manager/messages');
 
-    expect(host.innerHTML).toContain('--list-width: 500px');
+    expect(ui.host.innerHTML).toContain('--list-width: 500px');
   });
 
   it('announces that the page is loading', async () => {
     await blocks('/manager');
 
-    expect(host.querySelector('[role="status"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(ui.host.querySelector('[role="status"]')?.getAttribute('aria-busy')).toBe('true');
   });
 });

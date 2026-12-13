@@ -24,9 +24,10 @@ jobs:
   release:
     name: Build, push and pre-release
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -55,12 +56,20 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Check example compose files pin this version
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          for examples in docker/examples/docker-compose.yml docker/examples/docker-compose.full.yml docker/examples/docker-compose.swarm.yml; do
+            grep -q "WAMUX_VERSION:-$version}" "$examples" || { echo "::error::$examples must default WAMUX_VERSION to $version (the VERSION file)"; exit 1; }
+          done
+
       - name: Docker meta
         id: meta
         if: steps.version.outputs.skip != 'true'
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ghcr.io/felipeestevanatto/wamux
+          images: ghcr.io/wamux-dev/wamux
           # Only immutable tags here. Floating `latest`/minor tags are promotion.
           tags: |
             type=raw,value=${{ steps.version.outputs.version }}
@@ -71,22 +80,16 @@ jobs:
             org.opencontainers.image.licenses=Apache-2.0
             org.opencontainers.image.vendor=FelipeEstevanatto (community fork, not Evolution Foundation)
 
-      - name: Set up Docker Buildx
-        if: steps.version.outputs.skip != 'true'
-        uses: docker/setup-buildx-action@v4
-
       - name: Log in to GitHub Container Registry
         if: steps.version.outputs.skip != 'true'
-        uses: docker/login-action@v4
+        uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
         id: docker_build
         if: steps.version.outputs.skip != 'true'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/amd64

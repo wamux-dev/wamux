@@ -15,7 +15,11 @@
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-latest}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.3.0}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - network_public
     environment:

@@ -3,7 +3,7 @@
  * Handles all instance-related API calls
  */
 
-import apiClient from './client';
+import apiClient, { asInstance } from './client';
 import type {
   Instance,
   InstanceOverview,
@@ -18,18 +18,6 @@ import type {
   HmacStatus,
   HmacResponse,
   InstanceHealth,
-  CloudCredentialsInput,
-  CloudStatus,
-  CloudDiagnostics,
-  CloudTemplate,
-  CloudAccountEvent,
-  CloudTemplateInput,
-  EmbeddedAsset,
-  EmbeddedStart,
-  CloudBusinessProfile,
-  CoexistenceSyncRequest,
-  MarketingMessagesStatus,
-  Blocklist,
 } from '@/types/instance';
 import type { LogEntry } from '@/utils/instanceLogs';
 
@@ -66,6 +54,10 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     rabbitmqEnable: raw.rabbitmqEnable || undefined,
     websocketEnable: raw.websocketEnable || undefined,
     natsEnable: raw.natsEnable || undefined,
+    kafkaEnable: raw.kafkaEnable || undefined,
+    sqsEnable: raw.sqsEnable || undefined,
+    sendDelayMs: raw.sendDelayMs ?? undefined,
+    sendJitterMs: raw.sendJitterMs ?? undefined,
     events: raw.events || undefined,
     disconnectReason: raw.disconnect_reason || undefined,
     createdAt: raw.createdAt,
@@ -167,6 +159,10 @@ export interface ConnectConfig {
   rabbitmqEnable?: string;
   websocketEnable?: string;
   natsEnable?: string;
+  kafkaEnable?: string;
+  sqsEnable?: string;
+  sendDelayMs?: number;
+  sendJitterMs?: number;
   alwaysOnline?: boolean;
   rejectCall?: boolean;
   readMessages?: boolean;
@@ -196,13 +192,21 @@ export const connectInstance = async (
   instanceToken: string,
   config?: ConnectConfig
 ): Promise<{ jid: string; webhookUrl: string; eventString: string }> => {
-  const payload = {
-    webhookUrl: config?.webhookUrl || '',
-    subscribe: config?.subscribe || [],
-    rabbitmqEnable: config?.rabbitmqEnable || '',
-    websocketEnable: config?.websocketEnable || '',
-    natsEnable: config?.natsEnable || '',
-  };
+  // Only fields the caller actually set go on the wire. The connect
+  // endpoint treats an explicit webhookUrl:"" as "clear the webhook" and
+  // sendDelayMs/sendJitterMs as pointers, so synthesising empty defaults
+  // here would wipe settings on a plain QR connect (config {} must keep
+  // every persisted setting untouched).
+  const payload: Record<string, unknown> = {};
+  if (config?.webhookUrl !== undefined) payload.webhookUrl = config.webhookUrl;
+  if (config?.subscribe !== undefined) payload.subscribe = config.subscribe;
+  if (config?.rabbitmqEnable !== undefined) payload.rabbitmqEnable = config.rabbitmqEnable;
+  if (config?.websocketEnable !== undefined) payload.websocketEnable = config.websocketEnable;
+  if (config?.natsEnable !== undefined) payload.natsEnable = config.natsEnable;
+  if (config?.kafkaEnable !== undefined) payload.kafkaEnable = config.kafkaEnable;
+  if (config?.sqsEnable !== undefined) payload.sqsEnable = config.sqsEnable;
+  if (config?.sendDelayMs !== undefined) payload.sendDelayMs = config.sendDelayMs;
+  if (config?.sendJitterMs !== undefined) payload.sendJitterMs = config.sendJitterMs;
 
   const response = await apiClient.post<{
     message: string;
@@ -385,7 +389,7 @@ export const deleteProxy = async (instanceId: string): Promise<void> => {
 export const getS3Config = async (instanceToken: string): Promise<S3Config> => {
   const response = await apiClient.get<{ message: string; data: S3Config }>(
     '/instance/s3',
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data.data;
 };
@@ -397,7 +401,7 @@ export const setS3Config = async (
   const response = await apiClient.post<{ message: string; data: S3Config }>(
     '/instance/s3',
     config,
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data.data;
 };
@@ -409,20 +413,20 @@ export const testS3Config = async (
   const response = await apiClient.post<{ bucket: string; region?: string }>(
     '/instance/s3/test',
     config,
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data;
 };
 
 export const deleteS3Config = async (instanceToken: string): Promise<void> => {
-  await apiClient.delete('/instance/s3', { headers: { apikey: instanceToken } });
+  await apiClient.delete('/instance/s3', asInstance(instanceToken));
 };
 
 // Per-instance webhook HMAC. The endpoint is scoped by the instance token.
 export const getHmacStatus = async (instanceToken: string): Promise<HmacStatus> => {
   const response = await apiClient.get<{ message: string; data: HmacStatus }>(
     '/instance/hmac',
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data.data;
 };
@@ -435,13 +439,13 @@ export const setHmacKey = async (
   const response = await apiClient.post<{ message: string; data: HmacResponse }>(
     '/instance/hmac',
     { hmacKey, generate },
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data.data;
 };
 
 export const deleteHmacKey = async (instanceToken: string): Promise<void> => {
-  await apiClient.delete('/instance/hmac', { headers: { apikey: instanceToken } });
+  await apiClient.delete('/instance/hmac', asInstance(instanceToken));
 };
 
 /** Health verdict returned next to the status. */
@@ -451,7 +455,7 @@ export const getInstanceHealth = async (
   const response = await apiClient.get<{
     message: string;
     data: { health?: InstanceHealth };
-  }>('/instance/status', { headers: { apikey: instanceToken } });
+  }>('/instance/status', asInstance(instanceToken));
   return response.data.data?.health;
 };
 
@@ -527,7 +531,7 @@ export const sendButtonMessage = async (
   const response = await apiClient.post<{ message: string; data: unknown }>(
     '/send/button',
     payload,
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data;
 };
@@ -543,7 +547,7 @@ export const sendListMessage = async (
   const response = await apiClient.post<{ message: string; data: unknown }>(
     '/send/list',
     payload,
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data;
 };
@@ -559,7 +563,7 @@ export const sendCarouselMessage = async (
   const response = await apiClient.post<{ message: string; data: unknown }>(
     '/send/carousel',
     payload,
-    { headers: { apikey: instanceToken } }
+    asInstance(instanceToken)
   );
   return response.data;
 };
@@ -590,217 +594,4 @@ export default {
   sendCarouselMessage,
 };
 
-// --- WhatsApp Cloud API -----------------------------------------------------
-
-export const getCloudCredentials = async (instanceToken: string) => {
-  const response = await apiClient.get('/cloud/credentials', {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const setCloudCredentials = async (
-  instanceToken: string,
-  payload: CloudCredentialsInput
-) => {
-  const response = await apiClient.put('/cloud/credentials', payload, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const verifyCloud = async (instanceToken: string): Promise<CloudStatus> => {
-  const response = await apiClient.post('/cloud/verify', {}, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const registerCloudPhone = async (
-  instanceToken: string,
-  pin: string
-): Promise<CloudStatus> => {
-  const response = await apiClient.post('/cloud/register', { pin }, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const getCloudDiagnostics = async (
-  instanceToken: string
-): Promise<CloudDiagnostics> => {
-  const response = await apiClient.get('/cloud/diagnostics', {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const listCloudTemplates = async (
-  instanceToken: string
-): Promise<CloudTemplate[]> => {
-  const response = await apiClient.get('/cloud/templates', {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const syncCloudTemplates = async (
-  instanceToken: string
-): Promise<CloudTemplate[]> => {
-  const response = await apiClient.post('/cloud/templates/sync', {}, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const deleteCloudTemplate = async (
-  instanceToken: string,
-  name: string,
-  language: string
-) => {
-  const response = await apiClient.delete(
-    `/cloud/templates/${encodeURIComponent(name)}/${encodeURIComponent(language)}`,
-    { headers: { apikey: instanceToken } }
-  );
-  return response.data;
-};
-
-export const deregisterCloudPhone = async (instanceToken: string): Promise<CloudStatus> => {
-  const response = await apiClient.post('/cloud/deregister', {}, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const listCloudAccountEvents = async (
-  instanceToken: string,
-  params: { field?: string; limit?: number; offset?: number } = {}
-): Promise<CloudAccountEvent[]> => {
-  const response = await apiClient.get('/cloud/account-events', {
-    headers: { apikey: instanceToken },
-    params,
-  });
-  return response.data.data;
-};
-
-export const createCloudTemplate = async (
-  instanceToken: string,
-  payload: CloudTemplateInput
-): Promise<CloudTemplate> => {
-  const response = await apiClient.post('/cloud/templates', payload, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const updateCloudTemplate = async (
-  instanceToken: string,
-  name: string,
-  language: string,
-  payload: CloudTemplateInput
-): Promise<CloudTemplate> => {
-  const response = await apiClient.put(
-    `/cloud/templates/${encodeURIComponent(name)}/${encodeURIComponent(language)}`,
-    payload,
-    { headers: { apikey: instanceToken } }
-  );
-  return response.data.data;
-};
-
-export const startEmbeddedSignup = async (
-  instanceToken: string,
-  options: { coexistence?: boolean } = {}
-): Promise<EmbeddedStart> => {
-  const response = await apiClient.post('/cloud/embedded/start', options, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-export const listEmbeddedAssets = async (
-  instanceToken: string,
-  state: string
-): Promise<EmbeddedAsset[]> => {
-  const response = await apiClient.get('/cloud/embedded/assets', {
-    headers: { apikey: instanceToken },
-    params: { state },
-  });
-  return response.data.data;
-};
-
-export const selectEmbeddedAsset = async (
-  instanceToken: string,
-  state: string,
-  wabaId: string,
-  phoneNumberId: string
-): Promise<CloudStatus> => {
-  const response = await apiClient.post('/cloud/embedded/select', { state, wabaId, phoneNumberId }, {
-    headers: { apikey: instanceToken },
-  });
-  return response.data.data;
-};
-
-// --- Cloud API: profile, coexistence, marketing, block list -----------------
-
-const asInstance = (instanceToken: string) => ({ headers: { apikey: instanceToken } });
-
-export const getCloudProfile = async (instanceToken: string): Promise<CloudBusinessProfile> => {
-  const response = await apiClient.get('/cloud/profile', asInstance(instanceToken));
-  return response.data.data ?? {};
-};
-
-/** Changes only the fields present in `profile`. */
-export const updateCloudProfile = async (
-  instanceToken: string,
-  profile: Omit<CloudBusinessProfile, 'profilePictureUrl'>
-): Promise<void> => {
-  await apiClient.post('/cloud/profile', profile, asInstance(instanceToken));
-};
-
-/** Sets the profile picture from a public JPEG/PNG URL. */
-export const setCloudProfilePicture = async (instanceToken: string, image: string): Promise<void> => {
-  await apiClient.post('/cloud/profile/picture', { image }, asInstance(instanceToken));
-};
-
-/** Asks Meta for the WhatsApp Business app's contacts and/or history. */
-export const requestCoexistenceSync = async (
-  instanceToken: string,
-  types: Array<'contacts' | 'history'>
-): Promise<CoexistenceSyncRequest[]> => {
-  const response = await apiClient.post('/cloud/coexistence/sync', { types }, asInstance(instanceToken));
-  return response.data.data ?? [];
-};
-
-export const getMarketingMessagesStatus = async (
-  instanceToken: string
-): Promise<MarketingMessagesStatus> => {
-  const response = await apiClient.get('/cloud/marketing-messages/status', asInstance(instanceToken));
-  return response.data.data ?? {};
-};
-
-export const getBlocklist = async (instanceToken: string): Promise<Blocklist> => {
-  const response = await apiClient.get('/user/blocklist', asInstance(instanceToken));
-  return response.data.data ?? {};
-};
-
-export const blockContact = async (instanceToken: string, number: string): Promise<void> => {
-  await apiClient.post('/user/block', { number }, asInstance(instanceToken));
-};
-
-export const unblockContact = async (instanceToken: string, number: string): Promise<void> => {
-  await apiClient.post('/user/unblock', { number }, asInstance(instanceToken));
-};
-
-/** Sends an approved template; marketingMessages uses Meta's Marketing Messages API. */
-export const sendCloudTemplate = async (
-  instanceToken: string,
-  payload: {
-    number: string;
-    name: string;
-    language: string;
-    components?: unknown;
-    marketingMessages?: boolean;
-  }
-): Promise<void> => {
-  await apiClient.post('/send/template', payload, asInstance(instanceToken));
-};
+export * from './cloud';

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/gorm"
 )
 

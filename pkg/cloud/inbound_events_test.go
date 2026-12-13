@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
 )
 
 // deliver signs and receives one webhook body carrying the given message or

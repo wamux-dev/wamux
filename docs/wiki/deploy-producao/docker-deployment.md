@@ -47,9 +47,9 @@ Guia de deploy do WaMux usando Docker, Docker Compose, Swarm e Kubernetes.
 
 ### Imagem Docker
 
-- **Registry**: `ghcr.io/felipeestevanatto/wamux`
-- **Tags**: `latest`, `v1.x.x`
-- **Base**: Alpine Linux 3.19.1
+- **Registry**: `ghcr.io/wamux-dev/wamux`
+- **Tags**: `1.2.0` (release), `sha-…`; `latest` e `1.2` só após a promoção manual
+- **Base**: Alpine Linux 3.25.0
 - **Tamanho**: ~50MB (compactada)
 - **Arquiteturas**: amd64, arm64
 
@@ -68,7 +68,7 @@ version: '3.8'
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:latest
+    image: ghcr.io/wamux-dev/wamux:1.2.0
     container_name: wamux
     restart: unless-stopped
     ports:
@@ -96,7 +96,7 @@ services:
       - postgres
 
   postgres:
-    image: postgres:15-alpine
+    image: postgres:18-alpine
     container_name: postgres
     restart: unless-stopped
     environment:
@@ -106,7 +106,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     networks:
       - wamux_network
 
@@ -131,10 +131,10 @@ uuidgen
 # Editar docker-compose.yml e inserir API Key
 
 # Iniciar
-docker-compose up -d
+docker compose up -d
 
 # Verificar
-docker-compose logs -f wamux
+docker compose logs -f wamux
 curl http://localhost:8081/server/ok
 ```
 
@@ -147,7 +147,7 @@ version: '3.8'
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:latest
+    image: ghcr.io/wamux-dev/wamux:1.2.0
     restart: unless-stopped
     ports:
       - "8081:8080"
@@ -179,17 +179,17 @@ services:
       - minio
 
   postgres:
-    image: postgres:15-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: senha
       POSTGRES_DB: postgres
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.3-management-alpine
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: admin
@@ -202,7 +202,7 @@ services:
       - rabbitmq_data:/var/lib/rabbitmq
 
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:1d62b9f15204c202bb495aab15a1ab9e07b436cb14a9b31fc2934efe36166bfe
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -263,7 +263,7 @@ Referência no compose:
 ```yaml
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-latest}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.2.0}
     ports:
       - "${WAMUX_PORT:-8081}:8080"
     environment:
@@ -357,7 +357,7 @@ version: '3.8'
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:latest
+    image: ghcr.io/wamux-dev/wamux:1.2.0
     networks:
       - network_public
     environment:
@@ -424,7 +424,7 @@ docker service logs wamux_wamux -f
 docker service scale wamux_wamux=5
 
 # Atualizar (rolling update)
-docker service update --image ghcr.io/felipeestevanatto/wamux:v1.2.0 wamux_wamux
+docker service update --image ghcr.io/wamux-dev/wamux:1.2.0 wamux_wamux
 
 # Remover
 docker stack rm wamux
@@ -495,7 +495,7 @@ spec:
     spec:
       containers:
       - name: wamux
-        image: ghcr.io/felipeestevanatto/wamux:latest
+        image: ghcr.io/wamux-dev/wamux:1.2.0
         ports:
         - containerPort: 8080
         env:
@@ -645,7 +645,7 @@ kubectl scale deployment wamux --replicas=5 -n wamux
 
 # Atualizar
 kubectl set image deployment/wamux \
-  wamux=ghcr.io/felipeestevanatto/wamux:v1.2.0 \
+  wamux=ghcr.io/wamux-dev/wamux:1.2.0 \
   -n wamux
 
 # Rollback
@@ -715,7 +715,7 @@ logging:
 
 ```bash
 # Ver logs
-docker-compose logs wamux
+docker compose logs wamux
 
 # Verificar variáveis obrigatórias
 # - GLOBAL_API_KEY
@@ -726,10 +726,10 @@ docker-compose logs wamux
 
 ```bash
 # Testar conexão
-docker-compose exec wamux ping postgres
+docker compose exec wamux ping postgres
 
 # Verificar porta
-docker-compose exec wamux nc -zv postgres 5432
+docker compose exec wamux nc -zv postgres 5432
 
 # Inspecionar rede
 docker network inspect wamux_network
@@ -771,12 +771,12 @@ deploy:
 ### Docker Compose
 
 ```bash
-docker-compose up -d          # Iniciar
-docker-compose ps             # Status
-docker-compose logs -f        # Logs
+docker compose up -d          # Iniciar
+docker compose ps             # Status
+docker compose logs -f        # Logs
 docker-compose stop           # Parar
 docker-compose restart        # Reiniciar
-docker-compose down           # Remover
+docker compose down           # Remover
 docker-compose pull           # Atualizar imagens
 ```
 

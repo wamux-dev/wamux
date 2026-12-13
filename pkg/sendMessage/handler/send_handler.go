@@ -3,18 +3,19 @@ package send_handler
 import (
 	"encoding/base64"
 	"errors"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
 // Keep docmodels referenced so the import is not dropped
@@ -23,6 +24,7 @@ var _ = docmodels.Envelope{}
 
 type SendHandler interface {
 	SendText(ctx *gin.Context)
+	TranscribeAudio(ctx *gin.Context)
 	SendLink(ctx *gin.Context)
 	SendMedia(ctx *gin.Context)
 	SendAlbum(ctx *gin.Context)
@@ -99,11 +101,8 @@ func writeMediaError(ctx *gin.Context, err error) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/text [post]
 func (s *sendHandler) SendText(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -145,11 +144,8 @@ func (s *sendHandler) SendText(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/link [post]
 func (s *sendHandler) SendLink(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -193,11 +189,8 @@ func (s *sendHandler) SendLink(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/media [post]
 func (s *sendHandler) SendMedia(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -235,6 +228,20 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 		}
 
 		mentionAll := ctx.PostForm("mentionAll") == "true"
+		viewOnce := ctx.PostForm("viewOnce") == "true"
+		gifPlayback := ctx.PostForm("gifPlayback") == "true"
+		gifAttribution := ctx.PostForm("gifAttribution")
+
+		var forwardingScore *uint32
+		if fs := ctx.PostForm("forwardingScore"); fs != "" {
+			v, err := strconv.ParseUint(fs, 10, 32)
+			if err != nil {
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid forwardingScore"})
+				return
+			}
+			score := uint32(v)
+			forwardingScore = &score
+		}
 
 		var mentionedJID []string
 		// Accept multiple values (mentionedJid=x&mentionedJid=y) or a single
@@ -268,16 +275,20 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 
 		// Create MediaStruct
 		data = &send_service.MediaStruct{
-			Number:       number,
-			Recipient:    recipient,
-			Type:         mediaType,
-			Caption:      caption,
-			Filename:     filename,
-			Id:           id,
-			Delay:        delay,
-			MentionAll:   mentionAll,
-			MentionedJID: mentionedJID,
-			Quoted:       quoted,
+			Number:          number,
+			Recipient:       recipient,
+			Type:            mediaType,
+			Caption:         caption,
+			Filename:        filename,
+			Id:              id,
+			Delay:           delay,
+			MentionAll:      mentionAll,
+			MentionedJID:    mentionedJID,
+			Quoted:          quoted,
+			ForwardingScore: forwardingScore,
+			ViewOnce:        viewOnce,
+			GifPlayback:     gifPlayback,
+			GifAttribution:  gifAttribution,
 		}
 
 		// A file this large is already on disk, where the multipart parser put it.
@@ -368,11 +379,8 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/album [post]
 func (s *sendHandler) SendAlbum(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -427,11 +435,8 @@ func (s *sendHandler) SendAlbum(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/poll [post]
 func (s *sendHandler) SendPoll(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -478,11 +483,8 @@ func (s *sendHandler) SendPoll(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/sticker [post]
 func (s *sendHandler) SendSticker(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -524,11 +526,8 @@ func (s *sendHandler) SendSticker(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/location [post]
 func (s *sendHandler) SendLocation(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -585,11 +584,8 @@ func (s *sendHandler) SendLocation(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/contact [post]
 func (s *sendHandler) SendContact(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -647,11 +643,8 @@ func (s *sendHandler) SendContact(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/button [post]
 func (s *sendHandler) SendButton(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -709,11 +702,8 @@ func (s *sendHandler) SendButton(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/list [post]
 func (s *sendHandler) SendList(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -785,11 +775,8 @@ func (s *sendHandler) SendList(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/carousel [post]
 func (s *sendHandler) SendCarousel(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -831,11 +818,8 @@ func (s *sendHandler) SendCarousel(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/status/text [post]
 func (s *sendHandler) SendStatusText(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -876,11 +860,8 @@ func (s *sendHandler) SendStatusText(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/status/media [post]
 func (s *sendHandler) SendStatusMedia(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -983,9 +964,8 @@ func NewSendHandler(
 // @Failure 422 {object} docmodels.ErrorResponse "Unsupported on this channel"
 // @Router /send/template [post]
 func (s *sendHandler) SendTemplate(ctx *gin.Context) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	data := &send_service.TemplateStruct{}
@@ -1017,9 +997,8 @@ func (s *sendHandler) SendTemplate(ctx *gin.Context) {
 // @Failure 422 {object} docmodels.ErrorResponse "Unsupported on this channel, or Cloud window closed"
 // @Router /send/catalog [post]
 func (s *sendHandler) SendCatalog(ctx *gin.Context) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	data := &send_service.CatalogStruct{}
@@ -1056,9 +1035,8 @@ func (s *sendHandler) SendCatalog(ctx *gin.Context) {
 // @Failure 422 {object} docmodels.ErrorResponse "Unsupported on this channel, or Cloud window closed"
 // @Router /send/product-list [post]
 func (s *sendHandler) SendProductList(ctx *gin.Context) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	data := &send_service.ProductListStruct{}
@@ -1096,9 +1074,8 @@ func (s *sendHandler) SendProductList(ctx *gin.Context) {
 // @Router /send/contact-request [post]
 // @Router /send/request-contact-info [post]
 func (s *sendHandler) SendContactRequest(ctx *gin.Context) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	data := &send_service.ContactRequestStruct{}
@@ -1161,9 +1138,8 @@ func writeSendError(ctx *gin.Context, err error) {
 
 // cloudOnly binds a Cloud-only send body, checks the target and runs send.
 func cloudOnly[T any](ctx *gin.Context, svc send_service.SendService, target func(*T) (string, string), send func(cloudExtras, *T, *instance_model.Instance) (*send_service.MessageSendStruct, error)) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	data := new(T)

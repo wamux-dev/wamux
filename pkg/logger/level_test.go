@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
+	"github.com/wamux-dev/wamux/pkg/config"
 )
 
 func TestLogLevelFiltersLines(t *testing.T) {

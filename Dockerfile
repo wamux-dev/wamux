@@ -11,7 +11,7 @@ RUN bun install --frozen-lockfile
 COPY wamux-manager/ ./
 RUN bun run build
 
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 
 RUN apk update && apk add --no-cache git build-base libjpeg-turbo-dev libwebp-dev
 
@@ -51,14 +51,16 @@ ARG GO_JSON_TAG=
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 go build -tags "${GO_JSON_TAG}" -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o server ./cmd/wamux && \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-replay-webhook ./cmd/wamux-replay-webhook
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-replay-webhook ./cmd/wamux-replay-webhook && \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-mcp ./cmd/wamux-mcp
 
 # Runtime base is kept on the same Alpine major.minor as the build stage
-# (golang:1.27.4-alpine is Alpine 3.24.x). The CGO binary links dynamically against
-# musl, so building on 3.24 and running on 3.24 avoids a cross-version libc
-# mismatch, and 3.24.4 carries the current ffmpeg/poppler/libjpeg/libwebp
-# security fixes.
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS final
+# (golang:1.27.5-alpine is Alpine 3.25.x). The CGO binary links dynamically against
+# musl, so building on 3.25 and running on 3.25 avoids a cross-version libc
+# mismatch, and 3.25 carries the current ffmpeg (9.1), poppler, libjpeg-turbo and
+# libwebp security fixes. Alpine stable branches never take major version bumps,
+# so moving ffmpeg past 8.1.x requires moving the base.
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS final
 
 # Image metadata. This is an independent build; the labels mark it as such.
 # The CI workflow adds source/revision/version on top of these.
@@ -80,6 +82,7 @@ WORKDIR /app
 
 COPY --from=build /build/server .
 COPY --from=build /build/wamux-replay-webhook .
+COPY --from=build /build/wamux-mcp .
 COPY --from=build /build/manager/dist ./manager/dist
 COPY --from=build /build/VERSION ./VERSION
 

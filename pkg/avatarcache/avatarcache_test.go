@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 func TestSetGetAndInvalidate(t *testing.T) {

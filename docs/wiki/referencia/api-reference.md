@@ -176,11 +176,23 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `POST /label/chat`, `/label/message`, `/label/edit`, `GET /label/list` — Labels
 - `POST /unlabel/chat`, `/unlabel/message` — Remover labels
 - `POST /community/create`, `/community/add`, `/community/remove` — Comunidades
-- `POST /newsletter/create`, `GET /newsletter/list`, `POST /newsletter/info`, `/newsletter/link`, `/newsletter/subscribe`, `/newsletter/messages` — Canais
+- `POST /newsletter/create`, `GET /newsletter/list`, `POST /newsletter/info`, `/newsletter/link`, `/newsletter/subscribe`, `/newsletter/follow`, `/newsletter/leave`, `/newsletter/mute`, `/newsletter/unmute`, `/newsletter/messages` — Canais
+- `POST /call/start`, `/call/accept`, `/call/end` — Chamadas de voz/vídeo 1:1
+- `GET /call/active` — Chamadas ativas
+- `GET /call/media/:callId` — Ponte de mídia WebSocket (PCM/H.264)
 - `POST /call/reject` — Rejeitar chamada
 
 [Labels](../guias-api/api-labels.md) · [Comunidades](../guias-api/api-community.md) ·
 [Newsletters](../guias-api/api-newsletter.md) · [Chamadas](../guias-api/api-call.md)
+
+## Chatwoot (instância)
+
+- `POST /chatwoot`, `GET /chatwoot` — Criar/ler a configuração (segredos nunca retornam)
+- `PUT|DELETE /chatwoot/:id` — Editar/remover
+- `GET /chatwoot/sessions`, `DELETE /chatwoot/sessions/:id` — Mapeamentos de conversa
+- `POST /chatwoot/webhook/:instanceId` — Webhook do Chatwoot (HMAC, sem apikey)
+
+[Guia do Chatwoot](../guias-api/api-chatwoot.md)
 
 ## Typebot (instância)
 

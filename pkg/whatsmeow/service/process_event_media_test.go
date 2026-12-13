@@ -11,20 +11,20 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
-	"go.mau.fi/whatsmeow/util/gcmutil"
-	"go.mau.fi/whatsmeow/util/hkdfutil"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
+	"github.com/polymorfa/hypermeow/util/gcmutil"
+	"github.com/polymorfa/hypermeow/util/hkdfutil"
 	"google.golang.org/protobuf/proto"
 
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	poll_model "github.com/felipeestevanatto/wamux/pkg/poll/model"
-	poll_service "github.com/felipeestevanatto/wamux/pkg/poll/service"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	poll_model "github.com/wamux-dev/wamux/pkg/poll/model"
+	poll_service "github.com/wamux-dev/wamux/pkg/poll/service"
 )
 
 type recordingStorage struct {

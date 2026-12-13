@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	config_env "github.com/felipeestevanatto/wamux/pkg/config/env"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	config_env "github.com/wamux-dev/wamux/pkg/config/env"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 type Config struct {
@@ -61,9 +61,23 @@ type Config struct {
 	ProxyPassword        string
 	AmqpGlobalEvents     []string
 	AmqpSpecificEvents   []string
-	NatsUrl              string
-	NatsGlobalEnabled    bool
-	NatsGlobalEvents     []string
+	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
+	KafkaBrokers string
+	// Kafka SASL/TLS for managed clusters (KAFKA_SASL_*, KAFKA_TLS_*).
+	KafkaSaslMechanism         string
+	KafkaSaslUsername          string
+	KafkaSaslPassword          string
+	KafkaTLSEnabled            bool
+	KafkaTLSInsecureSkipVerify bool
+	// SQS event transport (WAMUX_SQS_QUEUE_URL + standard AWS_* credentials).
+	SqsQueueURL       string
+	SqsRegion         string
+	AwsAccessKeyID    string
+	AwsSecretKey      string
+	AwsSessionToken   string
+	NatsUrl           string
+	NatsGlobalEnabled bool
+	NatsGlobalEvents  []string
 	// NatsJetStream publishes through NATS_STREAM instead of core NATS. The
 	// stream must already exist; a missing stream falls back to core NATS.
 	NatsJetStream     bool
@@ -173,6 +187,22 @@ type Config struct {
 	WebhookBase64MaxBytes int64
 	// MaxUploadBytes is the largest file /send/media accepts.
 	MaxUploadBytes int64
+	// MediaConcurrency bounds concurrent heavy media operations
+	// (downloads, uploads, ffmpeg conversions).
+	MediaConcurrency int
+	// MediaTmpDir is the temp dir for media work files ("" = OS default).
+	MediaTmpDir string
+	// SendDelayMs/SendJitterMs are the deployment-wide send-pacing defaults
+	// (per-instance values win when set). See the envio-seguro guide.
+	SendDelayMs  int
+	SendJitterMs int
+	// OpenAI*: optional transcription endpoint (POST /send/transcribe).
+	OpenAIAPIKey          string
+	OpenAIBaseURL         string
+	OpenAITranscribeModel string
+	// OutboxWorkers/OutboxPollMs tune the async send outbox workers.
+	OutboxWorkers int
+	OutboxPollMs  int
 
 	// WhatsApp Cloud API (official WABA transport).
 	CloudAPIEnabled             bool
@@ -359,7 +389,7 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	// Configurar pool de conexões no GORM
 	sqlDB, err := db.DB()
 	if err != nil {
-		return nil, fmt.Errorf("erro ao obter sql.DB do GORM: %v", err)
+		return nil, fmt.Errorf("failed to get GORM sql.DB: %v", err)
 	}
 
 	// Configurar pool de conexões para evitar conexões ociosas não fechadas
@@ -367,37 +397,6 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	sqlDB.SetMaxIdleConns(c.DatabaseMaxIdleConns)
 	sqlDB.SetConnMaxLifetime(5 * time.Minute) // Reconectar após 5 minutos para evitar timeouts
 	sqlDB.SetConnMaxIdleTime(1 * time.Minute) // Fechar conexões ociosas após 1 minuto
-
-	return db, nil
-}
-
-func (c *Config) CreateAuthDB() (*sql.DB, error) {
-	dbDSN := c.postgresUsersDB
-
-	if c.postgresUsersDB == "" {
-		dbDSN = fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", c.PostgresHost, c.PostgresPort, c.PostgresUser, c.PostgresPassword, c.PostgresDB)
-	}
-
-	if err := ensureDBExists(dbDSN); err != nil {
-		applog.Logger.LogWarn("[CONFIG] Auto-setup failed (will try connecting anyway): %v", err)
-	}
-
-	db, err := sql.Open("postgres", dbDSN)
-	if err != nil {
-		return nil, err
-	}
-
-	// Configurar pool de conexões para evitar conexões ociosas não fechadas
-	db.SetMaxOpenConns(c.DatabaseMaxOpenConns)
-	db.SetMaxIdleConns(c.DatabaseMaxIdleConns)
-	db.SetConnMaxLifetime(5 * time.Minute) // Reconectar após 5 minutos para evitar timeouts
-	db.SetConnMaxIdleTime(1 * time.Minute) // Fechar conexões ociosas após 1 minuto
-
-	// Testar a conexão
-	err = db.Ping()
-	if err != nil {
-		return nil, fmt.Errorf("erro ao testar conexão PostgreSQL AUTH: %v", err)
-	}
 
 	return db, nil
 }
@@ -850,6 +849,17 @@ func Load() *Config {
 		RerequestFromPhone:          rerequestFromPhone,
 		AmqpGlobalEvents:            amqpGlobalEvents,
 		AmqpSpecificEvents:          amqpSpecificEvents,
+		KafkaBrokers:                strings.TrimSpace(os.Getenv(config_env.KAFKA_BROKERS)),
+		KafkaSaslMechanism:          strings.TrimSpace(os.Getenv(config_env.KAFKA_SASL_MECHANISM)),
+		KafkaSaslUsername:           strings.TrimSpace(os.Getenv(config_env.KAFKA_SASL_USERNAME)),
+		KafkaSaslPassword:           os.Getenv(config_env.KAFKA_SASL_PASSWORD),
+		KafkaTLSEnabled:             config_env.Bool(config_env.KAFKA_TLS_ENABLED, false),
+		KafkaTLSInsecureSkipVerify:  config_env.Bool(config_env.KAFKA_TLS_INSECURE_SKIP_VERIFY, false),
+		SqsQueueURL:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_SQS_QUEUE_URL)),
+		SqsRegion:                   sqsRegion(),
+		AwsAccessKeyID:              strings.TrimSpace(os.Getenv(config_env.AWS_ACCESS_KEY_ID)),
+		AwsSecretKey:                os.Getenv(config_env.AWS_SECRET_ACCESS_KEY),
+		AwsSessionToken:             os.Getenv(config_env.AWS_SESSION_TOKEN),
 		NatsUrl:                     natsUrl,
 		NatsGlobalEnabled:           natsGlobalEnabled,
 		NatsGlobalEvents:            natsGlobalEvents,
@@ -870,6 +880,15 @@ func Load() *Config {
 		MediaRetentionDays:          mediaRetentionDays(messageRetentionDays),
 		WebhookBase64MaxBytes:       webhookBase64MaxBytes(),
 		MaxUploadBytes:              maxUploadBytes(),
+		MediaConcurrency:            mediaConcurrency(),
+		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
+		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
+		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
+		OutboxWorkers:               positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_WORKERS), 2),
+		OutboxPollMs:                positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_POLL_MS), 1000),
+		OpenAIAPIKey:                strings.TrimSpace(os.Getenv(config_env.OPENAI_API_KEY)),
+		OpenAIBaseURL:               openAIBaseURL(),
+		OpenAITranscribeModel:       openAITranscribeModel(),
 		CloudAPIEnabled:             cloudAPIEnabled,
 		CloudAPIGraphBaseURL:        cloudGraphBase,
 		CloudAPIGraphVersion:        cloudGraphVersion,
@@ -1027,6 +1046,58 @@ func mediaRetentionDays(messageDays int) int {
 		return messageDays
 	}
 	return days
+}
+
+// nonNegativeIntEnv parses a non-negative integer env value; anything
+// invalid or negative is 0 (feature off).
+func nonNegativeIntEnv(raw string) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n > 0 {
+		return n
+	}
+	return 0
+}
+
+// positiveIntOr parses a positive integer env value, falling back when
+// unset, invalid or non-positive.
+func positiveIntOr(raw string, fallback int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n > 0 {
+		return n
+	}
+	return fallback
+}
+
+// openAIBaseURL defaults to the public OpenAI API base.
+// sqsRegion prefers WAMUX_SQS_REGION, then the standard AWS_REGION; empty
+// lets the producer derive it from the queue URL host.
+func sqsRegion() string {
+	if v := strings.TrimSpace(os.Getenv(config_env.WAMUX_SQS_REGION)); v != "" {
+		return v
+	}
+	return strings.TrimSpace(os.Getenv(config_env.AWS_REGION))
+}
+
+func openAIBaseURL() string {
+	if v := strings.TrimRight(strings.TrimSpace(os.Getenv(config_env.OPENAI_BASE_URL)), "/"); v != "" {
+		return v
+	}
+	return "https://api.openai.com/v1"
+}
+
+// openAITranscribeModel defaults to whisper-1.
+func openAITranscribeModel() string {
+	if v := strings.TrimSpace(os.Getenv(config_env.OPENAI_TRANSCRIBE_MODEL)); v != "" {
+		return v
+	}
+	return "whisper-1"
+}
+
+// mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a
+// burst of large attachments cannot monopolise the process.
+func mediaConcurrency() int {
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_CONCURRENCY))); err == nil && n > 0 {
+		return n
+	}
+	return 4
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,

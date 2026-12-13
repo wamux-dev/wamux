@@ -295,7 +295,7 @@ Status deve ser `open`.
 
 3. **Logs do servidor:**
 ```bash
-docker-compose logs -f wamux
+docker compose logs -f wamux
 ```
 
 ### Erro de Autenticação

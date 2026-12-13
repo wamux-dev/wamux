@@ -1,25 +1,21 @@
 import { defineConfig } from 'vitest/config';
-import path from 'path';
+
+import { alias } from './alias';
 
 // Minimal Vitest setup: reuse the app's `@/*` aliases so a test imports the
 // same specifiers the source does. A jsdom environment gives the few DOM globals
 // (localStorage, window) a module like the auth store touches at import time.
 export default defineConfig({
-  resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
-      '@components': path.resolve(import.meta.dirname, './src/components'),
-      '@pages': path.resolve(import.meta.dirname, './src/pages'),
-      '@services': path.resolve(import.meta.dirname, './src/services'),
-      '@hooks': path.resolve(import.meta.dirname, './src/hooks'),
-      '@store': path.resolve(import.meta.dirname, './src/store'),
-      '@types': path.resolve(import.meta.dirname, './src/types'),
-      '@utils': path.resolve(import.meta.dirname, './src/utils'),
-      '@styles': path.resolve(import.meta.dirname, './src/styles'),
-    },
-  },
+  resolve: { alias },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./src/test/setup.ts'],
+    // Opt-in via `bunx vitest run --coverage` (provider is a devDependency).
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      reportsDirectory: './coverage',
+    },
   },
 });

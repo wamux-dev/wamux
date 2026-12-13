@@ -8,10 +8,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	json "github.com/felipeestevanatto/wamux/pkg/jsonx"
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+
+	"github.com/wamux-dev/wamux/pkg/channel"
+	json "github.com/wamux-dev/wamux/pkg/jsonx"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 	"image/png"
 	"io"
 	"math"
@@ -31,42 +32,44 @@ import (
 
 	_ "github.com/lib/pq"
 	"github.com/patrickmn/go-cache"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/appstate"
+	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/store/sqlstore"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
+	waLog "github.com/polymorfa/hypermeow/util/log"
+	meowcaller "github.com/purpshell/meowcaller"
+	"github.com/rs/zerolog"
 	"github.com/skip2/go-qrcode"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/appstate"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/proto/waMmsRetry"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/store/sqlstore"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
-	waLog "go.mau.fi/whatsmeow/util/log"
 
-	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
-	"github.com/felipeestevanatto/wamux/pkg/bgpool"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	"github.com/felipeestevanatto/wamux/pkg/internal/event_types"
-	label_model "github.com/felipeestevanatto/wamux/pkg/label/model"
-	label_repository "github.com/felipeestevanatto/wamux/pkg/label/repository"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/ownership"
-	"github.com/felipeestevanatto/wamux/pkg/passkey/ceremony"
-	poll_service "github.com/felipeestevanatto/wamux/pkg/poll/service"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
-	minio_storage "github.com/felipeestevanatto/wamux/pkg/storage/minio"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	"github.com/felipeestevanatto/wamux/pkg/walimits"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
-	"github.com/felipeestevanatto/wamux/pkg/whatsmeow/identitycache"
+	"github.com/wamux-dev/wamux/pkg/avatarcache"
+	"github.com/wamux-dev/wamux/pkg/bgpool"
+	"github.com/wamux-dev/wamux/pkg/config"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	"github.com/wamux-dev/wamux/pkg/internal/event_types"
+	label_model "github.com/wamux-dev/wamux/pkg/label/model"
+	label_repository "github.com/wamux-dev/wamux/pkg/label/repository"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/ownership"
+	"github.com/wamux-dev/wamux/pkg/passkey/ceremony"
+	poll_service "github.com/wamux-dev/wamux/pkg/poll/service"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
+	minio_storage "github.com/wamux-dev/wamux/pkg/storage/minio"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	"github.com/wamux-dev/wamux/pkg/walimits"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
+	"github.com/wamux-dev/wamux/pkg/whatsmeow/identitycache"
 )
 
 type WhatsmeowService interface {
@@ -78,7 +81,16 @@ type WhatsmeowService interface {
 	// typebot_service depends on sendMessage_service, which depends on this
 	// package — importing it directly would close a cycle.
 	SetTypebotService(processor TypebotProcessor)
+	SetChatwootService(processor ChatwootProcessor)
+	// CallClientFor returns the meowcaller (VoIP) client bound to the
+	// instance's WhatsApp client at creation time, or nil when none exists.
+	CallClientFor(instanceId string) *meowcaller.Client
+	// SetIncomingCallHandler registers the hook fired for each inbound call
+	// offer on every instance's meowcaller client.
+	SetIncomingCallHandler(fn func(instanceID string, call *meowcaller.Call))
 	DispatchToTypebot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+	DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+	DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
 	// SendOperationalEvent publishes an operational event (today only the
 	// Typebot auto-pause) WITHOUT going through CallWebhook's subscription
 	// filter: a protection alert must not depend on the instance having
@@ -233,6 +245,13 @@ type TypebotProcessor interface {
 	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 }
 
+// ChatwootProcessor is the slice of the Chatwoot service this package
+// consumes (same consumer-interface pattern as TypebotProcessor).
+type ChatwootProcessor interface {
+	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+	ProcessMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
+}
+
 type clientVersion struct {
 	Major int
 	Minor int
@@ -260,6 +279,7 @@ type whatsmeowService struct {
 	instanceRepository instance_repository.InstanceRepository
 	authDB             *sql.DB
 	typebotProcessor   TypebotProcessor
+	chatwootProcessor  ChatwootProcessor
 	messageRepository  message_repository.MessageRepository
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
@@ -270,6 +290,10 @@ type whatsmeowService struct {
 	groupInfoCache     *cache.Cache
 	clientPointer      *safemap.Map[*whatsmeow.Client]
 	myClientPointer    *safemap.Map[*MyClient]
+	callClients        *safemap.Map[*meowcaller.Client]
+	rejectCallAuto     *safemap.Map[*atomic.Bool]
+	callHookMu         *sync.Mutex // pointer: the service is copied by value-receiver methods
+	incomingCallHook   func(instanceID string, call *meowcaller.Call)
 	rabbitmqProducer   producer_interfaces.Producer
 	webhookProducer    producer_interfaces.Producer
 	websocketProducer  producer_interfaces.Producer
@@ -278,6 +302,8 @@ type whatsmeowService struct {
 	mediaStorage       storage_interfaces.MediaStorage
 	processedMessages  *cache.Cache
 	natsProducer       producer_interfaces.Producer
+	kafkaProducer      producer_interfaces.Producer
+	sqsProducer        producer_interfaces.Producer
 	loggerWrapper      *logger_wrapper.LoggerManager
 	passkeyCeremony    *ceremony.Store
 	persistPool        *persistPool
@@ -858,6 +884,9 @@ func (w whatsmeowService) ReconnectClient(instanceId string) error {
 
 	// Remover das estruturas
 	w.clientPointer.Delete(instanceId)
+	if w.callClients != nil {
+		w.callClients.Delete(instanceId)
+	}
 	w.myClientPointer.Delete(instanceId)
 	w.killChannel.Delete(instanceId)
 
@@ -907,6 +936,9 @@ func (w whatsmeowService) StopClientRuntime(instanceId string) {
 		client.Disconnect()
 	}
 	w.clientPointer.Delete(instanceId)
+	if w.callClients != nil {
+		w.callClients.Delete(instanceId)
+	}
 	w.myClientPointer.Delete(instanceId)
 	w.killChannel.Delete(instanceId)
 
@@ -1166,6 +1198,7 @@ func messageEphemeralExpiration(msg *waE2E.Message) uint32 {
 		msg.GetAudioMessage().GetContextInfo(),
 		msg.GetDocumentMessage().GetContextInfo(),
 		msg.GetStickerMessage().GetContextInfo(),
+		stickerMessageOf(msg).GetContextInfo(),
 		msg.GetLocationMessage().GetContextInfo(),
 		msg.GetContactMessage().GetContextInfo(),
 		msg.GetPollCreationMessage().GetContextInfo(),
@@ -1379,14 +1412,31 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		// Try to fetch version from WhatsApp Web
 		webVersion, err := fetchWhatsAppWebVersion()
 		if err != nil {
-			w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to fetch WhatsApp Web version: %v", cd.Instance.Id, err)
+			// Fall back to the last known-good revision instead of the
+			// engine's baked-in one: hypermeow's default
+			// (2.3000.1044834443) is rejected with 405 ClientOutdated,
+			// while 2.3000.1054751086 (tulir's pin at swap time) logs in.
+			w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to fetch WhatsApp Web version, using fallback 2.3000.1054751086: %v", cd.Instance.Id, err)
+			version = clientVersion{Major: 2, Minor: 3000, Patch: 1054751086}
 		} else {
 			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Setting whatsapp version from web to %d.%d.%d", cd.Instance.Id, webVersion.Major, webVersion.Minor, webVersion.Patch)
 			version = *webVersion
-			store.DeviceProps.Version.Primary = proto.Uint32(clampUint32(version.Major))
-			store.DeviceProps.Version.Secondary = proto.Uint32(clampUint32(version.Minor))
-			store.DeviceProps.Version.Tertiary = proto.Uint32(clampUint32(version.Patch))
 		}
+		store.DeviceProps.Version.Primary = proto.Uint32(clampUint32(version.Major))
+		store.DeviceProps.Version.Secondary = proto.Uint32(clampUint32(version.Minor))
+		store.DeviceProps.Version.Tertiary = proto.Uint32(clampUint32(version.Patch))
+	}
+
+	// DeviceProps.Version is not what the handshake sends: the engine's
+	// ClientPayload AppVersion comes from store.SetWAVersion, whose
+	// baked-in default WhatsApp now rejects with 405. Push the resolved
+	// version (env override, web fetch, or fallback above) there too.
+	if version.Major != 0 && version.Minor != 0 && version.Patch != 0 {
+		store.SetWAVersion(store.WAVersionContainer{
+			uint32(clampUint32(version.Major)),
+			uint32(clampUint32(version.Minor)),
+			uint32(clampUint32(version.Patch)),
+		})
 	}
 
 	// 🔒 FIX: Sempre criar logger, mesmo que WaDebug esteja vazio
@@ -1417,6 +1467,46 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	client.SetMaxParallelRetryReceiptHandling(maxParallelRetryReceipts)
 
 	w.clientPointer.Set(cd.Instance.Id, client)
+
+	// meowcaller must wrap the WhatsApp client before it connects: it
+	// installs a raw <call> node-handler hook via reflection, and
+	// NewClient after Connect reports HookError. Inbound offers still
+	// reach processEvent (CallOffer webhooks, auto-reject) unchanged —
+	// meowcaller's handler is additive.
+	{
+		logLevel := zerolog.InfoLevel
+		if strings.Contains(strings.ToUpper(w.config.WaDebug), "DEBUG") {
+			logLevel = zerolog.DebugLevel
+		}
+		if w.rejectCallAuto == nil {
+			w.rejectCallAuto = safemap.New[*atomic.Bool]()
+		}
+		rejectAuto := &atomic.Bool{}
+		rejectAuto.Store(cd.Instance.RejectCall)
+		w.rejectCallAuto.Set(cd.Instance.Id, rejectAuto)
+		mc := meowcaller.NewClient(client,
+			meowcaller.WithLogger(zerolog.New(os.Stderr).Level(logLevel).With().Timestamp().Logger()),
+			// Auto-reject must keep the engine from engaging: without the
+			// gate it preaccepts instantly and the call lands in the
+			// registry ringing despite rejectCall=true (live-verified).
+			meowcaller.WithOfferGate(func(meowcaller.IncomingOffer) bool {
+				if p := w.rejectCallAuto.Get(cd.Instance.Id); p != nil && p.Load() {
+					return false
+				}
+				return true
+			}))
+		w.callClients.Set(cd.Instance.Id, mc)
+		w.callHookMu.Lock()
+		hook := w.incomingCallHook
+		w.callHookMu.Unlock()
+		if hook != nil {
+			id := cd.Instance.Id
+			mc.OnIncomingCall(func(call *meowcaller.Call) { hook(id, call) })
+		}
+		if err := mc.HookError(); err != nil {
+			w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] calls unavailable: %v", cd.Instance.Id, err)
+		}
+	}
 
 	if cd.IsProxy {
 		var proxyConfig ProxyConfig
@@ -1599,6 +1689,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	// Only clear what is still ours: a replacement may already be registered.
 	if w.clientPointer.Get(cd.Instance.Id) == client {
 		w.clientPointer.Delete(cd.Instance.Id)
+		if w.callClients != nil {
+			w.callClients.Delete(cd.Instance.Id)
+		}
 	}
 	if w.myClientPointer.Get(cd.Instance.Id) == mycli {
 		w.myClientPointer.Delete(cd.Instance.Id)
@@ -2125,11 +2218,61 @@ func hasDownloadableMedia(msg *waE2E.Message) bool {
 	child := msg.GetAssociatedChildMessage().GetMessage()
 	for _, m := range []*waE2E.Message{msg, child} {
 		if m.GetImageMessage() != nil || m.GetAudioMessage() != nil || m.GetDocumentMessage() != nil ||
-			m.GetVideoMessage() != nil || m.GetStickerMessage() != nil {
+			m.GetVideoMessage() != nil || m.GetStickerMessage() != nil || stickerMessageOf(m) != nil {
 			return true
 		}
 	}
 	return false
+}
+
+// stickerMessageOf resolves the sticker proto for plain and
+// sticker-with-sound (field-134 wrapped) messages alike. The media
+// download block keyed only on the top-level field, so inbound sound
+// stickers were classified and persisted but their media (and embedded
+// clip) was never downloaded.
+func stickerMessageOf(msg *waE2E.Message) *waE2E.StickerMessage {
+	if msg == nil {
+		return nil
+	}
+	if sticker := msg.GetStickerMessage(); sticker != nil {
+		return sticker
+	}
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
+		return inner.GetStickerMessage()
+	}
+	return nil
+}
+
+// isAnimatedWebPBytes detects an animated WebP (VP8X animation flag, with
+// an ANIM chunk scan as a belt-and-suspenders fallback).
+func isAnimatedWebPBytes(data []byte) bool {
+	if len(data) < 21 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return false
+	}
+	if string(data[12:16]) == "VP8X" && data[20]&0x02 != 0 {
+		return true
+	}
+	return bytes.Contains(data, []byte("ANIM"))
+}
+
+// stickerStoredForm decides the bytes/ext/mime a downloaded sticker is
+// stored and served as. Animated stickers keep their raw WebP — the PNG
+// re-encode below decodes only the first frame and would freeze the
+// animation. Static stickers keep the historical PNG conversion (with the
+// raw WebP kept when decoding/encoding fails; fellBack reports that).
+func stickerStoredForm(data []byte, animated bool) (out []byte, ext, mime string, fellBack bool) {
+	if animated || isAnimatedWebPBytes(data) {
+		return data, ".webp", "image/webp", false
+	}
+	img, decErr := webp.Decode(bytes.NewReader(data))
+	if decErr != nil {
+		return data, ".webp", "image/webp", true
+	}
+	var pngBuffer bytes.Buffer
+	if encErr := png.Encode(&pngBuffer, img); encErr != nil {
+		return data, ".webp", "image/webp", true
+	}
+	return pngBuffer.Bytes(), ".png", "image/png", false
 }
 
 // MediaFileLength is the declared size of a message's largest attachment.
@@ -2140,7 +2283,7 @@ func MediaFileLength(msg *waE2E.Message) uint64 {
 		for _, size := range []uint64{
 			m.GetImageMessage().GetFileLength(), m.GetAudioMessage().GetFileLength(),
 			m.GetDocumentMessage().GetFileLength(), m.GetVideoMessage().GetFileLength(),
-			m.GetStickerMessage().GetFileLength(),
+			m.GetStickerMessage().GetFileLength(), stickerMessageOf(m).GetFileLength(),
 		} {
 			largest = max(largest, size)
 		}
@@ -2548,8 +2691,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// conversation.
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 		}
 
 		// Verifica advanced settings para ignorar grupos
@@ -2723,6 +2868,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// to point at, so the download is skipped entirely and the media is
 		// only forwarded to the webhook (the legacy default).
 		var storedMediaURL, storedMediaMimetype string
+		var storedAudioURL, storedAudioMimetype string
 		var storedLocalMedia bool
 		keepMedia := mycli.config.DatabaseSaveMessages || mycli.config.MediaLocalStore
 
@@ -2733,7 +2879,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			audio := evt.Message.GetAudioMessage()
 			document := evt.Message.GetDocumentMessage()
 			video := evt.Message.GetVideoMessage()
-			sticker := evt.Message.GetStickerMessage()
+			sticker := stickerMessageOf(evt.Message)
 
 			// Check for associated child messages (like media in replies)
 			var associatedImg *waE2E.ImageMessage
@@ -2749,7 +2895,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					associatedAudio = childMsg.GetAudioMessage()
 					associatedDocument = childMsg.GetDocumentMessage()
 					associatedVideo = childMsg.GetVideoMessage()
-					associatedSticker = childMsg.GetStickerMessage()
+					associatedSticker = stickerMessageOf(childMsg)
 				}
 			}
 
@@ -2779,6 +2925,37 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 
+			// Attachments with no declared length cannot take the streamable
+			// branch (nothing to compare against the limit) and must not be
+			// pulled into memory whole: fetch them to a temp file first. A
+			// real size within the limit is read back bounded and continues
+			// on the legacy path below via preloaded; over the limit it is
+			// stored like a streamed file.
+			var preloaded []byte
+			if isMedia {
+				if source := unknownSizeMedia(evt.Message); source != nil {
+					data, streamed, handled := mycli.downloadUnknownSize(evt.Info.ID, source, mycli.config.WebhookBase64MaxBytes)
+					switch {
+					case !handled:
+						// Temp path failed; legacy download below retries.
+					case data == nil:
+						body := payload.media()
+						body.Base64Omitted = true
+						body.setMimetype(source.mimeType)
+						if streamed.url != "" {
+							body.MediaURL = streamed.url
+						}
+						storedMediaURL, storedLocalMedia = streamed.objectURL, streamed.local
+						if streamed.url != "" {
+							storedMediaMimetype = source.mimeType
+						}
+						isMedia = false
+					default:
+						preloaded = data
+					}
+				}
+			}
+
 			if isMedia {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Processing media message - ID: %s", mycli.userID, evt.Info.ID)
 
@@ -2798,7 +2975,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				// Handle regular media messages
 				if img != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading image - ID: %s", mycli.userID, evt.Info.ID)
-					data, err = mycli.downloadMedia(downloadCtx, img)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, img)
+					}
 					extension = ".jpg"
 					mimeType = "image/jpeg"
 					if img.FileLength != nil {
@@ -2810,7 +2991,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				} else if audio != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading audio - ID: %s", mycli.userID, evt.Info.ID)
-					data, err = mycli.downloadMedia(downloadCtx, audio)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, audio)
+					}
 					extension = ".ogg"
 					mimeType = "audio/ogg"
 					if audio.FileLength != nil {
@@ -2822,7 +3007,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				} else if document != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading document - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, document.GetFileName(), document.GetFileLength())
-					data, err = mycli.downloadMedia(downloadCtx, document)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, document)
+					}
 					extension = getExtensionFromMimeType(document.GetMimetype())
 					mimeType = document.GetMimetype()
 					if document.FileLength != nil {
@@ -2834,7 +3023,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				} else if video != nil {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Downloading video - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, video.GetFileLength())
-					data, err = mycli.downloadMedia(downloadCtx, video)
+					if preloaded != nil {
+						data = preloaded
+					} else {
+						data, err = mycli.downloadMedia(downloadCtx, video)
+					}
 					extension = ".mp4"
 					mimeType = "video/mp4"
 					if video.FileLength != nil {
@@ -2857,22 +3050,38 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 						err = verifyDownloadedMedia(data, mediaSize, expectedSHA)
 					}
 
+					// Sticker-with-sound: fetch the embedded clip too and
+					// keep it beside the sticker image. Local store only —
+					// object storage uploads the image as before, and the
+					// webhook proto still carries the audio references.
 					if err == nil {
-						webpReader := bytes.NewReader(data)
-						img, decErr := webp.Decode(webpReader)
-						if decErr != nil {
-							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to decode webp sticker, keeping raw webp: %v", mycli.userID, decErr)
-							extension = ".webp"
-							mimeType = "image/webp"
-						} else {
-							var pngBuffer bytes.Buffer
-							if encErr := png.Encode(&pngBuffer, img); encErr != nil {
-								mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to encode png from sticker, keeping raw webp: %v", mycli.userID, encErr)
-								extension = ".webp"
-								mimeType = "image/webp"
-							} else {
-								data = pngBuffer.Bytes()
+						if clip := message_content.StickerAudioClip(sticker); clip != nil {
+							clipData, clipErr := mycli.downloadMedia(downloadCtx, clip)
+							if clipErr == nil {
+								clipErr = verifyDownloadedMedia(clipData, int64(clip.GetFileLength()), clip.FileSHA256)
 							}
+							switch {
+							case clipErr != nil:
+								mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Embedded sticker audio download failed - ID: %s: %v", mycli.userID, evt.Info.ID, clipErr)
+							case mycli.config.MediaLocalStore:
+								if saveErr := localmedia.SaveAudio(mycli.userID, evt.Info.ID, clipData); saveErr == nil {
+									storedAudioURL = localmedia.AudioURLPath(evt.Info.ID)
+									storedAudioMimetype = clip.GetMimetype()
+									if storedAudioMimetype == "" {
+										storedAudioMimetype = "audio/ogg"
+									}
+								} else if saveErr != localmedia.ErrNotConfigured {
+									mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to store sticker audio locally - ID: %s: %v", mycli.userID, evt.Info.ID, saveErr)
+								}
+							}
+						}
+					}
+
+					if err == nil {
+						var fellBack bool
+						data, extension, mimeType, fellBack = stickerStoredForm(data, sticker.GetIsAnimated())
+						if fellBack {
+							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Keeping raw webp sticker bytes - ID: %s", mycli.userID, evt.Info.ID)
 						}
 					}
 					// Handle associated child media messages
@@ -2938,21 +3147,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Processing associated child sticker message", mycli.userID)
 
 					if err == nil {
-						webpReader := bytes.NewReader(data)
-						img, decErr := webp.Decode(webpReader)
-						if decErr != nil {
-							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to decode webp sticker, keeping raw webp: %v", mycli.userID, decErr)
-							extension = ".webp"
-							mimeType = "image/webp"
-						} else {
-							var pngBuffer bytes.Buffer
-							if encErr := png.Encode(&pngBuffer, img); encErr != nil {
-								mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to encode png from associated sticker, keeping raw webp: %v", mycli.userID, encErr)
-								extension = ".webp"
-								mimeType = "image/webp"
-							} else {
-								data = pngBuffer.Bytes()
-							}
+						var fellBack bool
+						data, extension, mimeType, fellBack = stickerStoredForm(data, associatedSticker.GetIsAnimated())
+						if fellBack {
+							mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Keeping raw webp associated sticker bytes - ID: %s", mycli.userID, evt.Info.ID)
 						}
 					}
 				}
@@ -2985,6 +3183,44 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					if actualSize > 13*1024*1024 { // 13MB
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Processing large file (>13MB) - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, actualSize)
 					}
+				}
+
+				// Forward downloaded media to Chatwoot as an attachment (bytes are
+
+				// already in hand on this path; streamed files have none here).
+
+				if err == nil && len(data) > 0 {
+
+					caption := ""
+
+					fileName := ""
+
+					switch {
+
+					case evt.Message.GetImageMessage() != nil:
+
+						caption = evt.Message.GetImageMessage().GetCaption()
+
+					case evt.Message.GetVideoMessage() != nil:
+
+						caption = evt.Message.GetVideoMessage().GetCaption()
+
+					case evt.Message.GetDocumentMessage() != nil:
+
+						caption = evt.Message.GetDocumentMessage().GetCaption()
+
+						fileName = evt.Message.GetDocumentMessage().GetFileName()
+
+					}
+
+					if fileName == "" {
+
+						fileName = "media" + extension
+
+					}
+
+					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, evt.Info.IsFromMe)
+
 				}
 
 				mediaBody := payload.media()
@@ -3099,6 +3335,8 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				IsFromMe:        evt.Info.IsFromMe,
 				MediaUrl:        mediaURL,
 				MediaMimetype:   storedMediaMimetype,
+				AudioMediaUrl:   storedAudioURL,
+				AudioMimetype:   storedAudioMimetype,
 				FileName:        summary.FileName,
 				FileSize:        summary.FileSize,
 				IsForwarded:     summary.Forwarded,
@@ -3427,8 +3665,27 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		postMap["event"] = "HistorySync"
 
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] History sync received: %s, %d conversations", mycli.userID, evt.Data.GetSyncType(), len(evt.Data.GetConversations()))
+		// Additive progress summary (mirrors the Cloud channel's chunk
+		// event): subscribers can track an import without parsing the raw
+		// HistorySync payload under "data".
+		progress := evt.Data.GetProgress()
+		postMap["progress"] = progress
+		postMap["chunkOrder"] = evt.Data.GetChunkOrder()
+		postMap["syncType"] = evt.Data.GetSyncType().String()
+		postMap["isLatest"] = progress >= 100
+		postMap["conversations"] = len(evt.Data.GetConversations())
 		if mycli.config.DatabaseSaveMessages && mycli.config.DatabaseSaveHistorySync {
-			mycli.storeHistorySync(evt.Data)
+			report, skipped := mycli.storeHistorySync(evt.Data)
+			postMap["messages"] = report.Total
+			postMap["stored"] = report.Inserted
+			postMap["skippedExisting"] = report.SkippedExisting
+			postMap["duplicates"] = report.Duplicates
+			postMap["failed"] = report.Failed
+			postMap["skippedNoContent"] = skipped.NoContent
+			postMap["skippedParse"] = skipped.Parse
+			postMap["skippedOld"] = skipped.Old
+			postMap["skippedAlbum"] = skipped.Album
+			postMap["skippedInvalidChat"] = skipped.InvalidChat
 		}
 	case *events.AppState:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] App state event received: %s", mycli.userID, appStateName(evt))
@@ -4015,6 +4272,30 @@ func (w whatsmeowService) DispatchToTypebot(instance *instance_model.Instance, r
 	go w.typebotProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
 }
 
+// SetChatwootService wires the Chatwoot processor. Same boot-time,
+// lock-free contract as SetTypebotService.
+func (w *whatsmeowService) SetChatwootService(processor ChatwootProcessor) {
+	w.chatwootProcessor = processor
+}
+
+// DispatchToChatwoot forwards a received text message to Chatwoot in its
+// own goroutine (the API calls must not hold the event dispatch).
+func (w whatsmeowService) DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
+	if w.chatwootProcessor == nil || instance == nil {
+		return
+	}
+	go w.chatwootProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+}
+
+// DispatchToChatwootMedia forwards downloaded inbound media bytes to
+// Chatwoot as an attachment, in its own goroutine.
+func (w whatsmeowService) DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool) {
+	if w.chatwootProcessor == nil || instance == nil || len(data) == 0 {
+		return
+	}
+	go w.chatwootProcessor.ProcessMedia(instance, remoteJid, pushName, caption, mimeType, fileName, data, fromMe)
+}
+
 // SendOperationalEvent publishes an operational event (today only the Typebot
 // auto-pause) bypassing CallWebhook's subscription filter, so the alert always
 // reaches the configured queue/webhook.
@@ -4061,6 +4342,23 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to nats: %s", instance.Id, err)
 		} else {
 			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to nats successfully", instance.Id)
+		}
+	}
+
+	if instance.KafkaEnable == "enabled" || instance.KafkaEnable == "true" {
+		err := w.kafkaProducer.Produce(queueName, jsonData, instance.KafkaEnable, instance.Id)
+		if err != nil {
+			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to kafka: %s", instance.Id, err)
+		} else {
+			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to kafka successfully", instance.Id)
+		}
+	}
+	if instance.SqsEnable == "enabled" || instance.SqsEnable == "true" {
+		err := w.sqsProducer.Produce(queueName, jsonData, instance.SqsEnable, instance.Id)
+		if err != nil {
+			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to sqs: %s", instance.Id, err)
+		} else {
+			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to sqs successfully", instance.Id)
 		}
 	}
 
@@ -4915,6 +5213,11 @@ func (w whatsmeowService) UpdateInstanceAdvancedSettings(instanceId string) erro
 	// Atualiza a instância no MyClient com as advanced settings atualizadas
 	previousAlwaysOnline := myClient.Instance != nil && myClient.Instance.AlwaysOnline
 	myClient.Instance = instance
+	if w.rejectCallAuto != nil {
+		if p := w.rejectCallAuto.Get(instanceId); p != nil {
+			p.Store(instance.RejectCall)
+		}
+	}
 
 	// Turning alwaysOnline off must take effect immediately: otherwise the device
 	// stays "available" until the periodic presence loop next ticks (up to hours
@@ -4950,6 +5253,9 @@ func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) er
 	// Limpar clientPointer se existir
 	if _, exists := w.clientPointer.Lookup(instanceId); exists {
 		w.clientPointer.Delete(instanceId)
+		if w.callClients != nil {
+			w.callClients.Delete(instanceId)
+		}
 		w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client pointer cleared", instanceId)
 	}
 
@@ -4985,6 +5291,8 @@ func NewWhatsmeowService(
 	exPath string,
 	mediaStorage storage_interfaces.MediaStorage,
 	natsProducer producer_interfaces.Producer,
+	kafkaProducer producer_interfaces.Producer,
+	sqsProducer producer_interfaces.Producer,
 	loggerWrapper *logger_wrapper.LoggerManager,
 	ownershipGuard *ownership.Guard,
 	ownershipStore *ownership.Store,
@@ -5008,6 +5316,9 @@ func NewWhatsmeowService(
 		groupInfoCache:     cache.New(5*time.Minute, 10*time.Minute),
 		clientPointer:      clientPointer,
 		myClientPointer:    safemap.New[*MyClient](),
+		callClients:        safemap.New[*meowcaller.Client](),
+		rejectCallAuto:     safemap.New[*atomic.Bool](),
+		callHookMu:         &sync.Mutex{},
 		rabbitmqProducer:   rabbitmqProducer,
 		webhookProducer:    webhookProducer,
 		websocketProducer:  websocketProducer,
@@ -5016,6 +5327,8 @@ func NewWhatsmeowService(
 		mediaStorage:       mediaStorage,
 		processedMessages:  cache.New(30*time.Minute, 1*time.Hour),
 		natsProducer:       natsProducer,
+		kafkaProducer:      kafkaProducer,
+		sqsProducer:        sqsProducer,
 		loggerWrapper:      loggerWrapper,
 		passkeyCeremony:    ceremony.NewStore(),
 		mediaRetryPending:  cache.New(10*time.Minute, 15*time.Minute),
@@ -5592,4 +5905,31 @@ func cleanSenderID(senderID string) string {
 		}
 	}
 	return senderID
+}
+
+// CallClientFor returns the meowcaller client bound to the instance's
+// WhatsApp client, or nil if none was created (e.g. client not started).
+func (w *whatsmeowService) CallClientFor(instanceId string) *meowcaller.Client {
+	if w.callClients == nil {
+		return nil
+	}
+	return w.callClients.Get(instanceId)
+}
+
+// SetIncomingCallHandler registers the inbound-call hook on the service
+// and on every already-created meowcaller client.
+func (w *whatsmeowService) SetIncomingCallHandler(fn func(instanceID string, call *meowcaller.Call)) {
+	if w.callHookMu == nil {
+		w.callHookMu = &sync.Mutex{}
+	}
+	w.callHookMu.Lock()
+	w.incomingCallHook = fn
+	w.callHookMu.Unlock()
+	if w.callClients == nil || fn == nil {
+		return
+	}
+	for id, mc := range w.callClients.Snapshot() {
+		id, mc := id, mc
+		mc.OnIncomingCall(func(call *meowcaller.Call) { fn(id, call) })
+	}
 }

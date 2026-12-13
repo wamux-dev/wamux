@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -105,10 +105,6 @@ func (r *Repository) ListCredentials() ([]cloud_model.Credentials, error) {
 	var out []cloud_model.Credentials
 	err := r.db.Order("created_at").Find(&out).Error
 	return out, err
-}
-
-func (r *Repository) DeleteCredentials(instanceID string) error {
-	return r.db.Delete(&cloud_model.Credentials{}, "instance_id = ?", instanceID).Error
 }
 
 func (r *Repository) UpsertContact(c *cloud_model.Contact) error {

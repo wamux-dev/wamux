@@ -1,23 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
 import tailwindcss from '@tailwindcss/vite';
+
+import { alias } from './alias';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
-      '@components': path.resolve(import.meta.dirname, './src/components'),
-      '@pages': path.resolve(import.meta.dirname, './src/pages'),
-      '@services': path.resolve(import.meta.dirname, './src/services'),
-      '@hooks': path.resolve(import.meta.dirname, './src/hooks'),
-      '@store': path.resolve(import.meta.dirname, './src/store'),
-      '@types': path.resolve(import.meta.dirname, './src/types'),
-      '@utils': path.resolve(import.meta.dirname, './src/utils'),
-      '@styles': path.resolve(import.meta.dirname, './src/styles'),
-    },
-  },
+  resolve: { alias },
   server: {
     host: true,
     port: 5174,
@@ -45,7 +34,7 @@ export default defineConfig({
             return 'vendor-react';
           // Icons, uuid and date helpers are tiny per use and imported by single pages;
           // grouping them would put every page's icons in the startup chunk.
-          if (/[\\/]node_modules[\\/](lucide-react|uuid|date-fns)[\\/]/.test(id)) return undefined;
+          if (/[\\/]node_modules[\\/](lucide-react|uuid)[\\/]/.test(id)) return undefined;
           if (id.includes('@radix-ui')) return 'vendor-radix';
           if (/[\\/]node_modules[\\/](react-hook-form|@hookform|zod)[\\/]/.test(id))
             return 'vendor-forms';

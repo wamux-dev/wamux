@@ -21,11 +21,11 @@ Guia completo para desenvolver e contribuir com o WaMux.
 
 O WaMux é um **gateway de API WhatsApp** escrito em Go, utilizando:
 
-- **Linguagem**: Go 1.24+
+- **Linguagem**: Go 1.27+
 - **Framework Web**: Gin
 - **ORM**: GORM
 - **Banco de Dados**: PostgreSQL / SQLite
-- **WhatsApp Library**: whatsmeow
+- **WhatsApp Library**: hypermeow (fork do whatsmeow, pinado na revisão que o meowcaller usa)
 - **Documentação API**: Swagger
 
 ---
@@ -34,10 +34,10 @@ O WaMux é um **gateway de API WhatsApp** escrito em Go, utilizando:
 
 ### Obrigatórios
 
-- **Go 1.24+** ([Download](https://go.dev/dl/))
+- **Go 1.27+** ([Download](https://go.dev/dl/))
 - **Git** ([Download](https://git-scm.com/downloads))
-- **PostgreSQL 12+** ([Download](https://www.postgresql.org/download/))
-  - Ou usar Docker: `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:15-alpine`
+- **PostgreSQL 18** ([Download](https://www.postgresql.org/download/))
+  - Ou usar Docker: `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:18-alpine`
 
 ### Opcionais
 
@@ -106,8 +106,8 @@ docker run -d \
   --name postgres \
   -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres \
-  -v postgres_data:/var/lib/postgresql/data \
-  postgres:15-alpine
+  -v postgres_data:/var/lib/postgresql \
+  postgres:18-alpine
 
 # Criar databases
 docker exec -i postgres psql -U postgres << EOF
@@ -156,7 +156,7 @@ OS_NAME=Linux
 ```bash
 # Verificar versão do Go
 go version
-# Deve mostrar: go version go1.24.x ...
+# Deve mostrar: go version go1.27.x ...
 
 # Verificar dependências
 go mod verify
@@ -300,10 +300,10 @@ cp docker/examples/docker-compose.yml ./
 nano docker-compose.yml
 
 # Iniciar
-docker-compose up -d
+docker compose up -d
 
 # Ver logs
-docker-compose logs -f wamux
+docker compose logs -f wamux
 ```
 
 ### Acessar a Aplicação

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // The special sources do not need a live client, so they are covered here; the

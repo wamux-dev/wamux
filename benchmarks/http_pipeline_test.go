@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	"github.com/felipeestevanatto/wamux/pkg/httpguard"
-	instance_handler "github.com/felipeestevanatto/wamux/pkg/instance/handler"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
-	send_handler "github.com/felipeestevanatto/wamux/pkg/sendMessage/handler"
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/config"
+	"github.com/wamux-dev/wamux/pkg/httpguard"
+	instance_handler "github.com/wamux-dev/wamux/pkg/instance/handler"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 )
 
 // Scenario: the full HTTP request pipeline for the hot endpoints, wired with the

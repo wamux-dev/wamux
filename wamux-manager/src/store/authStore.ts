@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { translate } from '@/i18n/translate';
-import apiClient from '@/services/api/client';
+import apiClient, { ApiError } from '@/services/api/client';
 import type { AuthStore } from '@/types/auth';
 import { AUTH_STORAGE_KEY, clearStoredCredentials } from '@/utils/authStorage';
 
@@ -49,8 +49,7 @@ const useAuthStore = create<AuthStore>()(
             isAuthenticated: true,
           });
         } catch (error: unknown) {
-          console.error('Login error:', error);
-          const status = (error as { response?: { status?: number } })?.response?.status;
+          const status = error instanceof ApiError ? error.status : undefined;
 
           // Make sure we do NOT mark the session as authenticated on failure.
           set({ isAuthenticated: false });

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 type fakeLIDStore struct {

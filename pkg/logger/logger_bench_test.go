@@ -5,7 +5,7 @@ import (
 	"log"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
+	"github.com/wamux-dev/wamux/pkg/config"
 )
 
 // benchLogger builds a per-instance logger backed by a throwaway directory and

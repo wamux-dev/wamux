@@ -4,16 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	"io"
 	"os"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
+	"google.golang.org/protobuf/proto"
 )
 
 type fakeObjectStore struct {
@@ -174,5 +176,56 @@ func TestStreamableMedia(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestUnknownSizeMedia(t *testing.T) {
+	size := func(n uint64) *uint64 { return &n }
+	cases := []struct {
+		name string
+		msg  *waE2E.Message
+		want bool
+	}{
+		{"nil", nil, false},
+		{"text", &waE2E.Message{Conversation: new(string)}, false},
+		{"video no length", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{}}, true},
+		{"video with length", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{FileLength: size(5)}}, false},
+		{"image no length", &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}, true},
+		{"audio no length", &waE2E.Message{AudioMessage: &waE2E.AudioMessage{}}, true},
+		{"document no length", &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{}}, true},
+		{"sticker no length stays in memory", &waE2E.Message{StickerMessage: &waE2E.StickerMessage{}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := unknownSizeMedia(tc.msg) != nil; got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+	// Getters on a nil message would panic in the typed branches; the
+	// helper must tolerate it (callers pass evt.Message, non-nil in
+	// practice, but the streamable helper guards the same way).
+	if unknownSizeMedia(&waE2E.Message{}) != nil {
+		t.Fatal("empty message must not match")
+	}
+}
+
+func TestStickerMessageOfWrapped(t *testing.T) {
+	inner := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{}}
+	wrapped := message_content.WrapAudioSticker(&waE2E.Message{}, inner)
+	if got := stickerMessageOf(wrapped); got == nil {
+		t.Fatal("wrapped sound sticker not resolved")
+	}
+	if got := stickerMessageOf(inner); got == nil {
+		t.Fatal("plain sticker not resolved")
+	}
+	if stickerMessageOf(&waE2E.Message{Conversation: proto.String("hi")}) != nil {
+		t.Fatal("text message must not resolve a sticker")
+	}
+	if stickerMessageOf(nil) != nil {
+		t.Fatal("nil message must not resolve a sticker")
+	}
+	if !hasDownloadableMedia(wrapped) {
+		t.Fatal("sound sticker must count as downloadable media (routes to the media pool and the download block)")
 	}
 }

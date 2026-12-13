@@ -9,25 +9,27 @@ import (
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 
-	_ "github.com/felipeestevanatto/wamux/docs"
-	call_handler "github.com/felipeestevanatto/wamux/pkg/call/handler"
-	chat_handler "github.com/felipeestevanatto/wamux/pkg/chat/handler"
-	cloud_handler "github.com/felipeestevanatto/wamux/pkg/cloud/handler"
-	community_handler "github.com/felipeestevanatto/wamux/pkg/community/handler"
-	config "github.com/felipeestevanatto/wamux/pkg/config"
-	group_handler "github.com/felipeestevanatto/wamux/pkg/group/handler"
-	"github.com/felipeestevanatto/wamux/pkg/httpguard"
-	"github.com/felipeestevanatto/wamux/pkg/idempotency"
-	instance_handler "github.com/felipeestevanatto/wamux/pkg/instance/handler"
-	label_handler "github.com/felipeestevanatto/wamux/pkg/label/handler"
-	message_handler "github.com/felipeestevanatto/wamux/pkg/message/handler"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
-	newsletter_handler "github.com/felipeestevanatto/wamux/pkg/newsletter/handler"
-	poll_handler "github.com/felipeestevanatto/wamux/pkg/poll/handler"
-	send_handler "github.com/felipeestevanatto/wamux/pkg/sendMessage/handler"
-	server_handler "github.com/felipeestevanatto/wamux/pkg/server/handler"
-	typebot_handler "github.com/felipeestevanatto/wamux/pkg/typebot/handler"
-	user_handler "github.com/felipeestevanatto/wamux/pkg/user/handler"
+	_ "github.com/wamux-dev/wamux/docs"
+	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
+	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
+	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
+	cloud_handler "github.com/wamux-dev/wamux/pkg/cloud/handler"
+	community_handler "github.com/wamux-dev/wamux/pkg/community/handler"
+	config "github.com/wamux-dev/wamux/pkg/config"
+	group_handler "github.com/wamux-dev/wamux/pkg/group/handler"
+	"github.com/wamux-dev/wamux/pkg/httpguard"
+	"github.com/wamux-dev/wamux/pkg/idempotency"
+	instance_handler "github.com/wamux-dev/wamux/pkg/instance/handler"
+	label_handler "github.com/wamux-dev/wamux/pkg/label/handler"
+	message_handler "github.com/wamux-dev/wamux/pkg/message/handler"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
+	"github.com/wamux-dev/wamux/pkg/outbox"
+	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
+	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
+	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
+	user_handler "github.com/wamux-dev/wamux/pkg/user/handler"
 )
 
 // servePage serves an HTML page that must never go stale after a deploy. Without
@@ -37,6 +39,35 @@ func servePage(file string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-cache")
 		c.File(file)
+	}
+}
+
+// serveManager serves the manager SPA plus its PWA files (service worker,
+// manifest, icons). Those live beside index.html in dist but must be
+// reachable under /manager/ (the worker's scope), which the /assets static
+// mount and the SPA fallback cannot both express — a dedicated handler
+// intercepts the known filenames and falls back to index.html otherwise.
+func serveManager() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		rest := strings.TrimPrefix(c.Request.URL.Path, "/manager/")
+		switch {
+		case rest == "sw.js":
+			// Never cache the worker itself, or updates would never arrive.
+			c.Header("Cache-Control", "no-cache")
+			c.File("./manager/dist/sw.js")
+			return
+		case rest == "manifest.webmanifest":
+			// Go's mime table has no .webmanifest entry (serves text/plain);
+			// installability checks want the manifest type explicitly.
+			c.Header("Content-Type", "application/manifest+json")
+			c.File("./manager/dist/manifest.webmanifest")
+			return
+		case strings.HasPrefix(rest, "icons/") && !strings.Contains(rest, ".."):
+			c.File("./manager/dist/" + rest)
+			return
+		}
+		c.Header("Cache-Control", "no-cache")
+		c.File("./manager/dist/index.html")
 	}
 }
 
@@ -65,8 +96,10 @@ type Routes struct {
 	pollHandler             *poll_handler.PollHandler
 	serverHandler           server_handler.ServerHandler
 	typebotHandler          typebot_handler.TypebotHandler
+	chatwootHandler         chatwoot_handler.ChatwootHandler
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
+	outbox                  *outbox.Handler
 	cloudHandler            *cloud_handler.Handler
 }
 
@@ -74,6 +107,12 @@ type Routes struct {
 // status route. It is called before AssignRoutes; nil keeps the old behaviour.
 func (r *Routes) SetIdempotency(h *idempotency.Handler) {
 	r.idempotency = h
+}
+
+// SetOutbox registers the async-send outbox handler; without it the
+// /send/async/* routes are not registered.
+func (r *Routes) SetOutbox(h *outbox.Handler) {
+	r.outbox = h
 }
 
 // withIdempotency runs the Idempotency-Key middleware in front of a JSON send.
@@ -123,8 +162,8 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	eng.Static("/assets", "./manager/dist/assets")
 
 	// Ajuste nas rotas do manager para suportar client-side routing do React
-	eng.GET("/manager/*any", servePage("manager/dist/index.html"))
-	eng.GET("/manager", servePage("manager/dist/index.html"))
+	eng.GET("/manager/*any", serveManager())
+	eng.GET("/manager", serveManager())
 
 	// Public: the signed link is the credential, because a browser download cannot
 	// send an API key.
@@ -212,42 +251,44 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.PUT("/:instanceId/advanced-settings", r.instanceHandler.UpdateAdvancedSettings)
 			if r.cloudHandler != nil {
 				// Plan-compatible aliases; the token identifies the instance.
-				routes.GET("/cloud/credentials", r.cloudHandler.GetCredentials)
-				routes.PUT("/cloud/credentials", r.cloudHandler.SetCredentials)
-				routes.POST("/cloud/verify", r.cloudHandler.Verify)
-				routes.POST("/cloud/register", r.cloudHandler.Register)
-				routes.POST("/cloud/deregister", r.cloudHandler.Deregister)
-				routes.POST("/cloud/embedded/start", r.cloudHandler.StartEmbeddedSignup)
-				routes.GET("/cloud/embedded/assets", r.cloudHandler.EmbeddedAssets)
-				routes.POST("/cloud/embedded/select", r.cloudHandler.SelectEmbeddedAsset)
-				routes.POST("/cloud/read", r.cloudHandler.MarkRead)
-				routes.GET("/cloud/diagnostics", r.cloudHandler.Diagnostics)
-				routes.GET("/cloud/contacts/:contactId", r.cloudHandler.GetContact)
-				routes.POST("/cloud/contacts/:contactId/reconcile", r.cloudHandler.ReconcileContact)
-				routes.GET("/cloud/identity-events", r.cloudHandler.ListIdentityEvents)
-				routes.GET("/cloud/account-events", r.cloudHandler.ListAccountEvents)
-				routes.GET("/cloud/account-events/:id", r.cloudHandler.GetAccountEvent)
-				routes.GET("/cloud/business/phone-numbers", r.cloudHandler.ListBusinessPhoneNumbers)
-				routes.GET("/cloud/business/phone-numbers/:id", r.cloudHandler.GetBusinessPhone)
-				routes.POST("/cloud/business/phone-numbers/:id/register", r.cloudHandler.RegisterBusinessPhone)
-				routes.POST("/cloud/business/phone-numbers/:id/deregister", r.cloudHandler.DeregisterBusinessPhone)
-				routes.POST("/cloud/business/phone-numbers/:id/request-code", r.cloudHandler.RequestBusinessCode)
-				routes.POST("/cloud/business/phone-numbers/:id/verify-code", r.cloudHandler.VerifyBusinessCode)
-				routes.GET("/cloud/business/waba", r.cloudHandler.GetBusinessWABA)
-				routes.GET("/cloud/business/wabas", r.cloudHandler.ListBusinessWABAs)
-				routes.GET("/cloud/business/analytics", r.cloudHandler.GetBusinessAnalytics)
-				routes.GET("/cloud/business/catalogs", r.cloudHandler.ListBusinessCatalogs)
-				routes.POST("/cloud/business/catalogs", r.cloudHandler.CreateBusinessCatalog)
-				routes.GET("/cloud/business/catalogs/:id/products", r.cloudHandler.ListBusinessProducts)
-				routes.POST("/cloud/business/catalogs/:id/products", r.cloudHandler.CreateBusinessProduct)
+				routes.GET("/cloud/credentials", cloudOnly(), r.cloudHandler.GetCredentials)
+				routes.PUT("/cloud/credentials", cloudOnly(), r.cloudHandler.SetCredentials)
+				routes.POST("/cloud/verify", cloudOnly(), r.cloudHandler.Verify)
+				routes.POST("/cloud/register", cloudOnly(), r.cloudHandler.Register)
+				routes.POST("/cloud/deregister", cloudOnly(), r.cloudHandler.Deregister)
+				routes.POST("/cloud/embedded/start", cloudOnly(), r.cloudHandler.StartEmbeddedSignup)
+				routes.GET("/cloud/embedded/assets", cloudOnly(), r.cloudHandler.EmbeddedAssets)
+				routes.POST("/cloud/embedded/select", cloudOnly(), r.cloudHandler.SelectEmbeddedAsset)
+				routes.POST("/cloud/read", cloudOnly(), r.cloudHandler.MarkRead)
+				routes.GET("/cloud/diagnostics", cloudOnly(), r.cloudHandler.Diagnostics)
+				routes.GET("/cloud/contacts/:contactId", cloudOnly(), r.cloudHandler.GetContact)
+				routes.POST("/cloud/contacts/:contactId/reconcile", cloudOnly(), r.cloudHandler.ReconcileContact)
+				routes.GET("/cloud/identity-events", cloudOnly(), r.cloudHandler.ListIdentityEvents)
+				routes.GET("/cloud/account-events", cloudOnly(), r.cloudHandler.ListAccountEvents)
+				routes.GET("/cloud/account-events/:id", cloudOnly(), r.cloudHandler.GetAccountEvent)
+				routes.GET("/cloud/business/phone-numbers", cloudOnly(), r.cloudHandler.ListBusinessPhoneNumbers)
+				routes.GET("/cloud/business/phone-numbers/:id", cloudOnly(), r.cloudHandler.GetBusinessPhone)
+				routes.POST("/cloud/business/phone-numbers/:id/register", cloudOnly(), r.cloudHandler.RegisterBusinessPhone)
+				routes.POST("/cloud/business/phone-numbers/:id/deregister", cloudOnly(), r.cloudHandler.DeregisterBusinessPhone)
+				routes.POST("/cloud/business/phone-numbers/:id/request-code", cloudOnly(), r.cloudHandler.RequestBusinessCode)
+				routes.POST("/cloud/business/phone-numbers/:id/verify-code", cloudOnly(), r.cloudHandler.VerifyBusinessCode)
+				routes.GET("/cloud/business/waba", cloudOnly(), r.cloudHandler.GetBusinessWABA)
+				routes.GET("/cloud/business/wabas", cloudOnly(), r.cloudHandler.ListBusinessWABAs)
+				routes.GET("/cloud/business/analytics", cloudOnly(), r.cloudHandler.GetBusinessAnalytics)
+				routes.GET("/cloud/business/catalogs", cloudOnly(), r.cloudHandler.ListBusinessCatalogs)
+				routes.POST("/cloud/business/catalogs", cloudOnly(), r.cloudHandler.CreateBusinessCatalog)
+				routes.GET("/cloud/business/catalogs/:id/products", cloudOnly(), r.cloudHandler.ListBusinessProducts)
+				routes.POST("/cloud/business/catalogs/:id/products", cloudOnly(), r.cloudHandler.CreateBusinessProduct)
 
-				routes.GET("/cloud/templates", r.cloudHandler.ListTemplates)
-				routes.GET("/cloud/templates/:name/:language", r.cloudHandler.GetTemplate)
-				routes.POST("/cloud/templates/sync", r.cloudHandler.SyncTemplates)
-				routes.POST("/cloud/templates", r.cloudHandler.CreateTemplate)
-				routes.PUT("/cloud/templates/:name/:language", r.cloudHandler.UpdateTemplate)
-				routes.DELETE("/cloud/templates/:name/:language", r.cloudHandler.DeleteTemplate)
-				r.cloudHandler.RegisterFeatureRoutes(routes.Group("/cloud"))
+				routes.GET("/cloud/templates", cloudOnly(), r.cloudHandler.ListTemplates)
+				routes.GET("/cloud/templates/:name/:language", cloudOnly(), r.cloudHandler.GetTemplate)
+				routes.POST("/cloud/templates/sync", cloudOnly(), r.cloudHandler.SyncTemplates)
+				routes.POST("/cloud/templates", cloudOnly(), r.cloudHandler.CreateTemplate)
+				routes.PUT("/cloud/templates/:name/:language", cloudOnly(), r.cloudHandler.UpdateTemplate)
+				routes.DELETE("/cloud/templates/:name/:language", cloudOnly(), r.cloudHandler.DeleteTemplate)
+				cloudFeature := routes.Group("/cloud")
+				cloudFeature.Use(cloudOnly())
+				r.cloudHandler.RegisterFeatureRoutes(cloudFeature)
 			}
 			// Per-instance webhook HMAC signing. The authenticated instance is
 			// implied by the token, so no instance id is in the path.
@@ -274,6 +315,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		cloudRoutes := eng.Group("/cloud")
 		{
 			cloudRoutes.Use(r.authMiddleware.Auth)
+			cloudRoutes.Use(cloudOnly())
 			cloudRoutes.GET("/credentials", r.cloudHandler.GetCredentials)
 			cloudRoutes.PUT("/credentials", r.cloudHandler.SetCredentials)
 			cloudRoutes.POST("/verify", r.cloudHandler.Verify)
@@ -319,6 +361,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		templates := eng.Group("/template")
 		{
 			templates.Use(r.authMiddleware.Auth)
+			templates.Use(cloudOnly())
 			templates.GET("", r.cloudHandler.ListTemplates)
 			templates.POST("", r.cloudHandler.CreateTemplate)
 			templates.POST("/sync", r.cloudHandler.SyncTemplates)
@@ -368,6 +411,12 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/address", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAddress)...)
 			routes.POST("/status/text", r.withIdempotency(r.sendHandler.SendStatusText)...)
 			routes.POST("/status/media", r.withIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
+			if r.outbox != nil {
+				routes.POST("/async/text", r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateText)
+				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)
+				routes.GET("/async/:jobId", r.outbox.GetJob)
+			}
+			routes.POST("/transcribe", r.sendHandler.TranscribeAudio)
 		}
 	}
 	routes = eng.Group("/user")
@@ -467,6 +516,11 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		routes.Use(whatsAppWebOnly())
 		{
 			routes.POST("/reject", r.jidValidationMiddleware.ValidateNumberField(), r.callHandler.RejectCall)
+			routes.POST("/start", r.callHandler.StartCall)
+			routes.POST("/accept", r.callHandler.AcceptCall)
+			routes.POST("/end", r.callHandler.EndCall)
+			routes.GET("/active", r.callHandler.ActiveCalls)
+			routes.GET("/media/:callId", r.callHandler.MediaBridge)
 		}
 	}
 	routes = eng.Group("/community")
@@ -509,6 +563,10 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/info", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.GetNewsletter)
 			routes.POST("/link", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.GetNewsletterInvite)
 			routes.POST("/subscribe", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.SubscribeNewsletter)
+			routes.POST("/follow", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.FollowNewsletter)
+			routes.POST("/leave", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.LeaveNewsletter)
+			routes.POST("/mute", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.MuteNewsletter)
+			routes.POST("/unmute", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.UnmuteNewsletter)
 			routes.POST("/messages", r.jidValidationMiddleware.ValidateJIDFields("newsletterId"), r.newsletterHandler.GetNewsletterMessages)
 		}
 	}
@@ -540,6 +598,22 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 
 			routes.PUT("/:id", r.typebotHandler.UpdateBot)
 			routes.DELETE("/:id", r.typebotHandler.DeleteBot)
+		}
+	}
+
+	// Chatwoot. Config/sessions by instance token; the webhook receiver is
+	// unauthenticated (HMAC secret verified in the handler).
+	routes = eng.Group("/chatwoot")
+	{
+		routes.POST("/webhook/:instanceId", r.chatwootHandler.HandleWebhook)
+		routes.Use(r.authMiddleware.Auth)
+		{
+			routes.POST("", r.chatwootHandler.CreateConfig)
+			routes.GET("", r.chatwootHandler.GetConfig)
+			routes.GET("/sessions", r.chatwootHandler.ListSessions)
+			routes.DELETE("/sessions/:id", r.chatwootHandler.DeleteSession)
+			routes.PUT("/:id", r.chatwootHandler.UpdateConfig)
+			routes.DELETE("/:id", r.chatwootHandler.DeleteConfig)
 		}
 	}
 
@@ -585,6 +659,7 @@ func NewRouter(
 	serverHandler server_handler.ServerHandler,
 	typebotHandler typebot_handler.TypebotHandler,
 	cloudHandler *cloud_handler.Handler,
+	chatwootHandler chatwoot_handler.ChatwootHandler,
 ) *Routes {
 	return &Routes{
 		config:                  config,
@@ -603,6 +678,7 @@ func NewRouter(
 		pollHandler:             pollHandler,
 		serverHandler:           serverHandler,
 		typebotHandler:          typebotHandler,
+		chatwootHandler:         chatwootHandler,
 		cloudHandler:            cloudHandler,
 		sendGuard:               httpguard.NewSendGuard(config.SendRateLimitPerMinute, config.SendMaxConcurrent),
 	}

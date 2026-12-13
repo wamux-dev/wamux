@@ -1,15 +1,16 @@
 package typebot_handler
 
 import (
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	typebot_model "github.com/felipeestevanatto/wamux/pkg/typebot/model"
-	typebot_repository "github.com/felipeestevanatto/wamux/pkg/typebot/repository"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
+	typebot_repository "github.com/wamux-dev/wamux/pkg/typebot/repository"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -43,12 +44,7 @@ func NewTypebotHandler(
 }
 
 func instanceFromContext(ctx *gin.Context) (*instance_model.Instance, bool) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return instance, true
+	return auth_middleware.Instance(ctx)
 }
 
 // CreateBot godoc
@@ -57,7 +53,7 @@ func instanceFromContext(ctx *gin.Context) (*instance_model.Instance, bool) {
 // @Accept json
 // @Produce json
 // @Param data body typebot_model.TypebotRequest true "Typebot configuration"
-// @Success 201 {object} typebot_model.Typebot
+// @Success 201 {object} typebot_model.Typebot "Created"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /typebot [post]

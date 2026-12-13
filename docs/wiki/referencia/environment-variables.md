@@ -68,6 +68,15 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 |----------|--------|---------|-----------|
 | `DEBUG_ENABLED` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível de log do protocolo (whatsmeow) e do log do processo |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível mínimo dos logs por instância (arquivos e visualizador do painel). `WARN` deixa de escrever as linhas informativas de cada evento e reduz em cerca de 25% a CPU de cada mensagem |
+| `WAMUX_MEDIA_CONCURRENCY` | `4` | Inteiro positivo | Operações pesadas de mídia simultâneas (downloads, uploads, conversões ffmpeg) |
+| `WAMUX_MEDIA_TMPDIR` | _(temp do SO)_ | Caminho | Diretório dos arquivos temporários de mídia (sondagem, miniaturas, conversão de GIF) |
+| `WAMUX_SEND_DELAY_MS` | `0` | Inteiro não-negativo (ms) | Atraso base entre envios quando a instância não define `sendDelayMs` (máx. 60s) |
+| `WAMUX_SEND_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Jitter uniforme somado ao atraso entre envios quando a instância não define `sendJitterMs` |
+| `WAMUX_OUTBOX_WORKERS` | `2` | Inteiro positivo | Workers do outbox de envios assíncronos (`/send/async/*`) |
+| `WAMUX_OUTBOX_POLL_MS` | `1000` | Inteiro positivo (ms) | Intervalo de polling dos workers do outbox |
+| `OPENAI_API_KEY` | _(vazio)_ | Segredo | Chave para o endpoint `POST /send/transcribe`; vazio desabilita (503) |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | URL | Base da API OpenAI-compatível de transcrição |
+| `OPENAI_TRANSCRIBE_MODEL` | `whisper-1` | Modelo | Modelo de transcrição (whisper-1, gpt-4o-mini-transcribe, …) |
 | `LOG_TYPE` | `console` | `console`, `file` | Destino de saída |
 | `LOG_DIRECTORY` | `/app/logs` | - | Diretório de arquivos de log |
 | `LOG_MAX_SIZE` | `100` | - | Tamanho máximo por arquivo (MB) |
@@ -112,6 +121,14 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | Variável | Descrição |
 |----------|-----------|
 | `AMQP_URL` | URL de conexão RabbitMQ |
+| `KAFKA_BROKERS` | _(vazio)_ | Lista separada por vírgulas | Brokers Kafka para o transporte de eventos por instância (`kafkaEnable`); vazio desabilita |
+| `KAFKA_SASL_MECHANISM` | _(vazio)_ | `PLAIN`, `SCRAM-SHA-256` ou `SCRAM-SHA-512` | Autenticação SASL para clusters Kafka gerenciados |
+| `KAFKA_SASL_USERNAME` / `KAFKA_SASL_PASSWORD` | _(vazio)_ | — | Credenciais SASL (obrigatórias com o mecanismo) |
+| `KAFKA_TLS_ENABLED` | `false` | bool | TLS nas conexões com os brokers |
+| `KAFKA_TLS_INSECURE_SKIP_VERIFY` | `false` | bool | Pular a verificação de CA dos brokers (apenas brokers autoassinados) |
+| `WAMUX_SQS_QUEUE_URL` | _(vazio)_ | URL SQS | Fila SQS do transporte de eventos por instância (`sqsEnable`); vazio desabilita |
+| `WAMUX_SQS_REGION` / `AWS_REGION` | _(vazio)_ | região AWS | Região da fila (fallback: host da URL) |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | _(vazio)_ | — | Credenciais AWS para assinar as chamadas SQS |
 | `AMQP_GLOBAL_ENABLED` | Habilitar filas globais |
 | `AMQP_GLOBAL_EVENTS` | Eventos a publicar (separados por vírgula) |
 | `AMQP_SPECIFIC_EVENTS` | Eventos específicos por instância |

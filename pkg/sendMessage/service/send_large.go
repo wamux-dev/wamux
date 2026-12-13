@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/gabriel-vasile/mimetype"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // MaxInMemoryMediaBytes is the largest file sent from memory, which is what thumbnails
@@ -62,7 +62,7 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 	switch data.Type {
 	case "document":
 		if isNewsletter {
-			return nil, errors.New("documentos não são suportados em canais do WhatsApp. Use imagem, vídeo ou áudio")
+			return nil, errors.New("documents are not supported on WhatsApp channels; use image, video or audio")
 		}
 		uploadType = whatsmeow.MediaDocument
 	case "video":
@@ -108,6 +108,15 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 		if data.ViewOnce {
 			video.ViewOnce = proto.Bool(true)
 		}
+		if data.GifAttribution != "" {
+			attribution, err := parseGifAttribution(data.GifAttribution)
+			if err != nil {
+				return nil, err
+			}
+			if attribution != waE2E.VideoMessage_NONE {
+				video.GifAttribution = attribution.Enum()
+			}
+		}
 		media, mediaType = &waE2E.Message{VideoMessage: video}, "VideoMessage"
 	} else {
 		document := &waE2E.DocumentMessage{
@@ -143,7 +152,13 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 
 // readOrSpool reads a body into memory, or, past the in-memory limit, into a temporary
 // file the caller must close and remove. Exactly one of the results is set.
-func readOrSpool(body io.Reader, maxBytes int64) ([]byte, *os.File, error) {
+// contentLength is the declared size when known (0 = unknown): when it
+// already exceeds the in-memory limit the body streams straight to disk
+// without first materializing a MaxInMemoryMediaBytes head in RAM.
+func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *os.File, error) {
+	if contentLength > MaxInMemoryMediaBytes {
+		return spoolToFile(body, maxBytes)
+	}
 	head, err := io.ReadAll(io.LimitReader(body, MaxInMemoryMediaBytes+1))
 	if err != nil {
 		return nil, nil, err
@@ -151,12 +166,16 @@ func readOrSpool(body io.Reader, maxBytes int64) ([]byte, *os.File, error) {
 	if int64(len(head)) <= MaxInMemoryMediaBytes {
 		return head, nil, nil
 	}
+	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes)
+}
 
+// spoolToFile streams r into a temp file, enforcing maxBytes.
+func spoolToFile(r io.Reader, maxBytes int64) ([]byte, *os.File, error) {
 	file, err := localmedia.CreateTemp()
 	if err != nil {
 		return nil, nil, err
 	}
-	written, err := io.Copy(file, io.LimitReader(io.MultiReader(bytes.NewReader(head), body), maxBytes+1))
+	written, err := io.Copy(file, io.LimitReader(r, maxBytes+1))
 	if err == nil && written > maxBytes {
 		err = ErrMediaTooLarge
 	}

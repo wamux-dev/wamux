@@ -86,6 +86,51 @@
   --sidebar-ring: oklch(0.439 0 0);
 }
 
+/*
+ * Accent presets: swap the primary hue. Green is the :root default above;
+ * the others override --primary (and the sidebar primary) per color scheme.
+ * NOTE: there is currently NO rule for [data-accent="green"] — the base
+ * :root/.dark values ARE green.
+ */
+:root[data-accent="blue"] {
+  --primary: oklch(0.55 0.17 255);
+  --sidebar-primary: oklch(0.55 0.17 255);
+}
+.dark[data-accent="blue"] {
+  --primary: oklch(0.78 0.13 255);
+  --sidebar-primary: oklch(0.70 0.15 255);
+}
+:root[data-accent="violet"] {
+  --primary: oklch(0.55 0.22 295);
+  --sidebar-primary: oklch(0.55 0.22 295);
+}
+.dark[data-accent="violet"] {
+  --primary: oklch(0.78 0.16 295);
+  --sidebar-primary: oklch(0.70 0.18 295);
+}
+:root[data-accent="amber"] {
+  --primary: oklch(0.68 0.16 75);
+  --primary-foreground: oklch(0.25 0.06 75);
+  --sidebar-primary: oklch(0.55 0.15 75);
+}
+.dark[data-accent="amber"] {
+  --primary: oklch(0.82 0.15 80);
+  --sidebar-primary: oklch(0.78 0.14 80);
+}
+
+/*
+ * Density: compact tightens the elements opted in with .density-pad
+ * (message bubbles, settings cards) and reduces bubble spacing.
+ */
+[data-density="compact"] .density-pad {
+  padding: 0.375rem 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+[data-density="compact"] .density-gap {
+  margin-bottom: 0.5rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -136,7 +181,7 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+    font-family: "Inter Variable", Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   }
   #root {
     height: 100%;

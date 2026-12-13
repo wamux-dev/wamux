@@ -3,8 +3,8 @@ package instance_service
 import (
 	"testing"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/tokencrypt"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/tokencrypt"
 )
 
 // Reads hydrate Token from TokenEnc, so the plaintext field alone looks like a

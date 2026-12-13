@@ -218,7 +218,6 @@ export default function Instances() {
             : prev
         );
       } catch (error) {
-        console.error('Erro ao conectar instância:', error);
 
         if (!isCurrent()) return;
 
@@ -277,7 +276,6 @@ export default function Instances() {
       );
       closeDisconnectModal();
     } catch (error) {
-      console.error('Erro ao desconectar instância:', error);
       toast.error(
         error instanceof Error
           ? error.message
@@ -444,7 +442,6 @@ export default function Instances() {
       toast.success(t('instances.removed', { name: instanceName }));
       closeDeleteModal();
     } catch (e: unknown) {
-      console.error('Erro ao remover instância:', e);
       toast.error(
         (e as Error)?.message || t('instances.removeError')
       );

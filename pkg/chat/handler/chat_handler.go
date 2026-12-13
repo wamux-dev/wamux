@@ -2,12 +2,12 @@ package chat_handler
 
 import (
 	"errors"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	chat_service "github.com/felipeestevanatto/wamux/pkg/chat/service"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	chat_service "github.com/wamux-dev/wamux/pkg/chat/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -43,11 +43,8 @@ type chatHandler struct {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/pin [post]
 func (c *chatHandler) ChatPin(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -93,11 +90,8 @@ func (c *chatHandler) ChatPin(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/unpin [post]
 func (c *chatHandler) ChatUnpin(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -143,11 +137,8 @@ func (c *chatHandler) ChatUnpin(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/markunread [post]
 func (c *chatHandler) ChatMarkUnread(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -183,11 +174,8 @@ func (c *chatHandler) ChatMarkUnread(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/archive [post]
 func (c *chatHandler) ChatArchive(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -228,11 +216,8 @@ func (c *chatHandler) ChatArchive(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/unarchive [post]
 func (c *chatHandler) ChatUnarchive(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -273,11 +258,8 @@ func (c *chatHandler) ChatUnarchive(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/mute [post]
 func (c *chatHandler) ChatMute(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -318,11 +300,8 @@ func (c *chatHandler) ChatMute(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/unmute [post]
 func (c *chatHandler) ChatUnmute(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -366,11 +345,8 @@ func (c *chatHandler) ChatUnmute(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/ephemeral [post]
 func (c *chatHandler) SetEphemeralExpiration(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -406,11 +382,8 @@ func (c *chatHandler) SetEphemeralExpiration(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/history-sync [post]
 func (c *chatHandler) HistorySyncRequest(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -454,10 +427,8 @@ func (c *chatHandler) HistorySyncRequest(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/lidMapping [post]
 func (c *chatHandler) LidMapping(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	data := &chat_service.LidMappingStruct{}

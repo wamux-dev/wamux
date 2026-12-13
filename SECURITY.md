@@ -24,6 +24,7 @@ Only the latest release receives security fixes.
 ## Scope
 
 WaMux is an unofficial, self-hosted WhatsApp client built on
-[whatsmeow](https://github.com/tulir/whatsmeow). Reports about WhatsApp or Meta
+[hypermeow](https://github.com/polymorfa/hypermeow) (a fork of
+[whatsmeow](https://github.com/tulir/whatsmeow)). Reports about WhatsApp or Meta
 themselves, or about using the software in violation of WhatsApp's terms, are
 out of scope.

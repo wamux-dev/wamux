@@ -170,13 +170,17 @@ type MediaMessage struct {
 	Recipient     string
 	RecipientType string
 	Kind          string
-	URL           string
-	Data          []byte
-	Filename      string
-	MIME          string
-	Caption       string
-	ReplyTo       string
-	OperationID   string
+	// MediaID, when set, is an already-uploaded Meta media id sent as-is
+	// (Cloud channel only); URL/Data are then ignored. Empty means the
+	// bytes are downloaded/uploaded by the channel as before.
+	MediaID     string
+	URL         string
+	Data        []byte
+	Filename    string
+	MIME        string
+	Caption     string
+	ReplyTo     string
+	OperationID string
 }
 
 // TemplateMessage is a transport-neutral template send.

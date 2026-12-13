@@ -11,63 +11,80 @@ import {
 } from 'react';
 import {
   focusManager,
-  type InfiniteData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  AlertCircle,
   Archive,
   ArrowDown,
   ArrowLeft,
   BellOff,
-  Check,
-  CheckCheck,
   FlaskConical,
   History,
-  Info,
+  Images,
   Loader2,
-  Maximize2,
+  Smile,
   MessageSquare,
   MessageSquarePlus,
+  Mic,
   Paperclip,
+  Pause,
   Pin,
+  Play,
   RefreshCw,
   Search,
   SendHorizontal,
-  Users,
+  Trash2,
   Wifi,
   WifiOff,
   X,
-  Forward,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
-import { Button, Input, Skeleton } from '@/components/ui';
+import { Button, ConfirmDialog, Input, Skeleton } from '@/components/ui';
 import NewChatDialog from '@/components/messages/NewChatDialog';
 import MediaViewer from '@/components/messages/MediaViewer';
+import Bubble from '@/components/messages/Bubble';
+import VoiceWaveform from '@/components/messages/VoiceWaveform';
+import ChatAvatar from '@/components/messages/ChatAvatar';
+import FeatureNotice from '@/components/messages/FeatureNotice';
 import TestMessageModal from '@/components/instances/TestMessageModal';
 import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
-import FileCard from '@/components/messages/FileCard';
 import ThreadSearch from '@/components/messages/ThreadSearch';
+import MediaGallery from '@/components/messages/MediaGallery';
+import EmojiPicker from '@/components/messages/EmojiPicker';
+import { loadDraft, saveDraft } from '@/utils/drafts';
 import useInstanceEvents from '@/hooks/useInstanceEvents';
-import { useInView } from '@/hooks/useInView';
-import { useMediaSrc } from '@/hooks/useMediaSrc';
+import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
+import { usePolling } from '@/hooks/usePolling';
 import { PANE_MAX, PANE_MIN, useResizablePane } from '@/hooks/useResizablePane';
 import * as messagesApi from '@/services/api/messages';
 import type { HistoryCursor, HistoryPageArray } from '@/services/api/messages';
 import { fetchServerStats } from '@/services/api/server';
+import { toFeedEvent } from '@/utils/instanceEvents';
 import type { ChatSummary, HistoryMessage } from '@/types/messages';
 import { cn } from '@/utils/cn';
 import { applyEdits } from '@/utils/messageEdits';
 import { unreadLabel, unreadMessages } from '@/utils/unread';
 import { chatHeading, chatKind, jidUser, type ChatKind } from '@/utils/chatTitle';
-import { captionOf, humanSize, showsInline } from '@/utils/fileInfo';
+import { humanSize, showsInline } from '@/utils/fileInfo';
 import { mergeNewestPage } from '@/utils/threadMerge';
+import {
+  addOptimisticMessage,
+  aggregateReactions,
+  fileKind,
+  formatDay,
+  formatShort,
+  nowDbTimestamp,
+  optimisticReactionMessage,
+  removeMessage,
+  upsertChatSummary,
+} from '@/utils/chatThread';
+import type { ThreadData } from '@/utils/chatThread';
 import '@/i18n/namespaces/messages';
 
 const PAGE_SIZE = 50;
@@ -75,7 +92,6 @@ const PAGE_SIZE = 50;
 const RECOVER_RELOAD_DELAYS_MS = [4000, 12000, 30000];
 
 type TabId = 'all' | ChatKind;
-type ThreadData = InfiniteData<HistoryMessage[], string | undefined>;
 
 interface SendVars {
   instanceId: string;
@@ -83,6 +99,7 @@ interface SendVars {
   chat: string;
   text: string;
   file: File | null;
+  quoted?: messagesApi.QuotedPayload;
 }
 
 interface SendContext {
@@ -115,482 +132,6 @@ const messageKeys = {
 };
 
 // Larger files stream through the server, which only works for these two kinds.
-const MAX_IN_MEMORY_BYTES = 64 * 1024 * 1024;
-
-function fileKind(file: File): 'image' | 'video' | 'audio' | 'document' {
-  if (file.size > MAX_IN_MEMORY_BYTES) {
-    return file.type === 'video/mp4' ? 'video' : 'document';
-  }
-  if (file.type.startsWith('image/')) return 'image';
-  if (file.type.startsWith('video/')) return 'video';
-  if (file.type.startsWith('audio/')) return 'audio';
-  return 'document';
-}
-
-function parseTs(ts: string): Date | null {
-  if (!ts) return null;
-  const d = new Date(ts.includes('T') ? ts : ts.replace(' ', 'T'));
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function formatShort(ts: string, locale: string): string {
-  const d = parseTs(ts);
-  return d ? d.toLocaleString(locale, { day: '2-digit', month: '2-digit' }) : '';
-}
-
-function formatTime(ts: string, locale: string): string {
-  const d = parseTs(ts);
-  return d
-    ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    : '';
-}
-
-function formatDay(ts: string, locale: string): string {
-  const d = parseTs(ts);
-  return d
-    ? d.toLocaleDateString(locale, {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
-    : '';
-}
-
-function nowDbTimestamp(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
-    d.getHours()
-  )}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
-
-function addOptimisticMessage(
-  data: ThreadData | undefined,
-  message: HistoryMessage
-): ThreadData | undefined {
-  if (!data || data.pages.length === 0) return data;
-  return {
-    ...data,
-    pages: [[message, ...data.pages[0]], ...data.pages.slice(1)],
-  };
-}
-
-function removeMessage(
-  data: ThreadData | undefined,
-  messageId: string
-): ThreadData | undefined {
-  if (!data) return data;
-  return {
-    ...data,
-    pages: data.pages.map((page) =>
-      page.filter((m) => m.message_id !== messageId)
-    ),
-  };
-}
-
-function upsertChatSummary(
-  chats: ChatSummary[] | undefined,
-  chatJid: string,
-  patch: Partial<ChatSummary>
-): ChatSummary[] | undefined {
-  if (!chats) return chats;
-  const index = chats.findIndex((c) => c.chat_jid === chatJid);
-  if (index >= 0) {
-    return chats.map((c, i) => (i === index ? { ...c, ...patch } : c));
-  }
-  const base: ChatSummary = {
-    chat_jid: chatJid,
-    last_message_id: '',
-    last_timestamp: '',
-    last_message_type: '',
-    last_text_content: '',
-    last_status: '',
-    last_media_url: '',
-    last_sender_jid: '',
-    last_from_me: false,
-    message_count: 0,
-  };
-  return [{ ...base, ...patch }, ...chats];
-}
-
-// A small, theme-safe palette for group sender names, picked deterministically
-// from the name so the same person keeps the same colour across renders.
-const SENDER_COLORS = [
-  'text-rose-500',
-  'text-emerald-500',
-  'text-sky-500',
-  'text-amber-500',
-  'text-violet-500',
-  'text-teal-500',
-  'text-pink-500',
-  'text-indigo-500',
-];
-
-function senderColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return SENDER_COLORS[h % SENDER_COLORS.length];
-}
-
-function StatusTick({ status }: { status: string }) {
-  if (status === 'Played')
-    return <CheckCheck className="h-3.5 w-3.5 text-emerald-400" />;
-  if (status === 'Read')
-    return <CheckCheck className="h-3.5 w-3.5 text-sky-400" />;
-  if (status === 'Delivered')
-    return <CheckCheck className="h-3.5 w-3.5 opacity-70" />;
-  return <Check className="h-3.5 w-3.5 opacity-70" />;
-}
-
-// Profile-picture URLs are cached. The empty string is a cached "no picture",
-// so a contact without one is not re-requested every render.
-const avatarCache = new Map<string, string>();
-
-function useChatAvatar(
-  instanceToken: string,
-  jid: string,
-  enabled: boolean
-): string {
-  const user = jidUser(jid);
-  const key = `${instanceToken}|${user}`;
-  // Resolve the cached value during render so a known avatar paints on the
-  // first pass, without an effect-driven extra render.
-  const [src, setSrc] = useState(() => avatarCache.get(key) ?? '');
-  const [lastKey, setLastKey] = useState(key);
-  if (key !== lastKey) {
-    setLastKey(key);
-    setSrc(avatarCache.get(key) ?? '');
-  }
-
-  useEffect(() => {
-    if (!enabled || !instanceToken || !user || user === '—') return;
-    if (avatarCache.has(key)) return;
-    let active = true;
-    messagesApi
-      .getAvatar(instanceToken, user)
-      .then((url) => {
-        avatarCache.set(key, url);
-        if (active) setSrc(url);
-      })
-      .catch(() => {
-        avatarCache.set(key, '');
-      });
-    return () => {
-      active = false;
-    };
-  }, [key, instanceToken, user, enabled]);
-
-  return src;
-}
-
-/**
- * A WhatsApp-like round avatar: the profile picture when there is one, the
- * group/initial glyph otherwise. Groups and channels always show the glyph
- * (their picture is not resolvable through the user-avatar endpoint).
- */
-function ChatAvatar({
-  jid,
-  token,
-  label,
-  size = 40,
-}: {
-  jid: string;
-  token: string;
-  label?: string;
-  size?: number;
-}) {
-  const kind = chatKind(jid);
-  const isGroupLike = kind !== 'contact';
-  const [ref, inView] = useInView<HTMLSpanElement>();
-  const src = useChatAvatar(token, jid, !isGroupLike && inView);
-  const [failed, setFailed] = useState(false);
-
-  const initial = (label?.trim() || jidUser(jid)).charAt(0).toUpperCase() || '?';
-
-  return (
-    <span
-      ref={ref}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground"
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      {isGroupLike ? (
-        <Users className="h-5 w-5" />
-      ) : src && !failed ? (
-        <img
-          src={src}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <span>{initial}</span>
-      )}
-    </span>
-  );
-}
-
-function MessageText({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s]+)/g);
-  return (
-    <>
-      {parts.map((part, index) =>
-        /^https?:\/\//.test(part) ? (
-          <a
-            key={`${part}-${index}`}
-            href={part}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="break-all underline opacity-90 hover:opacity-100"
-          >
-            {part}
-          </a>
-        ) : (
-          <Fragment key={index}>{part}</Fragment>
-        )
-      )}
-    </>
-  );
-}
-
-function MediaContent({
-  message,
-  token,
-  mediaLocal,
-  mine,
-  onOpenMedia,
-}: {
-  message: HistoryMessage;
-  token: string;
-  mediaLocal: boolean;
-  mine: boolean;
-  onOpenMedia?: (message: HistoryMessage) => void;
-}) {
-  const { t } = useI18n();
-  const inline = showsInline(message);
-  const { src, loading, failed } = useMediaSrc(inline ? message.media_url : '', token);
-
-  if (!inline && (message.media_url || message.file_name)) {
-    return <FileCard message={message} token={token} mine={mine} />;
-  }
-
-  if (!message.media_url) {
-    const label = message.message_type || t('messages.mediaFallback');
-    return (
-      <p className="italic opacity-80">
-        [{label}]
-        {!mediaLocal && (
-          <span
-            className="ml-1 not-italic opacity-70"
-            title="MEDIA_LOCAL_STORE=false"
-          >
-            {t('messages.mediaNotStored')}
-          </span>
-        )}
-      </p>
-    );
-  }
-  if (loading) {
-    return (
-      <div className="mb-1 h-40 w-56 max-w-full animate-pulse rounded-md bg-black/10" />
-    );
-  }
-  if (failed || !src) {
-    return (
-      <p className="mb-1 flex items-center gap-1.5 italic opacity-80">
-        <AlertCircle className="h-4 w-4" />
-        {t('messages.mediaUnavailable')}
-      </p>
-    );
-  }
-
-  const mime = message.media_mimetype || '';
-  if (mime.startsWith('image/')) {
-    return (
-      <button
-        type="button"
-        onClick={() => onOpenMedia?.(message)}
-        className="mb-1 block max-w-full overflow-hidden rounded-md"
-        title={t('messages.mediaViewerTitle')}
-      >
-        <img
-          src={src}
-          alt={message.message_type}
-          className="max-h-72 w-auto max-w-full object-cover transition-opacity hover:opacity-90"
-          loading="lazy"
-        />
-      </button>
-    );
-  }
-  if (mime.startsWith('video/')) {
-    return (
-      <div className="relative mb-1">
-        <video src={src} controls className="max-h-72 max-w-full rounded-md" />
-        <button
-          type="button"
-          onClick={() => onOpenMedia?.(message)}
-          className="absolute right-2 top-2 rounded-full bg-background/80 p-1.5 text-foreground shadow-sm"
-          title={t('messages.mediaViewerTitle')}
-          aria-label={t('messages.mediaViewerTitle')}
-        >
-          <Maximize2 className="h-4 w-4" />
-        </button>
-      </div>
-    );
-  }
-  if (mime.startsWith('audio/')) {
-    return <audio src={src} controls className="mb-1 w-64 max-w-full" />;
-  }
-  return null;
-}
-
-function Bubble({
-  message,
-  token,
-  mediaLocal,
-  senderName,
-  showSender,
-  quotedMessage,
-  highlighted = false,
-  onOpenMedia,
-}: {
-  message: HistoryMessage;
-  token: string;
-  mediaLocal: boolean;
-  senderName?: string;
-  showSender: boolean;
-  quotedMessage?: HistoryMessage;
-  highlighted?: boolean;
-  onOpenMedia?: (message: HistoryMessage) => void;
-}) {
-  const { t, locale } = useI18n();
-  const mine = message.is_from_me;
-  const isMedia =
-    !!message.media_url ||
-    ['image', 'video', 'audio', 'document', 'sticker'].includes(
-      message.message_type
-    );
-  // Prefer the resolved name; fall back to the sender number, then a generic
-  // label so a group message always shows who wrote it.
-  const label =
-    senderName?.trim() ||
-    jidUser(message.sender_jid) ||
-    t('messages.unknownSender');
-  const caption = captionOf(message);
-  const hasBody = Boolean(caption) || isMedia;
-
-  return (
-    <div
-      data-message-id={message.message_id}
-      className={`mb-1.5 flex last:mb-0 ${mine ? 'justify-end' : 'justify-start'}`}
-    >
-      <div
-        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-xs sm:max-w-[75%] ${
-          mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'
-        } ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
-      >
-        {showSender && !mine && (
-          <p className={`mb-0.5 text-[11px] font-semibold ${senderColor(label)}`}>
-            {label}
-          </p>
-        )}
-
-        {message.is_forwarded && (
-          <p className="mb-0.5 flex items-center gap-1 text-[11px] italic opacity-70">
-            <Forward className="h-3 w-3" />
-            {t('messages.forwarded')}
-          </p>
-        )}
-
-        {message.quoted_message_id && (
-          <div
-            className={`mb-1 rounded border-l-2 px-2 py-1 text-xs ${
-              mine
-                ? 'border-primary-foreground/40 bg-primary-foreground/10'
-                : 'border-primary bg-primary/5'
-            }`}
-          >
-            {quotedMessage ? (
-              <>
-                <p className="truncate font-medium opacity-90">
-                  {quotedMessage.is_from_me
-                    ? t('messages.you')
-                    : jidUser(quotedMessage.sender_jid) ||
-                      t('messages.unknownSender')}
-                </p>
-                <p className="truncate opacity-70">
-                  {quotedMessage.text_content ||
-                    `[${quotedMessage.message_type}]`}
-                </p>
-              </>
-            ) : (
-              <p className="italic opacity-70">
-                {t('messages.quotedUnavailable')}
-              </p>
-            )}
-          </div>
-        )}
-
-        {isMedia && (
-          <MediaContent
-            message={message}
-            token={token}
-            mediaLocal={mediaLocal}
-            mine={mine}
-            onOpenMedia={onOpenMedia}
-          />
-        )}
-        {caption ? (
-          <p className="break-words whitespace-pre-wrap">
-            <MessageText text={caption} />
-          </p>
-        ) : !hasBody ? (
-          <p className="italic opacity-80">
-            {message.message_type === 'deleted'
-              ? t('messages.deleted')
-              : `[${message.message_type || t('messages.unsupportedMessage')}]`}
-          </p>
-        ) : null}
-
-        <span
-          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-            mine ? 'text-primary-foreground/70' : 'text-muted-foreground'
-          }`}
-          title={message.timestamp}
-        >
-          {message.edited && <span>{t('messages.edited')}</span>}
-          {formatTime(message.timestamp, locale)}
-          {mine && <StatusTick status={message.status} />}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function FeatureNotice({
-  summary,
-  howLabel,
-  how,
-}: {
-  summary: string;
-  howLabel: string;
-  how: string;
-}) {
-  return (
-    <div className="flex items-start gap-2 border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <div className="min-w-0">
-        <p>{summary}</p>
-        <details className="mt-1">
-          <summary className="cursor-pointer text-foreground/80">{howLabel}</summary>
-          <p className="mt-1">{how}</p>
-        </details>
-      </div>
-    </div>
-  );
-}
 
 export default function Messages() {
   const { t, locale } = useI18n();
@@ -610,6 +151,8 @@ export default function Messages() {
   // not a field off the instance object, so later memos can depend on it.
   // Fall back to the first connected instance when the link does not name one.
   const requestedId = searchParams.get('instance') || '';
+  const chatParam = searchParams.get('chat') || '';
+  const jumpParam = searchParams.get('jump') || '';
   const requested = instances.find((i) => i.id === requestedId);
   const instanceId = requested?.connected ? requestedId : connected[0]?.id || '';
   const instance = useMemo(
@@ -631,10 +174,69 @@ export default function Messages() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState('');
   const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<HistoryMessage | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<HistoryMessage | null>(null);
+  const draftInputRef = useRef<HTMLInputElement | null>(null);
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [attachPreview, setAttachPreview] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
+  const voice = useVoiceRecorder();
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  // The paused take's preview URL lives exactly as long as its blob.
+  const previewUrl = useMemo(
+    () => (voice.previewBlob ? URL.createObjectURL(voice.previewBlob) : null),
+    [voice.previewBlob]
+  );
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+  // Playback state resets whenever the previewed blob changes (render-phase
+  // reset, like useMediaSrc's key change).
+  const [previewUi, setPreviewUi] = useState<{
+    blob: Blob | null;
+    playing: boolean;
+    progress: number;
+  }>({ blob: null, playing: false, progress: 0 });
+  if (previewUi.blob !== voice.previewBlob) {
+    setPreviewUi({ blob: voice.previewBlob, playing: false, progress: 0 });
+  }
+  const previewPlaying = previewUi.playing;
+  const previewProgress = previewUi.progress;
+
+  const togglePreview = () => {
+    const audio = previewAudioRef.current;
+    if (!audio) return;
+    if (previewPlaying) audio.pause();
+    else void audio.play()?.catch(() => undefined);
+  };
+
+  const seekPreview = (fraction: number) => {
+    const audio = previewAudioRef.current;
+    if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = fraction * audio.duration;
+      setPreviewUi((prev) => ({ ...prev, progress: fraction }));
+    }
+  };
+
+  const resumeVoiceNote = () => {
+    previewAudioRef.current?.pause();
+    voice.resume();
+  };
+
+  const deleteVoiceNote = () => {
+    previewAudioRef.current?.pause();
+    voice.cancel();
+  };
+  // Persist the draft text per chat as it changes (attachments stay
+  // session-only; Files cannot be stored).
+  useEffect(() => {
+    saveDraft(instanceId, selectedChat, draft);
+  }, [draft, instanceId, selectedChat]);
+
   const [mobileThread, setMobileThread] = useState(false);
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -651,6 +253,11 @@ export default function Messages() {
   // reader keeps their place after the badge has cleared.
   const [unreadMark, setUnreadMark] = useState<{ chat: string; readAt: string } | null>(null);
   const justOpenedRef = useRef(false);
+  const appliedChatRef = useRef('');
+  const appliedJumpRef = useRef('');
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [announce, setAnnounce] = useState('');
   const scrollToUnreadRef = useRef(false);
   const [pageVisible, setPageVisible] = useState(!document.hidden);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -662,10 +269,22 @@ export default function Messages() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef('');
 
+  // Per-chat drafts: when the (instance, chat) pair changes, swap the
+  // composer text for that chat's saved draft and drop reply/edit context.
+  // Render-phase adjust, like the palette's query reset.
+  const draftKey = `${instanceId}|${selectedChat}`;
+  const [draftKeyState, setDraftKeyState] = useState(draftKey);
+  if (draftKey !== draftKeyState) {
+    setDraftKeyState(draftKey);
+    setDraft(loadDraft(instanceId, selectedChat));
+    setReplyTo(null);
+    setEditingId(null);
+  }
+
   // setAttachment swaps the pending file, revoking the previous preview URL.
   // The preview is an opaque blob: URL from the browser, and React escapes the
   // src attribute, so it is never parsed as markup.
-  const setAttachment = (file: File | null) => {
+  const setAttachment = useCallback((file: File | null) => {
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = '';
@@ -678,7 +297,17 @@ export default function Messages() {
     }
     setAttachFile(file);
     setAttachPreview(objectUrlRef.current);
-  };
+  }, []);
+
+  // Attachments cannot persist like drafts; drop the pending file when the
+  // conversation changes instead of carrying it into the wrong chat.
+  const attachChatRef = useRef(selectedChat);
+  useEffect(() => {
+    if (attachChatRef.current !== selectedChat) {
+      attachChatRef.current = selectedChat;
+      setAttachment(null);
+    }
+  }, [selectedChat, setAttachment]);
 
   useEffect(
     () => () => {
@@ -735,6 +364,18 @@ export default function Messages() {
   const wsStatus = useInstanceEvents(instance?.id, (event) => {
     if (event.event === 'Message' || event.event === 'SendMessage') {
       refreshThreadAndChats(true);
+      // Screen-reader announcement for messages arriving outside the open
+      // conversation (the thread refresh above is silent to AT users).
+      // selectedChat is read from the closure; useInstanceEvents keeps the
+      // latest callback, so it never goes stale.
+      if (event.event === 'Message') {
+        const info = (event.data as { Info?: { Chat?: unknown } } | undefined)?.Info;
+        const chat = typeof info?.Chat === 'string' ? info.Chat : '';
+        if (chat && chat !== selectedChat) {
+          const feed = toFeedEvent(event, Date.now(), Date.now());
+          setAnnounce(`${chat.split('@')[0]}: ${feed.summary}`);
+        }
+      }
     } else if (event.event === 'Receipt') {
       refreshThreadAndChats(false);
     }
@@ -784,13 +425,13 @@ export default function Messages() {
   });
 
   // Without live events, poll the newest page while the tab is in front.
-  useEffect(() => {
-    if (!selectedChat || !token || !instanceId || liveUpdates) return;
-    const timer = window.setInterval(() => {
+  usePolling(
+    () => {
       if (focusManager.isFocused()) void refreshNewestPage(instanceId, selectedChat, token);
-    }, 10_000);
-    return () => window.clearInterval(timer);
-  }, [selectedChat, token, instanceId, liveUpdates, refreshNewestPage]);
+    },
+    10_000,
+    Boolean(selectedChat && token && instanceId && !liveUpdates)
+  );
 
   const sendersQuery = useQuery<Record<string, string>>({
     queryKey: messageKeys.senders(instanceId, selectedChat),
@@ -830,7 +471,13 @@ export default function Messages() {
     return applyEdits(sorted);
   }, [threadQuery.data]);
 
-  const ordered = useMemo(() => [...messages].reverse(), [messages]);
+  // Reactions render as chips on their target bubble, not as thread rows.
+  const reactionsByTarget = useMemo(() => aggregateReactions(messages), [messages]);
+
+  const ordered = useMemo(
+    () => [...messages].reverse().filter((m) => m.message_type !== 'reaction'),
+    [messages]
+  );
   const hasMore = Boolean(threadQuery.hasNextPage);
   const messagesLoading = threadQuery.isLoading;
   const olderLoading = threadQuery.isFetchingNextPage;
@@ -978,21 +625,24 @@ export default function Messages() {
   }, [setMobileThread, setSearchOpen]);
 
   // A hit can be older than what is loaded, so pages come in until it appears.
-  const jumpToMessage = async (messageId: string) => {
-    const isLoaded = (pages: HistoryMessage[][] | undefined) =>
-      Boolean(pages?.some((page) => page.some((m) => m.message_id === messageId)));
+  const jumpToMessage = useCallback(
+    async (messageId: string) => {
+      const isLoaded = (pages: HistoryMessage[][] | undefined) =>
+        Boolean(pages?.some((page) => page.some((m) => m.message_id === messageId)));
 
-    let pages = threadQuery.data?.pages;
-    let more = threadQuery.hasNextPage;
-    for (let i = 0; i < MAX_JUMP_PAGES && more && !isLoaded(pages); i++) {
-      const next = await threadQuery.fetchNextPage();
-      pages = next.data?.pages;
-      more = next.hasNextPage;
-    }
+      let pages = threadQuery.data?.pages;
+      let more = threadQuery.hasNextPage;
+      for (let i = 0; i < MAX_JUMP_PAGES && more && !isLoaded(pages); i++) {
+        const next = await threadQuery.fetchNextPage();
+        pages = next.data?.pages;
+        more = next.hasNextPage;
+      }
 
-    if (isLoaded(pages)) setJumpTarget(messageId);
-    else toast.info(t('messages.searchTooOld'));
-  };
+      if (isLoaded(pages)) setJumpTarget(messageId);
+      else toast.info(t('messages.searchTooOld'));
+    },
+    [threadQuery, t]
+  );
 
   useEffect(() => {
     if (!jumpTarget) return;
@@ -1004,6 +654,23 @@ export default function Messages() {
     const timer = window.setTimeout(() => setJumpTarget(''), JUMP_HIGHLIGHT_MS);
     return () => window.clearTimeout(timer);
   }, [jumpTarget, ordered.length]);
+
+  // Deep links (palette search, notifications): ?chat= opens the
+  // conversation, ?jump= then scrolls to the hit once it is selected.
+  useEffect(() => {
+    if (!chatParam || !instanceId) return;
+    const key = `${instanceId}|${chatParam}`;
+    if (appliedChatRef.current === key) return;
+    appliedChatRef.current = key;
+    openChat(chatParam);
+  }, [chatParam, instanceId, openChat]);
+
+  useEffect(() => {
+    if (!jumpParam || !chatParam || selectedChat !== chatParam) return;
+    if (appliedJumpRef.current === jumpParam) return;
+    appliedJumpRef.current = jumpParam;
+    void jumpToMessage(jumpParam);
+  }, [jumpParam, chatParam, selectedChat, jumpToMessage]);
 
   const loadOlder = () => {
     if (threadQuery.hasNextPage && !threadQuery.isFetchingNextPage) {
@@ -1022,6 +689,7 @@ export default function Messages() {
             caption: vars.text || undefined,
             filename: vars.file.name,
             file: vars.file,
+            quoted: vars.quoted,
           },
           (percent) => setUploadProgress(percent)
         );
@@ -1029,6 +697,7 @@ export default function Messages() {
       return messagesApi.sendText(vars.token, {
         number: vars.chat,
         text: vars.text,
+        quoted: vars.quoted,
       });
     },
     onMutate: async (vars) => {
@@ -1056,7 +725,7 @@ export default function Messages() {
         text_content: vars.text,
         media_url: '',
         media_mimetype: vars.file?.type ?? '',
-        quoted_message_id: '',
+        quoted_message_id: vars.quoted?.messageId ?? '',
         is_from_me: true,
       };
 
@@ -1122,9 +791,85 @@ export default function Messages() {
     selectedChatRef.current = selectedChat;
   }, [selectedChat]);
 
+  const buildQuoted = (target: HistoryMessage): messagesApi.QuotedPayload => ({
+    messageId: target.message_id,
+    participant:
+      !target.is_from_me && target.chat_jid.endsWith('@g.us') ? target.sender_jid : undefined,
+    message: target.text_content || undefined,
+  });
+
+  const startReply = (target: HistoryMessage) => {
+    setReplyTo(target);
+    setEditingId(null);
+    draftInputRef.current?.focus();
+  };
+
+  const startEdit = (target: HistoryMessage) => {
+    setEditingId(target.message_id);
+    setReplyTo(null);
+    setAttachment(null);
+    setDraft(target.text_content);
+    draftInputRef.current?.focus();
+  };
+
+  // Localized toasts for the stable WhatsApp-rule error codes the API
+  // returns on edit/delete; anything else falls back to the server text.
+  const actionErrorText = (error: unknown): string => {
+    switch ((error as { code?: string })?.code) {
+      case 'WHATSAPP_DELETE_TIME_EXPIRED':
+        return t('messages.deleteExpired');
+      case 'WHATSAPP_DELETE_RESTRICTED':
+        return t('messages.deleteRestricted');
+      case 'WHATSAPP_EDIT_TIME_EXPIRED':
+        return t('messages.editExpired');
+      case 'WHATSAPP_EDIT_RESTRICTED':
+        return t('messages.editRestricted');
+      default:
+        return (error as { message?: string })?.message || t('messages.errorSend');
+    }
+  };
+
+  const confirmDelete = async () => {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (!target || !token) return;
+    try {
+      await messagesApi.deleteMessage(token, {
+        chat: target.chat_jid,
+        messageId: target.message_id,
+      });
+      await refreshNewestPage(instanceId, selectedChat, token);
+    } catch (error) {
+      toast.error(actionErrorText(error));
+    }
+  };
+
   const send = async () => {
     const text = draft.trim();
     if (!token || !selectedChat || sending) return;
+
+    // Editing reuses the composer: no attachment, no quote, straight to
+    // the edit endpoint, then the thread refetches the edited row.
+    if (editingId) {
+      if (!text) return;
+      setSending(true);
+      try {
+        await messagesApi.editMessage(token, {
+          chat: selectedChat,
+          message: text,
+          messageId: editingId,
+        });
+        setEditingId(null);
+        setDraft('');
+        await refreshNewestPage(instanceId, selectedChat, token);
+      } catch (error) {
+        toast.error(actionErrorText(error));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     if (!text && !attachFile) return;
 
     // Refused here because the server cuts the upload off, which reaches the browser
@@ -1136,6 +881,7 @@ export default function Messages() {
 
     const file = attachFile;
     const chatAtSend = selectedChat;
+    const quotedAtSend = replyTo ? buildQuoted(replyTo) : undefined;
     setSending(true);
     setUploadProgress(file ? 0 : null);
     atBottomRef.current = true;
@@ -1148,13 +894,96 @@ export default function Messages() {
         chat: selectedChat,
         text,
         file,
+        quoted: quotedAtSend,
       });
       if (selectedChatRef.current === chatAtSend) {
         setDraft((current) => (current === text ? '' : current));
         setAttachment(null);
+        setReplyTo(null);
       }
     } catch {
       // The mutation shows the error toast and restores the optimistic cache.
+    }
+  };
+
+  const startVoiceNote = async () => {
+    try {
+      await voice.start();
+    } catch {
+      toast.error(t('messages.voiceError'));
+    }
+  };
+
+  const sendVoiceNote = async () => {
+    previewAudioRef.current?.pause();
+    const recording = await voice.stop();
+    if (!recording || !token || !selectedChat || sending) return;
+    const ext = recording.mimeType.includes('ogg')
+      ? 'ogg'
+      : recording.mimeType.includes('mp4')
+        ? 'm4a'
+        : 'webm';
+    const file = new File([recording.blob], `voice-note.${ext}`, {
+      type: recording.mimeType || 'audio/webm',
+    });
+    if (flags.maxUploadBytes && file.size > flags.maxUploadBytes) {
+      toast.error(t('messages.fileTooLarge', { limit: humanSize(flags.maxUploadBytes) }));
+      return;
+    }
+    atBottomRef.current = true;
+    setAtBottom(true);
+    setUnreadMark(null);
+    try {
+      await sendMutation.mutateAsync({
+        instanceId,
+        token,
+        chat: selectedChat,
+        text: '',
+        file,
+        quoted: replyTo ? buildQuoted(replyTo) : undefined,
+      });
+      setReplyTo(null);
+    } catch {
+      // The mutation shows the error toast and restores the optimistic cache.
+    }
+  };
+
+  const handleReact = async (message: HistoryMessage, reaction: string) => {
+    if (!token || !selectedChat) return;
+
+    // Optimistic: show (or clear) my chip immediately; the persisted server
+    // row replaces the temp one after refresh, and a failure rolls back.
+    const threadKey = messageKeys.thread(instanceId, selectedChat);
+    await queryClient.cancelQueries({ queryKey: threadKey });
+    const previous = queryClient.getQueryData<ThreadData>(threadKey);
+    const temp = optimisticReactionMessage(message, reaction);
+    const tempId = temp.message_id;
+    if (previous) {
+      queryClient.setQueryData<ThreadData>(threadKey, (old) => addOptimisticMessage(old, temp));
+    }
+
+    try {
+      await messagesApi.reactToMessage(token, {
+        // Cloud rows can key the chat by BSUID ("bsuid:US.…"); the react
+        // endpoint wants the bare recipient there.
+        number: message.chat_jid.startsWith('bsuid:')
+          ? message.chat_jid.slice('bsuid:'.length)
+          : message.chat_jid,
+        id: message.message_id,
+        reaction,
+        fromMe: message.is_from_me,
+        participant:
+          !message.is_from_me && message.chat_jid.endsWith('@g.us')
+            ? message.sender_jid
+            : undefined,
+      });
+      await refreshNewestPage(instanceId, selectedChat, token);
+      queryClient.setQueryData<ThreadData>(threadKey, (old) => removeMessage(old, tempId));
+    } catch (error) {
+      if (previous) queryClient.setQueryData(threadKey, previous);
+      toast.error(
+        (error as { message?: string })?.message || t('messages.errorSend')
+      );
     }
   };
 
@@ -1313,7 +1142,13 @@ export default function Messages() {
     const index = mediaMessages.findIndex(
       (m) => m.message_id === message.message_id
     );
-    setViewer({ items: mediaMessages, index: Math.max(0, index) });
+    // Gallery hits may be older than the loaded pages: show the item alone
+    // rather than pointing the viewer at the wrong message.
+    setViewer(
+      index >= 0
+        ? { items: mediaMessages, index }
+        : { items: [message], index: 0 }
+    );
   };
 
   const handleDrop = (e: DragEvent) => {
@@ -1672,6 +1507,15 @@ export default function Messages() {
                 <Button
                   variant="outline"
                   size="icon"
+                  onClick={() => setGalleryOpen(true)}
+                  title={t('messages.mediaGallery')}
+                  aria-label={t('messages.mediaGallery')}
+                >
+                  <Images />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
                   onClick={() => setSearchOpen((open) => !open)}
                   aria-pressed={searchOpen}
                   title={t('messages.searchInChat')}
@@ -1776,7 +1620,7 @@ export default function Messages() {
                           data-album-id={albumKey || undefined}
                           className={
                             albumKey && albumItems.length > 1
-                              ? 'mb-1.5 rounded-xl border border-border/60 bg-background/50 p-1'
+                              ? 'density-gap mb-3 rounded-xl border border-border/60 bg-background/50 p-1'
                               : undefined
                           }
                         >
@@ -1797,6 +1641,18 @@ export default function Messages() {
                                 quotedMessage={quoted}
                                 highlighted={item.message_id === jumpTarget}
                                 onOpenMedia={openMedia}
+                                reactions={reactionsByTarget.get(item.message_id)?.reactions}
+                                myReaction={reactionsByTarget.get(item.message_id)?.mine}
+                                onReact={(emoji) => void handleReact(item, emoji)}
+                                onReply={() => startReply(item)}
+                                onEdit={
+                                  item.is_from_me && item.message_type === 'text'
+                                    ? () => startEdit(item)
+                                    : undefined
+                                }
+                                onDeleteRequest={
+                                  item.is_from_me ? () => setDeleteTarget(item) : undefined
+                                }
                               />
                             );
                           })}
@@ -1881,44 +1737,222 @@ export default function Messages() {
                 </div>
               )}
 
+              {editingId && (
+                <div className="flex shrink-0 items-center gap-2 border-t border-border bg-primary/5 px-3 py-1.5 text-xs">
+                  <span className="font-medium">{t('messages.editing')}</span>
+                  <span className="min-w-0 flex-1" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      setDraft('');
+                    }}
+                    aria-label={t('common.close')}
+                    title={t('common.close')}
+                    className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              {replyTo && !editingId && (
+                <div className="flex shrink-0 items-center gap-2 border-t border-l-2 border-l-primary border-border bg-muted/50 px-3 py-1.5 text-xs">
+                  <span className="shrink-0 font-medium">{t('messages.reply')}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                    {replyTo.text_content || `[${replyTo.message_type}]`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(null)}
+                    aria-label={t('common.close')}
+                    title={t('common.close')}
+                    className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="flex shrink-0 items-end gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => fileInputRef.current?.click()}
-                  title={t('messages.attachTitle')}
-                >
-                  <Paperclip />
-                </Button>
-                <Input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onPaste={handlePaste}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      if (!sending) void send();
-                    }
-                  }}
-                  placeholder={t('messages.messagePlaceholder')}
-                />
-                <Button
-                  onClick={() => void send()}
-                  disabled={sending || (!draft.trim() && !attachFile)}
-                >
-                  {sending ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <SendHorizontal />
-                  )}
-                  <span className="hidden sm:inline">{t('messages.send')}</span>
-                </Button>
+                {voice.status !== 'idle' ? (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={deleteVoiceNote}
+                      title={t('messages.voiceDelete')}
+                      aria-label={t('messages.voiceDelete')}
+                    >
+                      <Trash2 />
+                    </Button>
+                    {voice.status === 'recording' ? (
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500"
+                        aria-hidden
+                      />
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={togglePreview}
+                        disabled={!previewUrl}
+                        title={previewPlaying ? t('messages.voicePausePreview') : t('messages.voicePlayPreview')}
+                        aria-label={previewPlaying ? t('messages.voicePausePreview') : t('messages.voicePlayPreview')}
+                      >
+                        {previewPlaying ? <Pause /> : <Play />}
+                      </Button>
+                    )}
+                    <span className="shrink-0 font-mono text-sm tabular-nums" data-testid="voice-timer">
+                      {`${Math.floor(voice.seconds / 60)}:${String(voice.seconds % 60).padStart(2, '0')}`}
+                    </span>
+                    {voice.status === 'recording' ? (
+                      <>
+                        <VoiceWaveform levels={voice.levels} label={t('messages.voiceRecording')} />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => voice.pause()}
+                          title={t('messages.voicePause')}
+                          aria-label={t('messages.voicePause')}
+                        >
+                          <Pause />
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <VoiceWaveform
+                          levels={voice.levels}
+                          progress={previewProgress}
+                          onSeek={seekPreview}
+                          label={t('messages.voicePlayPreview')}
+                        />
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={resumeVoiceNote}
+                          title={t('messages.voiceContinue')}
+                          aria-label={t('messages.voiceContinue')}
+                        >
+                          <Mic />
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      onClick={() => void sendVoiceNote()}
+                      disabled={sending}
+                      title={t('messages.voiceSend')}
+                      aria-label={t('messages.voiceSend')}
+                    >
+                      {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
+                    </Button>
+                    {previewUrl && (
+                      <audio
+                        ref={previewAudioRef}
+                        src={previewUrl}
+                        preload="metadata"
+                        className="hidden"
+                        onPlay={() => setPreviewUi((prev) => ({ ...prev, playing: true }))}
+                        onPause={() => setPreviewUi((prev) => ({ ...prev, playing: false }))}
+                        onEnded={() =>
+                          setPreviewUi((prev) => ({ ...prev, playing: false, progress: 0 }))
+                        }
+                        onTimeUpdate={(e) => {
+                          const el = e.currentTarget;
+                          if (Number.isFinite(el.duration) && el.duration > 0) {
+                            const progress = el.currentTime / el.duration;
+                            setPreviewUi((prev) =>
+                              prev.progress === progress ? prev : { ...prev, progress }
+                            );
+                          }
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
+                    />
+                    <div className="relative">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => setEmojiOpen((open) => !open)}
+                        title={t('messages.emojiPicker')}
+                        aria-label={t('messages.emojiPicker')}
+                        aria-expanded={emojiOpen}
+                      >
+                        <Smile />
+                      </Button>
+                      {emojiOpen && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={t('messages.emojiPicker')}
+                            className="fixed inset-0 z-20 cursor-default"
+                            onClick={() => setEmojiOpen(false)}
+                          />
+                          <div className="absolute bottom-full left-0 z-30 mb-2">
+                            <EmojiPicker
+                              onPick={(emoji) => {
+                                setDraft((current) => current + emoji);
+                                draftInputRef.current?.focus();
+                              }}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => fileInputRef.current?.click()}
+                      title={t('messages.attachTitle')}
+                    >
+                      <Paperclip />
+                    </Button>
+                    <Input
+                      ref={draftInputRef}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onPaste={handlePaste}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (!sending) void send();
+                        }
+                      }}
+                      placeholder={t('messages.messagePlaceholder')}
+                    />
+                    {draft.trim() || attachFile ? (
+                      <Button
+                        onClick={() => void send()}
+                        disabled={sending}
+                      >
+                        {sending ? (
+                          <Loader2 className="animate-spin" />
+                        ) : (
+                          <SendHorizontal />
+                        )}
+                        <span className="hidden sm:inline">{t('messages.send')}</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => void startVoiceNote()}
+                        disabled={!voice.supported || sending}
+                        title={voice.supported ? t('messages.voiceRecord') : t('messages.voiceUnsupported')}
+                        aria-label={t('messages.voiceRecord')}
+                      >
+                        <Mic />
+                      </Button>
+                    )}
+                  </>
+                )}
               </div>
             </>
           )}
@@ -1932,6 +1966,29 @@ export default function Messages() {
         instanceToken={token}
         recentChats={chats}
         onSelect={openChat}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={t('messages.deleteForEveryone')}
+        description={t('messages.deleteConfirmDesc')}
+        confirmLabel={t('messages.deleteForEveryone')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <div aria-live="polite" className="sr-only">
+        {announce}
+      </div>
+
+      <MediaGallery
+        open={galleryOpen}
+        onOpenChange={setGalleryOpen}
+        token={token}
+        chat={selectedChat}
+        onOpen={openMedia}
       />
 
       <MediaViewer

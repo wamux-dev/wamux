@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	amqp "github.com/rabbitmq/amqp091-go"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 // These run against a real broker: set WAMUX_TEST_AMQP_URL.
@@ -153,7 +153,9 @@ func TestDeclareFailureIsReported(t *testing.T) {
 	p.maxRetries = 1
 	queue := queueFor(t)
 	drop(t, channel, queue)
-	if _, err := channel.QueueDeclare(queue, false, false, false, false, nil); err != nil {
+	// Durable: RabbitMQ 4.x rejects non-durable, non-exclusive declares
+	// (transient_nonexcl_queues feature flag off by default).
+	if _, err := channel.QueueDeclare(queue, true, false, false, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.Produce(queue, []byte(`{}`), "enabled", "i"); err == nil {
@@ -238,7 +240,7 @@ func TestBrokerNackIsReportedAsAFailure(t *testing.T) {
 		}
 	}
 
-	if err == nil || !strings.Contains(err.Error(), "broker recusou") {
+	if err == nil || !strings.Contains(err.Error(), "broker refused") {
 		t.Fatalf("err = %v, want a broker refusal", err)
 	}
 }

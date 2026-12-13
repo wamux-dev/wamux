@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/bgpool"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types/events"
+	"github.com/wamux-dev/wamux/pkg/bgpool"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"google.golang.org/protobuf/proto"
 )
 

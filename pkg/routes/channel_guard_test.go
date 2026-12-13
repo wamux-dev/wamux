@@ -9,9 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // fixedAuth authenticates every request as one instance.
@@ -105,5 +105,47 @@ func TestCloudInstancesAreRefusedOnWhatsAppWebOnlyRoutes(t *testing.T) {
 	}
 	if checked < 50 {
 		t.Fatalf("checked only %d routes; the route table moved", checked)
+	}
+}
+
+// Cloud-only routes (credentials, templates, business assets) must refuse a
+// WhatsApp Web instance with the same 422, and never refuse a Cloud one.
+// Admin-managed (/cloud/apps, /cloud/admin) and public callback routes are
+// not instance-auth routes and stay out of this check.
+func TestWebInstancesAreRefusedOnCloudOnlyRoutes(t *testing.T) {
+	cloud := &instance_model.Instance{Id: "cloud-1", Integration: string(channel.KindCloud)}
+	web := &instance_model.Instance{Id: "web-1", Integration: string(channel.KindWhatsAppWeb)}
+	cloudEng := NewTestRouter(&config.Config{}, fixedAuth{cloud})
+	webEng := NewTestRouter(&config.Config{}, fixedAuth{web})
+
+	excluded := []string{"/cloud/apps", "/cloud/admin/", "/cloud/embedded/callback", "/webhook/cloud"}
+	isCloudRoute := func(path string) bool {
+		for _, prefix := range excluded {
+			if strings.HasPrefix(path, prefix) {
+				return false
+			}
+		}
+		return strings.HasPrefix(path, "/cloud/") ||
+			strings.HasPrefix(path, "/instance/cloud/") ||
+			path == "/template" || strings.HasPrefix(path, "/template/")
+	}
+
+	checked := 0
+	for _, route := range cloudEng.Routes() {
+		if !isCloudRoute(route.Path) {
+			continue
+		}
+		checked++
+		key := route.Method + " " + route.Path
+
+		if rec, reached := serve(webEng, route.Method, route.Path); reached || !unsupportedOnChannel(rec) {
+			t.Errorf("%s: a WhatsApp Web instance got through (status %d, reached handler %v)", key, rec.Code, reached)
+		}
+		if rec, _ := serve(cloudEng, route.Method, route.Path); unsupportedOnChannel(rec) {
+			t.Errorf("%s: refused for a Cloud instance, but Cloud serves it", key)
+		}
+	}
+	if checked < 70 {
+		t.Fatalf("checked only %d cloud routes; the route table moved", checked)
 	}
 }

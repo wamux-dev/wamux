@@ -1,12 +1,12 @@
 package label_handler
 
 import (
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	label_service "github.com/felipeestevanatto/wamux/pkg/label/service"
 	"github.com/gin-gonic/gin"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	label_service "github.com/wamux-dev/wamux/pkg/label/service"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -38,11 +38,8 @@ type labelHandler struct {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /label/chat [post]
 func (l *labelHandler) ChatLabel(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -89,11 +86,8 @@ func (l *labelHandler) ChatLabel(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /label/message [post]
 func (l *labelHandler) MessageLabel(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -140,11 +134,8 @@ func (l *labelHandler) MessageLabel(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /label/edit [post]
 func (l *labelHandler) EditLabel(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -191,11 +182,8 @@ func (l *labelHandler) EditLabel(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /unlabel/chat [post]
 func (l *labelHandler) ChatUnlabel(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -242,11 +230,8 @@ func (l *labelHandler) ChatUnlabel(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /unlabel/message [post]
 func (l *labelHandler) MessageUnlabel(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -291,11 +276,8 @@ func (l *labelHandler) MessageUnlabel(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /label/list [get]
 func (l *labelHandler) GetLabels(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

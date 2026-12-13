@@ -1,6 +1,7 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
@@ -8,8 +9,6 @@ import * as instancesApi from '@/services/api/instances';
 import type { Instance } from '@/types/instance';
 import InstanceSettings from './InstanceSettings';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
@@ -34,6 +33,9 @@ const instance = {
   rabbitmqEnable: '',
   websocketEnable: 'enabled',
   natsEnable: '',
+  kafkaEnable: 'enabled',
+  sendDelayMs: 3000,
+  sendJitterMs: 9000,
   alwaysOnline: false,
   rejectCall: false,
   readMessages: false,
@@ -45,8 +47,7 @@ const section = (id: string) =>
   document.querySelector(`button[data-section="${id}"]`);
 
 describe('Instance settings sections', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   beforeEach(() => {
     localStorage.setItem('wamux-lang', 'pt');
@@ -58,30 +59,30 @@ describe('Instance settings sections', () => {
       messagesCount: 0,
     });
     vi.mocked(instancesApi.getProxy).mockResolvedValue(null);
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     localStorage.clear();
   });
 
   const render = async () => {
     await act(async () => {
-      root.render(
-        <I18nProvider>
-          <MemoryRouter initialEntries={['/manager/instances/inst-1/settings']}>
-            <Routes>
-              <Route
-                path="/manager/instances/:instanceId/settings"
-                element={<InstanceSettings />}
-              />
-            </Routes>
-          </MemoryRouter>
-        </I18nProvider>
+      ui.render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <I18nProvider>
+            <MemoryRouter initialEntries={['/manager/instances/inst-1/settings']}>
+              <Routes>
+                <Route
+                  path="/manager/instances/:instanceId/settings"
+                  element={<InstanceSettings />}
+                />
+              </Routes>
+            </MemoryRouter>
+          </I18nProvider>
+        </QueryClientProvider>
       );
     });
     await act(async () => {
@@ -102,6 +103,11 @@ describe('Instance settings sections', () => {
 
   it('lists the sections and marks only the form that changed', async () => {
     await render();
+    // The page loads async (instance query); under CI load a single act
+    // flush may leave it in the skeleton state. Wait for the sections.
+    await vi.waitFor(() => {
+      expect(document.querySelector('button[data-section="connection"]')).toBeTruthy();
+    });
 
     for (const id of ['connection', 'webhooks', 'events', 'proxy', 'behavior', 'danger']) {
       expect(section(id)?.textContent).toBeTruthy();
@@ -135,5 +141,44 @@ describe('Instance settings sections', () => {
     expect(section('events')?.getAttribute('data-unsaved')).toBe('true');
     expect(document.getElementById('events')?.textContent).toContain('Não salvo');
     expect(saveEvents.disabled).toBe(false);
+  });
+
+  it('shows kafka and pacing from the instance and saves them with the webhook form', async () => {
+    const connect = vi
+      .spyOn(instancesApi, 'connectInstance')
+      .mockResolvedValue({ jid: '', webhookUrl: '', eventString: '' });
+    await render();
+    await vi.waitFor(() => {
+      expect(document.querySelector<HTMLSelectElement>('#kafkaEnable')).toBeTruthy();
+    });
+
+    const kafka = document.querySelector<HTMLSelectElement>('#kafkaEnable');
+    expect(kafka?.value).toBe('enabled');
+    const delay = document.querySelector<HTMLInputElement>('#sendDelayMs');
+    const jitter = document.querySelector<HTMLInputElement>('#sendJitterMs');
+    expect(delay?.value).toBe('3000');
+    expect(jitter?.value).toBe('9000');
+
+    await typeInto(delay as HTMLInputElement, '4500');
+    const save = [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Salvar Webhook')
+    ) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    await act(async () => {
+      save.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(connect).toHaveBeenCalledWith(
+      'token',
+      expect.objectContaining({
+        kafkaEnable: 'enabled',
+        sendDelayMs: 4500,
+        sendJitterMs: 9000,
+      })
+    );
+    connect.mockRestore();
   });
 });

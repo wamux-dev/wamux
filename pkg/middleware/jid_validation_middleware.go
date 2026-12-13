@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
 	"github.com/gin-gonic/gin"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/utils"
 )
 
 // JIDValidationMiddleware validates JID parameters in request bodies
@@ -48,78 +48,94 @@ func NewJIDValidationMiddleware() *JIDValidationMiddleware {
 	return &JIDValidationMiddleware{}
 }
 
+// abortError writes the JSON error response and stops the chain.
+func abortError(c *gin.Context, status int, message string) {
+	c.JSON(status, gin.H{"error": message})
+	c.Abort()
+}
+
+// parseJSONRequest gates on content type, reads the bounded body and
+// unmarshals it. Non-JSON requests pass through with c.Next(); multipart
+// requests go to onMultipart when given. It returns ok=false when the handler
+// must return (already passed through, handled as multipart, or aborted).
+func parseJSONRequest(c *gin.Context, onMultipart func()) (map[string]interface{}, bool) {
+	contentType := c.ContentType()
+	if !strings.Contains(contentType, "application/json") {
+		if onMultipart != nil && strings.Contains(contentType, "multipart/form-data") {
+			onMultipart()
+			return nil, false
+		}
+		c.Next()
+		return nil, false
+	}
+	body, ok := readBody(c)
+	if !ok {
+		return nil, false
+	}
+	var data map[string]interface{}
+	if err := json.Unmarshal(body, &data); err != nil {
+		abortError(c, http.StatusBadRequest, "Invalid JSON format")
+		return nil, false
+	}
+	return data, true
+}
+
+// finishJSON rewrites the body when a validator normalized a value, then
+// continues the chain. A marshal failure aborts with a 500.
+func finishJSON(c *gin.Context, data map[string]interface{}, modified bool) {
+	if modified {
+		newBody, err := json.Marshal(data)
+		if err != nil {
+			abortError(c, http.StatusInternalServerError, "Failed to process request")
+			return
+		}
+		c.Request.Body = io.NopCloser(bytes.NewBuffer(newBody))
+	}
+	c.Next()
+}
+
+// validateJIDString validates one value with utils.CreateJID, writing a 400
+// labelled with label on failure. The returned string is the normalized JID.
+func validateJIDString(c *gin.Context, label, value string) (string, bool) {
+	normalized, err := utils.CreateJID(value)
+	if err != nil {
+		abortError(c, http.StatusBadRequest, fmt.Sprintf("Invalid %s format: %s", label, err.Error()))
+		return "", false
+	}
+	return normalized, true
+}
+
 // ValidateJIDFields validates and normalizes JID fields in request body
 func (m *JIDValidationMiddleware) ValidateJIDFields(fieldNames ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Only process JSON requests
-		contentType := c.ContentType()
-		if !strings.Contains(contentType, "application/json") {
-			// For multipart/form-data, validate form fields
-			if strings.Contains(contentType, "multipart/form-data") {
-				m.validateFormFields(c, fieldNames...)
-				return
-			}
-			c.Next()
-			return
-		}
-
-		// Read the request body
-		body, ok := readBody(c)
+		data, ok := parseJSONRequest(c, func() { m.validateFormFields(c, fieldNames...) })
 		if !ok {
 			return
 		}
 
-		// Parse JSON
-		var requestData map[string]interface{}
-		if err := json.Unmarshal(body, &requestData); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid JSON format"})
-			c.Abort()
-			return
-		}
-
-		// Validate and normalize JID fields
 		modified := false
 		for _, fieldName := range fieldNames {
-			if value, exists := requestData[fieldName]; exists {
-				if strValue, ok := value.(string); ok && strValue != "" {
-					// Validate and normalize the JID
-					normalizedJID, err := utils.CreateJID(strValue)
-					if err != nil {
-						c.JSON(http.StatusBadRequest, gin.H{
-							"error": fmt.Sprintf("Invalid %s format: %s", fieldName, err.Error()),
-						})
-						c.Abort()
-						return
-					}
-
-					// Update the value if it was normalized
-					if normalizedJID != strValue {
-						requestData[fieldName] = normalizedJID
-						modified = true
-						applog.Logger.LogDebug("Normalized %s from %s to %s", fieldName, strValue, normalizedJID)
-					}
-				} else if strValue == "" {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": fmt.Sprintf("%s is required and cannot be empty", fieldName),
-					})
-					c.Abort()
-					return
-				}
+			value, exists := data[fieldName]
+			if !exists {
+				continue
 			}
-		}
-
-		// If we modified the request, update the body
-		if modified {
-			newBody, err := json.Marshal(requestData)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})
-				c.Abort()
+			strValue, isStr := value.(string)
+			if !isStr || strValue == "" {
+				abortError(c, http.StatusBadRequest, fmt.Sprintf("%s is required and cannot be empty", fieldName))
 				return
 			}
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(newBody))
+			normalizedJID, valid := validateJIDString(c, fieldName, strValue)
+			if !valid {
+				return
+			}
+			if normalizedJID != strValue {
+				data[fieldName] = normalizedJID
+				modified = true
+				applog.Logger.LogDebug("Normalized %s from %s to %s", fieldName, strValue, normalizedJID)
+			}
 		}
 
-		c.Next()
+		finishJSON(c, data, modified)
 	}
 }
 
@@ -128,203 +144,124 @@ func (m *JIDValidationMiddleware) validateFormFields(c *gin.Context, fieldNames 
 	for _, fieldName := range fieldNames {
 		value := c.PostForm(fieldName)
 		if value != "" {
-			// Validate the JID format
-			_, err := utils.CreateJID(value)
-			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{
-					"error": fmt.Sprintf("Invalid %s format: %s", fieldName, err.Error()),
-				})
-				c.Abort()
+			if _, valid := validateJIDString(c, fieldName, value); !valid {
 				return
 			}
 		} else if fieldName == "number" { // number is typically required
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": fmt.Sprintf("%s is required and cannot be empty", fieldName),
-			})
-			c.Abort()
+			abortError(c, http.StatusBadRequest, fmt.Sprintf("%s is required and cannot be empty", fieldName))
 			return
 		}
 	}
 	c.Next()
 }
 
+// validateNumberValue validates the "number" field (single string or array of
+// strings) shared by ValidateNumberField and ValidateNumberFieldWithFormatJid.
+// Emptiness and type errors are always reported; format validation and
+// normalization only run when formatJid is true. It returns ok=false when a
+// response was written and the handler must return.
+func validateNumberValue(c *gin.Context, data map[string]interface{}, formatJid bool) (modified bool, ok bool) {
+	value, exists := data["number"]
+	if !exists {
+		return false, true
+	}
+
+	if arrayValue, isArray := value.([]interface{}); isArray {
+		if len(arrayValue) == 0 {
+			abortError(c, http.StatusBadRequest, "number array cannot be empty")
+			return false, false
+		}
+		for i, item := range arrayValue {
+			strValue, isStr := item.(string)
+			if !isStr || strValue == "" {
+				abortError(c, http.StatusBadRequest, fmt.Sprintf("number[%d] cannot be empty", i))
+				return false, false
+			}
+			if !formatJid {
+				continue
+			}
+			normalizedJID, valid := validateJIDString(c, fmt.Sprintf("number[%d]", i), strValue)
+			if !valid {
+				return false, false
+			}
+			if normalizedJID != strValue {
+				arrayValue[i] = normalizedJID
+				modified = true
+				applog.Logger.LogDebug("Normalized number[%d] from %s to %s", i, strValue, normalizedJID)
+			}
+		}
+		return modified, true
+	}
+
+	strValue, isStr := value.(string)
+	if !isStr {
+		abortError(c, http.StatusBadRequest, "number must be a string or array of strings")
+		return false, false
+	}
+	if strValue == "" {
+		abortError(c, http.StatusBadRequest, "number is required and cannot be empty")
+		return false, false
+	}
+	if !formatJid {
+		return modified, true
+	}
+	normalizedJID, valid := validateJIDString(c, "number", strValue)
+	if !valid {
+		return false, false
+	}
+	if normalizedJID != strValue {
+		data["number"] = normalizedJID
+		modified = true
+		applog.Logger.LogDebug("Normalized number from %s to %s", strValue, normalizedJID)
+	}
+	return modified, true
+}
+
 // ValidateNumberField is a convenience method for the common "number" field
 // It handles both single strings and arrays of strings
 func (m *JIDValidationMiddleware) ValidateNumberField() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Only process JSON requests
-		contentType := c.ContentType()
-		if !strings.Contains(contentType, "application/json") {
-			// For multipart/form-data, validate form fields
-			if strings.Contains(contentType, "multipart/form-data") {
-				m.validateFormFields(c, "number")
-				return
-			}
-			c.Next()
-			return
-		}
-
-		// Read the request body
-		body, ok := readBody(c)
+		data, ok := parseJSONRequest(c, func() { m.validateFormFields(c, "number") })
 		if !ok {
 			return
 		}
-
-		// Parse JSON
-		var requestData map[string]interface{}
-		if err := json.Unmarshal(body, &requestData); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid JSON format"})
-			c.Abort()
+		modified, valid := validateNumberValue(c, data, true)
+		if !valid {
 			return
 		}
-
-		// Validate and normalize number field (can be string or array)
-		modified := false
-		if value, exists := requestData["number"]; exists {
-			// Handle array of strings
-			if arrayValue, ok := value.([]interface{}); ok {
-				if len(arrayValue) == 0 {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": "number array cannot be empty",
-					})
-					c.Abort()
-					return
-				}
-
-				for i, item := range arrayValue {
-					if strValue, ok := item.(string); ok && strValue != "" {
-						normalizedJID, err := utils.CreateJID(strValue)
-						if err != nil {
-							c.JSON(http.StatusBadRequest, gin.H{
-								"error": fmt.Sprintf("Invalid number[%d] format: %s", i, err.Error()),
-							})
-							c.Abort()
-							return
-						}
-
-						if normalizedJID != strValue {
-							arrayValue[i] = normalizedJID
-							modified = true
-							applog.Logger.LogDebug("Normalized number[%d] from %s to %s", i, strValue, normalizedJID)
-						}
-					} else if strValue == "" {
-						c.JSON(http.StatusBadRequest, gin.H{
-							"error": fmt.Sprintf("number[%d] cannot be empty", i),
-						})
-						c.Abort()
-						return
-					}
-				}
-			} else if strValue, ok := value.(string); ok {
-				// Handle single string
-				if strValue == "" {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": "number is required and cannot be empty",
-					})
-					c.Abort()
-					return
-				}
-
-				normalizedJID, err := utils.CreateJID(strValue)
-				if err != nil {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": fmt.Sprintf("Invalid number format: %s", err.Error()),
-					})
-					c.Abort()
-					return
-				}
-
-				if normalizedJID != strValue {
-					requestData["number"] = normalizedJID
-					modified = true
-					applog.Logger.LogDebug("Normalized number from %s to %s", strValue, normalizedJID)
-				}
-			} else {
-				c.JSON(http.StatusBadRequest, gin.H{
-					"error": "number must be a string or array of strings",
-				})
-				c.Abort()
-				return
-			}
-		}
-
-		// If we modified the request, update the body
-		if modified {
-			newBody, err := json.Marshal(requestData)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})
-				c.Abort()
-				return
-			}
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(newBody))
-		}
-
-		c.Next()
+		finishJSON(c, data, modified)
 	}
 }
 
 // ValidateMultipleNumbers validates multiple number fields (for arrays or multiple contacts)
 func (m *JIDValidationMiddleware) ValidateMultipleNumbers(fieldName string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Only process JSON requests
-		contentType := c.ContentType()
-		if !strings.Contains(contentType, "application/json") {
-			c.Next()
-			return
-		}
-
-		// Read the request body
-		body, ok := readBody(c)
+		data, ok := parseJSONRequest(c, nil)
 		if !ok {
 			return
 		}
 
-		// Parse JSON
-		var requestData map[string]interface{}
-		if err := json.Unmarshal(body, &requestData); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid JSON format"})
-			c.Abort()
-			return
-		}
-
-		// Validate array of numbers
-		if value, exists := requestData[fieldName]; exists {
-			modified := false
-
-			// Handle array of strings
-			if arrayValue, ok := value.([]interface{}); ok {
+		modified := false
+		if value, exists := data[fieldName]; exists {
+			if arrayValue, isArray := value.([]interface{}); isArray {
 				for i, item := range arrayValue {
-					if strValue, ok := item.(string); ok && strValue != "" {
-						normalizedJID, err := utils.CreateJID(strValue)
-						if err != nil {
-							c.JSON(http.StatusBadRequest, gin.H{
-								"error": fmt.Sprintf("Invalid %s[%d] format: %s", fieldName, i, err.Error()),
-							})
-							c.Abort()
-							return
-						}
-
-						if normalizedJID != strValue {
-							arrayValue[i] = normalizedJID
-							modified = true
-						}
+					strValue, isStr := item.(string)
+					if !isStr || strValue == "" {
+						continue
+					}
+					normalizedJID, valid := validateJIDString(c, fmt.Sprintf("%s[%d]", fieldName, i), strValue)
+					if !valid {
+						return
+					}
+					if normalizedJID != strValue {
+						arrayValue[i] = normalizedJID
+						modified = true
 					}
 				}
 			}
-
-			// If we modified the request, update the body
-			if modified {
-				newBody, err := json.Marshal(requestData)
-				if err != nil {
-					c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})
-					c.Abort()
-					return
-				}
-				c.Request.Body = io.NopCloser(bytes.NewBuffer(newBody))
-			}
 		}
 
-		c.Next()
+		finishJSON(c, data, modified)
 	}
 }
 
@@ -333,203 +270,61 @@ func (m *JIDValidationMiddleware) ValidateMultipleNumbers(fieldName string) gin.
 // When FormatJid is false, numbers are kept as received (raw format)
 func (m *JIDValidationMiddleware) ValidateNumberFieldWithFormatJid() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Only process JSON requests
-		contentType := c.ContentType()
-		if !strings.Contains(contentType, "application/json") {
-			c.Next()
-			return
-		}
-
-		// Read the request body
-		body, ok := readBody(c)
+		data, ok := parseJSONRequest(c, nil)
 		if !ok {
-			return
-		}
-
-		// Parse JSON
-		var requestData map[string]interface{}
-		if err := json.Unmarshal(body, &requestData); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid JSON format"})
-			c.Abort()
 			return
 		}
 
 		// Check FormatJid parameter (default is true)
 		formatJid := true
-		if formatJidValue, exists := requestData["formatJid"]; exists {
-			if formatJidBool, ok := formatJidValue.(bool); ok {
+		if formatJidValue, exists := data["formatJid"]; exists {
+			if formatJidBool, isBool := formatJidValue.(bool); isBool {
 				formatJid = formatJidBool
 			}
 		}
 
-		// Validate and optionally normalize number field based on FormatJid
-		modified := false
-		if value, exists := requestData["number"]; exists {
-			// Handle array of strings
-			if arrayValue, ok := value.([]interface{}); ok {
-				if len(arrayValue) == 0 {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": "number array cannot be empty",
-					})
-					c.Abort()
-					return
-				}
-
-				for i, item := range arrayValue {
-					if strValue, ok := item.(string); ok && strValue != "" {
-						// Only validate and normalize if FormatJid is true
-						if formatJid {
-							normalizedJID, err := utils.CreateJID(strValue)
-							if err != nil {
-								c.JSON(http.StatusBadRequest, gin.H{
-									"error": fmt.Sprintf("Invalid number[%d] format: %s", i, err.Error()),
-								})
-								c.Abort()
-								return
-							}
-
-							if normalizedJID != strValue {
-								arrayValue[i] = normalizedJID
-								modified = true
-								applog.Logger.LogDebug("Normalized number[%d] from %s to %s", i, strValue, normalizedJID)
-							}
-						}
-						// When formatJid is false, we accept numbers as received without validation
-					} else if strValue == "" {
-						c.JSON(http.StatusBadRequest, gin.H{
-							"error": fmt.Sprintf("number[%d] cannot be empty", i),
-						})
-						c.Abort()
-						return
-					}
-				}
-			} else if strValue, ok := value.(string); ok {
-				// Handle single string
-				if strValue == "" {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": "number is required and cannot be empty",
-					})
-					c.Abort()
-					return
-				}
-
-				// Only validate and normalize if FormatJid is true
-				if formatJid {
-					normalizedJID, err := utils.CreateJID(strValue)
-					if err != nil {
-						c.JSON(http.StatusBadRequest, gin.H{
-							"error": fmt.Sprintf("Invalid number format: %s", err.Error()),
-						})
-						c.Abort()
-						return
-					}
-
-					if normalizedJID != strValue {
-						requestData["number"] = normalizedJID
-						modified = true
-						applog.Logger.LogDebug("Normalized number from %s to %s", strValue, normalizedJID)
-					}
-				}
-				// When formatJid is false, we accept numbers as received without validation
-			} else {
-				c.JSON(http.StatusBadRequest, gin.H{
-					"error": "number must be a string or array of strings",
-				})
-				c.Abort()
-				return
-			}
+		modified, valid := validateNumberValue(c, data, formatJid)
+		if !valid {
+			return
 		}
-
-		// If we modified the request, update the body
-		if modified {
-			newBody, err := json.Marshal(requestData)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})
-				c.Abort()
-				return
-			}
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(newBody))
-		}
-
-		c.Next()
+		finishJSON(c, data, modified)
 	}
 }
 
 // ValidateContactFields validates contact-specific fields that may contain phone numbers
 func (m *JIDValidationMiddleware) ValidateContactFields() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Only process JSON requests
-		contentType := c.ContentType()
-		if !strings.Contains(contentType, "application/json") {
-			c.Next()
-			return
-		}
-
-		// Read the request body
-		body, ok := readBody(c)
+		data, ok := parseJSONRequest(c, nil)
 		if !ok {
-			return
-		}
-
-		// Parse JSON
-		var requestData map[string]interface{}
-		if err := json.Unmarshal(body, &requestData); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid JSON format"})
-			c.Abort()
 			return
 		}
 
 		modified := false
 
 		// Validate main number field
-		if value, exists := requestData["number"]; exists {
-			if strValue, ok := value.(string); ok && strValue != "" {
-				normalizedJID, err := utils.CreateJID(strValue)
-				if err != nil {
-					c.JSON(http.StatusBadRequest, gin.H{
-						"error": fmt.Sprintf("Invalid number format: %s", err.Error()),
-					})
-					c.Abort()
+		if value, exists := data["number"]; exists {
+			if strValue, isStr := value.(string); isStr && strValue != "" {
+				normalizedJID, valid := validateJIDString(c, "number", strValue)
+				if !valid {
 					return
 				}
-
 				if normalizedJID != strValue {
-					requestData["number"] = normalizedJID
+					data["number"] = normalizedJID
 					modified = true
 				}
 			}
 		}
 
 		// Validate vcard phone field if present
-		if vcardValue, exists := requestData["vcard"]; exists {
-			if vcardMap, ok := vcardValue.(map[string]interface{}); ok {
-				if phoneValue, phoneExists := vcardMap["phone"]; phoneExists {
-					if phoneStr, ok := phoneValue.(string); ok && phoneStr != "" {
-						// For vcard phone, we just validate format but don't necessarily convert to JID
-						_, err := utils.CreateJID(phoneStr)
-						if err != nil {
-							c.JSON(http.StatusBadRequest, gin.H{
-								"error": fmt.Sprintf("Invalid vcard phone format: %s", err.Error()),
-							})
-							c.Abort()
-							return
-						}
-					}
+		if vcardMap, isMap := data["vcard"].(map[string]interface{}); isMap {
+			if phoneStr, isStr := vcardMap["phone"].(string); isStr && phoneStr != "" {
+				// For vcard phone, we just validate format but don't necessarily convert to JID
+				if _, valid := validateJIDString(c, "vcard phone", phoneStr); !valid {
+					return
 				}
 			}
 		}
 
-		// If we modified the request, update the body
-		if modified {
-			newBody, err := json.Marshal(requestData)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process request"})
-				c.Abort()
-				return
-			}
-			c.Request.Body = io.NopCloser(bytes.NewBuffer(newBody))
-		}
-
-		c.Next()
+		finishJSON(c, data, modified)
 	}
 }

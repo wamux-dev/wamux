@@ -3,8 +3,8 @@ package whatsmeow_service
 import (
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 func TestEventIdentityCanOmitToken(t *testing.T) {

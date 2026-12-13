@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	webhook "github.com/felipeestevanatto/wamux/pkg/events/webhook"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	"github.com/wamux-dev/wamux/pkg/config"
+	webhook "github.com/wamux-dev/wamux/pkg/events/webhook"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 // End to end short of WhatsApp: an event goes through processEvent, the real

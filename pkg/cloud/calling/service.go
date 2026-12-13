@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/google/uuid"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"gorm.io/gorm"
 )
 

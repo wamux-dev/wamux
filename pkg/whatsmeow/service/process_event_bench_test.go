@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // benchHarness is the event harness with its webhook and typebot sinks drained,

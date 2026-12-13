@@ -1,0 +1,10 @@
+name: Setup Go
+description: Set up Go from the version pinned in go.mod.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      with:
+        go-version-file: go.mod

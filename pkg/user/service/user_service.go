@@ -6,29 +6,27 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/avatarcache"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 	"golang.org/x/sync/singleflight"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow"
+	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 // avatarRequestTimeout bounds POST /user/avatar so clients (e.g. Chatwoot at 12s)
 // get a clear HTTP error instead of a hung connection waiting for the ~75s IQ default.
 const avatarRequestTimeout = 8 * time.Second
-
-// clientReadyWait is the max time to wait after StartInstance before failing.
-const clientReadyWait = 2 * time.Second
 
 // profileNameTimeout bounds the account-level profile-name IQ so POST
 // /user/profileName can never hang (issue #176).
@@ -51,19 +49,74 @@ var ErrAvatarRateLimited = errors.New("avatar rate limit exceeded")
 
 type UserService interface {
 	GetUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*UserCollection, error)
-	CheckUser(data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error)
+	CheckUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error)
 	GetAvatar(ctx context.Context, data *GetAvatarStruct, instance *instance_model.Instance) (*types.ProfilePictureInfo, error)
 	GetContacts(instance *instance_model.Instance) ([]ContactInfo, error)
 	SaveContact(data *SaveContactStruct, instance *instance_model.Instance) error
 	GetPrivacy(instance *instance_model.Instance) (types.PrivacySettings, error)
 	SetPrivacy(data *PrivacyStruct, instance *instance_model.Instance) (*types.PrivacySettings, error)
-	BlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error)
-	UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error)
-	GetBlockList(instance *instance_model.Instance) (*types.Blocklist, error)
+	BlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error)
+	UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error)
+	GetBlockList(instance *instance_model.Instance) (*BlocklistResponse, error)
 	SetProfilePicture(data *SetProfilePictureStruct, instance *instance_model.Instance) (bool, error)
 	SetProfileName(data *SetProfileNameStruct, instance *instance_model.Instance) (bool, error)
 	SetProfileStatus(data *SetProfileStatusStruct, instance *instance_model.Instance) (bool, error)
 	ResolveLid(data *ResolveLidStruct, instance *instance_model.Instance) (*ResolveLidResult, error)
+}
+
+// BlocklistResponse preserves the blocklist wire shape from before the
+// hypermeow engine swap (Items with PN/LID + Active), which hypermeow's
+// Blocklist type (bare JIDs) would otherwise change.
+type BlocklistResponse struct {
+	AddressingMode string          `json:"AddressingMode"`
+	DHash          string          `json:"DHash"`
+	Items          []BlocklistItem `json:"Items"`
+}
+
+type BlocklistItem struct {
+	LID    types.JID `json:"LID,omitempty"`
+	PN     types.JID `json:"PN,omitempty"`
+	Active bool      `json:"Active"`
+}
+
+// fetchBlocklist reads the blocklist via raw IQ so pn_jid/active attrs
+// survive (the Sep engine's typed parser drops both, which degraded
+// BlocklistResponse items to LID-only with Active=true). Mirrors the
+// newer engine's parse: LID = jid attr, PN = pn_jid attr, Active =
+// active attr.
+func fetchBlocklist(client *whatsmeow.Client) (*BlocklistResponse, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	resp, err := client.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
+		Namespace: "blocklist",
+		Type:      whatsmeow.DangerousInfoQueryType("get"),
+		To:        types.ServerJID,
+		Timeout:   30 * time.Second,
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, ok := resp.GetOptionalChildByTag("list")
+	if !ok {
+		return nil, errors.New("blocklist response has no list")
+	}
+	out := &BlocklistResponse{Items: []BlocklistItem{}}
+	ag := list.AttrGetter()
+	out.DHash = ag.String("dhash")
+	out.AddressingMode = ag.OptionalString("addressing_mode")
+	for _, child := range list.GetChildren() {
+		cag := child.AttrGetter()
+		jid := cag.JID("jid")
+		if !cag.OK() {
+			continue
+		}
+		out.Items = append(out.Items, BlocklistItem{
+			LID:    jid,
+			PN:     cag.OptionalJIDOrEmpty("pn_jid"),
+			Active: cag.OptionalBool("active"),
+		})
+	}
+	return out, nil
 }
 
 type userService struct {
@@ -160,61 +213,11 @@ type PrivacyStruct struct {
 }
 
 func (u *userService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	return u.ensureClientConnectedCtx(context.Background(), instanceId)
+	return whatsmeow_service.EnsureClientConnected(context.Background(), u.clientPointer, u.whatsmeowService, u.loggerWrapper, instanceId, nil)
 }
 
 func (u *userService) ensureClientConnectedCtx(ctx context.Context, instanceId string) (*whatsmeow.Client, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	client := u.clientPointer.Get(instanceId)
-	u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := u.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			u.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting up to %s for connection...", instanceId, clientReadyWait)
-		client, err = u.waitForClientReady(ctx, instanceId, clientReadyWait)
-		if err != nil {
-			u.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-	} else if !client.IsConnected() {
-		u.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	u.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
-}
-
-func (u *userService) waitForClientReady(ctx context.Context, instanceId string, maxWait time.Duration) (*whatsmeow.Client, error) {
-	deadline := time.Now().Add(maxWait)
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		client := u.clientPointer.Get(instanceId)
-		if client != nil && client.IsConnected() {
-			return client, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, errors.New("client not ready within wait window")
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for client: %w", ctx.Err())
-		case <-ticker.C:
-		}
-	}
+	return whatsmeow_service.EnsureClientConnected(ctx, u.clientPointer, u.whatsmeowService, u.loggerWrapper, instanceId, nil)
 }
 
 func (u *userService) GetUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*UserCollection, error) {
@@ -302,8 +305,8 @@ func (u *userService) GetUser(ctx context.Context, data *CheckUserStruct, instan
 	return uc, nil
 }
 
-func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error) {
-	client, err := u.ensureClientConnected(instance.Id)
+func (u *userService) CheckUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error) {
+	client, err := u.ensureClientConnectedCtx(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +318,7 @@ func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.
 	}
 
 	// First attempt with the requested formatJid setting
-	uc, shouldRetry := u.performCheckUser(client, data.Number, formatJid, instance.Id)
+	uc, shouldRetry := u.performCheckUser(ctx, client, data.Number, formatJid, instance.Id)
 	if !shouldRetry {
 		return uc, nil
 	}
@@ -323,7 +326,7 @@ func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.
 	// If formatJid was true and we got false results, retry with formatJid=false
 	if formatJid {
 		u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Some users not found with formatJid=true, retrying with formatJid=false", instance.Id)
-		ucRetry, _ := u.performCheckUser(client, data.Number, false, instance.Id)
+		ucRetry, _ := u.performCheckUser(ctx, client, data.Number, false, instance.Id)
 
 		// Merge results: use retry results for users that weren't found in first attempt
 		return u.mergeCheckUserResults(uc, ucRetry), nil
@@ -333,7 +336,7 @@ func (u *userService) CheckUser(data *CheckUserStruct, instance *instance_model.
 }
 
 // performCheckUser executes the actual user check with specified formatJid
-func (u *userService) performCheckUser(client *whatsmeow.Client, numbers []string, formatJid bool, instanceId string) (*CheckUserCollection, bool) {
+func (u *userService) performCheckUser(ctx context.Context, client *whatsmeow.Client, numbers []string, formatJid bool, instanceId string) (*CheckUserCollection, bool) {
 	// Use centralized function to prepare numbers for WhatsApp check
 	phoneNumbers, err := utils.PrepareNumbersForWhatsAppCheck(numbers, &formatJid)
 	if err != nil {
@@ -341,7 +344,7 @@ func (u *userService) performCheckUser(client *whatsmeow.Client, numbers []strin
 		return nil, false
 	}
 
-	resp, err := client.IsOnWhatsApp(context.Background(), phoneNumbers)
+	resp, err := client.IsOnWhatsApp(ctx, phoneNumbers)
 	if err != nil {
 		u.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to check users on WhatsApp: %v", instanceId, err)
 		return nil, false
@@ -354,7 +357,7 @@ func (u *userService) performCheckUser(client *whatsmeow.Client, numbers []strin
 		// Consultar LID Store para obter LID associado ao JID
 		var lidStr *string
 		if client.Store.LIDs != nil {
-			if lid, err := client.Store.LIDs.GetLIDForPN(context.TODO(), item.JID); err == nil && !lid.IsEmpty() {
+			if lid, err := client.Store.LIDs.GetLIDForPN(ctx, item.JID); err == nil && !lid.IsEmpty() {
 				lidString := fmt.Sprintf("%v", lid)
 				lidStr = &lidString
 			}
@@ -647,62 +650,111 @@ func (u *userService) SetPrivacy(data *PrivacyStruct, instance *instance_model.I
 	return &privacy, nil
 }
 
-func (u *userService) BlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error) {
-	client, err := u.ensureClientConnected(instance.Id)
-	if err != nil {
-		return nil, err
-	}
-
-	jid, ok := utils.ParseJID(data.Number)
+// blockTarget resolves the blocklist target to its (LID, PN) pair. The
+// JID middleware leaves a "+" on the user part; LID-addressed contacts
+// must be blocked by LID with pn_jid attached (see updateBlocklist);
+// sending jid="+<pn>@s.whatsapp.net" made the server never answer
+// (IQ timeout, reproduced live).
+func (u *userService) blockTarget(client *whatsmeow.Client, number string) (lid, pn types.JID, err error) {
+	jid, ok := utils.ParseJID(number)
 	if !ok {
-		return nil, errors.New("invalid phone number")
+		return types.EmptyJID, types.EmptyJID, errors.New("invalid phone number")
 	}
-
-	// An empty dhash asks the server for the updated list. A matching hash
-	// comes back with no list, which would change this response.
-	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionBlock, "")
-	if err != nil {
-		return nil, err
+	jid.User = strings.TrimPrefix(jid.User, "+")
+	jid = jid.ToNonAD()
+	if jid.Server == types.HiddenUserServer {
+		lid = jid
+		if client != nil && client.Store != nil && client.Store.LIDs != nil {
+			if p, err := client.Store.LIDs.GetPNForLID(context.Background(), jid); err == nil && !p.IsEmpty() {
+				pn = p.ToNonAD()
+			}
+		}
+		return lid, pn, nil
 	}
-
-	return resp, nil
+	pn = jid
+	if client != nil {
+		// Store lookups first (both "+" spellings occur in stored
+		// mappings), then a bounded usync resolve. The timeout must be
+		// generous: a cold usync for this contact took longer than 10s
+		// once (observed live).
+		if client.Store != nil && client.Store.LIDs != nil {
+			for _, user := range []string{jid.User, "+" + jid.User} {
+				probe := jid
+				probe.User = user
+				if l, err := client.Store.LIDs.GetLIDForPN(context.Background(), probe); err == nil && !l.IsEmpty() {
+					return l.ToNonAD(), pn, nil
+				}
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if l, err := client.ResolveLID(ctx, jid); err == nil && !l.IsEmpty() {
+			return l.ToNonAD(), pn, nil
+		}
+	}
+	return pn, pn, nil
 }
 
-func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error) {
-	client, err := u.ensureClientConnected(instance.Id)
+// updateBlocklist performs the block/unblock IQ. Hypermeow's typed
+// UpdateBlocklist (Sep revision) sends only jid=<lid>, which the server
+// rejects 400 for blocks in LID mode; newer engines attach pn_jid for
+// blocks. Send the raw IQ with both attrs, then read the list back with
+// the typed getter.
+func (u *userService) updateBlocklist(client *whatsmeow.Client, lid, pn types.JID, action events.BlocklistChangeAction) (*BlocklistResponse, error) {
+	attrs := waBinary.Attrs{"jid": lid, "action": string(action)}
+	if action == events.BlocklistChangeActionBlock && !pn.IsEmpty() {
+		attrs["pn_jid"] = pn
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, err := client.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
+		Namespace: "blocklist",
+		Type:      whatsmeow.DangerousInfoQueryType("set"),
+		To:        types.ServerJID,
+		Content:   []waBinary.Node{{Tag: "item", Attrs: attrs}},
+		Timeout:   30 * time.Second,
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	jid, ok := utils.ParseJID(data.Number)
-	if !ok {
-		return nil, errors.New("invalid phone number")
-	}
-
-	resp, err := client.UpdateBlocklist(context.Background(), jid, events.BlocklistChangeActionUnblock, "")
-	if err != nil {
-		return nil, err
-	}
-
-	return resp, nil
+	return fetchBlocklist(client)
 }
 
-func (u *userService) GetBlockList(instance *instance_model.Instance) (*types.Blocklist, error) {
+func (u *userService) BlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error) {
 	client, err := u.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
 	}
 
-	// whatsmeow now accepts an optional server-side cache hash (dhash): when it
-	// is non-empty and the list is unchanged the server returns no <list> and
-	// this returns (nil, nil). We pass "" to always fetch the full list, which
-	// keeps the endpoint's existing semantics.
-	resp, err := client.GetBlocklist(context.Background(), "")
+	lid, pn, err := u.blockTarget(client, data.Number)
 	if err != nil {
 		return nil, err
 	}
 
-	return resp, nil
+	return u.updateBlocklist(client, lid, pn, events.BlocklistChangeActionBlock)
+}
+
+func (u *userService) UnlockContact(data *BlockStruct, instance *instance_model.Instance) (*BlocklistResponse, error) {
+	client, err := u.ensureClientConnected(instance.Id)
+	if err != nil {
+		return nil, err
+	}
+
+	lid, pn, err := u.blockTarget(client, data.Number)
+	if err != nil {
+		return nil, err
+	}
+
+	return u.updateBlocklist(client, lid, pn, events.BlocklistChangeActionUnblock)
+}
+
+func (u *userService) GetBlockList(instance *instance_model.Instance) (*BlocklistResponse, error) {
+	client, err := u.ensureClientConnected(instance.Id)
+	if err != nil {
+		return nil, err
+	}
+
+	return fetchBlocklist(client)
 }
 
 // maxProfilePictureBytes caps a profile picture download. The bytes are held in

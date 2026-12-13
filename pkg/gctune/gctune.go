@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/procstats"
+	"github.com/wamux-dev/wamux/pkg/procstats"
 )
 
 const (

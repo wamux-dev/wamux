@@ -24,7 +24,7 @@ import (
 	"os"
 	"time"
 
-	config_env "github.com/felipeestevanatto/wamux/pkg/config/env"
+	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 )
 
 // LogLevel is the severity of a log line.

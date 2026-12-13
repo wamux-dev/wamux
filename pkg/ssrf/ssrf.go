@@ -40,7 +40,7 @@ import (
 	"strings"
 	"time"
 
-	config_env "github.com/felipeestevanatto/wamux/pkg/config/env"
+	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 )
 
 // ErrBlockedAddress is returned when a host resolves only to addresses the

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 func TestDownloadName(t *testing.T) {

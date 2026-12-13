@@ -21,7 +21,7 @@
 //
 // Import this package instead of encoding/json in code on the message path:
 //
-//	import "github.com/felipeestevanatto/wamux/pkg/jsonx"
+//	import "github.com/wamux-dev/wamux/pkg/jsonx"
 //	b, err := jsonx.Marshal(payload)
 //
 // The default build (`go build ./...`) uses the stdlib; build the binary with

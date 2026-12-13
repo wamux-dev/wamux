@@ -5,15 +5,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polymorfa/hypermeow/appstate"
+	"github.com/polymorfa/hypermeow/proto/waHistorySync"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 	"go.mau.fi/util/jsontime"
-	"go.mau.fi/whatsmeow/appstate"
-	"go.mau.fi/whatsmeow/proto/waHistorySync"
-	"go.mau.fi/whatsmeow/proto/waSyncAction"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
 )
 
 func receipt(t *testing.T, kind types.ReceiptType, ids ...string) *events.Receipt {
@@ -594,6 +594,27 @@ func TestPassThroughEvents(t *testing.T) {
 			wantField(t, got, name, "event")
 			wantField(t, got, testInstanceID, "instanceId")
 		})
+	}
+}
+
+func TestHistorySyncProgressFields(t *testing.T) {
+	h := newEventHarness(t)
+	got := h.one(t, &events.HistorySync{Data: &waHistorySync.HistorySync{
+		SyncType:   waHistorySync.HistorySync_FULL.Enum(),
+		ChunkOrder: proto.Uint32(3),
+		Progress:   proto.Uint32(100),
+		Conversations: []*waHistorySync.Conversation{{
+			ID: proto.String(testContact),
+		}},
+	}})
+	wantField(t, got, "HistorySync", "event")
+	wantField(t, got, float64(100), "progress")
+	wantField(t, got, float64(3), "chunkOrder")
+	wantField(t, got, "FULL", "syncType")
+	wantField(t, got, true, "isLatest")
+	wantField(t, got, float64(1), "conversations")
+	if _, hasData := got["data"]; !hasData {
+		t.Fatal("raw payload under data must be kept (additive contract)")
 	}
 }
 

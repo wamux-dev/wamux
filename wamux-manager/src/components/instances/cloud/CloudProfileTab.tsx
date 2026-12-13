@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useMountLoad } from '@/hooks/useMountLoad';
 import { toast } from 'sonner';
 import { Button, Input, Label } from '@/components/ui';
 import { useI18n } from '@/i18n/I18nContext';
@@ -57,9 +58,7 @@ export default function CloudProfileTab({ token }: { token: string }) {
     }
   }, [token, t]);
 
-  // The loading function owns the network fetch and its resulting state.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void load(); }, [load]);
+  useMountLoad(load);
 
   const field = (key: keyof Form) => ({
     value: form[key],

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 )
 
 // These run against a real S3 server: set WAMUX_TEST_S3_ENDPOINT, _ACCESS_KEY and

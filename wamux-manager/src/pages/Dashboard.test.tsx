@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +11,6 @@ import type { Instance, InstanceOverview } from '@/types/instance';
 import type { LogEntry } from '@/utils/instanceLogs';
 import Dashboard from './Dashboard';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 vi.mock('@/services/api/server', async (original) => ({
   ...(await original<typeof serverApi>()),
@@ -83,13 +81,12 @@ const button = (name: string) =>
 const logsApi = () => vi.mocked(instancesApi.fetchInstanceLogs);
 
 describe('Dashboard page', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   const render = async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => {
-      root.render(
+      ui.render(
         <QueryClientProvider client={client}>
           <I18nProvider>
             <MemoryRouter>
@@ -136,14 +133,12 @@ describe('Dashboard page', () => {
       .mockResolvedValue({ connected: true, contactsCount: 42 } as InstanceOverview);
     logsApi().mockReset().mockResolvedValue([log('INFO', 'Connected'), log('ERROR', 'Boom')]);
 
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     document.body.innerHTML = '';
     vi.useRealTimers();
   });
@@ -162,9 +157,9 @@ describe('Dashboard page', () => {
     await render();
     expect(text()).toContain('1.234.567');
 
-    act(() => root.unmount());
+    ui.unmount();
     localStorage.setItem('wamux-lang', 'en');
-    root = createRoot(host);
+    ui = mountUI();
     await render();
     expect(text()).toContain('1,234,567');
   });
@@ -190,10 +185,14 @@ describe('Dashboard page', () => {
     await render();
 
     const days = [...document.querySelectorAll('[title^="2026-01-0"]')];
-    expect(days).toHaveLength(2);
+    // Zero-filled to 14 days ending at the newest data day: Jan 1 is a
+    // quiet day with an explicit 0, then the two fixture days follow.
+    expect(days).toHaveLength(3);
+    expect(days[0].getAttribute('title')).toMatch(/: 0$/);
     // Oldest first, and formatted like every other number on the page.
-    expect(days[0].textContent).toContain('7');
-    expect(days[1].textContent).toContain('1.250');
+    expect(days[1].textContent).toContain('7');
+    expect(days[2].textContent).toContain('1.250');
+    expect(document.querySelectorAll('[title^="2025-12-"]').length).toBe(11);
   });
 
   it('shows a loading block, not a false zero, until the numbers arrive', async () => {

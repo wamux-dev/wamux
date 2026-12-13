@@ -34,7 +34,7 @@ import (
 	"fmt"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 )
 
 // migration is one ordered step. Statements run in order; `Postgres` and
@@ -924,6 +924,157 @@ var steps = []migration{
 				received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 			)`,
 			`CREATE INDEX IF NOT EXISTS idx_cloud_call_events_instance ON cloud_call_events (instance_id, received_at DESC)`,
+		},
+	},
+	{
+		Name: "0036_instance_send_pacing",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS send_delay_ms INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS send_jitter_ms INTEGER NOT NULL DEFAULT 0`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN send_delay_ms INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE instances ADD COLUMN send_jitter_ms INTEGER NOT NULL DEFAULT 0`,
+		},
+	},
+	{
+		Name: "0037_instance_kafka_enable",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS kafka_enable TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN kafka_enable TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+
+	{
+		Name: "0038_send_outbox",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS send_outbox (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				kind TEXT NOT NULL,
+				payload TEXT NOT NULL,
+				idempotency_key TEXT,
+				status TEXT NOT NULL DEFAULT 'queued',
+				attempts INTEGER NOT NULL DEFAULT 0,
+				last_error TEXT NOT NULL DEFAULT '',
+				result_message_id TEXT NOT NULL DEFAULT '',
+				server_id TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_send_outbox_idem ON send_outbox (instance_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_due ON send_outbox (status, created_at)`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_instance ON send_outbox (instance_id, created_at DESC)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS send_outbox (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				payload TEXT NOT NULL,
+				idempotency_key TEXT,
+				status TEXT NOT NULL DEFAULT 'queued',
+				attempts INTEGER NOT NULL DEFAULT 0,
+				last_error TEXT NOT NULL DEFAULT '',
+				result_message_id TEXT NOT NULL DEFAULT '',
+				server_id TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMP,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_send_outbox_idem ON send_outbox (instance_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_due ON send_outbox (status, created_at)`,
+			`CREATE INDEX IF NOT EXISTS idx_send_outbox_instance ON send_outbox (instance_id, created_at DESC)`,
+		},
+	},
+	{
+		// Sticker-with-sound: the clip embedded in a sticker message is
+		// stored and pointed at separately from the sticker image.
+		Name: "0039_message_sticker_audio",
+		Postgres: []string{
+			`ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_media_url TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE messages ADD COLUMN IF NOT EXISTS audio_mimetype TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE messages ADD COLUMN audio_media_url TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE messages ADD COLUMN audio_mimetype TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		// Per-instance SQS event transport opt-in ("enabled"/"disabled"),
+		// mirroring kafka_enable (0037). Queue/credentials are global env.
+		Name: "0040_instance_sqs_enable",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS sqs_enable TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN sqs_enable TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		// Chatwoot integration: per-instance config + WhatsApp↔Chatwoot
+		// conversation mapping (mirrors the Typebot tables' role).
+		Name: "0041_chatwoot",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS chatwoot_configs (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				base_url TEXT NOT NULL,
+				account_id INTEGER NOT NULL,
+				inbox_id INTEGER NOT NULL DEFAULT 0,
+				token TEXT NOT NULL DEFAULT '',
+				webhook_secret TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_configs_instance ON chatwoot_configs (instance_id)`,
+			`CREATE TABLE IF NOT EXISTS chatwoot_sessions (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				config_id UUID NOT NULL,
+				remote_jid TEXT NOT NULL,
+				push_name TEXT NOT NULL DEFAULT '',
+				contact_id INTEGER NOT NULL DEFAULT 0,
+				conversation_id INTEGER NOT NULL DEFAULT 0,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_chatwoot_session ON chatwoot_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_instance ON chatwoot_sessions (instance_id)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_conversation ON chatwoot_sessions (instance_id, conversation_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS chatwoot_configs (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				base_url TEXT NOT NULL,
+				account_id INTEGER NOT NULL,
+				inbox_id INTEGER NOT NULL DEFAULT 0,
+				token TEXT NOT NULL DEFAULT '',
+				webhook_secret TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_configs_instance ON chatwoot_configs (instance_id)`,
+			`CREATE TABLE IF NOT EXISTS chatwoot_sessions (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				config_id TEXT NOT NULL,
+				remote_jid TEXT NOT NULL,
+				push_name TEXT NOT NULL DEFAULT '',
+				contact_id INTEGER NOT NULL DEFAULT 0,
+				conversation_id INTEGER NOT NULL DEFAULT 0,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_chatwoot_session ON chatwoot_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_instance ON chatwoot_sessions (instance_id)`,
+			`CREATE INDEX IF NOT EXISTS idx_chatwoot_sessions_conversation ON chatwoot_sessions (instance_id, conversation_id)`,
 		},
 	},
 }

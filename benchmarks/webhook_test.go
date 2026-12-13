@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 // Scenario: outbound webhook delivery. Every inbound message is JSON-encoded and

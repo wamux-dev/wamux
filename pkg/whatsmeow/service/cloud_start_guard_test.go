@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 )
 
 type oneInstanceRepo struct {

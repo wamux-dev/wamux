@@ -5,11 +5,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	"github.com/felipeestevanatto/wamux/pkg/metrics"
-	"github.com/felipeestevanatto/wamux/pkg/procstats"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	"github.com/wamux-dev/wamux/pkg/metrics"
+	"github.com/wamux-dev/wamux/pkg/procstats"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 // MetricsProvider is the slice of the services the observability layer samples.

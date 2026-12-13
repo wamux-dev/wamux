@@ -1,12 +1,12 @@
 package community_handler
 
 import (
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	community_service "github.com/felipeestevanatto/wamux/pkg/community/service"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	community_service "github.com/wamux-dev/wamux/pkg/community/service"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -35,11 +35,8 @@ type communityHandler struct {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /community/create [post]
 func (c *communityHandler) CreateCommunity(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -76,11 +73,8 @@ func (c *communityHandler) CreateCommunity(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /community/add [post]
 func (c *communityHandler) CommunityAdd(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -122,11 +116,8 @@ func (c *communityHandler) CommunityAdd(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /community/remove [post]
 func (c *communityHandler) CommunityRemove(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_service "github.com/felipeestevanatto/wamux/pkg/instance/service"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 type inventoryService struct {

@@ -77,14 +77,19 @@ Referência completa de todos os endpoints disponíveis.
 | [**Overview**](./guias-api/api-overview.md) | - | Visão geral da API REST |
 | [**Instâncias**](./guias-api/api-instances.md) | 16 | Criar, conectar, gerenciar instâncias |
 | [**Mensagens**](./guias-api/api-messages.md) | 16 | Enviar texto, mídia, enquetes, stickers |
+| [**Envio Seguro**](./guias-api/envio-seguro.md) | - | Aquecimento de números, pacing e jitter entre envios |
+| [**Envio Assíncrono**](./guias-api/envio-assincrono.md) | - | Fila durável de envios com status e retry |
+| [**Transcrição de Áudio**](./guias-api/transcricao.md) | - | Áudio para texto via OpenAI-compatível |
+| [**MCP**](./guias-api/mcp.md) | - | Servidor MCP (tools) sobre a API HTTP |
 | [**Usuários**](./guias-api/api-user.md) | 13 | Perfil, contatos, privacidade, bloqueio |
 | [**Grupos**](./guias-api/api-groups.md) | 11 | Criar e administrar grupos |
 | [**Chats**](./guias-api/api-chats.md) | 7 | Pin, archive, mute, histórico |
 | [**Labels**](./guias-api/api-labels.md) | 6 | Etiquetar chats e mensagens |
-| [**Chamadas**](./guias-api/api-call.md) | 1 | Rejeitar chamadas recebidas |
+| [**Chamadas**](./guias-api/api-call.md) | 6 | Chamadas de voz/vídeo com ponte de mídia |
 | [**Comunidades**](./guias-api/api-community.md) | 3 | Criar e gerenciar comunidades |
 | [**Newsletters**](./guias-api/api-newsletter.md) | 6 | Canais do WhatsApp |
 | [**WhatsApp Cloud API**](./guias-api/api-cloud.md) | — | Canal oficial WABA: credenciais, webhook, templates, BSUID e janela de 24h |
+| [**Chatwoot**](./guias-api/api-chatwoot.md) | 7 | Espelhar conversas 1:1 num helpdesk Chatwoot |
 | [**Webhooks**](./recursos-avancados/events-system.md) | - | Configurar eventos em tempo real |
 
 ### 🚀 Recursos Avançados
@@ -128,6 +133,7 @@ Consulta rápida para desenvolvedores.
 | [**Audit Log**](./referencia/audit-log.md) | Ações administrativas registradas localmente |
 | [**Error Codes**](./referencia/error-codes.md) | Códigos HTTP e erros da aplicação |
 | [**FAQ**](./referencia/faq.md) | Perguntas frequentes e soluções |
+| [**Alternativas**](./referencia/alternativas.md) | Comparativo com outros gateways WhatsApp open source |
 
 ---
 
@@ -140,7 +146,7 @@ Consulta rápida para desenvolvedores.
 
 ### 🔗 Links Importantes
 - 🌐 [Repositório Oficial](https://github.com/FelipeEstevanatto/wamux)
-- 📚 [Biblioteca Whatsmeow](https://github.com/tulir/whatsmeow)
+- 📚 [Biblioteca hypermeow](https://github.com/polymorfa/hypermeow) (fork do whatsmeow)
 - 🔧 [API Swagger](http://localhost:8081/swagger/index.html) (quando servidor estiver rodando)
 - 🐛 [Reportar Issues](https://github.com/FelipeEstevanatto/wamux/issues)
 

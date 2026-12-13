@@ -3,8 +3,8 @@ package send_service
 import (
 	"testing"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -41,6 +41,51 @@ func TestParticipantMentionJID(t *testing.T) {
 				t.Fatalf("participantMentionJID() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAutoMentionNumbers(t *testing.T) {
+	t.Parallel()
+	cases := map[string][]string{
+		"oi @5511999999999 tudo bem":           {"5511999999999"},
+		"@5511999999999 e @5511888888888":      {"5511999999999", "5511888888888"},
+		"repete @5511999999999 @5511999999999": {"5511999999999"},
+		"sem mencao":                           nil,
+		"email foo@5511999999999.bar":          nil,
+		"curto @12345":                         nil,
+		"longo demais @1234567890123456":       nil,
+		"(@5511999999999)":                     {"5511999999999"},
+		"@@5511999999999":                      nil,
+	}
+	for text, want := range cases {
+		got := autoMentionNumbers(text)
+		if len(got) != len(want) {
+			t.Fatalf("autoMentionNumbers(%q) = %v, want %v", text, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("autoMentionNumbers(%q) = %v, want %v", text, got, want)
+			}
+		}
+	}
+}
+
+func TestAutoMentionJIDs(t *testing.T) {
+	t.Parallel()
+	participants := []types.GroupParticipant{
+		{JID: types.NewJID("100000000000001", types.HiddenUserServer), PhoneNumber: types.NewJID("5511999999999", types.DefaultUserServer)},
+		{JID: types.NewJID("5511777777777", types.DefaultUserServer)},
+		{JID: types.NewJID("5511666666666", types.DefaultUserServer), PhoneNumber: types.NewJID("5511666666666", types.DefaultUserServer)},
+	}
+	got := autoMentionJIDs(participants, []string{"5511999999999", "5511777777777", "5511000000000", "5511666666666"}, "5511666666666")
+	want := []string{"5511999999999@s.whatsapp.net", "5511777777777@s.whatsapp.net"}
+	if len(got) != len(want) {
+		t.Fatalf("autoMentionJIDs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("autoMentionJIDs = %v, want %v", got, want)
+		}
 	}
 }
 

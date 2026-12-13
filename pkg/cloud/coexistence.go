@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 // historySyncDisabled is the history error Meta sends when the business turned
@@ -122,7 +122,7 @@ func (s *Service) processEcho(inst *instance_model.Instance, value MessageEchoVa
 		chatJID = contactID
 	}
 
-	ts := parseCloudTimestamp(msg.Timestamp)
+	ts := s.parseCloudTimestamp(msg.Timestamp)
 	messageType, text, media := inboundContent(msg)
 	original := ""
 	switch {
@@ -227,7 +227,7 @@ func (s *Service) processHistoryChunk(inst *instance_model.Instance, meta webhoo
 			messageType, text, media := inboundContent(msg)
 			row := message_model.Message{
 				MessageID: msg.ID, InstanceId: inst.Id,
-				Timestamp: parseCloudTimestamp(msg.Timestamp).Format("2006-01-02 15:04:05"),
+				Timestamp: s.parseCloudTimestamp(msg.Timestamp).Format("2006-01-02 15:04:05"),
 				Status:    historyStatus(extra.HistoryContext.Status, fromMe),
 				Source:    sourceFor(threadContact.WAID, contactID), ChatJid: chatJID, SenderJid: chatJID,
 				MessageType: messageType, TextContent: text, IsFromMe: fromMe,

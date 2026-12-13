@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"google.golang.org/protobuf/proto"
 )
 

@@ -8,24 +8,24 @@ import (
 	"time"
 
 	"github.com/patrickmn/go-cache"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 
-	"github.com/felipeestevanatto/wamux/pkg/bgpool"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
-	label_model "github.com/felipeestevanatto/wamux/pkg/label/model"
-	label_repository "github.com/felipeestevanatto/wamux/pkg/label/repository"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/passkey/ceremony"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
+	"github.com/wamux-dev/wamux/pkg/bgpool"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
+	label_model "github.com/wamux-dev/wamux/pkg/label/model"
+	label_repository "github.com/wamux-dev/wamux/pkg/label/repository"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/passkey/ceremony"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 )
 
 // The harness runs processEvent for real against a whatsmeow client that never
@@ -88,6 +88,7 @@ type fakeService struct {
 	mediaRetries chan *events.MediaRetry
 	mu           sync.Mutex
 	typebot      []typebotCall
+	chatwoot     int
 	storage      storage_interfaces.MediaStorage
 	deliveryMode string
 }
@@ -111,6 +112,17 @@ func (f *fakeService) DispatchToTypebot(_ *instance_model.Instance, jid, pushNam
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.typebot = append(f.typebot, typebotCall{jid, pushName, text, fromMe})
+}
+
+func (f *fakeService) DispatchToChatwoot(_ *instance_model.Instance, _, _, _ string, _ bool) {
+	// Recorded separately from Typebot calls so existing Typebot
+	// assertions keep their meaning.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.chatwoot++
+}
+
+func (f *fakeService) DispatchToChatwootMedia(_ *instance_model.Instance, _, _, _, _, _ string, _ []byte, _ bool) {
 }
 
 func (f *fakeService) MediaStorageFor(*instance_model.Instance) (storage_interfaces.MediaStorage, string) {

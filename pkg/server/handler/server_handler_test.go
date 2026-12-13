@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 type fakeOverview struct {

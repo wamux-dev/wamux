@@ -65,7 +65,7 @@ Se aplicável, adicione screenshots ou logs.
 
 **Ambiente**
 - OS: [ex: Ubuntu 22.04]
-- Go Version: [ex: 1.24.0]
+- Go Version: [ex: 1.27.5]
 - WaMux Version: [ex: v1.0.0]
 - PostgreSQL Version: [ex: 15.2]
 

@@ -2,14 +2,17 @@ package message_handler
 
 import (
 	"errors"
-	"github.com/felipeestevanatto/wamux/pkg/cloud/httperr"
+	"github.com/wamux-dev/wamux/pkg/cloud/httperr"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_service "github.com/felipeestevanatto/wamux/pkg/message/service"
 	"github.com/gin-gonic/gin"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_service "github.com/wamux-dev/wamux/pkg/message/service"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -47,7 +50,7 @@ type messageHandler struct {
 
 // React a message
 // @Summary React a message
-// @Description React to a message with support for fromMe field and participant field for group messages
+// @Description React to a message with support for fromMe field and participant field for group messages. An empty reaction (or "remove") removes the existing reaction.
 // @Tags Message
 // @Accept json
 // @Produce json
@@ -57,11 +60,8 @@ type messageHandler struct {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/react [post]
 func (m *messageHandler) React(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -77,10 +77,13 @@ func (m *messageHandler) React(ctx *gin.Context) {
 		return
 	}
 
-	if data.Reaction == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "message reaction is required"})
+	if data.Id == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "message id is required"})
 		return
 	}
+
+	// An empty reaction removes the existing one (the service also accepts
+	// the literal "remove"); WhatsApp represents removal as an empty emoji.
 
 	message, err := m.messageService.React(data, instance)
 	if err != nil {
@@ -105,11 +108,8 @@ func (m *messageHandler) React(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/presence [post]
 func (m *messageHandler) ChatPresence(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -155,11 +155,8 @@ func (m *messageHandler) ChatPresence(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/subscribe [post]
 func (m *messageHandler) SubscribePresence(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -195,11 +192,8 @@ func (m *messageHandler) SubscribePresence(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/markread [post]
 func (m *messageHandler) MarkRead(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -247,11 +241,8 @@ func (m *messageHandler) MarkRead(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/markplayed [post]
 func (m *messageHandler) MarkPlayed(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -297,11 +288,8 @@ func (m *messageHandler) MarkPlayed(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/downloadmedia [post]
 func (m *messageHandler) DownloadMedia(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -338,11 +326,8 @@ func (m *messageHandler) DownloadMedia(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/status [post]
 func (m *messageHandler) GetMessageStatus(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -384,11 +369,8 @@ func (m *messageHandler) GetMessageStatus(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/delete [post]
 func (m *messageHandler) DeleteMessageEveryone(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -410,6 +392,20 @@ func (m *messageHandler) DeleteMessageEveryone(ctx *gin.Context) {
 	}
 
 	msgId, ts, err := m.messageService.DeleteMessageEveryone(data, instance)
+	if errors.Is(err, message_service.ErrDeleteExpired) {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "whatsapp_delete_time_expired",
+			"code":  "WHATSAPP_DELETE_TIME_EXPIRED",
+		})
+		return
+	}
+	if errors.Is(err, message_service.ErrDeleteRestricted) {
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "whatsapp_delete_restricted",
+			"code":  "WHATSAPP_DELETE_RESTRICTED",
+		})
+		return
+	}
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -435,11 +431,8 @@ func (m *messageHandler) DeleteMessageEveryone(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /message/edit [post]
 func (m *messageHandler) EditMessage(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -495,7 +488,7 @@ func (m *messageHandler) EditMessage(ctx *gin.Context) {
 
 // GetHistory reads a conversation back
 // @Summary Get chat message history
-// @Description Returns stored messages for one conversation, newest first. `chat` accepts a phone number or a full JID. Page backwards with `before` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES.
+// @Description Returns stored messages for one conversation, newest first. `chat` accepts a phone number or a full JID. Page backwards with `before` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES. Persistence is asynchronous (outbound messages are written after the WhatsApp send returns, inbound via the event pipeline), so a just-sent or just-received message can take a moment to appear — poll briefly instead of treating a first empty read as final.
 // @Tags Message
 // @Produce json
 // @Param chat query string true "Phone number or JID of the conversation"
@@ -510,11 +503,8 @@ func (m *messageHandler) EditMessage(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/history [get]
 func (m *messageHandler) GetHistory(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -562,11 +552,8 @@ func (m *messageHandler) GetHistory(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/history/search [get]
 func (m *messageHandler) SearchHistory(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -576,11 +563,9 @@ func (m *messageHandler) SearchHistory(ctx *gin.Context) {
 		return
 	}
 
-	if query.Chat == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chat is required"})
-		return
-	}
-
+	// Empty chat searches every conversation of the instance (the
+	// manager's global palette search relies on this). The service
+	// validates q length and chat shape when present.
 	page, err := m.messageService.SearchHistory(&query, instance)
 	if errors.Is(err, message_service.ErrInvalidHistorySearch) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -631,11 +616,8 @@ func (m *messageHandler) HistoryCapabilities(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/read [post]
 func (m *messageHandler) MarkChatRead(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -666,11 +648,8 @@ func (m *messageHandler) MarkChatRead(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/chats [get]
 func (m *messageHandler) ListChats(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -700,11 +679,8 @@ func (m *messageHandler) ListChats(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/contacts [get]
 func (m *messageHandler) Contacts(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -728,11 +704,8 @@ func (m *messageHandler) Contacts(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chat/senders [get]
 func (m *messageHandler) SenderNames(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -757,21 +730,31 @@ func (m *messageHandler) SenderNames(ctx *gin.Context) {
 // @Tags Message
 // @Produce application/octet-stream
 // @Param messageId path string true "Message ID"
+// @Param audio query bool false "Serve the audio clip embedded in a sticker-with-sound instead of the sticker image"
 // @Success 200 {file} binary "Media bytes"
 // @Failure 404 {object} docmodels.ErrorResponse "Media not found"
 // @Router /chat/media/{messageId} [get]
 func (m *messageHandler) ServeMedia(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
 	messageID := ctx.Param("messageId")
 	if messageID == "" {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "messageId is required"})
+		return
+	}
+
+	// ?audio=1 serves the clip embedded in a sticker-with-sound message
+	// instead of the sticker image stored under the same id.
+	if ctx.Query("audio") == "1" {
+		file, info, contentType, err := m.messageService.GetStoredAudioMedia(messageID, instance)
+		if err != nil {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "media not found"})
+			return
+		}
+		m.serveOpenedMedia(ctx, messageID, file, info, contentType)
 		return
 	}
 
@@ -784,6 +767,12 @@ func (m *messageHandler) serveStoredMedia(ctx *gin.Context, messageID string, in
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "media not found"})
 		return
 	}
+	m.serveOpenedMedia(ctx, messageID, file, info, contentType)
+}
+
+// serveOpenedMedia streams an already-opened stored attachment (image or
+// sticker audio), honouring Range for media players.
+func (m *messageHandler) serveOpenedMedia(ctx *gin.Context, messageID string, file *os.File, info fs.FileInfo, contentType string) {
 	defer file.Close()
 
 	// Cap what a single request may stream, so a bug or a hand-placed file cannot

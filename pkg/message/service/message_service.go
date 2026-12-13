@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -15,17 +16,19 @@ import (
 	"time"
 	"unicode/utf8"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/vincent-petithory/dataurl"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -55,6 +58,9 @@ type MessageService interface {
 	// GetStoredMedia opens a locally stored attachment for a message, scoped to
 	// the given instance. It also returns the stored content type.
 	GetStoredMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error)
+	// GetStoredAudioMedia opens the audio clip embedded in a
+	// sticker-with-sound message, scoped the same way.
+	GetStoredAudioMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error)
 	StoredMediaName(messageID string, instance *instance_model.Instance) string
 	GetMediaPreview(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, error)
 }
@@ -64,6 +70,7 @@ type messageService struct {
 	messageRepository message_repository.MessageRepository
 	whatsmeowService  whatsmeow_service.WhatsmeowService
 	loggerWrapper     *logger_wrapper.LoggerManager
+	config            *config.Config
 }
 
 type ReactStruct struct {
@@ -100,6 +107,9 @@ type MarkPlayedStruct struct {
 
 type DownloadMediaStruct struct {
 	Message *waE2E.Message `json:"message"`
+	// Audio, on a sticker-with-sound message, downloads the embedded clip
+	// instead of the sticker image.
+	Audio bool `json:"audio,omitempty" example:"false"`
 	// Optional message context. When the media is gone (403/404/410) and this is
 	// provided, the server asks the sender's phone to re-upload it (media retry)
 	// and the next request with the same `id` returns the refreshed bytes.
@@ -206,42 +216,7 @@ const (
 var ErrInvalidHistorySearch = errors.New("q must have 2 to 200 characters")
 
 func (m *messageService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	client := m.clientPointer.Get(instanceId)
-	m.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		m.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := m.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			m.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		m.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting 2 seconds...", instanceId)
-		time.Sleep(2 * time.Second)
-
-		client = m.clientPointer.Get(instanceId)
-		m.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking new client - Exists: %v, Connected: %v",
-			instanceId,
-			client != nil,
-			client != nil && client.IsConnected())
-
-		if client == nil || !client.IsConnected() {
-			m.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed - Exists: %v, Connected: %v",
-				instanceId,
-				client != nil,
-				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
-		}
-	} else if !client.IsConnected() {
-		m.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	m.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
+	return whatsmeow_service.EnsureClientConnected(context.Background(), m.clientPointer, m.whatsmeowService, m.loggerWrapper, instanceId, nil)
 }
 
 // reactionAuthor derives the author JID that whatsmeow's BuildMessageKey needs
@@ -333,6 +308,15 @@ func (m *messageService) React(data *ReactStruct, instance *instance_model.Insta
 		return nil, err
 	}
 
+	// Persist the reaction like outbound sends do, or history (and the
+	// manager's reaction chips) never see our own reactions: messages sent
+	// through this connection are not echoed back through processEvent.
+	own := types.EmptyJID
+	if client.Store != nil && client.Store.ID != nil {
+		own = *client.Store.ID
+	}
+	m.storeReactionRow(reactionHistoryRow(instance.Id, own, recipient, response.ID, msgId, reaction, time.Now()))
+
 	messageType := "ReactionMessage"
 
 	messageInfo := types.MessageInfo{
@@ -354,6 +338,36 @@ func (m *messageService) React(data *ReactStruct, instance *instance_model.Insta
 	}
 
 	return messageSent, nil
+}
+
+// reactionHistoryRow builds the history row for an outbound reaction:
+// type "reaction", emoji (or "" for a removal) as text, target in
+// QuotedMessageID — the shape the inbound path stores and readers aggregate.
+func reactionHistoryRow(instanceID string, own, recipient types.JID, envelopeID, targetID, emoji string, at time.Time) message_model.Message {
+	return message_model.Message{
+		MessageID:       envelopeID,
+		InstanceId:      instanceID,
+		Timestamp:       at.Format("2006-01-02 15:04:05"),
+		Status:          "Sent",
+		Source:          recipient.User,
+		ChatJid:         recipient.String(),
+		SenderJid:       own.String(),
+		MessageType:     "reaction",
+		TextContent:     emoji,
+		QuotedMessageID: targetID,
+		IsFromMe:        true,
+	}
+}
+
+// storeReactionRow persists an outbound reaction best-effort: the reaction
+// already reached WhatsApp, so a history failure must not fail the send.
+func (m *messageService) storeReactionRow(row message_model.Message) {
+	if m.messageRepository == nil || m.config == nil || !m.config.DatabaseSaveMessages {
+		return
+	}
+	if err := m.messageRepository.InsertMessage(row); err != nil && m.loggerWrapper != nil {
+		m.loggerWrapper.GetLogger(row.InstanceId).LogWarn("[%s] Failed to persist reaction %s: %v", row.InstanceId, row.MessageID, err)
+	}
 }
 
 // presenceAfterTransientOnline is the presence an instance must return to after
@@ -570,6 +584,24 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 
 	var ts time.Time
 
+	// Stored-audio shortcut: {id, audio:true} is how API/manager clients
+	// actually call this (they hold a history id, not the proto). Serve
+	// the locally stored clip instead of failing "invalid media type" —
+	// the sticker-with-sound fields do not survive JSON round-trips on
+	// engines without the generated proto fields.
+	if data.Audio && data.Id != "" {
+		if f, info, mime, ferr := m.GetStoredAudioMedia(data.Id, instance); ferr == nil && f != nil {
+			defer f.Close()
+			stored, rerr := io.ReadAll(io.LimitReader(f, 64<<20))
+			if rerr == nil && info != nil && info.Size() == int64(len(stored)) {
+				if mime == "" {
+					mime = "audio/ogg"
+				}
+				return dataurl.New(stored, mime), ts.String(), nil
+			}
+		}
+	}
+
 	msg := data.Message
 
 	mimetype := ""
@@ -580,6 +612,11 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	document := msg.GetDocumentMessage()
 	video := msg.GetVideoMessage()
 	sticker := msg.GetStickerMessage()
+	if sticker == nil {
+		if inner := message_content.AudioStickerInner(msg); inner != nil {
+			sticker = inner.GetStickerMessage()
+		}
+	}
 
 	if img == nil && audio == nil && document == nil && video == nil && sticker == nil {
 		return nil, "", errors.New("invalid media type")
@@ -612,6 +649,13 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	case video != nil:
 		job = &mediaJob{"video", video, video.GetMimetype()}
 	case sticker != nil:
+		if data.Audio {
+			if clip := message_content.StickerAudioClip(sticker); clip != nil {
+				job = &mediaJob{"sticker audio", clip, clip.GetMimetype()}
+				break
+			}
+			return nil, "", errors.New("sticker has no embedded audio")
+		}
 		job = &mediaJob{"sticker", sticker, sticker.GetMimetype()}
 	}
 
@@ -632,7 +676,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		// only report the failure.
 		if data.Id != "" && isMediaGoneError(err) {
 			if info := data.messageInfo(); info != nil {
-				if rerr := m.whatsmeowService.RequestMediaRetry(instance.Id, info, mediaKeyOf(msg), job.media); rerr == nil {
+				if rerr := m.whatsmeowService.RequestMediaRetry(instance.Id, info, mediaKeyOf(msg, data.Audio), job.media); rerr == nil {
 					return nil, "", fmt.Errorf("%s is no longer available; a media retry was requested, try again in a few seconds", job.label)
 				}
 			}
@@ -653,8 +697,21 @@ func isMediaGoneError(err error) bool {
 		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410)
 }
 
+// stickerOf resolves the sticker proto for plain and field-134-wrapped
+// (sticker-with-sound) messages.
+func stickerOf(msg *waE2E.Message) *waE2E.StickerMessage {
+	if s := msg.GetStickerMessage(); s != nil {
+		return s
+	}
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
+		return inner.GetStickerMessage()
+	}
+	return nil
+}
+
 // mediaKeyOf returns the media key of whichever media the message carries.
-func mediaKeyOf(msg *waE2E.Message) []byte {
+// With audio set on a sticker-with-sound, it is the embedded clip's key.
+func mediaKeyOf(msg *waE2E.Message, audio bool) []byte {
 	switch {
 	case msg.GetImageMessage() != nil:
 		return msg.GetImageMessage().GetMediaKey()
@@ -664,8 +721,14 @@ func mediaKeyOf(msg *waE2E.Message) []byte {
 		return msg.GetDocumentMessage().GetMediaKey()
 	case msg.GetVideoMessage() != nil:
 		return msg.GetVideoMessage().GetMediaKey()
-	case msg.GetStickerMessage() != nil:
-		return msg.GetStickerMessage().GetMediaKey()
+	case msg.GetStickerMessage() != nil || stickerOf(msg) != nil:
+		sticker := stickerOf(msg)
+		if audio {
+			if clip := message_content.StickerAudioClip(sticker); clip != nil {
+				return clip.GetMediaKey()
+			}
+		}
+		return sticker.GetMediaKey()
 	}
 	return nil
 }
@@ -734,6 +797,20 @@ func (m *messageService) DeleteMessageEveryone(data *MessageStruct, instance *in
 	// prefix CreateJID adds, receiving devices look up a chat that doesn't
 	// exist and silently ignore the revoke. See utils.CanonicalJID.
 	recipient = utils.CanonicalJID(recipient)
+
+	// Same pre-checks as edit (own message, matching chat, WhatsApp's
+	// two-day window): without them an out-of-window or foreign revoke is
+	// silently ignored by recipients while we tombstone our copy anyway.
+	// A missing row is allowed (just-sent race), as in EditMessage.
+	if m.messageRepository != nil {
+		original, lookupErr := m.messageRepository.GetMessageByIDForInstance(instance.Id, data.MessageID)
+		if lookupErr == nil && original != nil {
+			allowed := m.chatJidVariants(instance.Id, recipient.ToNonAD().String())
+			if err := validateDeleteTarget(original, allowed, time.Now()); err != nil {
+				return "", "", err
+			}
+		}
+	}
 
 	m.loggerWrapper.GetLogger(instance.Id).LogInfo("Revoking message %s from %s", data.MessageID, recipient)
 
@@ -853,23 +930,36 @@ func (m *messageService) EditMessage(data *EditMessageStruct, instance *instance
 
 const whatsappEditWindow = 15 * time.Minute
 
+// whatsappDeleteWindow is WhatsApp's documented "delete for everyone"
+// limit: two days after sending (Help Center). The server remains the
+// backstop — this pre-check turns silent no-ops into a clear error.
+const whatsappDeleteWindow = 48 * time.Hour
+
 var (
 	// ErrEditExpired is returned when WhatsApp's edit window has closed.
 	ErrEditExpired = errors.New("whatsapp_edit_time_expired")
 	// ErrEditRestricted covers editing someone else's message, a deleted
 	// message, or a chat that does not match the stored target.
 	ErrEditRestricted = errors.New("whatsapp_edit_restricted")
+	// ErrDeleteExpired is returned when WhatsApp's delete-for-everyone
+	// window (two days) has closed.
+	ErrDeleteExpired = errors.New("whatsapp_delete_time_expired")
+	// ErrDeleteRestricted covers deleting someone else's message (group
+	// admin deletes are not supported by the revoke we build), a deleted
+	// message, or a chat that does not match the stored target.
+	ErrDeleteRestricted = errors.New("whatsapp_delete_restricted")
 )
 
-// validateEditTarget applies the rules WhatsApp enforces. It only runs when the
-// original row is already stored; a just-sent message has no row yet and is
-// allowed through so the edit can be recorded against its target id.
-func validateEditTarget(original *message_model.Message, allowedChats []string, now time.Time) error {
+// validateOwnTarget applies the rules WhatsApp enforces for acting on one
+// of our own stored messages. It only runs when the original row is
+// already stored; a just-sent message has no row yet and is allowed
+// through so the action can be recorded against its target id.
+func validateOwnTarget(original *message_model.Message, allowedChats []string, now time.Time, window time.Duration, expiredErr, restrictedErr error) error {
 	if original == nil {
 		return nil
 	}
 	if !original.IsFromMe || original.MessageType == message_model.TypeDeleted {
-		return ErrEditRestricted
+		return restrictedErr
 	}
 	chatOK := false
 	for _, chat := range allowedChats {
@@ -879,13 +969,21 @@ func validateEditTarget(original *message_model.Message, allowedChats []string, 
 		}
 	}
 	if !chatOK {
-		return ErrEditRestricted
+		return restrictedErr
 	}
 	at, err := time.ParseInLocation("2006-01-02 15:04:05", original.Timestamp, time.Local)
-	if err == nil && now.Sub(at) >= whatsappEditWindow {
-		return ErrEditExpired
+	if err == nil && now.Sub(at) >= window {
+		return expiredErr
 	}
 	return nil
+}
+
+func validateEditTarget(original *message_model.Message, allowedChats []string, now time.Time) error {
+	return validateOwnTarget(original, allowedChats, now, whatsappEditWindow, ErrEditExpired, ErrEditRestricted)
+}
+
+func validateDeleteTarget(original *message_model.Message, allowedChats []string, now time.Time) error {
+	return validateOwnTarget(original, allowedChats, now, whatsappDeleteWindow, ErrDeleteExpired, ErrDeleteRestricted)
 }
 
 // recordEdit stores an edit made through the API, in the same shape as one received
@@ -1256,6 +1354,26 @@ func (m *messageService) GetStoredMedia(messageID string, instance *instance_mod
 	return file, info, msg.MediaMimetype, nil
 }
 
+// GetStoredAudioMedia opens the audio clip embedded in a sticker-with-sound
+// message. Tenant-scoped exactly like GetStoredMedia.
+func (m *messageService) GetStoredAudioMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error) {
+	if instance == nil || messageID == "" || m.messageRepository == nil {
+		return nil, nil, "", errors.New("media not found")
+	}
+	msg, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, messageID)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if msg == nil {
+		return nil, nil, "", errors.New("media not found")
+	}
+	file, info, err := localmedia.OpenAudio(instance.Id, messageID)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return file, info, msg.AudioMimetype, nil
+}
+
 // GetMediaPreview returns a JPEG of a stored PDF's first page.
 func (m *messageService) GetMediaPreview(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, error) {
 	if instance == nil || messageID == "" || m.messageRepository == nil {
@@ -1490,11 +1608,13 @@ func NewMessageService(
 	messageRepository message_repository.MessageRepository,
 	whatsmeowService whatsmeow_service.WhatsmeowService,
 	loggerWrapper *logger_wrapper.LoggerManager,
+	cfg *config.Config,
 ) MessageService {
 	return &messageService{
 		clientPointer:     clientPointer,
 		messageRepository: messageRepository,
 		whatsmeowService:  whatsmeowService,
 		loggerWrapper:     loggerWrapper,
+		config:            cfg,
 	}
 }

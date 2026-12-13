@@ -88,6 +88,54 @@ func URLPath(messageID string) string {
 	return "/chat/media/" + messageID
 }
 
+// AudioSuffix marks the clip embedded in a sticker-with-sound message. The
+// sticker image keeps the plain message path; the audio lives beside it,
+// like the PDF preview sidecar.
+const AudioSuffix = ".audio"
+
+// AudioURLPath is the API path serving a sticker's embedded audio.
+func AudioURLPath(messageID string) string {
+	return URLPath(messageID) + "?audio=1"
+}
+
+// SaveAudio stores the audio clip embedded in a sticker message.
+func SaveAudio(instanceID, messageID string, data []byte) error {
+	s := current()
+	if s == nil {
+		return ErrNotConfigured
+	}
+	path, err := messagePath(s, instanceID, messageID)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o751); err != nil {
+		return err
+	}
+	return os.WriteFile(path+AudioSuffix, data, 0o640)
+}
+
+// OpenAudio returns a sticker message's embedded audio clip.
+func OpenAudio(instanceID, messageID string) (*os.File, fs.FileInfo, error) {
+	s := current()
+	if s == nil {
+		return nil, nil, ErrNotConfigured
+	}
+	path, err := messagePath(s, instanceID, messageID)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := os.Open(path + AudioSuffix)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
 // Save writes data for one message. Overwrites any existing file.
 func Save(instanceID, messageID string, data []byte) error {
 	s := current()
@@ -151,6 +199,7 @@ func Remove(instanceID, messageID string) error {
 		return nil
 	}
 	_ = os.Remove(path + previewSuffix) // Most files never had one.
+	_ = os.Remove(path + AudioSuffix)
 	err = os.Remove(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

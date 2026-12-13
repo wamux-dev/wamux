@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Build
         run: docker build -t wamux:ci .
@@ -33,5 +33,5 @@ jobs:
       - name: Scan
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            aquasec/trivy:0.76.2 image --scanners vuln --severity CRITICAL,HIGH \
+            aquasec/trivy:0.77.0 image --scanners vuln --severity CRITICAL,HIGH \
             --ignore-unfixed --exit-code 1 wamux:ci

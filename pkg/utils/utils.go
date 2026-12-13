@@ -5,18 +5,16 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net"
-	"net/http"
 	"net/url"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	whatsmeow_types "go.mau.fi/whatsmeow/types"
-	"golang.org/x/net/proxy"
+	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	whatsmeow_types "github.com/polymorfa/hypermeow/types"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
 )
 
 type Values struct {
@@ -207,45 +205,6 @@ func ParseJID(arg string) (whatsmeow_types.JID, bool) {
 func CanonicalJID(jid whatsmeow_types.JID) whatsmeow_types.JID {
 	jid.User = strings.TrimPrefix(jid.User, "+")
 	return jid
-}
-
-func CreateHTTPProxy(httpHost, httpPort, user, password string) (func(*http.Request) (*url.URL, error), error) {
-	address := fmt.Sprintf("http://%s:%s@%s:%s", user, password, httpHost, httpPort)
-
-	parsed, err := url.Parse(address)
-	if err != nil {
-		return nil, err
-	}
-
-	return http.ProxyURL(parsed), nil
-}
-
-func CreateSocks5Proxy(socks5Host, socks5Port, user, password string) (proxy.Dialer, error) {
-	auth := &proxy.Auth{
-		User:     user,
-		Password: password,
-	}
-
-	dialer, err := proxy.SOCKS5("tcp", fmt.Sprintf("%s:%s", socks5Host, socks5Port), auth, proxy.Direct)
-	if err != nil {
-		return nil, err
-	}
-
-	return dialer, nil
-
-	// return func(req *http.Request) (*url.URL, error) {
-	// 	host := req.URL.Host
-	// 	if !strings.Contains(host, ":") {
-	// 		host = fmt.Sprintf("%s:443", host) // Adiciona porta padrão 443 se não especificada
-	// 	}
-	// 	conn, err := dialer.Dial("tcp", host)
-	// 	if err != nil {
-	// 		return nil, err
-	// 	}
-	// 	defer conn.Close()
-
-	// 	return nil, nil
-	// }, nil
 }
 
 // NormalizeProxyProtocol returns the proxy protocol normalized to one of

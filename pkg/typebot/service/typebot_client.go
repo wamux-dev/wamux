@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	typebot_model "github.com/felipeestevanatto/wamux/pkg/typebot/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
 )
 
 // typebotResponse é o corpo devolvido tanto pelo startChat quanto pelo
@@ -138,18 +138,18 @@ func (t *typebotService) continueChat(
 func (t *typebotService) post(url string, body any) (*typebotResponse, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return nil, fmt.Errorf("erro ao serializar corpo: %w", err)
+		return nil, fmt.Errorf("failed to serialize body: %w", err)
 	}
 
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
-		return nil, fmt.Errorf("erro ao montar requisição: %w", err)
+		return nil, fmt.Errorf("failed to build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("erro na chamada ao typebot: %w", err)
+		return nil, fmt.Errorf("failed to call typebot: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -157,16 +157,16 @@ func (t *typebotService) post(url string, body any) (*typebotResponse, error) {
 	// memória do processo.
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return nil, fmt.Errorf("erro ao ler resposta: %w", err)
+		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("typebot respondeu %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		return nil, fmt.Errorf("typebot responded %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 
 	var parsed typebotResponse
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("erro ao interpretar resposta: %w", err)
+		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
 	return &parsed, nil

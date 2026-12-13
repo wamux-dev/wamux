@@ -1,6 +1,6 @@
 # Sistema de Eventos
 
-Sistema completo de notificações em tempo real do WaMux. Receba eventos do WhatsApp através de múltiplos canais: Webhooks, RabbitMQ, NATS e WebSocket.
+Sistema completo de notificações em tempo real do WaMux. Receba eventos do WhatsApp através de múltiplos canais: Webhooks, RabbitMQ, NATS, Kafka e WebSocket.
 
 ## 📋 Índice
 
@@ -9,6 +9,7 @@ Sistema completo de notificações em tempo real do WaMux. Receba eventos do Wha
 - [Webhook](#webhook)
 - [RabbitMQ](#rabbitmq)
 - [NATS](#nats)
+- [Kafka](#kafka)
 - [WebSocket](#websocket)
 - [Configuração](#configuração)
 - [Tipos de Eventos](#tipos-de-eventos)
@@ -75,6 +76,7 @@ Você pode ativar múltiplos canais simultaneamente - os eventos serão enviados
 | **Webhook** | Baixa | Média | Não | Baixa | Integração simples com APIs |
 | **RabbitMQ** | Média | Alta | Sim | Alta | Arquiteturas distribuídas, filas |
 | **NATS** | Muito Baixa | Muito Alta | Opcional | Média | Real-time, pub/sub, microserviços |
+| **Kafka** | Baixa | Alta | Sim | Alta | Streaming e engenharia de dados em escala |
 | **WebSocket** | Muito Baixa | Alta | Não | Média | Aplicações web, dashboards |
 
 ---
@@ -442,6 +444,66 @@ func main() {
 
 ---
 
+
+## Kafka
+
+### Visão Geral
+
+Transporte de eventos para Apache Kafka, no mesmo contrato dos demais
+produtores: cada evento é publicado no tópico `<instanceId>.<evento>`
+(ex.: `inst-1.MESSAGE`), com a chave sendo o ID da instância e o payload o
+mesmo JSON enviado ao webhook.
+
+### Configuração
+
+```env
+KAFKA_BROKERS=localhost:9092
+```
+
+Para clusters gerenciados (Confluent, MSK, etc.), autenticação SASL e TLS:
+
+```env
+KAFKA_SASL_MECHANISM=SCRAM-SHA-256   # PLAIN, SCRAM-SHA-256 ou SCRAM-SHA-512
+KAFKA_SASL_USERNAME=...
+KAFKA_SASL_PASSWORD=...
+KAFKA_TLS_ENABLED=true
+```
+
+Mecanismo desconhecido ou sem usuário desabilita o produtor com o motivo
+no log (nunca conecta sem autenticação silenciosamente).
+
+E, por instância, `kafkaEnable: "enabled"` (na criação ou via
+`POST /instance/connect`). A publicação é síncrona com `acks=all`.
+**Os tópicos precisam existir** (um por `<instanceId>.<evento>`): o
+produtor não cria tópicos — crie-os com o seu cliente de admin ou
+habilite `auto.create.topics.enable` no broker. Diferente do RabbitMQ, o
+Kafka não aplica a lista global de eventos (`AMQP_GLOBAL_EVENTS`) nesta
+versão — vale o `kafkaEnable` da instância. Sem brokers configurados,
+publicar falha com erro registrado no log em vez de descartar
+silenciosamente.
+
+## SQS
+
+### Visão Geral
+
+Transporte de eventos para uma fila Amazon SQS, no mesmo contrato: o
+payload é o corpo da mensagem e atributos `InstanceId`, `QueueName` e
+`Event` identificam a origem. Em filas FIFO, o grupo é o ID da instância
+e a deduplicação usa o hash do payload.
+
+### Configuração
+
+```env
+WAMUX_SQS_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/123456789012/wamux-events
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+# AWS_REGION=us-east-1  (ou WAMUX_SQS_REGION; sem ambos, vale o host da URL)
+```
+
+E, por instância, `sqsEnable: "enabled"` (na criação, via
+`POST /instance/connect` ou no manager). A fila precisa existir antes;
+sem URL ou credenciais, publicar falha com erro no log.
+
 ## WebSocket
 
 ### Visão Geral
@@ -643,7 +705,7 @@ O WaMux usa dois níveis de classificação de eventos:
 | `READ_RECEIPT` | `Receipt` |
 | `PRESENCE` | `Presence` |
 | `CHAT_PRESENCE` | `ChatPresence`, `Archive` |
-| `HISTORY_SYNC` | `HistorySync` |
+| `HISTORY_SYNC` | `HistorySync` (com campos de progresso `progress`, `chunkOrder`, `syncType`, `isLatest` e contadores de armazenamento ao lado do payload bruto em `data`) |
 | `GROUP` | `GroupInfo`, `JoinedGroup`; também `Message`, `SendMessage` e `Receipt` de grupos |
 | `NEWSLETTER` | `NewsletterJoin`, `NewsletterLeave`, `NewsletterLiveUpdate`, `NewsletterMuteChange`; também `Message`, `SendMessage` e `Receipt` de canais |
 | `CALL` | `CallOffer`, `CallAccept`, `CallTerminate`, `CallOfferNotice`, `CallRelayLatency` |
@@ -926,7 +988,7 @@ node webhook-server.js
 
 ```bash
 # Docker Compose
-docker run -d --name rabbitmq   -p 5672:5672   -p 15672:15672   rabbitmq:3-management
+docker run -d --name rabbitmq   -p 5672:5672   -p 15672:15672   rabbitmq:4.3-management-alpine
 
 # .env
 AMQP_URL=amqp://guest:guest@localhost:5672/

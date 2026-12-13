@@ -1,10 +1,65 @@
 # API de Chamadas
 
-Documentação do endpoint para gerenciar chamadas WhatsApp.
+Chamadas reais de voz/vídeo 1:1 sobre o canal WhatsApp Web, com ponte de
+mídia PCM/H.264 via WebSocket (motor VoIP puro-Go meowcaller sobre o fork
+hypermeow). Chamadas recebidas também chegam pelos eventos de webhook
+`CallOffer`/`CallAccept`/`CallTerminate` existentes.
 
 ## 📋 Índice
 
+- [Iniciar Chamada](#iniciar-chamada)
+- [Aceitar Chamada](#aceitar-chamada)
+- [Encerrar Chamada](#encerrar-chamada)
+- [Chamadas Ativas](#chamadas-ativas)
+- [Ponte de Mídia (WebSocket)](#ponte-de-mídia-websocket)
 - [Rejeitar Chamada](#rejeitar-chamada)
+
+---
+
+## Iniciar Chamada
+
+**Endpoint**: `POST /call/start`
+
+```json
+{ "number": "5511999999999", "video": false }
+```
+
+Resposta (200): `{ "message": "success", "data": { "callId": "...", "peer": "...", "state": "calling", "video": false, "incoming": false, "startedAt": "..." } }`.
+Estados: `calling`, `ringing`, `connecting`, `active`, `ended`.
+
+## Aceitar Chamada
+
+Atende uma chamada recebida que está tocando (`POST /call/accept`,
+body `{ "callId": "..." }`, obtido de `GET /call/active` ou do evento
+`CallOffer`). Anexar a ponte de mídia a uma chamada tocando também a
+atende automaticamente.
+
+## Encerrar Chamada
+
+`POST /call/end` com `{ "callId": "..." }` encerra qualquer chamada ativa
+(aceita ou em andamento).
+
+## Chamadas Ativas
+
+`GET /call/active` lista as chamadas registradas da instância.
+
+## Ponte de Mídia (WebSocket)
+
+`GET /call/media/{callId}` (mesma autenticação `apikey` por header)
+transmite a mídia da chamada em frames binários; o primeiro byte é o
+tipo:
+
+| Tipo | Direção | Carga |
+|------|---------|-------|
+| `0x01` | cliente → WaMux | áudio PCM s16le mono 16 kHz (o que o peer ouve) |
+| `0x01` | WaMux → cliente | áudio do peer, mesmo formato |
+| `0x02` | cliente → WaMux | unidade de acesso H.264 Annex-B (vídeo enviado) |
+| `0x02` | WaMux → cliente | unidade de acesso H.264 Annex-B (vídeo do peer) |
+
+Exemplo mínimo (Python): abra o WebSocket com o header `apikey`, envie
+frames PCM de 60 ms (960 amostras) e reproduza os frames `0x01`
+recebidos. Desconectar encerra apenas a ponte — a chamada continua
+(exceto se anexada a uma chamada tocando, que ela atende).
 
 ---
 
@@ -144,11 +199,23 @@ Aceitar apenas chamadas de áudio:
 
 ### Limitações do WhatsApp
 
-1. **Não é possível aceitar chamadas via API**: A API do WhatsApp Multi-Device não permite aceitar chamadas programaticamente. Você só pode rejeitá-las.
+1. **Somente chamadas 1:1**: não há chamadas em grupo pela API (o evento
+   de uma chamada de grupo recebida vem com `isGroup=true`, mas
+   atender/mídia de grupo não é suportado).
 
-2. **Chamadas em grupos**: Chamadas em grupos também disparam o evento, mas o campo `isGroup` será `true`.
+2. **Timing**: atender/rejeitar deve ser rápido. Se demorar muito, a
+   chamada cai antes (timeout do chamador ~90s).
 
-3. **Timing**: A rejeição deve ser feita rapidamente. Se demorar muito, a chamada pode cair antes da rejeição.
+3. **Mídia é responsabilidade sua**: a ponte WebSocket entrega PCM
+   (áudio) e unidades H.264 (vídeo) crus — captura, reprodução,
+   jitter buffer e cancelamento de eco ficam no seu cliente. Sem
+   ponte anexada, a chamada conecta mas fica em silêncio.
+
+4. **Instância ligando para instância**: duas instâncias WaMux em
+   lados opostos da mesma chamada apresentam um loop conhecido da
+   engine (o `terminate` de dispensa do chamador derruba a sessão do
+   atendente, que reaceita). Chamadas entre instância e telefone
+   funcionam nos dois sentidos (verificado em teste par-a-par).
 
 ### Boas Práticas
 
@@ -232,4 +299,4 @@ Certifique-se de que seu servidor:
 
 ---
 
-**Documentação gerada para WaMux v1.0**
+**Documentação da API de Chamadas do WaMux**

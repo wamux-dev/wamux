@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
+
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 )
 
 const testNewsletter = "120363000000000000@newsletter"
@@ -181,7 +183,7 @@ func TestSendPollRefusesChannels(t *testing.T) {
 	h := newSendHarness(t)
 
 	_, err := h.SendPoll(&PollStruct{Number: testNewsletter, Question: "Q", MaxAnswer: 1, Options: []string{"A", "B"}, FormatJid: raw()}, h.instance)
-	if err == nil || !strings.Contains(err.Error(), "canais") {
+	if err == nil || !strings.Contains(err.Error(), "channels") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(h.sent) != 0 {
@@ -224,6 +226,66 @@ func TestSendStickerKeepsAWebPUntouched(t *testing.T) {
 	}
 	if !h.only(t).msg.GetStickerMessage().GetIsAnimated() {
 		t.Fatal("not marked animated")
+	}
+}
+
+func TestSendStickerWithSoundWrapsAudioStickerMessage(t *testing.T) {
+	h := newSendHarness(t)
+	webp := []byte("RIFF\x10\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00ANIM")
+	// Minimal WAV: the detector classifies RIFF/WAVE as audio.
+	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00"), make([]byte, 64)...)
+	server := mediaServer(t, map[string][]byte{"/s.webp": webp, "/s.wav": wav})
+
+	result, err := h.SendSticker(&StickerStruct{
+		Number: testNumber, Sticker: server.URL + "/s.webp", Audio: server.URL + "/s.wav", FormatJid: raw(),
+	}, h.instance)
+	if err != nil {
+		t.Fatalf("SendSticker with audio: %v", err)
+	}
+	if len(result.MediaData) == 0 || len(result.AudioData) == 0 || !strings.HasPrefix(result.AudioMimetype, "audio/") {
+		t.Fatalf("local-copy payload missing: media=%d audio=%d audioMime=%q", len(result.MediaData), len(result.AudioData), result.AudioMimetype)
+	}
+
+	if len(h.uploads) != 2 || h.uploads[0] != whatsmeow.MediaImage || h.uploads[1] != whatsmeow.MediaAudio {
+		t.Fatalf("uploads = %v, want [image audio]", h.uploads)
+	}
+	sent := h.only(t).msg
+	inner := message_content.AudioStickerInner(sent)
+	if inner == nil {
+		t.Fatalf("message is not wrapped in audioStickerMessage: %+v", sent)
+	}
+	sticker := inner.GetStickerMessage()
+	if sticker == nil {
+		t.Fatalf("wrapped message has no stickerMessage: %+v", inner)
+	}
+	clip := message_content.StickerAudioClip(sticker)
+	if clip == nil {
+		t.Fatal("sticker has no embedded audioMessage")
+	}
+	if !strings.HasPrefix(clip.GetMimetype(), "audio/") {
+		t.Fatalf("clip mimetype = %q", clip.GetMimetype())
+	}
+	if sticker.Premium == nil || sticker.GetPremium() != 0 {
+		t.Fatalf("premium field = %v, want present 0 (as real clients send)", sticker.Premium)
+	}
+	if !sent.GetStickerMessage().GetIsAnimated() && !sticker.GetIsAnimated() {
+		t.Fatal("animated flag lost in wrapper")
+	}
+}
+
+func TestSendStickerRejectsNonAudioClip(t *testing.T) {
+	h := newSendHarness(t)
+	webp := []byte("RIFF\x10\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00ANIM")
+	server := mediaServer(t, map[string][]byte{"/s.webp": webp, "/not-audio.png": testPNG(t)})
+
+	_, err := h.SendSticker(&StickerStruct{
+		Number: testNumber, Sticker: server.URL + "/s.webp", Audio: server.URL + "/not-audio.png", FormatJid: raw(),
+	}, h.instance)
+	if err == nil || !strings.Contains(err.Error(), "audio") {
+		t.Fatalf("err = %v, want audio rejection", err)
+	}
+	if len(h.sent) != 0 {
+		t.Fatal("sent anyway")
 	}
 }
 

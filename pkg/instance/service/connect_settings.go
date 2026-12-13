@@ -3,8 +3,8 @@ package instance_service
 import (
 	"strings"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	event_types "github.com/felipeestevanatto/wamux/pkg/internal/event_types"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	event_types "github.com/wamux-dev/wamux/pkg/internal/event_types"
 )
 
 // applyConnectSettings mutates instance only for fields explicitly provided.
@@ -44,9 +44,9 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		updates["events"] = event_types.MESSAGE
 	}
 
-	if data.WebhookUrl != "" {
-		instance.Webhook = data.WebhookUrl
-		updates["webhook"] = data.WebhookUrl
+	if data.WebhookUrl != nil {
+		instance.Webhook = *data.WebhookUrl
+		updates["webhook"] = *data.WebhookUrl
 	}
 	if data.RabbitmqEnable != "" {
 		instance.RabbitmqEnable = data.RabbitmqEnable
@@ -56,9 +56,25 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		instance.NatsEnable = data.NatsEnable
 		updates["nats_enable"] = data.NatsEnable
 	}
+	if data.KafkaEnable != "" {
+		instance.KafkaEnable = data.KafkaEnable
+		updates["kafka_enable"] = data.KafkaEnable
+	}
+	if data.SqsEnable != "" {
+		instance.SqsEnable = data.SqsEnable
+		updates["sqs_enable"] = data.SqsEnable
+	}
 	if data.WebSocketEnable != "" {
 		instance.WebSocketEnable = data.WebSocketEnable
 		updates["web_socket_enable"] = data.WebSocketEnable
+	}
+	if data.SendDelayMs != nil {
+		instance.SendDelayMs = *data.SendDelayMs
+		updates["send_delay_ms"] = *data.SendDelayMs
+	}
+	if data.SendJitterMs != nil {
+		instance.SendJitterMs = *data.SendJitterMs
+		updates["send_jitter_ms"] = *data.SendJitterMs
 	}
 
 	return updates

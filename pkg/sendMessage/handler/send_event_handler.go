@@ -1,12 +1,12 @@
 package send_handler
 
 import (
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
 	"github.com/gin-gonic/gin"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
 // Keep docmodels referenced so the import is not dropped
@@ -27,11 +27,8 @@ var _ = docmodels.Envelope{}
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /send/event [post]
 func (s *sendHandler) SendEvent(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

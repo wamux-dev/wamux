@@ -5,14 +5,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	typebot_model "github.com/felipeestevanatto/wamux/pkg/typebot/model"
-	typebot_repository "github.com/felipeestevanatto/wamux/pkg/typebot/repository"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
+	typebot_repository "github.com/wamux-dev/wamux/pkg/typebot/repository"
 )
 
 // typebotHTTPTimeout limita as chamadas ao Typebot. Sem isso, um servidor

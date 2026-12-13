@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 	"sort"
 	"strconv"
@@ -12,17 +13,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
-	"github.com/felipeestevanatto/wamux/pkg/audit"
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	config "github.com/felipeestevanatto/wamux/pkg/config"
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_service "github.com/felipeestevanatto/wamux/pkg/instance/service"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
+	"github.com/wamux-dev/wamux/pkg/audit"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	config "github.com/wamux-dev/wamux/pkg/config"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 // InventoryContractVersion changes only when the inventory shape changes.
@@ -201,11 +203,8 @@ func (i *instanceHandler) Create(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/connect [post]
 func (i *instanceHandler) Connect(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -270,11 +269,8 @@ func writeInstanceError(ctx *gin.Context, err error) {
 }
 
 func (i *instanceHandler) Reconnect(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -297,11 +293,8 @@ func (i *instanceHandler) Reconnect(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/disconnect [post]
 func (i *instanceHandler) Disconnect(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -419,11 +412,8 @@ func (i *instanceHandler) Qr(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/pair [post]
 func (i *instanceHandler) Pair(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -536,6 +526,7 @@ func (i *instanceHandler) Inventory(ctx *gin.Context) {
 // @Param instanceId path string true "Instance Id"
 // @Success 200 {object} docmodels.Envelope{data=docmodels.Instance} "Instance"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 404 {object} docmodels.ErrorResponse "Instance not found"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /instance/info/{instanceId} [get]
 func (i *instanceHandler) Info(ctx *gin.Context) {
@@ -545,9 +536,17 @@ func (i *instanceHandler) Info(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "instanceId is required"})
 		return
 	}
+	if _, err := uuid.Parse(instanceId); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid instanceId"})
+		return
+	}
 
 	instance, err := i.instanceService.Info(instanceId)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "instance not found"})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -1187,14 +1186,7 @@ func (h *instanceHandler) DeleteHmac(c *gin.Context) {
 
 // authenticatedInstance reads the instance attached by the Auth middleware.
 func (h *instanceHandler) authenticatedInstance(c *gin.Context) (*instance_model.Instance, bool) {
-	getInstance := c.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return instance, true
+	return auth_middleware.Instance(c)
 }
 
 // SetS3 configures the per-instance S3 media storage

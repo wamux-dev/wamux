@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	config_env "github.com/felipeestevanatto/wamux/pkg/config/env"
+	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 )
 
 func TestExtractDBNameAndAdminDSNURL(t *testing.T) {
@@ -182,5 +182,24 @@ func TestInstanceLogLevel(t *testing.T) {
 		if got := instanceLogLevel(raw); got != want {
 			t.Errorf("instanceLogLevel(%q) = %q, want %q", raw, got, want)
 		}
+	}
+}
+
+func TestMediaConcurrencyDefaults(t *testing.T) {
+	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "")
+	if got := mediaConcurrency(); got != 4 {
+		t.Fatalf("empty = %d, want 4", got)
+	}
+	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "7")
+	if got := mediaConcurrency(); got != 7 {
+		t.Fatalf("7 = %d, want 7", got)
+	}
+	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "0")
+	if got := mediaConcurrency(); got != 4 {
+		t.Fatalf("0 = %d, want 4", got)
+	}
+	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "abc")
+	if got := mediaConcurrency(); got != 4 {
+		t.Fatalf("abc = %d, want 4", got)
 	}
 }

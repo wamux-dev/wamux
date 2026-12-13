@@ -44,14 +44,14 @@ locally with `make manager-build`, which syncs the build into `manager/dist`.
 > bun, so this only affects local builds.
 
 ```bash
-# Install (pnpm, bun or npm)
-pnpm install        # or: bun install / npm install
+# Install (bun — bun.lock is the only lockfile; Docker and CI use bun)
+bun install --frozen-lockfile
 
 # Development (Vite dev server)
-pnpm dev            # http://localhost:5174
+bun run dev            # http://localhost:5174
 
 # Production build
-pnpm build          # -> dist/
+bun run build          # -> dist/
 ```
 
 `make manager-build` from the repository root builds and copies `dist/` into

@@ -10,11 +10,14 @@ Gateway de API WhatsApp construído em Go que fornece interface RESTful para com
 
 ### Diferença entre WaMux e Evolution API (Node.js)?
 
-- **WaMux**: Implementação em Go sobre `whatsmeow`, foco em performance e baixo consumo de recursos
+- **WaMux**: Implementação em Go sobre `hypermeow` (fork do whatsmeow), foco em performance e baixo consumo de recursos
 - **Evolution API V2**: Implementação em Node.js/TypeScript sobre `Baileys`, maior maturidade e conjunto de features
 
 São bibliotecas diferentes (whatsmeow × Baileys), então os recursos e o formato
 de alguns eventos não são idênticos.
+
+Para o comparativo com WAHA, WuzAPI, WPPConnect e outros projetos open
+source, veja [Alternativas e ecossistema](./alternativas.md).
 
 ### Suporte a múltiplas instâncias?
 
@@ -102,7 +105,7 @@ Eventos serão enviados via POST HTTP para o endpoint configurado.
 
 **Diagnóstico**:
 ```bash
-docker-compose logs -f wamux
+docker compose logs -f wamux
 ```
 
 **Soluções**:
@@ -133,7 +136,7 @@ docker-compose logs -f wamux
 - URL acessível publicamente (não localhost)
 - Endpoint retorna status 200
 - Firewall/proxy não bloqueando
-- Logs: `docker-compose logs -f wamux | grep webhook`
+- Logs: `docker compose logs -f wamux | grep webhook`
 
 ---
 

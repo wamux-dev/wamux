@@ -2,12 +2,13 @@ package whatsmeow_service
 
 import (
 	"context"
+	"io"
 	"os"
 	"time"
 
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // streamDownloadTimeout allows for WhatsApp's largest attachments, which the
@@ -43,6 +44,70 @@ func streamableMedia(msg *waE2E.Message, limit int64) *mediaSource {
 		}
 	}
 	return nil
+}
+
+// unknownSizeMedia returns the top-level attachment when it declares no
+// FileLength. The in-memory path would otherwise hold an arbitrarily large
+// file in RAM; these download to a temp file first and only enter memory
+// when the real size turns out to fit the base64 limit.
+func unknownSizeMedia(msg *waE2E.Message) *mediaSource {
+	if img := msg.GetImageMessage(); img != nil && img.FileLength == nil {
+		return &mediaSource{media: img, extension: ".jpg", mimeType: "image/jpeg"}
+	}
+	if audio := msg.GetAudioMessage(); audio != nil && audio.FileLength == nil {
+		return &mediaSource{media: audio, extension: ".ogg", mimeType: "audio/ogg"}
+	}
+	if doc := msg.GetDocumentMessage(); doc != nil && doc.FileLength == nil {
+		return &mediaSource{media: doc, extension: getExtensionFromMimeType(doc.GetMimetype()), mimeType: doc.GetMimetype()}
+	}
+	if video := msg.GetVideoMessage(); video != nil && video.FileLength == nil {
+		return &mediaSource{media: video, extension: ".mp4", mimeType: "video/mp4"}
+	}
+	return nil
+}
+
+// downloadUnknownSize fetches a no-length attachment to a temp file and
+// decides by its real size. Within limit the bytes are read back (bounded
+// by limit) and the caller continues on the legacy in-memory path; over
+// limit the file is stored like a streamed download. handled=false means
+// the temp path failed and the caller should use the legacy download.
+func (mycli *MyClient) downloadUnknownSize(messageID string, source *mediaSource, limit int64) (data []byte, streamed streamedMedia, handled bool) {
+	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
+
+	file, err := localmedia.CreateTemp()
+	if err != nil {
+		logger.LogError("[%s] Could not create a file for unknown-size media %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), streamDownloadTimeout)
+	defer cancel()
+
+	if err := mycli.WAClient.DownloadToFile(ctx, source.media, file); err != nil {
+		logger.LogError("[%s] Failed to download unknown-size media %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
+	info, err := file.Stat()
+	if err != nil {
+		logger.LogError("[%s] Could not stat unknown-size media %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
+
+	if info.Size() > limit {
+		return nil, mycli.storeStreamedFile(ctx, messageID, source, file, info.Size()), true
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		logger.LogError("[%s] Could not rewind unknown-size media %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
+	data, err = io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		logger.LogError("[%s] Could not read back unknown-size media %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
+	return data, streamedMedia{}, true
 }
 
 // downloadToFile is the real download for streamMedia. whatsmeow verifies the MAC
@@ -103,10 +168,24 @@ func (mycli *MyClient) streamMedia(messageID string, source *mediaSource, downlo
 	}
 	logger.LogInfo("[%s] Media streamed to disk - ID: %s, Size: %d bytes, Duration: %v", mycli.userID, messageID, info.Size(), time.Since(start))
 
+	return mycli.storeStreamedFile(ctx, messageID, source, file, info.Size())
+}
+
+// storeStreamedFile hands an already-downloaded temp file to whichever
+// stores want it. Shared by streamMedia and the unknown-size path, which
+// only learns the size after downloading to disk.
+func (mycli *MyClient) storeStreamedFile(ctx context.Context, messageID string, source *mediaSource, file *os.File, size int64) streamedMedia {
+	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
+	var result streamedMedia
+
+	storage, delivery := mycli.service.MediaStorageFor(mycli.Instance)
+	toObjectStore := storage != nil && (delivery == "s3" || delivery == "both")
+	toLocal := mycli.config.MediaLocalStore && localmedia.Configured()
+
 	if toObjectStore {
 		if _, err := file.Seek(0, 0); err != nil {
 			logger.LogError("[%s] Could not rewind media %s: %v", mycli.userID, messageID, err)
-		} else if url, err := storage.StoreReader(ctx, file, info.Size(), messageID+source.extension, source.mimeType); err != nil {
+		} else if url, err := storage.StoreReader(ctx, file, size, messageID+source.extension, source.mimeType); err != nil {
 			logger.LogError("[%s] Failed to store media %s in S3/Minio: %v", mycli.userID, messageID, err)
 		} else {
 			result.objectURL, result.url = url, url

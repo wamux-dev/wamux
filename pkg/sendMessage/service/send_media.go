@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"strings"
 
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // The fixed sidecar and waveform sent with voice notes from a URL.
@@ -19,6 +19,24 @@ const (
 	voiceStreamingSidecar = "QpmXDsU7YLagdg=="
 	voiceWaveform         = "OjAnExISDgsKCAkJBwgkHAQEBBEFAwMNAxAcKCgkFzM0QUE4Jh4eKAoKChcLCwkeFgkJCQo3JiQmIiIRPz8/Ow=="
 )
+
+// parseGifAttribution maps the API value to the wire enum. WhatsApp shows
+// the credit on GIF bubbles; NONE (or the empty string handled by callers)
+// leaves the field unset.
+func parseGifAttribution(value string) (waE2E.VideoMessage_Attribution, error) {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case "NONE":
+		return waE2E.VideoMessage_NONE, nil
+	case "GIPHY":
+		return waE2E.VideoMessage_GIPHY, nil
+	case "TENOR":
+		return waE2E.VideoMessage_TENOR, nil
+	case "KLIPY":
+		return waE2E.VideoMessage_KLIPY, nil
+	default:
+		return waE2E.VideoMessage_NONE, fmt.Errorf("invalid gifAttribution %q: want GIPHY, TENOR or KLIPY", value)
+	}
+}
 
 // clientGone reports an error that retrying on a reconnected client can fix.
 func clientGone(err error) bool {
@@ -103,7 +121,7 @@ func (s *sendService) deliverMedia(
 
 	// Validar se é documento em newsletter (não suportado)
 	if isNewsletter && data.Type == "document" {
-		return nil, errors.New("documentos não são suportados em canais do WhatsApp. Use imagem, vídeo ou áudio")
+		return nil, errors.New("documents are not supported on WhatsApp channels; use image, video or audio")
 	}
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMediaFile - Upload iniciado (Newsletter: %v)...", instance.Id, isNewsletter)
@@ -327,6 +345,19 @@ func (s *sendService) deliverMedia(
 	// autoplay it without controls instead of showing a video player.
 	if data.GifPlayback && media != nil && media.VideoMessage != nil {
 		media.VideoMessage.GifPlayback = proto.Bool(true)
+	}
+
+	// Optional source credit for GIFs (GIPHY/TENOR/KLIPY), shown by clients
+	// next to the animation. Invalid values are rejected here rather than
+	// silently dropped.
+	if data.GifAttribution != "" && media != nil && media.VideoMessage != nil {
+		attribution, err := parseGifAttribution(data.GifAttribution)
+		if err != nil {
+			return nil, err
+		}
+		if attribution != waE2E.VideoMessage_NONE {
+			media.VideoMessage.GifAttribution = attribution.Enum()
+		}
 	}
 
 	return s.SendMessage(instance, media, mediaType, &SendDataStruct{

@@ -157,10 +157,19 @@ export default function Dashboard() {
   const messages = stats?.messages || {};
   const storage = stats?.storage || {};
   const diskPct = Math.min(100, Math.max(0, storage.diskUsedPct ?? 0));
-  const byDay = useMemo(
-    () => (messages.byDay || []).slice().reverse(),
-    [messages.byDay]
-  );
+  const byDay = useMemo(() => {
+    const rows = messages.byDay || [];
+    if (rows.length === 0) return rows;
+    // Zero-fill the last 14 days ending at the newest data day so quiet
+    // days keep their slot instead of being compressed out of the axis.
+    const counts = new Map(rows.map((d) => [d.key, d.count]));
+    const [endY, endM, endD] = rows[0].key.split('-').map(Number);
+    return Array.from({ length: 14 }, (_, i) => {
+      const day = new Date(Date.UTC(endY, endM - 1, endD - (13 - i)));
+      const key = day.toISOString().slice(0, 10);
+      return { key, count: counts.get(key) ?? 0 };
+    });
+  }, [messages.byDay]);
   const maxDay = Math.max(1, ...byDay.map((d) => d.count));
 
   // Load average is the average number of runnable tasks (not a percentage of a

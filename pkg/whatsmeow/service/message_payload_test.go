@@ -12,9 +12,9 @@ import (
 	"reflect"
 	"testing"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -75,7 +75,9 @@ func keepNewsletterStatus(data map[string]any) {
 		return
 	}
 	tag, _ := info["StanzaTag"].(string)
-	info["IsNewsletterStatus"] = tag == "status"
+	if tag == "status" {
+		info["IsNewsletterStatus"] = true
+	}
 }
 
 // buildLegacy mirrors processEvent's map path for the same inputs.
@@ -156,7 +158,7 @@ func studyCorpus(t *testing.T) map[string]func() (*events.Message, extras) {
 		},
 		"status stanza": func() (*events.Message, extras) {
 			e := inbound(t, "M1", "story")
-			e.Info.StanzaTag = "status"
+			e.Info.IsNewsletterStatus = true
 			return e, extras{}
 		},
 		"dest on 1:1": func() (*events.Message, extras) { return inbound(t, "M1", "x"), extras{dest: contact.String()} },

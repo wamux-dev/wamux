@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	_ "github.com/felipeestevanatto/wamux/pkg/docmodels"
+	_ "github.com/wamux-dev/wamux/pkg/docmodels"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
 	"net/http"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // Handler exposes the Flows HTTP surface. Routes are registered only when
@@ -41,12 +42,7 @@ func (h *Handler) RegisterPublicRoutes(eng *gin.Engine) {
 }
 
 func (h *Handler) instance(c *gin.Context) (*instance_model.Instance, bool) {
-	inst, ok := c.MustGet("instance").(*instance_model.Instance)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
-		return nil, false
-	}
-	return inst, true
+	return auth_middleware.Instance(c)
 }
 
 // @Summary List Flows

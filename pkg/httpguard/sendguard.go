@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/gin-gonic/gin"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // SendGuard bounds a single instance's send traffic so one tenant cannot starve

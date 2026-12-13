@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +11,6 @@ import type { ChatSummary, HistoryMessage } from '@/types/messages';
 import type { WsStatus } from '@/hooks/useInstanceEvents';
 import Messages from './Messages';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const CHAT = '100@s.whatsapp.net';
 
@@ -123,8 +121,7 @@ const typeInto = async (input: HTMLInputElement, value: string) => {
 };
 
 describe('Messages page', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
 
   const openChat = async () => {
     const entry = [...document.querySelectorAll('button')].find((b) =>
@@ -180,15 +177,13 @@ describe('Messages page', () => {
     vi.mocked(messagesApi.searchHistory).mockReset().mockResolvedValue([]);
     vi.mocked(messagesApi.getSenderNames).mockReset().mockResolvedValue({});
 
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   const render = async (path = '/') => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await act(async () => {
-      root.render(
+      ui.render(
         <QueryClientProvider client={client}>
           <I18nProvider>
             <MemoryRouter initialEntries={[path]}>
@@ -202,8 +197,8 @@ describe('Messages page', () => {
   };
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     document.body.innerHTML = '';
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -506,7 +501,9 @@ describe('Messages page', () => {
 
     expect(page).toBe(41);
     expect(toastInfo).toHaveBeenCalledOnce();
-  });
+    // 41 pages x 50 bubbles in jsdom exceeds the default timeout under
+    // full-suite parallel load; the work itself is the assertion.
+  }, 20000);
 
   it.each([
     ['a large MP4 stays a video', 'clip.mp4', 'video/mp4', 'video'],

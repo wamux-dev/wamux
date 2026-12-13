@@ -15,18 +15,18 @@ import (
 
 	"github.com/chai2010/webp"
 
-	config "github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/store"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/store"
+	"github.com/polymorfa/hypermeow/types"
+	config "github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 const (
@@ -272,6 +272,25 @@ func TestSendMarksForwardedMessages(t *testing.T) {
 	info := h.only(t).msg.GetExtendedTextMessage().GetContextInfo()
 	if info.GetForwardingScore() != 4 || !info.GetIsForwarded() {
 		t.Fatalf("context = %+v", info)
+	}
+}
+
+func TestContextInfoForCoversButtonsProductEvent(t *testing.T) {
+	cases := []struct {
+		messageType string
+		msg         *waE2E.Message
+	}{
+		{"ButtonsMessage", &waE2E.Message{ButtonsMessage: &waE2E.ButtonsMessage{ContextInfo: &waE2E.ContextInfo{}}}},
+		{"ProductMessage", &waE2E.Message{ProductMessage: &waE2E.ProductMessage{ContextInfo: &waE2E.ContextInfo{}}}},
+		{"EventMessage", &waE2E.Message{EventMessage: &waE2E.EventMessage{ContextInfo: &waE2E.ContextInfo{}}}},
+		{"ButtonsMessage", &waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{
+			Message: &waE2E.Message{ButtonsMessage: &waE2E.ButtonsMessage{ContextInfo: &waE2E.ContextInfo{}}},
+		}}},
+	}
+	for _, tc := range cases {
+		if contextInfoFor(tc.msg, tc.messageType) == nil {
+			t.Errorf("%s: contextInfoFor returned nil", tc.messageType)
+		}
 	}
 }
 

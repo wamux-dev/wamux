@@ -368,7 +368,7 @@ Se uma chave foi comprometida:
 echo "GLOBAL_API_KEY=$(openssl rand -base64 32)" >> .env
 
 # 2. Inicie o servidor
-docker-compose up -d
+docker compose up -d
 
 # 3. Crie sua primeira instância
 curl -X POST http://localhost:8081/instance/create \

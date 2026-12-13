@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 type fakeMetricsProvider struct {

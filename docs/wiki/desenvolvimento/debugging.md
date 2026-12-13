@@ -34,10 +34,10 @@ make dev
 tail -f logs/wamux.log
 
 # Docker
-docker-compose logs -f wamux
+docker compose logs -f wamux
 
 # Filtrar logs de erro
-docker-compose logs wamux | grep ERROR
+docker compose logs wamux | grep ERROR
 ```
 
 ### Níveis de Log
@@ -136,7 +136,7 @@ curl -H "apikey: SUA-CHAVE" http://localhost:8081/server/ok
 
 ```bash
 # Verificar logs
-docker-compose logs -f wamux | grep QR
+docker compose logs -f wamux | grep QR
 
 # Deletar e recriar instância
 curl -X DELETE http://localhost:8081/instance/delete/NOME \
@@ -161,7 +161,7 @@ curl -X POST https://seu-webhook.com/endpoint \
   -d '{"test": true}'
 
 # Verificar logs
-docker-compose logs wamux | grep webhook
+docker compose logs wamux | grep webhook
 
 # Verificar configuração
 curl http://localhost:8081/instance/connectionState/NOME \
@@ -180,7 +180,7 @@ curl http://localhost:8081/instance/connectionState/NOME \
   -H "apikey: SUA-CHAVE"
 
 # Verificar logs
-docker-compose logs -f wamux
+docker compose logs -f wamux
 
 # Verificar formato do número
 # Correto: 5511999999999 (DDI + DDD + número)
@@ -385,14 +385,14 @@ docker inspect wamux
 
 Quando algo não funciona:
 
-1. ✅ Verificar logs: `docker-compose logs -f`
+1. ✅ Verificar logs: `docker compose logs -f`
 2. ✅ Verificar .env: variáveis corretas?
 3. ✅ Verificar PostgreSQL: está rodando?
 4. ✅ Verificar porta: 8081 livre?
 5. ✅ Verificar API key: está correta?
 6. ✅ Testar health check: `/server/ok`
 7. ✅ Verificar Swagger: documentação atualizada?
-8. ✅ Verificar versão Go: 1.24+?
+8. ✅ Verificar versão Go: 1.27+?
 
 ---
 

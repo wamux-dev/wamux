@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui';
 import useInstances from '@/hooks/useInstances';
@@ -8,6 +9,8 @@ import useAuth from '@/hooks/useAuth';
 import { navItems } from '@/constants/navigation';
 import { useI18n } from '@/i18n/I18nContext';
 import { cn } from '@/utils/cn';
+import * as messagesApi from '@/services/api/messages';
+import { snippetAround } from '@/utils/messageSearch';
 
 interface Command {
   id: string;
@@ -97,12 +100,49 @@ export default function CommandPalette() {
     return [...pages, ...insts, ...actions];
   }, [instances, navigate, t, toggleTheme, logout, apiUrl]);
 
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [open, query]);
+
+  // Global message search: one small page per instance, cross-chat. Hits
+  // deep-link into the thread via ?instance=&chat=&jump= (Messages honors
+  // those params). Palette closed or a short query disables the fan-out.
+  const messageSearch = useQuery({
+    queryKey: ['palette-search', debouncedQuery, instances.map((i) => i.id).join(',')],
+    queryFn: async () => {
+      const perInstance = await Promise.allSettled(
+        instances
+          .filter((i) => i.apikey)
+          .map(async (inst) => {
+            const rows = await messagesApi.searchHistory(inst.apikey as string, '', debouncedQuery, 5);
+            return rows.map((m) => ({ inst, message: m }));
+          })
+      );
+      return perInstance.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    },
+    enabled: open && debouncedQuery.length >= 2,
+    staleTime: 30_000,
+  });
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q
+    const base = q
       ? commands.filter((c) => c.label.toLowerCase().includes(q))
       : commands;
-  }, [commands, query]);
+    const hits: Command[] = (messageSearch.data ?? []).map(({ inst, message }) => ({
+      id: `msg:${inst.id}:${message.message_id}`,
+      group: t('palette.messages'),
+      label: `${inst.instanceName}: ${snippetAround(message.text_content, debouncedQuery)}`,
+      run: () =>
+        navigate(
+          `/manager/messages?instance=${encodeURIComponent(inst.id)}&chat=${encodeURIComponent(message.chat_jid)}&jump=${encodeURIComponent(message.message_id)}`
+        ),
+    }));
+    return [...base, ...hits];
+  }, [commands, query, messageSearch.data, debouncedQuery, navigate, t]);
 
   // The highlighted row is adjusted during render when the filter changes,
   // instead of reset via an effect: the classic "adjust state when a prop

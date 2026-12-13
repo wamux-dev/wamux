@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -84,7 +84,12 @@ func productImageBytes(data *ProductStruct) ([]byte, error) {
 		return img, nil
 	}
 	if data.ImageURL != "" {
-		resp, err := productImageHTTPClient.Get(data.ImageURL)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, data.ImageURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to download imageUrl: %w", err)
+		}
+		req.Header.Set("User-Agent", outboundUserAgent)
+		resp, err := productImageHTTPClient.Do(req)
 		if err != nil {
 			return nil, fmt.Errorf("failed to download imageUrl: %w", err)
 		}

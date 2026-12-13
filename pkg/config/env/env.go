@@ -29,7 +29,21 @@ const (
 	// MEDIA_LOCAL_STORE keeps a copy of message attachments on the data volume
 	// so the manager can preview them without MinIO/S3. Disable to restore the
 	// previous behaviour (no local copies written).
-	MEDIA_LOCAL_STORE    = "MEDIA_LOCAL_STORE"
+	MEDIA_LOCAL_STORE = "MEDIA_LOCAL_STORE"
+	// WAMUX_MEDIA_CONCURRENCY bounds concurrent heavy media operations
+	// (downloads, uploads, ffmpeg conversions). Defaults to 4.
+	WAMUX_MEDIA_CONCURRENCY = "WAMUX_MEDIA_CONCURRENCY"
+	// WAMUX_MEDIA_TMPDIR is the directory for media temp files (probing,
+	// thumbnails, GIF conversion). Empty means the OS temp dir.
+	WAMUX_MEDIA_TMPDIR = "WAMUX_MEDIA_TMPDIR"
+	// WAMUX_SEND_DELAY_MS / WAMUX_SEND_JITTER_MS are the deployment-wide
+	// defaults for per-instance send pacing; instance fields win when set.
+	WAMUX_SEND_DELAY_MS  = "WAMUX_SEND_DELAY_MS"
+	WAMUX_SEND_JITTER_MS = "WAMUX_SEND_JITTER_MS"
+	// WAMUX_OUTBOX_WORKERS / WAMUX_OUTBOX_POLL_MS tune the async send
+	// outbox workers (POST /send/async/*).
+	WAMUX_OUTBOX_WORKERS = "WAMUX_OUTBOX_WORKERS"
+	WAMUX_OUTBOX_POLL_MS = "WAMUX_OUTBOX_POLL_MS"
 	CONNECT_ON_STARTUP   = "CONNECT_ON_STARTUP"
 	REREQUEST_FROM_PHONE = "REREQUEST_FROM_PHONE"
 	OS_NAME              = "OS_NAME"
@@ -37,7 +51,28 @@ const (
 	AMQP_GLOBAL_ENABLED  = "AMQP_GLOBAL_ENABLED"
 	AMQP_GLOBAL_EVENTS   = "AMQP_GLOBAL_EVENTS"
 	AMQP_SPECIFIC_EVENTS = "AMQP_SPECIFIC_EVENTS"
-	WEBHOOK_URL          = "WEBHOOK_URL"
+	// KAFKA_BROKERS is the comma-separated Kafka broker list for the
+	// per-instance Kafka event transport (kafkaEnable). Empty disables it.
+	KAFKA_BROKERS = "KAFKA_BROKERS"
+	// KAFKA_SASL_MECHANISM / _USERNAME / _PASSWORD authenticate to managed
+	// Kafka clusters: PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512.
+	KAFKA_SASL_MECHANISM = "KAFKA_SASL_MECHANISM"
+	KAFKA_SASL_USERNAME  = "KAFKA_SASL_USERNAME"
+	KAFKA_SASL_PASSWORD  = "KAFKA_SASL_PASSWORD"
+	// KAFKA_TLS_ENABLED turns TLS on for broker connections;
+	// KAFKA_TLS_INSECURE_SKIP_VERIFY skips CA verification (self-signed only).
+	KAFKA_TLS_ENABLED              = "KAFKA_TLS_ENABLED"
+	KAFKA_TLS_INSECURE_SKIP_VERIFY = "KAFKA_TLS_INSECURE_SKIP_VERIFY"
+	// SQS event transport: one queue for all instances (per-instance
+	// sqsEnable opt-in), standard AWS credential env names. The region
+	// falls back to AWS_REGION, then to the queue URL host.
+	WAMUX_SQS_QUEUE_URL   = "WAMUX_SQS_QUEUE_URL"
+	WAMUX_SQS_REGION      = "WAMUX_SQS_REGION"
+	AWS_REGION            = "AWS_REGION"
+	AWS_ACCESS_KEY_ID     = "AWS_ACCESS_KEY_ID"
+	AWS_SECRET_ACCESS_KEY = "AWS_SECRET_ACCESS_KEY"
+	AWS_SESSION_TOKEN     = "AWS_SESSION_TOKEN"
+	WEBHOOK_URL           = "WEBHOOK_URL"
 	// WEBHOOK_HMAC_KEY is a process-global webhook signing key. It is used for
 	// instances that have no per-instance key configured.
 	WEBHOOK_HMAC_KEY = "WEBHOOK_HMAC_KEY"
@@ -49,10 +84,16 @@ const (
 	// WEBHOOK_ERROR_QUEUE_NAME is the RabbitMQ queue that receives webhooks
 	// which failed permanently (all retries exhausted, or a non-retryable
 	// response). Used only when AMQP_URL is set.
-	WEBHOOK_ERROR_QUEUE_NAME     = "WEBHOOK_ERROR_QUEUE_NAME"
-	CLIENT_NAME                  = "CLIENT_NAME"
-	API_AUDIO_CONVERTER          = "API_AUDIO_CONVERTER"
-	API_AUDIO_CONVERTER_KEY      = "API_AUDIO_CONVERTER_KEY"
+	WEBHOOK_ERROR_QUEUE_NAME = "WEBHOOK_ERROR_QUEUE_NAME"
+	CLIENT_NAME              = "CLIENT_NAME"
+	API_AUDIO_CONVERTER      = "API_AUDIO_CONVERTER"
+	API_AUDIO_CONVERTER_KEY  = "API_AUDIO_CONVERTER_KEY"
+	// OPENAI_* configure the optional audio transcription endpoint
+	// (POST /send/transcribe). No key configured means the endpoint
+	// answers 503.
+	OPENAI_API_KEY               = "OPENAI_API_KEY"
+	OPENAI_BASE_URL              = "OPENAI_BASE_URL"
+	OPENAI_TRANSCRIBE_MODEL      = "OPENAI_TRANSCRIBE_MODEL"
 	MINIO_ENDPOINT               = "MINIO_ENDPOINT"
 	MINIO_ACCESS_KEY             = "MINIO_ACCESS_KEY"
 	MINIO_SECRET_KEY             = "MINIO_SECRET_KEY"

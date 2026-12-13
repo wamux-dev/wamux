@@ -18,6 +18,28 @@ const apiClient: AxiosInstance = axios.create({
   },
 });
 
+/**
+ * Error type every rejection from this client takes. A real Error so call
+ * sites testing `error instanceof Error` see the server message, carrying
+ * the HTTP status for callers that branch on it (login).
+ */
+export class ApiError extends Error {
+  status?: number;
+  code?: string;
+  originalError?: unknown;
+
+  constructor(
+    message: string,
+    options?: { status?: number; code?: string; originalError?: unknown }
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = options?.status;
+    this.code = options?.code;
+    this.originalError = options?.originalError;
+  }
+}
+
 // Request interceptor - Add baseURL and admin apikey when needed
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
@@ -40,8 +62,8 @@ apiClient.interceptors.request.use(
         if (apiKey && !config.headers.has('apikey')) {
           config.headers.set('apikey', apiKey);
         }
-      } catch (error) {
-        console.error('Error parsing auth data:', error);
+      } catch {
+        // No stored credentials to apply; the request proceeds without them.
       }
     }
 
@@ -66,39 +88,36 @@ apiClient.interceptors.response.use(
     return response;
   },
   (error: AxiosError) => {
-    // Handle 401 Unauthorized - clear credentials and go to login
-    if (error.response?.status === 401) {
-      console.error('Unauthorized - clearing auth data');
-      clearStoredCredentials();
-      window.location.href = '/manager/login';
-      return Promise.reject(error);
-    }
-
     // Handle network errors
     if (!error.response) {
-      console.error('Network error:', error.message);
       useConnectionStore.getState().setReconnecting(true);
-      return Promise.reject({
-        message: translate('common.connectionError'),
-        originalError: error,
-      });
+      return Promise.reject(
+        new ApiError(translate('common.connectionError'), { originalError: error }),
+      );
     }
 
-    // Handle API errors
-    const errorMessage = error.response?.data
-      ? (error.response.data as { error?: string; message?: string }).error ||
-        (error.response.data as { error?: string; message?: string }).message ||
-        translate('common.unknownError')
+    const status = error.response.status;
+    const errorData = error.response.data as
+      | { error?: string; message?: string; code?: string }
+      | undefined;
+    const errorMessage = errorData
+      ? errorData.error || errorData.message || translate('common.unknownError')
       : error.message;
 
-    console.error('API Error:', errorMessage);
+    // Handle 401 Unauthorized - clear credentials and go to login
+    if (status === 401) {
+      clearStoredCredentials();
+      window.location.href = '/manager/login';
+    }
 
-    return Promise.reject({
-      message: errorMessage,
-      status: error.response?.status,
-      originalError: error,
-    });
+
+    return Promise.reject(
+      new ApiError(errorMessage, { status, code: errorData?.code, originalError: error })
+    );
   }
 );
+
+/** Per-instance apikey header config for instance-scoped endpoints. */
+export const asInstance = (instanceToken: string) => ({ headers: { apikey: instanceToken } });
 
 export default apiClient;

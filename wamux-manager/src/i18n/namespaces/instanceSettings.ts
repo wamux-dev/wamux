@@ -86,6 +86,12 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.webhook.urlHelp': 'URL que receberá os eventos do WhatsApp',
     'instanceSettings.webhook.events': 'Eventos para Webhook',
     'instanceSettings.webhook.save': 'Salvar Webhook',
+    'instanceSettings.webhook.pacingTitle': 'Ritmo de envio',
+    'instanceSettings.webhook.pacingDelay': 'Atraso entre envios (ms)',
+    'instanceSettings.webhook.pacingJitter': 'Jitter aleatório (ms)',
+    'instanceSettings.webhook.pacingHelp':
+      'Espaçamento entre mensagens desta instância (atraso + jitter uniforme, máx. 60s). 0 usa o padrão do servidor (WAMUX_SEND_DELAY_MS / WAMUX_SEND_JITTER_MS).',
+    'instanceSettings.validation.pacingInvalid': 'Informe um número inteiro entre 0 e 60000.',
     'instanceSettings.events.savedWithWebhook':
       'Os eventos são gravados junto com o webhook.',
     'instanceSettings.events.save': 'Salvar eventos',
@@ -348,6 +354,12 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.webhook.urlHelp': 'URL that will receive WhatsApp events',
     'instanceSettings.webhook.events': 'Webhook Events',
     'instanceSettings.webhook.save': 'Save Webhook',
+    'instanceSettings.webhook.pacingTitle': 'Send pacing',
+    'instanceSettings.webhook.pacingDelay': 'Delay between sends (ms)',
+    'instanceSettings.webhook.pacingJitter': 'Random jitter (ms)',
+    'instanceSettings.webhook.pacingHelp':
+      'Spacing between this instance\u2019s messages (delay + uniform jitter, max 60s). 0 uses the server default (WAMUX_SEND_DELAY_MS / WAMUX_SEND_JITTER_MS).',
+    'instanceSettings.validation.pacingInvalid': 'Enter an integer between 0 and 60000.',
     'instanceSettings.events.savedWithWebhook':
       'Events are saved together with the webhook.',
     'instanceSettings.events.save': 'Save events',

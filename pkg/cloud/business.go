@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // ListPhoneNumbers returns all phone numbers attached to the instance's WABA.

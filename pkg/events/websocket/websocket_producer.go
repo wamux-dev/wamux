@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	"github.com/gorilla/websocket"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 var upgrader = websocket.Upgrader{

@@ -30,7 +30,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.mau.fi/whatsmeow/store"
+	"github.com/polymorfa/hypermeow/store"
 )
 
 const (

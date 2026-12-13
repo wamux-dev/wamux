@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 )
 
 type guardStubUserService struct {

@@ -6,9 +6,9 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
-	message_router "github.com/felipeestevanatto/wamux/pkg/message/router"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	user_router "github.com/felipeestevanatto/wamux/pkg/user/router"
+	message_router "github.com/wamux-dev/wamux/pkg/message/router"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	user_router "github.com/wamux-dev/wamux/pkg/user/router"
 	"log"
 	"net/http"
 	"os"
@@ -18,76 +18,83 @@ import (
 	"syscall"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"github.com/felipeestevanatto/wamux/pkg/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
-	"go.mau.fi/whatsmeow"
+	"github.com/polymorfa/hypermeow"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/audit"
 	"gorm.io/gorm"
 	_ "modernc.org/sqlite"
 
 	"net/http/pprof"
 
-	"github.com/felipeestevanatto/wamux/pkg/avatarcache"
-	call_handler "github.com/felipeestevanatto/wamux/pkg/call/handler"
-	call_service "github.com/felipeestevanatto/wamux/pkg/call/service"
-	chat_handler "github.com/felipeestevanatto/wamux/pkg/chat/handler"
-	chat_service "github.com/felipeestevanatto/wamux/pkg/chat/service"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	cloud_handler "github.com/felipeestevanatto/wamux/pkg/cloud/handler"
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	community_handler "github.com/felipeestevanatto/wamux/pkg/community/handler"
-	community_service "github.com/felipeestevanatto/wamux/pkg/community/service"
-	config "github.com/felipeestevanatto/wamux/pkg/config"
-	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
-	nats_producer "github.com/felipeestevanatto/wamux/pkg/events/nats"
-	rabbitmq_producer "github.com/felipeestevanatto/wamux/pkg/events/rabbitmq"
-	webhook_producer "github.com/felipeestevanatto/wamux/pkg/events/webhook"
-	websocket_producer "github.com/felipeestevanatto/wamux/pkg/events/websocket"
-	"github.com/felipeestevanatto/wamux/pkg/gctune"
-	group_handler "github.com/felipeestevanatto/wamux/pkg/group/handler"
-	group_service "github.com/felipeestevanatto/wamux/pkg/group/service"
-	"github.com/felipeestevanatto/wamux/pkg/httpguard"
-	"github.com/felipeestevanatto/wamux/pkg/idempotency"
-	instance_handler "github.com/felipeestevanatto/wamux/pkg/instance/handler"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	instance_service "github.com/felipeestevanatto/wamux/pkg/instance/service"
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
-	label_handler "github.com/felipeestevanatto/wamux/pkg/label/handler"
-	label_model "github.com/felipeestevanatto/wamux/pkg/label/model"
-	label_repository "github.com/felipeestevanatto/wamux/pkg/label/repository"
-	label_service "github.com/felipeestevanatto/wamux/pkg/label/service"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_cleanup "github.com/felipeestevanatto/wamux/pkg/message/cleanup"
-	message_handler "github.com/felipeestevanatto/wamux/pkg/message/handler"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	message_service "github.com/felipeestevanatto/wamux/pkg/message/service"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
-	"github.com/felipeestevanatto/wamux/pkg/migrations"
-	newsletter_handler "github.com/felipeestevanatto/wamux/pkg/newsletter/handler"
-	newsletter_service "github.com/felipeestevanatto/wamux/pkg/newsletter/service"
-	"github.com/felipeestevanatto/wamux/pkg/ownership"
-	passkey_handler "github.com/felipeestevanatto/wamux/pkg/passkey/handler"
-	poll_handler "github.com/felipeestevanatto/wamux/pkg/poll/handler"
-	routes "github.com/felipeestevanatto/wamux/pkg/routes"
-	send_handler "github.com/felipeestevanatto/wamux/pkg/sendMessage/handler"
-	send_router "github.com/felipeestevanatto/wamux/pkg/sendMessage/router"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
-	server_handler "github.com/felipeestevanatto/wamux/pkg/server/handler"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
-	minio_storage "github.com/felipeestevanatto/wamux/pkg/storage/minio"
-	tokencrypt "github.com/felipeestevanatto/wamux/pkg/tokencrypt"
-	typebot_handler "github.com/felipeestevanatto/wamux/pkg/typebot/handler"
-	typebot_model "github.com/felipeestevanatto/wamux/pkg/typebot/model"
-	typebot_repository "github.com/felipeestevanatto/wamux/pkg/typebot/repository"
-	typebot_service "github.com/felipeestevanatto/wamux/pkg/typebot/service"
-	user_handler "github.com/felipeestevanatto/wamux/pkg/user/handler"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	amqp "github.com/rabbitmq/amqp091-go"
+	"github.com/wamux-dev/wamux/pkg/avatarcache"
+	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
+	call_service "github.com/wamux-dev/wamux/pkg/call/service"
+	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
+	chat_service "github.com/wamux-dev/wamux/pkg/chat/service"
+	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
+	chatwoot_model "github.com/wamux-dev/wamux/pkg/chatwoot/model"
+	chatwoot_repository "github.com/wamux-dev/wamux/pkg/chatwoot/repository"
+	chatwoot_service "github.com/wamux-dev/wamux/pkg/chatwoot/service"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	cloud_handler "github.com/wamux-dev/wamux/pkg/cloud/handler"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	community_handler "github.com/wamux-dev/wamux/pkg/community/handler"
+	community_service "github.com/wamux-dev/wamux/pkg/community/service"
+	config "github.com/wamux-dev/wamux/pkg/config"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
+	kafka_producer "github.com/wamux-dev/wamux/pkg/events/kafka"
+	nats_producer "github.com/wamux-dev/wamux/pkg/events/nats"
+	rabbitmq_producer "github.com/wamux-dev/wamux/pkg/events/rabbitmq"
+	sqs_producer "github.com/wamux-dev/wamux/pkg/events/sqs"
+	webhook_producer "github.com/wamux-dev/wamux/pkg/events/webhook"
+	websocket_producer "github.com/wamux-dev/wamux/pkg/events/websocket"
+	"github.com/wamux-dev/wamux/pkg/gctune"
+	group_handler "github.com/wamux-dev/wamux/pkg/group/handler"
+	group_service "github.com/wamux-dev/wamux/pkg/group/service"
+	"github.com/wamux-dev/wamux/pkg/httpguard"
+	"github.com/wamux-dev/wamux/pkg/idempotency"
+	instance_handler "github.com/wamux-dev/wamux/pkg/instance/handler"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
+	label_handler "github.com/wamux-dev/wamux/pkg/label/handler"
+	label_model "github.com/wamux-dev/wamux/pkg/label/model"
+	label_repository "github.com/wamux-dev/wamux/pkg/label/repository"
+	label_service "github.com/wamux-dev/wamux/pkg/label/service"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_cleanup "github.com/wamux-dev/wamux/pkg/message/cleanup"
+	message_handler "github.com/wamux-dev/wamux/pkg/message/handler"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	message_service "github.com/wamux-dev/wamux/pkg/message/service"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	"github.com/wamux-dev/wamux/pkg/migrations"
+	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
+	newsletter_service "github.com/wamux-dev/wamux/pkg/newsletter/service"
+	"github.com/wamux-dev/wamux/pkg/outbox"
+	"github.com/wamux-dev/wamux/pkg/ownership"
+	passkey_handler "github.com/wamux-dev/wamux/pkg/passkey/handler"
+	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	routes "github.com/wamux-dev/wamux/pkg/routes"
+	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
+	send_router "github.com/wamux-dev/wamux/pkg/sendMessage/router"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
+	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
+	minio_storage "github.com/wamux-dev/wamux/pkg/storage/minio"
+	tokencrypt "github.com/wamux-dev/wamux/pkg/tokencrypt"
+	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
+	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
+	typebot_repository "github.com/wamux-dev/wamux/pkg/typebot/repository"
+	typebot_service "github.com/wamux-dev/wamux/pkg/typebot/service"
+	user_handler "github.com/wamux-dev/wamux/pkg/user/handler"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 var devMode = flag.Bool("dev", false, "Enable development mode")
@@ -163,6 +170,26 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		)
 	}
 
+	var kafkaProducer producer_interfaces.Producer
+	if config.KafkaBrokers != "" {
+		applog.Logger.LogInfo("Kafka enabled")
+		kafkaProducer = kafka_producer.NewKafkaProducerWithOptions(config.KafkaBrokers, kafka_producer.Options{
+			Mechanism:     config.KafkaSaslMechanism,
+			Username:      config.KafkaSaslUsername,
+			Password:      config.KafkaSaslPassword,
+			TLS:           config.KafkaTLSEnabled,
+			TLSSkipVerify: config.KafkaTLSInsecureSkipVerify,
+		}, loggerWrapper)
+	} else {
+		kafkaProducer = kafka_producer.NewKafkaProducer("", loggerWrapper)
+	}
+
+	var sqsProducer producer_interfaces.Producer
+	if config.SqsQueueURL != "" {
+		applog.Logger.LogInfo("SQS enabled")
+	}
+	sqsProducer = sqs_producer.NewSQSProducer(config.SqsQueueURL, config.SqsRegion, config.AwsAccessKeyID, config.AwsSecretKey, config.AwsSessionToken, loggerWrapper)
+
 	// Permanently failed webhooks go to a dead-letter queue, but only when
 	// RabbitMQ is configured (there is nowhere to publish them otherwise).
 	var webhookOpts []webhook_producer.Option
@@ -214,6 +241,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	instanceRepository := instance_repository.NewInstanceRepository(db, instanceTokenCodec)
 	labelRepository := label_repository.NewLabelRepository(db)
 	typebotRepository := typebot_repository.NewTypebotRepository(db)
+	chatwootRepository := chatwoot_repository.NewChatwootRepository(db)
 
 	// Single-writer guard for horizontal scaling: one node connects an instance
 	// at a time. Postgres advisory locks hold it for the life of the instance.
@@ -253,6 +281,8 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		exPath,
 		mediaStorage,
 		natsProducer,
+		kafkaProducer,
+		sqsProducer,
 		loggerWrapper,
 		ownershipGuard,
 		ownershipStore,
@@ -293,11 +323,23 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 	instanceService.SetCloudService(cloudService)
 	sendMessageService := send_router.New(baileysSendService, cloudService)
+	outboxSvc := outbox.NewService(
+		outbox.NewGormStore(db),
+		sendMessageService,
+		instanceRepository,
+		ownershipStore,
+		config.NodeID,
+		config.OutboxWorkers,
+		time.Duration(config.OutboxPollMs)*time.Millisecond,
+		loggerWrapper,
+	)
+	outboxSvc.Start()
 	userService := user_service.NewUserService(clientPointer, whatsmeowService, loggerWrapper)
-	messageService := message_service.NewMessageService(clientPointer, messageRepository, whatsmeowService, loggerWrapper)
+	messageService := message_service.NewMessageService(clientPointer, messageRepository, whatsmeowService, loggerWrapper, config)
 	chatService := chat_service.NewChatService(clientPointer, whatsmeowService, messageRepository, loggerWrapper)
 	groupService := group_service.NewGroupService(clientPointer, whatsmeowService, loggerWrapper)
 	callService := call_service.NewCallService(clientPointer, whatsmeowService, loggerWrapper)
+	whatsmeowService.SetIncomingCallHandler(callService.OnIncomingCall)
 	communityService := community_service.NewCommunityService(clientPointer, whatsmeowService, loggerWrapper)
 	labelService := label_service.NewLabelService(clientPointer, whatsmeowService, labelRepository, loggerWrapper)
 	newsletterService := newsletter_service.NewNewsletterService(clientPointer, whatsmeowService, loggerWrapper)
@@ -315,6 +357,18 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	)
 	whatsmeowService.SetTypebotService(typebotService)
 	cloudService.SetTypebotSink(typebotService)
+
+	// Chatwoot mirrors inbound WhatsApp conversations into a helpdesk and
+	// routes agent replies back through the same send router.
+	chatwootService := chatwoot_service.NewChatwootService(
+		chatwootRepository,
+		instanceRepository,
+		sendMessageService,
+		config,
+		loggerWrapper,
+	)
+	whatsmeowService.SetChatwootService(chatwootService)
+	cloudService.SetChatwootSink(chatwootService)
 
 	// NOVO: PollHandler usando PollService já inicializado no whatsmeowService (evita dupla inicialização)
 	pollHandler := poll_handler.NewPollHandler(whatsmeowService.GetPollService(), loggerWrapper)
@@ -436,7 +490,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		message_handler.NewMessageHandler(message_router.New(messageService, cloudService), config.GlobalApiKey),
 		chat_handler.NewChatHandler(chatService),
 		group_handler.NewGroupHandler(groupService),
-		call_handler.NewCallHandler(callService),
+		call_handler.NewCallHandler(callService, config.GlobalApiKey, instanceRepository),
 		community_handler.NewCommunityHandler(communityService),
 		label_handler.NewLabelHandler(labelService),
 		newsletter_handler.NewNewsletterHandler(newsletterService),
@@ -444,8 +498,10 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes),
 		typebot_handler.NewTypebotHandler(typebotRepository, loggerWrapper),
 		cloudHandler,
+		chatwoot_handler.NewChatwootHandler(chatwootService, loggerWrapper),
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
+	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))
 	router.AssignRoutes(r)
 
 	go whatsmeowService.BackfillLIDMessages()
@@ -523,6 +579,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 			drainers = append(drainers, drainer)
 		}
 	}
+	drainers = append(drainers, outboxSvc)
 
 	return r, whatsmeowService, drainers, observability, mediaStorage, cloudService
 }
@@ -580,6 +637,8 @@ func migrate(db *gorm.DB) {
 		&label_model.Label{},
 		&typebot_model.Typebot{},
 		&typebot_model.TypebotSession{},
+		&chatwoot_model.ChatwootConfig{},
+		&chatwoot_model.ChatwootSession{},
 	)
 
 	if err != nil {
@@ -637,7 +696,7 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 
 	db, err := sql.Open("postgres", config.PostgresAuthDB)
 	if err != nil {
-		return nil, fmt.Errorf("erro ao conectar ao banco AUTH PostgreSQL: %v", err)
+		return nil, fmt.Errorf("failed to connect to AUTH PostgreSQL DB: %v", err)
 	}
 
 	// One source of truth for pool sizing: DB_MAX_OPEN_CONNS / DB_MAX_IDLE_CONNS,
@@ -656,7 +715,7 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 
 	err = db.Ping()
 	if err != nil {
-		return nil, fmt.Errorf("erro ao pingar banco AUTH PostgreSQL: %v", err)
+		return nil, fmt.Errorf("failed to ping AUTH PostgreSQL DB: %v", err)
 	}
 
 	applog.Logger.LogInfo("Conectado ao banco AUTH PostgreSQL com pool configurado")

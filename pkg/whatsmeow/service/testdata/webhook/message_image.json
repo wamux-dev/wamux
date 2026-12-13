@@ -6,10 +6,7 @@
     "IsViewOnceV2Extension": false,
     "IsDocumentWithCaption": false,
     "IsLottieSticker": false,
-    "IsAudioSticker": false,
-    "IsGroupMentioned": false,
     "IsBotInvoke": false,
-    "IsSpoiler": false,
     "SourceWebMsg": null,
     "UnavailableRequestID": "",
     "RetryCount": 0,
@@ -36,8 +33,7 @@
       "MsgBotInfo": {
         "EditType": "",
         "EditTargetID": "",
-        "EditSenderTimestampMS": "0001-01-01T00:00:00Z",
-        "ClientThreadID": ""
+        "EditSenderTimestampMS": "0001-01-01T00:00:00Z"
       },
       "MsgMetaInfo": {
         "TargetID": "",
@@ -47,7 +43,6 @@
         "ThreadMessageID": "",
         "ThreadMessageSenderJID": ""
       },
-      "StanzaTag": "",
       "VerifiedName": null,
       "DeviceSentMeta": null,
       "IsNewsletterStatus": false

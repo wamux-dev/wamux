@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 )
 
 type MinioMediaStorage struct {
@@ -172,24 +172,6 @@ func NormalizeEndpoint(raw string) (endpoint string, useSSL bool) {
 	default:
 		return strings.TrimRight(raw, "/"), false
 	}
-}
-
-func NewMinioMediaStorage(
-	endpoint,
-	accessKeyID,
-	secretAccessKey,
-	bucketName,
-	region string,
-	useSSL bool,
-) (storage_interfaces.MediaStorage, error) {
-	return NewMinioMediaStorageWithOptions(Options{
-		Endpoint:  endpoint,
-		AccessKey: accessKeyID,
-		SecretKey: secretAccessKey,
-		Bucket:    bucketName,
-		Region:    region,
-		UseSSL:    useSSL,
-	})
 }
 
 // TestConnection verifies the endpoint and bucket are reachable with the given

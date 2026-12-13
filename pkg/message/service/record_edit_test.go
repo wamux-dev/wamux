@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/wamux-dev/wamux/pkg/config"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
 
 type editRepo struct {

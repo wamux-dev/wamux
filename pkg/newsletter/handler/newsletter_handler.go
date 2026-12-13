@@ -1,12 +1,13 @@
 package newsletter_handler
 
 import (
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"net/http"
 
-	docmodels "github.com/felipeestevanatto/wamux/pkg/docmodels"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	newsletter_service "github.com/felipeestevanatto/wamux/pkg/newsletter/service"
 	"github.com/gin-gonic/gin"
+	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	newsletter_service "github.com/wamux-dev/wamux/pkg/newsletter/service"
 )
 
 // Keep docmodels referenced so the import is not dropped: swag reads the Go
@@ -19,6 +20,10 @@ type NewsletterHandler interface {
 	GetNewsletter(ctx *gin.Context)
 	GetNewsletterInvite(ctx *gin.Context)
 	SubscribeNewsletter(ctx *gin.Context)
+	FollowNewsletter(ctx *gin.Context)
+	LeaveNewsletter(ctx *gin.Context)
+	MuteNewsletter(ctx *gin.Context)
+	UnmuteNewsletter(ctx *gin.Context)
 	GetNewsletterMessages(ctx *gin.Context)
 }
 
@@ -38,11 +43,8 @@ type newsletterHandler struct {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/create [post]
 func (n *newsletterHandler) CreateNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -58,7 +60,7 @@ func (n *newsletterHandler) CreateNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	newsletter, err := n.newsletterService.CreateNewsletter(data, instance)
+	newsletter, err := n.newsletterService.CreateNewsletter(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -77,11 +79,8 @@ func (n *newsletterHandler) CreateNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/list [get]
 func (n *newsletterHandler) ListNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -90,7 +89,7 @@ func (n *newsletterHandler) ListNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	newsletters, err := n.newsletterService.ListNewsletter(instance)
+	newsletters, err := n.newsletterService.ListNewsletter(ctx.Request.Context(), instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -111,11 +110,8 @@ func (n *newsletterHandler) ListNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/info [post]
 func (n *newsletterHandler) GetNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -131,7 +127,7 @@ func (n *newsletterHandler) GetNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	newsletter, err := n.newsletterService.GetNewsletter(data, instance)
+	newsletter, err := n.newsletterService.GetNewsletter(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -152,11 +148,8 @@ func (n *newsletterHandler) GetNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/link [post]
 func (n *newsletterHandler) GetNewsletterInvite(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -172,7 +165,7 @@ func (n *newsletterHandler) GetNewsletterInvite(ctx *gin.Context) {
 		return
 	}
 
-	newsletter, err := n.newsletterService.GetNewsletterInvite(data, instance)
+	newsletter, err := n.newsletterService.GetNewsletterInvite(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -193,11 +186,8 @@ func (n *newsletterHandler) GetNewsletterInvite(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/subscribe [post]
 func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -213,13 +203,106 @@ func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
 		return
 	}
 
-	err = n.newsletterService.SubscribeNewsletter(data, instance)
+	err = n.newsletterService.SubscribeNewsletter(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// runNewsletterAction is the shared bind → validate → call → reply shape of
+// the follow/leave/mute/unmute actions.
+func (n *newsletterHandler) runNewsletterAction(ctx *gin.Context, action func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+
+	data := &newsletter_service.GetNewsletterStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.JID.String() == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "jid is required"})
+		return
+	}
+
+	if err := action(data, instance); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// Follow a newsletter (channel)
+// @Summary Follow newsletter
+// @Description Follow (subscribe to) a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/follow [post]
+func (n *newsletterHandler) FollowNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.FollowNewsletter(ctx.Request.Context(), data, instance)
+	})
+}
+
+// Leave a newsletter (channel)
+// @Summary Leave newsletter
+// @Description Leave (unfollow) a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/leave [post]
+func (n *newsletterHandler) LeaveNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.LeaveNewsletter(ctx.Request.Context(), data, instance)
+	})
+}
+
+// Mute a newsletter (channel)
+// @Summary Mute newsletter
+// @Description Mute notifications for a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/mute [post]
+func (n *newsletterHandler) MuteNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.MuteNewsletter(ctx.Request.Context(), data, instance)
+	})
+}
+
+// Unmute a newsletter (channel)
+// @Summary Unmute newsletter
+// @Description Unmute notifications for a newsletter channel
+// @Tags Newsletter
+// @Accept json
+// @Produce json
+// @Param message body newsletter_service.GetNewsletterStruct true "Newsletter data"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /newsletter/unmute [post]
+func (n *newsletterHandler) UnmuteNewsletter(ctx *gin.Context) {
+	n.runNewsletterAction(ctx, func(data *newsletter_service.GetNewsletterStruct, instance *instance_model.Instance) error {
+		return n.newsletterService.UnmuteNewsletter(ctx.Request.Context(), data, instance)
+	})
 }
 
 // Get newsletter messages
@@ -234,11 +317,8 @@ func (n *newsletterHandler) SubscribeNewsletter(ctx *gin.Context) {
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /newsletter/messages [post]
 func (n *newsletterHandler) GetNewsletterMessages(ctx *gin.Context) {
-	getInstance := ctx.MustGet("instance")
-
-	instance, ok := getInstance.(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 
@@ -254,7 +334,7 @@ func (n *newsletterHandler) GetNewsletterMessages(ctx *gin.Context) {
 		return
 	}
 
-	messages, err := n.newsletterService.GetNewsletterMessages(data, instance)
+	messages, err := n.newsletterService.GetNewsletterMessages(ctx.Request.Context(), data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

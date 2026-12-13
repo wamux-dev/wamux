@@ -35,6 +35,141 @@ const docTemplate = `{
                 }
             }
         },
+        "/call/accept": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "Accept a ringing call",
+                "parameters": [
+                    {
+                        "description": "Call data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Call not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/call/active": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "List active calls",
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/call/end": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "End an active call",
+                "parameters": [
+                    {
+                        "description": "Call data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Call not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/call/media/{callId}": {
+            "get": {
+                "description": "Binary frames: first byte 0x01 = audio (s16le mono 16kHz PCM), 0x02 = video (Annex-B H.264 access unit). Auth: apikey header, or ?ticket= instance ticket from POST /ws/ticket.",
+                "tags": [
+                    "Call"
+                ],
+                "summary": "Call media bridge (WebSocket)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Call ID",
+                        "name": "callId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "Switching Protocols"
+                    }
+                }
+            }
+        },
         "/call/reject": {
             "post": {
                 "description": "Reject call",
@@ -64,6 +199,64 @@ const docTemplate = `{
                         "description": "success",
                         "schema": {
                             "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/call/start": {
+            "post": {
+                "description": "Place an outbound 1:1 WhatsApp voice (or video) call. Attach the media bridge (WS /call/media/{callId}) to speak.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "Start a call",
+                "parameters": [
+                    {
+                        "description": "Call data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -247,7 +440,7 @@ const docTemplate = `{
         },
         "/chat/history": {
             "get": {
-                "description": "Returns stored messages for one conversation, newest first. ` + "`" + `chat` + "`" + ` accepts a phone number or a full JID. Page backwards with ` + "`" + `before` + "`" + ` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES.",
+                "description": "Returns stored messages for one conversation, newest first. ` + "`" + `chat` + "`" + ` accepts a phone number or a full JID. Page backwards with ` + "`" + `before` + "`" + ` (the timestamp of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES. Persistence is asynchronous (outbound messages are written after the WhatsApp send returns, inbound via the event pipeline), so a just-sent or just-received message can take a moment to appear — poll briefly instead of treating a first empty read as final.",
                 "produces": [
                     "application/json"
                 ],
@@ -628,6 +821,12 @@ const docTemplate = `{
                         "name": "messageId",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Serve the audio clip embedded in a sticker-with-sound instead of the sticker image",
+                        "name": "audio",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1086,6 +1285,264 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chatwoot": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "Get the instance's Chatwoot configuration",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "Create a Chatwoot configuration for the instance",
+                "parameters": [
+                    {
+                        "description": "Chatwoot configuration",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chatwoot/sessions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "List Chatwoot conversation mappings for the instance",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/chatwoot/sessions/{id}": {
+            "delete": {
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "Delete a Chatwoot conversation mapping",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chatwoot/webhook/{instanceId}": {
+            "post": {
+                "description": "Verified by the config's webhook secret (X-Chatwoot-Signature). No instance apikey.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "Chatwoot webhook receiver (agent replies → WhatsApp)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Instance ID",
+                        "name": "instanceId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "X-Chatwoot-Signature",
+                        "name": "signature",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "X-Chatwoot-Timestamp",
+                        "name": "timestamp",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Bad signature",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Not configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chatwoot/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "Update the instance's Chatwoot configuration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Config ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Chatwoot configuration",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Chatwoot"
+                ],
+                "summary": "Delete the instance's Chatwoot configuration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Config ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
                         "schema": {
                             "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
                         }
@@ -6995,6 +7452,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
+                    "404": {
+                        "description": "Instance not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
@@ -8514,7 +8977,7 @@ const docTemplate = `{
         },
         "/message/react": {
             "post": {
-                "description": "React to a message with support for fromMe field and participant field for group messages",
+                "description": "React to a message with support for fromMe field and participant field for group messages. An empty reaction (or \"remove\") removes the existing reaction.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8758,6 +9221,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/newsletter/follow": {
+            "post": {
+                "description": "Follow (subscribe to) a newsletter channel",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Newsletter"
+                ],
+                "summary": "Follow newsletter",
+                "parameters": [
+                    {
+                        "description": "Newsletter data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/newsletter/info": {
             "post": {
                 "description": "Get newsletter",
@@ -8799,6 +9308,52 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/newsletter/leave": {
+            "post": {
+                "description": "Leave (unfollow) a newsletter channel",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Newsletter"
+                ],
+                "summary": "Leave newsletter",
+                "parameters": [
+                    {
+                        "description": "Newsletter data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
                         }
                     },
                     "400": {
@@ -8979,6 +9534,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/newsletter/mute": {
+            "post": {
+                "description": "Mute notifications for a newsletter channel",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Newsletter"
+                ],
+                "summary": "Mute newsletter",
+                "parameters": [
+                    {
+                        "description": "Newsletter data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/newsletter/subscribe": {
             "post": {
                 "description": "Subscribe newsletter",
@@ -8992,6 +9593,52 @@ const docTemplate = `{
                     "Newsletter"
                 ],
                 "summary": "Subscribe newsletter",
+                "parameters": [
+                    {
+                        "description": "Newsletter data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/newsletter/unmute": {
+            "post": {
+                "description": "Unmute notifications for a newsletter channel",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Newsletter"
+                ],
+                "summary": "Unmute newsletter",
                 "parameters": [
                     {
                         "description": "Newsletter data",
@@ -9349,6 +9996,169 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/send/async/media": {
+            "post": {
+                "description": "Persists the send as an outbox job (202). JSON form only: media by URL, same fields as POST /send/media.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Queue an async media message",
+                "parameters": [
+                    {
+                        "description": "Message data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MediaStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "queued",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/send/async/text": {
+            "post": {
+                "description": "Persists the send as an outbox job (202) instead of sending synchronously. Poll GET /send/async/{jobId} for the result.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Queue an async text message",
+                "parameters": [
+                    {
+                        "description": "Message data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TextStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "queued",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/send/async/{jobId}": {
+            "get": {
+                "description": "Returns the job status (queued, sending, sent or failed) and, once sent, the WhatsApp message id.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Get an async send job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Job not found",
                         "schema": {
                             "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
                         }
@@ -10659,6 +11469,70 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/send/transcribe": {
+            "post": {
+                "description": "Sends audio (by URL or base64) to the configured transcription API (OPENAI_BASE_URL, default api.openai.com) and returns the plain text. Requires OPENAI_API_KEY; not tied to a WhatsApp channel.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Transcribe audio to text",
+                "parameters": [
+                    {
+                        "description": "Message data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Upstream transcription failed",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Transcription not configured",
                         "schema": {
                             "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse"
                         }
@@ -12505,6 +13379,38 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct": {
+            "type": "object",
+            "properties": {
+                "callId": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo": {
+            "type": "object",
+            "properties": {
+                "callId": {
+                    "type": "string"
+                },
+                "incoming": {
+                    "type": "boolean"
+                },
+                "peer": {
+                    "type": "string"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "video": {
+                    "type": "boolean"
+                }
+            }
+        },
         "github_com_felipeestevanatto_wamux_pkg_call_service.RejectCallStruct": {
             "type": "object",
             "properties": {
@@ -12514,6 +13420,19 @@ const docTemplate = `{
                 "callId": {
                     "type": "string",
                     "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct": {
+            "type": "object",
+            "properties": {
+                "number": {
+                    "type": "string",
+                    "example": "5511999999999"
+                },
+                "video": {
+                    "type": "boolean",
+                    "example": false
                 }
             }
         },
@@ -12598,6 +13517,108 @@ const docTemplate = `{
                     "example": [
                         "5511999999999"
                     ]
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession": {
+            "type": "object",
+            "properties": {
+                "configId": {
+                    "type": "string",
+                    "example": "11111111-2222-3333-4444-555555555555"
+                },
+                "contactId": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "conversationId": {
+                    "type": "integer",
+                    "example": 99
+                },
+                "createdAt": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "11111111-2222-3333-4444-555555555555"
+                },
+                "instanceId": {
+                    "type": "string",
+                    "example": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+                },
+                "pushName": {
+                    "type": "string",
+                    "example": "Maria"
+                },
+                "remoteJid": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00Z"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "baseUrl": {
+                    "type": "string",
+                    "example": "https://app.chatwoot.com"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "inboxId": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "token": {
+                    "type": "string"
+                },
+                "webhookSecret": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "integer"
+                },
+                "baseUrl": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "inboxId": {
+                    "type": "integer"
+                },
+                "instanceId": {
+                    "type": "string"
+                },
+                "tokenConfigured": {
+                    "type": "boolean"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "webhookSecretConfigured": {
+                    "type": "boolean"
                 }
             }
         },
@@ -12707,6 +13728,47 @@ const docTemplate = `{
                 "communityName": {
                     "type": "string",
                     "example": "Minha Comunidade"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob": {
+            "type": "object",
+            "properties": {
+                "attempts": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "createdAt": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00-03:00"
+                },
+                "error": {
+                    "type": "string",
+                    "example": ""
+                },
+                "jobId": {
+                    "type": "string",
+                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "text"
+                },
+                "messageId": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                },
+                "nextAttemptAt": {
+                    "type": "string",
+                    "example": "2026-01-15T10:31:00-03:00"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "queued"
+                },
+                "updatedAt": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00-03:00"
                 }
             }
         },
@@ -13440,6 +14502,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "5511999999999:7@s.whatsapp.net"
                 },
+                "kafkaEnable": {
+                    "type": "string",
+                    "example": ""
+                },
                 "msgRejectCall": {
                     "type": "string",
                     "example": ""
@@ -13475,6 +14541,14 @@ const docTemplate = `{
                 "rejectCall": {
                     "type": "boolean",
                     "example": false
+                },
+                "sendDelayMs": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "sendJitterMs": {
+                    "type": "integer",
+                    "example": 0
                 },
                 "token": {
                     "type": "string",
@@ -14324,6 +15398,15 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "example": "olá mundo"
+                }
+            }
+        },
         "github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotStatusChange": {
             "type": "object",
             "properties": {
@@ -14590,6 +15673,9 @@ const docTemplate = `{
                 "immediate": {
                     "type": "boolean"
                 },
+                "kafkaEnable": {
+                    "type": "string"
+                },
                 "natsEnable": {
                     "type": "string"
                 },
@@ -14599,6 +15685,15 @@ const docTemplate = `{
                 "rabbitmqEnable": {
                     "type": "string"
                 },
+                "sendDelayMs": {
+                    "type": "integer"
+                },
+                "sendJitterMs": {
+                    "type": "integer"
+                },
+                "sqsEnable": {
+                    "type": "string"
+                },
                 "subscribe": {
                     "type": "array",
                     "items": {
@@ -14606,6 +15701,7 @@ const docTemplate = `{
                     }
                 },
                 "webhookUrl": {
+                    "description": "WebhookUrl is a pointer so an explicit \"\" clears the webhook while an\nomitted field leaves the current value untouched. \"disabled\" also\ndisables delivery (see the dispatch check in the whatsmeow service).",
                     "type": "string"
                 },
                 "websocketEnable": {
@@ -14628,11 +15724,23 @@ const docTemplate = `{
                 "integration": {
                     "type": "string"
                 },
+                "kafkaEnable": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
                 "proxy": {
                     "$ref": "#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyConfig"
+                },
+                "sendDelayMs": {
+                    "type": "integer"
+                },
+                "sendJitterMs": {
+                    "type": "integer"
+                },
+                "sqsEnable": {
+                    "type": "string"
                 },
                 "token": {
                     "type": "string"
@@ -14901,6 +16009,11 @@ const docTemplate = `{
         "github_com_felipeestevanatto_wamux_pkg_message_service.DownloadMediaStruct": {
             "type": "object",
             "properties": {
+                "audio": {
+                    "description": "Audio, on a sticker-with-sound message, downloads the embedded clip\ninstead of the sticker image.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "chat": {
                     "type": "string",
                     "example": "5511999999999@s.whatsapp.net"
@@ -16242,6 +17355,11 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "gifAttribution": {
+                    "description": "GifAttribution credits the GIF source as WhatsApp displays it\n(GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with\ngifPlayback/type \"gif\". Empty or NONE sends no attribution.",
+                    "type": "string",
+                    "example": "GIPHY"
+                },
                 "gifPlayback": {
                     "description": "GifPlayback sends the media as a looping animation (no sound, no video\ncontrols). Set it for GIFs. ` + "`" + `type: \"gif\"` + "`" + ` implies it. An animated GIF is\ntranscoded to a silent MP4 first, since WhatsApp does not accept a raw GIF.",
                     "type": "boolean",
@@ -16612,6 +17730,11 @@ const docTemplate = `{
         "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StickerStruct": {
             "type": "object",
             "properties": {
+                "audio": {
+                    "description": "Audio, when set, is a short clip (Ogg/Opus) played with the sticker:\na sticker-with-sound. WhatsApp Web instances only; the Cloud API has\nno equivalent and rejects it.",
+                    "type": "string",
+                    "example": "https://example.com/som.ogg"
+                },
                 "delay": {
                     "type": "integer",
                     "example": 1200
@@ -16738,6 +17861,26 @@ const docTemplate = `{
                 "text": {
                     "type": "string",
                     "example": "Ola, tudo bem?"
+                }
+            }
+        },
+        "github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct": {
+            "type": "object",
+            "properties": {
+                "base64": {
+                    "type": "string"
+                },
+                "filename": {
+                    "type": "string",
+                    "example": "audio.ogg"
+                },
+                "language": {
+                    "type": "string",
+                    "example": "pt"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://example.com/audio.ogg"
                 }
             }
         },
@@ -17261,14 +18404,12 @@ const docTemplate = `{
             "enum": [
                 "first",
                 "inner",
-                "last",
-                "full"
+                "last"
             ],
             "x-enum-varnames": [
                 "EditTypeFirst",
                 "EditTypeInner",
-                "EditTypeLast",
-                "EditTypeFull"
+                "EditTypeLast"
             ]
         },
         "types.BroadcastRecipient": {
@@ -17307,6 +18448,14 @@ const docTemplate = `{
             "x-enum-comments": {
                 "EditAttributeAdminEdit": "only used in newsletters"
             },
+            "x-enum-descriptions": [
+                "",
+                "",
+                "",
+                "only used in newsletters",
+                "",
+                ""
+            ],
             "x-enum-varnames": [
                 "EditAttributeEmpty",
                 "EditAttributeMessageEdit",
@@ -17320,13 +18469,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "device": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int32"
                 },
                 "integrator": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int32"
                 },
                 "rawAgent": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int32"
                 },
                 "server": {
                     "type": "string"
@@ -17394,6 +18546,9 @@ const docTemplate = `{
                     "description": "Whether the chat is a group chat or broadcast list.",
                     "type": "boolean"
                 },
+                "isNewsletterStatus": {
+                    "type": "boolean"
+                },
                 "mediaType": {
                     "type": "string"
                 },
@@ -17436,10 +18591,6 @@ const docTemplate = `{
                 "serverID": {
                     "type": "integer"
                 },
-                "stanzaTag": {
-                    "description": "message for normal messages, status for newsletters and status broadcasts, appdata for some other things",
-                    "type": "string"
-                },
                 "timestamp": {
                     "type": "string"
                 },
@@ -17454,10 +18605,6 @@ const docTemplate = `{
         "types.MsgBotInfo": {
             "type": "object",
             "properties": {
-                "clientThreadID": {
-                    "description": "For messages sent to bots",
-                    "type": "string"
-                },
                 "editSenderTimestampMS": {
                     "type": "string"
                 },
@@ -17623,9 +18770,6 @@ const docTemplate = `{
         "waAICommon.AIMetadataOperation": {
             "type": "object",
             "properties": {
-                "bizAiMetadataSync": {
-                    "$ref": "#/definitions/waAICommon.BizAIMetadataSync"
-                },
                 "hatchMetadataSync": {
                     "$ref": "#/definitions/waAICommon.HatchMetadataSync"
                 }
@@ -17677,6 +18821,7 @@ const docTemplate = `{
         },
         "waAICommon.AISubscriptionRequestType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -17722,19 +18867,18 @@ const docTemplate = `{
         },
         "waAICommon.AIThreadInfo_AIThreadClientInfo_AIThreadType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
                 2,
-                3,
-                4
+                3
             ],
             "x-enum-varnames": [
                 "AIThreadInfo_AIThreadClientInfo_UNKNOWN",
                 "AIThreadInfo_AIThreadClientInfo_DEFAULT",
                 "AIThreadInfo_AIThreadClientInfo_INCOGNITO",
-                "AIThreadInfo_AIThreadClientInfo_SIDE_CHAT",
-                "AIThreadInfo_AIThreadClientInfo_PRIVATE_SEARCH_CHAT"
+                "AIThreadInfo_AIThreadClientInfo_SIDE_CHAT"
             ]
         },
         "waAICommon.AIThreadInfo_AIThreadServerInfo": {
@@ -17742,14 +18886,6 @@ const docTemplate = `{
             "properties": {
                 "title": {
                     "type": "string"
-                }
-            }
-        },
-        "waAICommon.BizAIMetadataSync": {
-            "type": "object",
-            "properties": {
-                "operation": {
-                    "description": "Types that are valid to be assigned to Operation:\n\n\t*BizAIMetadataSync_ServerEvent_"
                 }
             }
         },
@@ -17769,6 +18905,7 @@ const docTemplate = `{
         },
         "waAICommon.BotAgeCollectionMetadata_AgeCollectionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -17813,6 +18950,7 @@ const docTemplate = `{
         },
         "waAICommon.BotCapabilityMetadata_BotCapabilityType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -17883,27 +19021,7 @@ const docTemplate = `{
                 66,
                 67,
                 68,
-                69,
-                70,
-                71,
-                72,
-                73,
-                74,
-                75,
-                76,
-                77,
-                78,
-                79,
-                80,
-                81,
-                82,
-                83,
-                84,
-                85,
-                86,
-                87,
-                88,
-                89
+                69
             ],
             "x-enum-varnames": [
                 "BotCapabilityMetadata_UNKNOWN",
@@ -17975,27 +19093,7 @@ const docTemplate = `{
                 "BotCapabilityMetadata_RICH_RESPONSE_SPORTS_WIDGET_ENABLED",
                 "BotCapabilityMetadata_AI_RICH_RESPONSE_ARTIFACTS_ENABLED",
                 "BotCapabilityMetadata_AI_RICH_RESPONSE_EMAIL_CALENDAR_ENABLED",
-                "BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED",
-                "BotCapabilityMetadata_AI_STOP_GENERATION_ENABLED",
-                "BotCapabilityMetadata_AI_RICH_RESPONSE_3P_LINKING_CARD_ENABLED",
-                "BotCapabilityMetadata_HATCH_NOTIFICATION_METADATA_EVENT_ENABLED",
-                "BotCapabilityMetadata_AI_SUGGESTED_REPLIES_ENABLED",
-                "BotCapabilityMetadata_RICH_RESPONSE_IN_APP_SURVEY_BLOKS",
-                "BotCapabilityMetadata_RICH_RESPONSE_IMAGE_SOURCE_ATTRIBUTION",
-                "BotCapabilityMetadata_HATCH_CONNECTOR_ACTION_CARD_ENABLED",
-                "BotCapabilityMetadata_HATCH_SECURE_CREDENTIAL_CARD_ENABLED",
-                "BotCapabilityMetadata_HATCH_BROWSER_TASK_CARD_ENABLED",
-                "BotCapabilityMetadata_HATCH_ARTIFACT_CARD_ENABLED",
-                "BotCapabilityMetadata_AI_STUDY_CENTER_ENABLED",
-                "BotCapabilityMetadata_AI_MUSE_JARVIS_SCHEMA_ENABLED",
-                "BotCapabilityMetadata_AI_STUDY_QUIZ_ENABLED",
-                "BotCapabilityMetadata_HATCH_CVM_ENABLED",
-                "BotCapabilityMetadata_RICH_RESPONSE_SOCIAL_ENTITY_PREFETCH_SCHEDULER_ENABLED",
-                "BotCapabilityMetadata_AI_MUSE_JARVIS_EXTENDED_CARDS_ENABLED",
-                "BotCapabilityMetadata_AI_INTERJECTIONS_ENABLED",
-                "BotCapabilityMetadata_AI_RICH_RESPONSE_READ_ALOUD_ENABLED",
-                "BotCapabilityMetadata_AI_RICH_RESPONSE_ITEM_LISTS_ENABLED",
-                "BotCapabilityMetadata_RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH"
+                "BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED"
             ]
         },
         "waAICommon.BotCommandMetadata": {
@@ -18022,6 +19120,7 @@ const docTemplate = `{
         },
         "waAICommon.BotDocumentMessageMetadata_DocumentPluginType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18059,6 +19158,7 @@ const docTemplate = `{
         },
         "waAICommon.BotFeedbackMessage_BotFeedbackKind": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18096,6 +19196,7 @@ const docTemplate = `{
         },
         "waAICommon.BotFeedbackMessage_ReportKind": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18267,6 +19368,7 @@ const docTemplate = `{
         },
         "waAICommon.BotImagineMetadata_ImagineType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18301,6 +19403,7 @@ const docTemplate = `{
         },
         "waAICommon.BotInfrastructureDiagnostics_BotBackend": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18309,20 +19412,6 @@ const docTemplate = `{
                 "BotInfrastructureDiagnostics_AAPI",
                 "BotInfrastructureDiagnostics_CLIPPY"
             ]
-        },
-        "waAICommon.BotInterjectionMetadata": {
-            "type": "object",
-            "properties": {
-                "foldedPromptMessageIDs": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "targetPromptMessageID": {
-                    "type": "string"
-                }
-            }
         },
         "waAICommon.BotLinkedAccount": {
             "type": "object",
@@ -18334,6 +19423,7 @@ const docTemplate = `{
         },
         "waAICommon.BotLinkedAccount_BotLinkedAccountType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0
             ],
@@ -18389,6 +19479,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMediaMetadata_OrientationType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -18445,9 +19536,6 @@ const docTemplate = `{
         "waAICommon.BotMessageOrigin": {
             "type": "object",
             "properties": {
-                "proactiveMessageCampaignID": {
-                    "type": "string"
-                },
                 "type": {
                     "$ref": "#/definitions/waAICommon.BotMessageOrigin_BotMessageOriginType"
                 }
@@ -18466,13 +19554,12 @@ const docTemplate = `{
         },
         "waAICommon.BotMessageOrigin_BotMessageOriginType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
-                0,
-                1
+                0
             ],
             "x-enum-varnames": [
-                "BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED",
-                "BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_META_AI_THREAD_WELCOME"
+                "BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED"
             ]
         },
         "waAICommon.BotMessageSharingInfo": {
@@ -18555,9 +19642,6 @@ const docTemplate = `{
                 "inThreadSurveyMetadata": {
                     "$ref": "#/definitions/waAICommon.InThreadSurveyMetadata"
                 },
-                "interjectionMetadata": {
-                    "$ref": "#/definitions/waAICommon.BotInterjectionMetadata"
-                },
                 "internalMetadata": {
                     "type": "array",
                     "items": {
@@ -18603,9 +19687,6 @@ const docTemplate = `{
                 "resolvedToolCallMetadata": {
                     "$ref": "#/definitions/waAICommon.BotResolvedToolCallMetadata"
                 },
-                "responseStoppedByUser": {
-                    "type": "boolean"
-                },
                 "richResponseSourcesMetadata": {
                     "$ref": "#/definitions/waAICommon.BotSourcesMetadata"
                 },
@@ -18634,6 +19715,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMetricsEntryPoint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18683,10 +19765,7 @@ const docTemplate = `{
                 54,
                 55,
                 56,
-                57,
-                58,
-                59,
-                60
+                57
             ],
             "x-enum-varnames": [
                 "BotMetricsEntryPoint_UNDEFINED_ENTRY_POINT",
@@ -18737,10 +19816,7 @@ const docTemplate = `{
                 "BotMetricsEntryPoint_GROUP_MEMBER",
                 "BotMetricsEntryPoint_CHATLIST_SEARCH",
                 "BotMetricsEntryPoint_NEW_CHAT_LIST",
-                "BotMetricsEntryPoint_CONTACTS_TAB",
-                "BotMetricsEntryPoint_NEW_3P_AGENT_CREATION",
-                "BotMetricsEntryPoint_SHARE",
-                "BotMetricsEntryPoint_BIRTHDAY_BANNER"
+                "BotMetricsEntryPoint_CONTACTS_TAB"
             ]
         },
         "waAICommon.BotMetricsMetadata": {
@@ -18759,6 +19835,7 @@ const docTemplate = `{
         },
         "waAICommon.BotMetricsThreadEntryPoint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -18793,6 +19870,7 @@ const docTemplate = `{
         },
         "waAICommon.BotModeSelectionMetadata_BotUserSelectionMode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -18818,6 +19896,7 @@ const docTemplate = `{
         },
         "waAICommon.BotModelMetadata_ModelType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18831,6 +19910,7 @@ const docTemplate = `{
         },
         "waAICommon.BotModelMetadata_PremiumModelStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18885,6 +19965,7 @@ const docTemplate = `{
         },
         "waAICommon.BotPluginMetadata_PluginType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18898,6 +19979,7 @@ const docTemplate = `{
         },
         "waAICommon.BotPluginMetadata_SearchProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -18993,6 +20075,7 @@ const docTemplate = `{
         },
         "waAICommon.BotProgressIndicatorMetadata_BotPlanningStepMetadata_BotPlanningSearchSourcesMetadata_BotPlanningSearchSourceProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19025,6 +20108,7 @@ const docTemplate = `{
         },
         "waAICommon.BotProgressIndicatorMetadata_BotPlanningStepMetadata_BotSearchSourceProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19040,6 +20124,7 @@ const docTemplate = `{
         },
         "waAICommon.BotProgressIndicatorMetadata_BotPlanningStepMetadata_PlanningStepStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19066,6 +20151,7 @@ const docTemplate = `{
         },
         "waAICommon.BotPromotionMessageMetadata_BotPromotionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19134,6 +20220,7 @@ const docTemplate = `{
         },
         "waAICommon.BotQuotaMetadata_BotFeatureQuotaMetadata_BotFeatureType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19165,6 +20252,7 @@ const docTemplate = `{
         },
         "waAICommon.BotReminderMetadata_ReminderAction": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -19180,6 +20268,7 @@ const docTemplate = `{
         },
         "waAICommon.BotReminderMetadata_ReminderFrequency": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -19255,6 +20344,7 @@ const docTemplate = `{
         },
         "waAICommon.BotSessionSource": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19295,7 +20385,8 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "integer"
+                            "type": "integer",
+                            "format": "int32"
                         }
                     }
                 },
@@ -19321,6 +20412,7 @@ const docTemplate = `{
         },
         "waAICommon.BotSignatureVerificationUseCaseProof_BotSignatureUseCase": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19391,6 +20483,7 @@ const docTemplate = `{
         },
         "waAICommon.BotSourcesMetadata_BotSourceItem_SourceProvider": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19619,6 +20712,7 @@ const docTemplate = `{
         },
         "waAICommon.SessionTransparencyType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19655,6 +20749,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseCodeMetadata_AIRichResponseCodeHighlightType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19696,6 +20791,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseContentItemsMetadata_ContentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19724,6 +20820,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseDynamicMetadata_AIRichResponseDynamicMetadataType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19782,6 +20879,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseInlineImageMetadata_AIRichResponseImageAlignment": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19887,6 +20985,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -19933,6 +21032,7 @@ const docTemplate = `{
         },
         "waAICommonDeprecated.AIRichResponseSubMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -19988,6 +21088,7 @@ const docTemplate = `{
         },
         "waAdv.ADVEncryptionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -20007,6 +21108,7 @@ const docTemplate = `{
         },
         "waAea.NonE2EEAttestation_AccountType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20017,23 +21119,6 @@ const docTemplate = `{
                 "NonE2EEAttestation_HYBRID_E2EE",
                 "NonE2EEAttestation_NON_E2EE"
             ]
-        },
-        "waCommon.ACP2Setting": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                },
-                "initiatedByMe": {
-                    "type": "boolean"
-                },
-                "settingTimestamp": {
-                    "type": "integer"
-                },
-                "trigger": {
-                    "$ref": "#/definitions/waCommon.LimitSharing_Trigger"
-                }
-            }
         },
         "waCommon.LimitSharing": {
             "type": "object",
@@ -20054,6 +21139,7 @@ const docTemplate = `{
         },
         "waCommon.LimitSharing_Trigger": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20186,9 +21272,6 @@ const docTemplate = `{
                 },
                 "messageType": {
                     "$ref": "#/definitions/waAICommonDeprecated.AIRichResponseMessageType"
-                },
-                "originalRecipientMetadata": {
-                    "$ref": "#/definitions/waAICommon.AIRichResponseUnifiedResponse"
                 },
                 "submessages": {
                     "type": "array",
@@ -20408,6 +21491,7 @@ const docTemplate = `{
         },
         "waE2E.BCallMessage_MediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20500,6 +21584,7 @@ const docTemplate = `{
         },
         "waE2E.ButtonsMessage_Button_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20513,6 +21598,7 @@ const docTemplate = `{
         },
         "waE2E.ButtonsMessage_HeaderType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20551,6 +21637,7 @@ const docTemplate = `{
         },
         "waE2E.ButtonsResponseMessage_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -20635,6 +21722,7 @@ const docTemplate = `{
         },
         "waE2E.CallLogMessage_CallOutcome": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20669,6 +21757,7 @@ const docTemplate = `{
         },
         "waE2E.CallLogMessage_CallType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20712,7 +21801,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "wallpaper": {
-                    "description": "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage\n\t*ChatThemeSetting_AnimatedWallpaper"
+                    "description": "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage"
                 }
             }
         },
@@ -20741,6 +21830,7 @@ const docTemplate = `{
         },
         "waE2E.CloudAPIThreadControlNotification_CloudAPIThreadControl": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -20762,17 +21852,6 @@ const docTemplate = `{
                 },
                 "handoffNotificationText": {
                     "type": "string"
-                }
-            }
-        },
-        "waE2E.CoexConnectionDescriptor": {
-            "type": "object",
-            "properties": {
-                "product": {
-                    "type": "string"
-                },
-                "providerID": {
-                    "type": "integer"
                 }
             }
         },
@@ -20812,6 +21891,7 @@ const docTemplate = `{
         },
         "waE2E.ConditionalRevealMessage_ConditionalRevealMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -20933,12 +22013,6 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
-                "experienceIDs": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
                 "expiration": {
                     "type": "integer"
                 },
@@ -20948,17 +22022,8 @@ const docTemplate = `{
                 "featureEligibilities": {
                     "$ref": "#/definitions/waE2E.ContextInfo_FeatureEligibilities"
                 },
-                "foaMutualsSignature": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
                 "forwardOrigin": {
                     "$ref": "#/definitions/waE2E.ContextInfo_ForwardOrigin"
-                },
-                "forwardReachScore": {
-                    "type": "integer"
                 },
                 "forwardedAiBotMessageInfo": {
                     "$ref": "#/definitions/waAICommon.ForwardedAIBotMessageInfo"
@@ -21023,9 +22088,6 @@ const docTemplate = `{
                 "participant": {
                     "type": "string"
                 },
-                "partnerDeepLinkToken": {
-                    "type": "string"
-                },
                 "placeholderKey": {
                     "$ref": "#/definitions/waCommon.MessageKey"
                 },
@@ -21055,15 +22117,6 @@ const docTemplate = `{
                 },
                 "smbServerCampaignID": {
                     "type": "string"
-                },
-                "sourceExperienceID": {
-                    "type": "integer"
-                },
-                "sourceExperienceIDs": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
                 },
                 "stanzaID": {
                     "type": "string"
@@ -21119,6 +22172,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_AdReplyInfo_MediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21161,6 +22215,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_BusinessInteractionPills_EntryPoint": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21191,6 +22246,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_BusinessInteractionPills_PillType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21249,6 +22305,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_CrossAppSource": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21339,13 +22396,7 @@ const docTemplate = `{
                 "containsAutoReply": {
                     "type": "boolean"
                 },
-                "containsCtwaFlowsAutoLabel": {
-                    "type": "boolean"
-                },
                 "containsCtwaFlowsAutoReply": {
-                    "type": "boolean"
-                },
-                "containsCtwaPromo": {
                     "type": "boolean"
                 },
                 "ctaPayload": {
@@ -21353,24 +22404,6 @@ const docTemplate = `{
                 },
                 "ctwaClid": {
                     "type": "string"
-                },
-                "ctwaPromoAdEntryID": {
-                    "type": "string"
-                },
-                "ctwaPromoAdgroupID": {
-                    "type": "string"
-                },
-                "ctwaPromoOfferID": {
-                    "type": "string"
-                },
-                "ctwaPromoResponseExpiresAtSeconds": {
-                    "type": "integer"
-                },
-                "ctwaPromoResponseID": {
-                    "type": "string"
-                },
-                "ctwaPromoSchemaVersion": {
-                    "type": "integer"
                 },
                 "disableNudge": {
                     "type": "boolean"
@@ -21385,9 +22418,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "originalImageURL": {
-                    "type": "string"
-                },
-                "productID": {
                     "type": "string"
                 },
                 "ref": {
@@ -21433,6 +22463,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ExternalAdReplyInfo_AdType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -21444,6 +22475,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ExternalAdReplyInfo_MediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21477,6 +22509,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ForwardOrigin": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21519,6 +22552,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_ForwardedNewsletterMessageInfo_ContentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -21540,6 +22574,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_PairedMediaType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21549,13 +22584,7 @@ const docTemplate = `{
                 5,
                 6,
                 7,
-                8,
-                9,
-                10,
-                11,
-                12,
-                13,
-                14
+                8
             ],
             "x-enum-varnames": [
                 "ContextInfo_NOT_PAIRED_MEDIA",
@@ -21566,13 +22595,7 @@ const docTemplate = `{
                 "ContextInfo_MOTION_PHOTO_PARENT",
                 "ContextInfo_MOTION_PHOTO_CHILD",
                 "ContextInfo_HEVC_VIDEO_PARENT",
-                "ContextInfo_HEVC_VIDEO_CHILD",
-                "ContextInfo_AV1_VIDEO_PARENT",
-                "ContextInfo_AV1_VIDEO_CHILD",
-                "ContextInfo_STREAMED_VIDEO_PARENT",
-                "ContextInfo_STREAMED_VIDEO_CHILD",
-                "ContextInfo_ORIGINAL_VIDEO_CHILD",
-                "ContextInfo_ORIGINAL_IMAGE_CHILD"
+                "ContextInfo_HEVC_VIDEO_CHILD"
             ]
         },
         "waE2E.ContextInfo_PartiallySelectedContent": {
@@ -21599,6 +22622,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_QuotedType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -21610,6 +22634,7 @@ const docTemplate = `{
         },
         "waE2E.ContextInfo_StatusAttributionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21636,29 +22661,24 @@ const docTemplate = `{
                 },
                 "listName": {
                     "type": "string"
-                },
-                "orgID": {
-                    "type": "string"
                 }
             }
         },
         "waE2E.ContextInfo_StatusAudienceMetadata_AudienceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
-                1,
-                2,
-                3
+                1
             ],
             "x-enum-varnames": [
                 "ContextInfo_StatusAudienceMetadata_UNKNOWN",
-                "ContextInfo_StatusAudienceMetadata_CLOSE_FRIENDS",
-                "ContextInfo_StatusAudienceMetadata_CUSTOM_LIST",
-                "ContextInfo_StatusAudienceMetadata_ORG"
+                "ContextInfo_StatusAudienceMetadata_CLOSE_FRIENDS"
             ]
         },
         "waE2E.ContextInfo_StatusSourceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21769,6 +22789,7 @@ const docTemplate = `{
         },
         "waE2E.DisappearingMode_Initiator": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21784,6 +22805,7 @@ const docTemplate = `{
         },
         "waE2E.DisappearingMode_Trigger": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -21860,9 +22882,6 @@ const docTemplate = `{
                 },
                 "pageCount": {
                     "type": "integer"
-                },
-                "qrURL": {
-                    "type": "string"
                 },
                 "thumbnailDirectPath": {
                     "type": "string"
@@ -22035,9 +23054,6 @@ const docTemplate = `{
                 "contextInfo": {
                     "$ref": "#/definitions/waE2E.ContextInfo"
                 },
-                "coverImageHandle": {
-                    "type": "string"
-                },
                 "endTime": {
                     "type": "integer"
                 },
@@ -22050,40 +23066,10 @@ const docTemplate = `{
                 "isCanceled": {
                     "type": "boolean"
                 },
-                "lastUpdatedTSUsec": {
-                    "type": "integer"
-                },
-                "locationName": {
-                    "type": "string"
-                },
                 "startTime": {
                     "type": "integer"
-                },
-                "status": {
-                    "$ref": "#/definitions/waE2E.EventInviteMessage_EventStatus"
                 }
             }
-        },
-        "waE2E.EventInviteMessage_EventStatus": {
-            "type": "integer",
-            "enum": [
-                0,
-                1,
-                2,
-                3,
-                4,
-                5,
-                6
-            ],
-            "x-enum-varnames": [
-                "EventInviteMessage_UNKNOWN",
-                "EventInviteMessage_ACTIVE",
-                "EventInviteMessage_CANCELED",
-                "EventInviteMessage_SUSPENDED",
-                "EventInviteMessage_DELETED",
-                "EventInviteMessage_LEFT_EVENT",
-                "EventInviteMessage_REMOVED_FROM_INVITE_LIST"
-            ]
         },
         "waE2E.EventMessage": {
             "type": "object",
@@ -22247,6 +23233,7 @@ const docTemplate = `{
         },
         "waE2E.ExtendedTextMessage_FontType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22270,6 +23257,7 @@ const docTemplate = `{
         },
         "waE2E.ExtendedTextMessage_InviteLinkGroupType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22285,6 +23273,7 @@ const docTemplate = `{
         },
         "waE2E.ExtendedTextMessage_PreviewType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22318,9 +23307,6 @@ const docTemplate = `{
             "properties": {
                 "businessProduct": {
                     "type": "string"
-                },
-                "connection": {
-                    "$ref": "#/definitions/waE2E.CoexConnectionDescriptor"
                 },
                 "opaqueClientData": {
                     "type": "array",
@@ -22375,6 +23361,7 @@ const docTemplate = `{
         },
         "waE2E.GroupInviteMessage_GroupType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -22391,14 +23378,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "groupSubject": {
-                    "type": "string"
-                }
-            }
-        },
-        "waE2E.GroupRootKeyRequest": {
-            "type": "object",
-            "properties": {
-                "keyID": {
                     "type": "string"
                 }
             }
@@ -22569,6 +23548,7 @@ const docTemplate = `{
         },
         "waE2E.HistorySyncType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22578,8 +23558,7 @@ const docTemplate = `{
                 5,
                 6,
                 7,
-                8,
-                9
+                8
             ],
             "x-enum-varnames": [
                 "HistorySyncType_INITIAL_BOOTSTRAP",
@@ -22590,8 +23569,7 @@ const docTemplate = `{
                 "HistorySyncType_NON_BLOCKING_DATA",
                 "HistorySyncType_ON_DEMAND",
                 "HistorySyncType_NO_HISTORY",
-                "HistorySyncType_MESSAGE_ACCESS_STATUS",
-                "HistorySyncType_RECENT_CONVERSATIONS_ON_DEMAND"
+                "HistorySyncType_MESSAGE_ACCESS_STATUS"
             ]
         },
         "waE2E.HydratedTemplateButton": {
@@ -22741,6 +23719,7 @@ const docTemplate = `{
         },
         "waE2E.ImageMessage_ImageSourceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22764,6 +23743,7 @@ const docTemplate = `{
         },
         "waE2E.InsightDeliveryState": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -22804,6 +23784,7 @@ const docTemplate = `{
         },
         "waE2E.InteractiveAnnotation_StatusLinkType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -22927,6 +23908,7 @@ const docTemplate = `{
         },
         "waE2E.InteractiveResponseMessage_Body_Format": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -22985,6 +23967,7 @@ const docTemplate = `{
         },
         "waE2E.InvoiceMessage_AttachmentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -23010,6 +23993,7 @@ const docTemplate = `{
         },
         "waE2E.KeepType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23061,14 +24045,12 @@ const docTemplate = `{
                 },
                 "videoContentURL": {
                     "type": "string"
-                },
-                "videoID": {
-                    "type": "string"
                 }
             }
         },
         "waE2E.LinkPreviewMetadata_SocialMediaPostType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23120,6 +24102,7 @@ const docTemplate = `{
         },
         "waE2E.ListMessage_ListType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23234,6 +24217,7 @@ const docTemplate = `{
         },
         "waE2E.ListResponseMessage_ListType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -23404,6 +24388,7 @@ const docTemplate = `{
         },
         "waE2E.MediaKeyDomain": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23440,35 +24425,12 @@ const docTemplate = `{
                 },
                 "labelTimestamp": {
                     "type": "integer"
-                },
-                "showAdminBadge": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "waE2E.MembershipFormKeyFingerprintVerification": {
-            "type": "object",
-            "properties": {
-                "keyFingerprint": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "keyID": {
-                    "type": "string"
-                },
-                "requestID": {
-                    "type": "string"
                 }
             }
         },
         "waE2E.Message": {
             "type": "object",
             "properties": {
-                "acp2SettingMessage": {
-                    "$ref": "#/definitions/waE2E.FutureProofMessage"
-                },
                 "albumMessage": {
                     "$ref": "#/definitions/waE2E.AlbumMessage"
                 },
@@ -23478,16 +24440,10 @@ const docTemplate = `{
                 "audioMessage": {
                     "$ref": "#/definitions/waE2E.AudioMessage"
                 },
-                "audioStickerMessage": {
-                    "$ref": "#/definitions/waE2E.FutureProofMessage"
-                },
                 "bcallMessage": {
                     "$ref": "#/definitions/waE2E.BCallMessage"
                 },
                 "botForwardedMessage": {
-                    "$ref": "#/definitions/waE2E.FutureProofMessage"
-                },
-                "botGroupParticipantMessage": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
                 "botInvokeMessage": {
@@ -23598,12 +24554,6 @@ const docTemplate = `{
                 "imageMessage": {
                     "$ref": "#/definitions/waE2E.ImageMessage"
                 },
-                "instantImageMessage": {
-                    "$ref": "#/definitions/waE2E.ImageMessage"
-                },
-                "instantVideoMessage": {
-                    "$ref": "#/definitions/waE2E.VideoMessage"
-                },
                 "interactiveMessage": {
                     "$ref": "#/definitions/waE2E.InteractiveMessage"
                 },
@@ -23652,20 +24602,17 @@ const docTemplate = `{
                 "newsletterAdminProfileMessage": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
+                "newsletterAdminProfileMessageV2": {
+                    "$ref": "#/definitions/waE2E.FutureProofMessage"
+                },
                 "newsletterAdminProfileStatusMessage": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
                 "newsletterFollowerInviteMessageV2": {
                     "$ref": "#/definitions/waE2E.NewsletterFollowerInviteMessage"
                 },
-                "newsletterScheduledMessage": {
-                    "$ref": "#/definitions/waE2E.FutureProofMessage"
-                },
                 "orderMessage": {
                     "$ref": "#/definitions/waE2E.OrderMessage"
-                },
-                "paymentDetailsMessage": {
-                    "$ref": "#/definitions/waE2E.PaymentDetailsMessage"
                 },
                 "paymentInviteMessage": {
                     "$ref": "#/definitions/waE2E.PaymentInviteMessage"
@@ -23732,12 +24679,6 @@ const docTemplate = `{
                 },
                 "reactionMessage": {
                     "$ref": "#/definitions/waE2E.ReactionMessage"
-                },
-                "requestLocationMessage": {
-                    "$ref": "#/definitions/waE2E.RequestLocationMessage"
-                },
-                "requestLocationUpdateMessage": {
-                    "$ref": "#/definitions/waE2E.RequestLocationUpdateMessage"
                 },
                 "requestPaymentMessage": {
                     "$ref": "#/definitions/waE2E.RequestPaymentMessage"
@@ -23822,9 +24763,6 @@ const docTemplate = `{
                 },
                 "viewOnceMessageV2Extension": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
-                },
-                "vpcRequestMessage": {
-                    "$ref": "#/definitions/waE2E.VpcRequestMessage"
                 }
             }
         },
@@ -23844,6 +24782,7 @@ const docTemplate = `{
         },
         "waE2E.MessageAssociation_AssociationType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -23865,11 +24804,7 @@ const docTemplate = `{
                 17,
                 18,
                 19,
-                20,
-                21,
-                22,
-                23,
-                24
+                20
             ],
             "x-enum-varnames": [
                 "MessageAssociation_UNKNOWN",
@@ -23892,11 +24827,7 @@ const docTemplate = `{
                 "MessageAssociation_STATUS_ADD_YOURS_DIWALI",
                 "MessageAssociation_STATUS_REACTION",
                 "MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD",
-                "MessageAssociation_POLL_ADD_OPTION",
-                "MessageAssociation_AV1_VIDEO_DUAL_UPLOAD",
-                "MessageAssociation_STREAMED_HD_VIDEO_DUAL_UPLOAD",
-                "MessageAssociation_ORIGINAL_VIDEO_DUAL_UPLOAD",
-                "MessageAssociation_ORIGINAL_IMAGE_DUAL_UPLOAD"
+                "MessageAssociation_POLL_ADD_OPTION"
             ]
         },
         "waE2E.MessageContextInfo": {
@@ -23904,9 +24835,6 @@ const docTemplate = `{
             "properties": {
                 "accountEncryptionAttestation": {
                     "$ref": "#/definitions/waAea.NonE2EEAttestation"
-                },
-                "acp2Setting": {
-                    "$ref": "#/definitions/waCommon.ACP2Setting"
                 },
                 "associatedPrimaryIdentityKey": {
                     "type": "array",
@@ -23931,9 +24859,6 @@ const docTemplate = `{
                 },
                 "deviceListMetadataVersion": {
                     "type": "integer"
-                },
-                "lightE2Ee": {
-                    "type": "boolean"
                 },
                 "limitSharing": {
                     "$ref": "#/definitions/waCommon.LimitSharing"
@@ -23974,9 +24899,6 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
-                "teeContextAnchorMessageID": {
-                    "type": "string"
-                },
                 "threadID": {
                     "type": "array",
                     "items": {
@@ -23990,6 +24912,7 @@ const docTemplate = `{
         },
         "waE2E.MessageContextInfo_MessageAddonExpiryType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2
@@ -24045,9 +24968,6 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
-                },
-                "includesChatTheme": {
-                    "type": "boolean"
                 },
                 "messageCount": {
                     "type": "integer"
@@ -24106,61 +25026,10 @@ const docTemplate = `{
                 "embeddedMusic": {
                     "$ref": "#/definitions/waE2E.EmbeddedMusic"
                 },
-                "lyrics": {
-                    "$ref": "#/definitions/waE2E.MusicMessage_Lyrics"
-                },
                 "songUri": {
                     "type": "string"
                 },
                 "style": {
-                    "type": "integer"
-                }
-            }
-        },
-        "waE2E.MusicMessage_Lyrics": {
-            "type": "object",
-            "properties": {
-                "lines": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/waE2E.MusicMessage_Lyrics_Line"
-                    }
-                }
-            }
-        },
-        "waE2E.MusicMessage_Lyrics_Line": {
-            "type": "object",
-            "properties": {
-                "endTimeInMS": {
-                    "type": "integer"
-                },
-                "startTimeInMS": {
-                    "type": "integer"
-                },
-                "text": {
-                    "type": "string"
-                },
-                "wordOffsets": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/waE2E.MusicMessage_Lyrics_Line_WordOffset"
-                    }
-                }
-            }
-        },
-        "waE2E.MusicMessage_Lyrics_Line_WordOffset": {
-            "type": "object",
-            "properties": {
-                "endIndex": {
-                    "type": "integer"
-                },
-                "endOffsetMS": {
-                    "type": "integer"
-                },
-                "startIndex": {
-                    "type": "integer"
-                },
-                "startOffsetMS": {
                     "type": "integer"
                 }
             }
@@ -24269,6 +25138,7 @@ const docTemplate = `{
         },
         "waE2E.OrderMessage_OrderStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -24282,6 +25152,7 @@ const docTemplate = `{
         },
         "waE2E.OrderMessage_OrderSurface": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1
             ],
@@ -24355,6 +25226,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentBackground_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24362,57 +25234,6 @@ const docTemplate = `{
             "x-enum-varnames": [
                 "PaymentBackground_UNKNOWN",
                 "PaymentBackground_DEFAULT"
-            ]
-        },
-        "waE2E.PaymentDetailsMessage": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "$ref": "#/definitions/waE2E.Money"
-                },
-                "contextInfo": {
-                    "$ref": "#/definitions/waE2E.ContextInfo"
-                },
-                "payeeName": {
-                    "type": "string"
-                },
-                "payerName": {
-                    "type": "string"
-                },
-                "serviceType": {
-                    "$ref": "#/definitions/waE2E.PaymentDetailsMessage_ServiceType"
-                },
-                "status": {
-                    "$ref": "#/definitions/waE2E.PaymentDetailsMessage_Status"
-                },
-                "transactionID": {
-                    "type": "string"
-                },
-                "transactionTimestampMS": {
-                    "type": "integer"
-                }
-            }
-        },
-        "waE2E.PaymentDetailsMessage_ServiceType": {
-            "type": "integer",
-            "enum": [
-                0,
-                1
-            ],
-            "x-enum-varnames": [
-                "PaymentDetailsMessage_UNKNOWN",
-                "PaymentDetailsMessage_UPI"
-            ]
-        },
-        "waE2E.PaymentDetailsMessage_Status": {
-            "type": "integer",
-            "enum": [
-                0,
-                1
-            ],
-            "x-enum-varnames": [
-                "PaymentDetailsMessage_STATUS_UNKNOWN",
-                "PaymentDetailsMessage_SUCCESS"
             ]
         },
         "waE2E.PaymentExtendedMetadata": {
@@ -24451,6 +25272,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentInviteMessage_InviteType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24462,6 +25284,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentInviteMessage_ServiceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -24509,6 +25332,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentLinkMetadata_PaymentLinkHeader_PaymentLinkHeaderType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -24560,6 +25384,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentReminderMessage_ReminderFrequency": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -24577,6 +25402,7 @@ const docTemplate = `{
         },
         "waE2E.PaymentReminderMessage_ReminderStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -24626,9 +25452,6 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/waE2E.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest"
                     }
-                },
-                "recentConversationsOnDemandRequest": {
-                    "$ref": "#/definitions/waE2E.PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest"
                 },
                 "requestStickerReupload": {
                     "type": "array",
@@ -24707,6 +25530,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestMessage_GalaxyFlowAction_GalaxyFlowActionType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2
@@ -24742,9 +25566,6 @@ const docTemplate = `{
                 "chatJID": {
                     "type": "string"
                 },
-                "mode": {
-                    "$ref": "#/definitions/waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode"
-                },
                 "oldestMsgFromMe": {
                     "type": "boolean"
                 },
@@ -24762,33 +25583,11 @@ const docTemplate = `{
                 }
             }
         },
-        "waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode": {
-            "type": "integer",
-            "enum": [
-                0,
-                1
-            ],
-            "x-enum-varnames": [
-                "PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_MODE_UNSPECIFIED",
-                "PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_INITIAL_REVERSE_HISTORY"
-            ]
-        },
         "waE2E.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest": {
             "type": "object",
             "properties": {
                 "messageKey": {
                     "$ref": "#/definitions/waCommon.MessageKey"
-                }
-            }
-        },
-        "waE2E.PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest": {
-            "type": "object",
-            "properties": {
-                "conversationCount": {
-                    "type": "integer"
-                },
-                "messagesPerConversation": {
-                    "type": "integer"
                 }
             }
         },
@@ -25010,6 +25809,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestResponseMessage_PeerDataOperationResult_FullHistorySyncOnDemandResponseCode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25053,6 +25853,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestResponseMessage_PeerDataOperationResult_HistorySyncChunkRetryResponseCode": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1,
                 2,
@@ -25189,6 +25990,7 @@ const docTemplate = `{
         },
         "waE2E.PeerDataOperationRequestType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25204,8 +26006,7 @@ const docTemplate = `{
                 11,
                 12,
                 13,
-                14,
-                15
+                14
             ],
             "x-enum-varnames": [
                 "PeerDataOperationRequestType_UPLOAD_STICKER",
@@ -25222,8 +26023,7 @@ const docTemplate = `{
                 "PeerDataOperationRequestType_GALAXY_FLOW_ACTION",
                 "PeerDataOperationRequestType_BUSINESS_BROADCAST_INSIGHTS_DELIVERED_TO",
                 "PeerDataOperationRequestType_BUSINESS_BROADCAST_INSIGHTS_REFRESH",
-                "PeerDataOperationRequestType_CONTACT_REFRESH_REQUEST",
-                "PeerDataOperationRequestType_RECENT_CONVERSATIONS_ON_DEMAND_REQUEST"
+                "PeerDataOperationRequestType_CONTACT_REFRESH_REQUEST"
             ]
         },
         "waE2E.PinInChatMessage": {
@@ -25242,6 +26042,7 @@ const docTemplate = `{
         },
         "waE2E.PinInChatMessage_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25263,6 +26064,7 @@ const docTemplate = `{
         },
         "waE2E.PlaceholderMessage_PlaceholderType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0
             ],
@@ -25303,6 +26105,7 @@ const docTemplate = `{
         },
         "waE2E.PollContentType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25419,6 +26222,7 @@ const docTemplate = `{
         },
         "waE2E.PollType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25496,6 +26300,7 @@ const docTemplate = `{
         },
         "waE2E.ProcessedVideo_VideoQuality": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25590,15 +26395,6 @@ const docTemplate = `{
         "waE2E.ProtocolMessage": {
             "type": "object",
             "properties": {
-                "acp2Setting": {
-                    "$ref": "#/definitions/waCommon.ACP2Setting"
-                },
-                "additionalPromptIDs": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "afterReadDuration": {
                     "type": "integer"
                 },
@@ -25650,12 +26446,6 @@ const docTemplate = `{
                 "ephemeralSettingTimestamp": {
                     "type": "integer"
                 },
-                "groupRootKeyRequest": {
-                    "$ref": "#/definitions/waE2E.GroupRootKeyRequest"
-                },
-                "groupRootKeyShare": {
-                    "$ref": "#/definitions/waE2E.GroupRootKeyShare"
-                },
                 "historySyncNotification": {
                     "$ref": "#/definitions/waE2E.HistorySyncNotification"
                 },
@@ -25683,9 +26473,6 @@ const docTemplate = `{
                 "memberLabel": {
                     "$ref": "#/definitions/waE2E.MemberLabel"
                 },
-                "membershipFormKeyFingerprintVerification": {
-                    "$ref": "#/definitions/waE2E.MembershipFormKeyFingerprintVerification"
-                },
                 "peerDataOperationRequestMessage": {
                     "$ref": "#/definitions/waE2E.PeerDataOperationRequestMessage"
                 },
@@ -25694,12 +26481,6 @@ const docTemplate = `{
                 },
                 "requestWelcomeMessageMetadata": {
                     "$ref": "#/definitions/waE2E.RequestWelcomeMessageMetadata"
-                },
-                "sharedDeviceContactHashKeyRequest": {
-                    "$ref": "#/definitions/waE2E.SharedDeviceContactHashKeyRequest"
-                },
-                "sharedDeviceContactHashKeyShare": {
-                    "$ref": "#/definitions/waE2E.SharedDeviceContactHashKeyShare"
                 },
                 "timestampMS": {
                     "type": "integer"
@@ -25711,6 +26492,7 @@ const docTemplate = `{
         },
         "waE2E.ProtocolMessage_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 3,
@@ -25743,13 +26525,7 @@ const docTemplate = `{
                 34,
                 35,
                 36,
-                37,
-                39,
-                40,
-                41,
-                42,
-                43,
-                44
+                37
             ],
             "x-enum-varnames": [
                 "ProtocolMessage_REVOKE",
@@ -25783,13 +26559,7 @@ const docTemplate = `{
                 "ProtocolMessage_CHAT_THEME_SETTING",
                 "ProtocolMessage_AI_METADATA_OPERATION",
                 "ProtocolMessage_MARK_AS_VERIFIED_ACTION",
-                "ProtocolMessage_COEX_STATE_SYNC",
-                "ProtocolMessage_ACP2_SETTING",
-                "ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_SHARE",
-                "ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST",
-                "ProtocolMessage_GROUP_ROOT_KEY_REQUEST",
-                "ProtocolMessage_MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION",
-                "ProtocolMessage_GROUP_ROOT_KEY_SHARE"
+                "ProtocolMessage_COEX_STATE_SYNC"
             ]
         },
         "waE2E.QuestionResponseMessage": {
@@ -25819,39 +26589,6 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },
-        "waE2E.RequestLocationMessage": {
-            "type": "object",
-            "properties": {
-                "contextInfo": {
-                    "$ref": "#/definitions/waE2E.ContextInfo"
-                }
-            }
-        },
-        "waE2E.RequestLocationUpdateMessage": {
-            "type": "object",
-            "properties": {
-                "key": {
-                    "$ref": "#/definitions/waCommon.MessageKey"
-                },
-                "senderTimestampMS": {
-                    "type": "integer"
-                },
-                "updateType": {
-                    "$ref": "#/definitions/waE2E.RequestLocationUpdateMessage_UpdateType"
-                }
-            }
-        },
-        "waE2E.RequestLocationUpdateMessage_UpdateType": {
-            "type": "integer",
-            "enum": [
-                0,
-                1
-            ],
-            "x-enum-varnames": [
-                "RequestLocationUpdateMessage_UNKNOWN",
-                "RequestLocationUpdateMessage_CANCEL"
-            ]
         },
         "waE2E.RequestPaymentMessage": {
             "type": "object",
@@ -25903,6 +26640,7 @@ const docTemplate = `{
         },
         "waE2E.RequestWelcomeMessageMetadata_LocalChatState": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25914,6 +26652,7 @@ const docTemplate = `{
         },
         "waE2E.RequestWelcomeMessageMetadata_WelcomeTrigger": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -25947,6 +26686,7 @@ const docTemplate = `{
         },
         "waE2E.ScheduledCallCreationMessage_CallType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -25971,6 +26711,7 @@ const docTemplate = `{
         },
         "waE2E.ScheduledCallEditMessage_EditType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26008,6 +26749,7 @@ const docTemplate = `{
         },
         "waE2E.SecretEncryptedMessage_SecretEncType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26056,55 +26798,6 @@ const docTemplate = `{
                 }
             }
         },
-        "waE2E.SharedDeviceContactHashKey": {
-            "type": "object",
-            "properties": {
-                "epoch": {
-                    "type": "integer"
-                },
-                "keyData": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "kind": {
-                    "$ref": "#/definitions/waE2E.SharedDeviceContactHashKey_Kind"
-                }
-            }
-        },
-        "waE2E.SharedDeviceContactHashKeyRequest": {
-            "type": "object",
-            "properties": {
-                "knownEpoch": {
-                    "type": "integer"
-                }
-            }
-        },
-        "waE2E.SharedDeviceContactHashKeyShare": {
-            "type": "object",
-            "properties": {
-                "keys": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/waE2E.SharedDeviceContactHashKey"
-                    }
-                }
-            }
-        },
-        "waE2E.SharedDeviceContactHashKey_Kind": {
-            "type": "integer",
-            "enum": [
-                0,
-                1,
-                2
-            ],
-            "x-enum-varnames": [
-                "SharedDeviceContactHashKey_UNKNOWN",
-                "SharedDeviceContactHashKey_LID",
-                "SharedDeviceContactHashKey_PHONE_NUMBER"
-            ]
-        },
         "waE2E.SplitPaymentMessage": {
             "type": "object",
             "properties": {
@@ -26150,6 +26843,7 @@ const docTemplate = `{
         },
         "waE2E.SplitPaymentParticipant_SplitPaymentStatus": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26180,6 +26874,7 @@ const docTemplate = `{
         },
         "waE2E.StatusLinkPreviewMetadata_Style": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26209,6 +26904,7 @@ const docTemplate = `{
         },
         "waE2E.StatusNotificationMessage_StatusNotificationType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26257,6 +26953,7 @@ const docTemplate = `{
         },
         "waE2E.StatusQuotedMessage_StatusQuotedMessageType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 1
             ],
@@ -26280,6 +26977,7 @@ const docTemplate = `{
         },
         "waE2E.StatusStickerInteractionMessage_StatusStickerType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26297,9 +26995,6 @@ const docTemplate = `{
                 },
                 "accessibilityLabel": {
                     "type": "string"
-                },
-                "audio": {
-                    "description": "Types that are valid to be assigned to Audio:\n\n\t*StickerMessage_AudioMessage"
                 },
                 "contextInfo": {
                     "$ref": "#/definitions/waE2E.ContextInfo"
@@ -26498,6 +27193,7 @@ const docTemplate = `{
         },
         "waE2E.StickerPackMessage_StickerPackOrigin": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26602,6 +27298,7 @@ const docTemplate = `{
         },
         "waE2E.ThreadID_ThreadType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26693,9 +27390,6 @@ const docTemplate = `{
                 "contextInfo": {
                     "$ref": "#/definitions/waE2E.ContextInfo"
                 },
-                "dashManifestURL": {
-                    "type": "string"
-                },
                 "directPath": {
                     "type": "string"
                 },
@@ -26759,9 +27453,6 @@ const docTemplate = `{
                 "seconds": {
                     "type": "integer"
                 },
-                "smartThumbnailTS": {
-                    "type": "integer"
-                },
                 "staticURL": {
                     "type": "string"
                 },
@@ -26799,6 +27490,7 @@ const docTemplate = `{
         },
         "waE2E.VideoMessage_Attribution": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26814,6 +27506,7 @@ const docTemplate = `{
         },
         "waE2E.VideoMessage_VideoSourceType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26823,41 +27516,9 @@ const docTemplate = `{
                 "VideoMessage_AI_GENERATED"
             ]
         },
-        "waE2E.VpcRequestMessage": {
-            "type": "object",
-            "properties": {
-                "payloadSchemaVersion": {
-                    "type": "integer"
-                },
-                "requestID": {
-                    "type": "string"
-                },
-                "scopeHint": {
-                    "$ref": "#/definitions/waE2E.VpcRequestMessage_ScopeHint"
-                }
-            }
-        },
-        "waE2E.VpcRequestMessage_ScopeHint": {
-            "type": "integer",
-            "enum": [
-                0,
-                1,
-                2,
-                3,
-                4,
-                5
-            ],
-            "x-enum-varnames": [
-                "VpcRequestMessage_UNKNOWN",
-                "VpcRequestMessage_WA_ONLY",
-                "VpcRequestMessage_WAFFLE",
-                "VpcRequestMessage_WA_META_AI",
-                "VpcRequestMessage_META_AI_ONLY",
-                "VpcRequestMessage_FOA_ONLY"
-            ]
-        },
         "waE2E.WebLinkRenderConfig": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26869,6 +27530,7 @@ const docTemplate = `{
         },
         "waMmsRetry.MediaRetryNotification_ResultType": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,
@@ -26937,6 +27599,7 @@ const docTemplate = `{
         },
         "waServerSync.SyncdMutation_SyncdOperation": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1
@@ -26973,6 +27636,7 @@ const docTemplate = `{
         },
         "waStatusAttributions.StatusAttribution_Type": {
             "type": "integer",
+            "format": "int32",
             "enum": [
                 0,
                 1,

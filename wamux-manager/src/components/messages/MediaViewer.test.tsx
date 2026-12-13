@@ -1,13 +1,11 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
 import type { HistoryMessage } from '@/types/messages';
 import MediaViewer from './MediaViewer';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const download = vi.hoisted(() => vi.fn());
 
@@ -33,12 +31,12 @@ const shownImage = () => document.querySelector('img');
 const transform = () => shownImage()?.style.transform ?? '';
 
 describe('MediaViewer', () => {
-  let root: Root;
+  let ui: MountedUI;
   const onClose = vi.fn();
 
   const render = async (items: HistoryMessage[], index = 0) => {
     await act(async () => {
-      root.render(
+      ui.render(
         <I18nProvider>
           <MediaViewer open items={items} initialIndex={index} token="t" onClose={onClose} />
         </I18nProvider>
@@ -58,11 +56,11 @@ describe('MediaViewer', () => {
     localStorage.setItem('wamux-lang', 'pt');
     onClose.mockClear();
     download.mockReset().mockResolvedValue(undefined);
-    root = createRoot(document.body.appendChild(document.createElement('div')));
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
+    ui.unmount();
     document.body.innerHTML = '';
   });
 

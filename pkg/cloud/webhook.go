@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 var (
@@ -117,6 +117,20 @@ type inboundMessage struct {
 		ID        string `json:"id"`
 		Forwarded bool   `json:"forwarded"`
 	} `json:"context"`
+	// Errors is set on a type:"unsupported" message: Meta could not deliver
+	// the original content and says why here instead of a content object.
+	Errors []webhookError `json:"errors"`
+	// Edit is set on a type:"edit" message (coexistence numbers): the nested
+	// message is the edited content, OriginalMessageID what it replaces.
+	Edit *struct {
+		OriginalMessageID string          `json:"original_message_id"`
+		Message           json.RawMessage `json:"message"`
+	} `json:"edit"`
+	// Revoke is set on a type:"revoke" message: the sender deleted the
+	// original for everyone.
+	Revoke *struct {
+		OriginalMessageID string `json:"original_message_id"`
+	} `json:"revoke"`
 
 	// raw is the message object exactly as Meta sent it, forwarded to
 	// integrations so types WaMux does not model (contacts, order, system,
@@ -178,10 +192,33 @@ type webhookError struct {
 	Code    int    `json:"code"`
 	Title   string `json:"title"`
 	Message string `json:"message"`
-	Details string `json:"error_data"`
-	Type    string `json:"type"`
-	Subcode int    `json:"error_subcode"`
-	TraceID string `json:"fbtrace_id"`
+	// Details is error_data, kept raw: Meta sends an object
+	// ({"details": "..."}), not a string. Typing it as string made the
+	// whole messages change fail to unmarshal, silently dropping every
+	// message and status batched with a failed delivery.
+	Details json.RawMessage `json:"error_data"`
+	Type    string          `json:"type"`
+	Subcode int             `json:"error_subcode"`
+	TraceID string          `json:"fbtrace_id"`
+}
+
+// detailsText extracts the human-readable detail from error_data, whether
+// Meta sent a bare string or the usual {"details": "..."} object.
+func (e webhookError) detailsText() string {
+	if len(e.Details) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(e.Details, &s) == nil {
+		return s
+	}
+	var obj struct {
+		Details string `json:"details"`
+	}
+	if json.Unmarshal(e.Details, &obj) == nil {
+		return obj.Details
+	}
+	return ""
 }
 
 // VerifyToken reports whether a Meta GET challenge token is configured.
@@ -240,6 +277,14 @@ func (s *Service) processChange(entry webhookEntry, change webhookChange) (err e
 		inst, err := s.instanceFor(creds.InstanceID)
 		if err != nil {
 			return fmt.Errorf("%w: instance not found", errSkipChange)
+		}
+		// Top-level errors: Meta could not act on part of this change. They
+		// carry no message or status to store, but dropping them silently
+		// made failed deliveries invisible; log the codes (no content).
+		for _, e := range value.Errors {
+			if s.logger != nil {
+				s.logger.GetLogger(inst.Id).LogWarn("[%s] cloud webhook error code %d: %s", inst.Id, e.Code, e.Title)
+			}
 		}
 		for _, msg := range value.Messages {
 			if err := s.processInboundMessage(inst, creds, value, msg); err != nil {
@@ -317,7 +362,7 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 		}
 	}()
 
-	ts := parseCloudTimestamp(msg.Timestamp)
+	ts := s.parseCloudTimestamp(msg.Timestamp)
 	senderJID := phoneJID(msg.From)
 	if senderJID == "" {
 		senderJID = contactID
@@ -329,11 +374,32 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 		chatJID = msg.GroupID
 	}
 	messageType, text, media := inboundContent(msg)
+	// Edit/revoke model the same way the coexistence echoes do (see
+	// processEcho): an edit row pointing at the original with the new
+	// content, a delete row whose target is tombstoned in this chat.
+	original := ""
+	isEditOrRevoke := false
+	switch {
+	case msg.Type == "edit" && msg.Edit != nil:
+		isEditOrRevoke = true
+		messageType, original = "edit", msg.Edit.OriginalMessageID
+		var edited inboundMessage
+		if json.Unmarshal(msg.Edit.Message, &edited) == nil {
+			_, text, media = inboundContent(edited)
+		}
+	case msg.Type == "revoke" && msg.Revoke != nil:
+		isEditOrRevoke = true
+		messageType, original, text = "delete", msg.Revoke.OriginalMessageID, ""
+	case msg.Type == "unsupported" && len(msg.Errors) > 0:
+		e := msg.Errors[0]
+		text = firstNonEmpty(e.Message, e.detailsText(), e.Title)
+	}
 	row := message_model.Message{
 		MessageID: msg.ID, InstanceId: inst.Id,
 		Timestamp: ts.Format("2006-01-02 15:04:05"), Status: "Received",
 		Source: sourceFor(msg.From, contactID), ChatJid: chatJID, SenderJid: senderJID,
-		MessageType: messageType, TextContent: text, IsFromMe: false, Channel: "cloud",
+		MessageType: messageType, TextContent: text, QuotedMessageID: original,
+		IsFromMe: false, Channel: "cloud",
 		ContactID: contactID, SenderUserID: msg.FromUserID,
 	}
 	if media != nil {
@@ -345,10 +411,18 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 		if err := s.messages.InsertMessage(row); err != nil {
 			return err
 		}
+		if msg.Type == "revoke" && original != "" {
+			// Chat-scoped: a revoke naming a message from another chat
+			// tombstones nothing here.
+			tomb := row
+			tomb.MessageID, tomb.TextContent, tomb.QuotedMessageID = original, "", ""
+			_, _ = s.messages.MarkMessageDeleted(tomb, []string{chatJID}, true)
+		}
 	}
 	// The 24-hour window is per person. A group message must not open one for
 	// the participant: that would allow free-form 1:1 messages Meta rejects.
-	if msg.GroupID == "" {
+	// An edit/revoke is not new inbound content either.
+	if msg.GroupID == "" && !isEditOrRevoke {
 		expires := ts.Add(s.windowDuration())
 		if err := s.repo.UpsertWindow(&cloud_model.ChatWindow{
 			InstanceID: inst.Id, ContactID: contactID, ChatJID: chatJID,
@@ -368,8 +442,12 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 	}
 	s.publishMessage(inst, value, msg, contactID, contact, ts, messageType, text, media)
 	// Typebot conversations are 1:1; a bot answering in a group is not wanted.
-	if s.typebot != nil && text != "" && msg.GroupID == "" {
+	// An edit must not re-trigger the bot with the corrected text.
+	if s.typebot != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
 		go s.typebot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
+	}
+	if s.chatwoot != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
+		go s.chatwoot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
 	}
 	s.markWebhook(inst.Id)
 	_ = s.repo.MarkWebhookProcessed(key)
@@ -397,7 +475,7 @@ func (s *Service) processStatus(inst *instance_model.Instance, creds *cloud_mode
 			_ = s.repo.ReleaseWebhookEvent(key, "status processing failed")
 		}
 	}()
-	ts := parseCloudTimestamp(status.Timestamp)
+	ts := s.parseCloudTimestamp(status.Timestamp)
 	apiStatus, errCode, errTitle, errMsg := mapStatus(status)
 	added, err := s.repo.AddStatusEvent(&cloud_model.StatusEvent{
 		InstanceID: inst.Id, MessageID: status.ID, Status: status.Status,
@@ -436,7 +514,7 @@ func (s *Service) processIdentityChange(entry webhookEntry, change webhookChange
 	if err != nil {
 		return fmt.Errorf("%w: unknown WABA", errSkipChange)
 	}
-	eventTime := parseCloudTimestamp(strconv.FormatInt(v.Timestamp, 10))
+	eventTime := s.parseCloudTimestamp(strconv.FormatInt(v.Timestamp, 10))
 	if v.Timestamp == 0 {
 		eventTime = time.Now()
 	}
@@ -618,11 +696,10 @@ func (s *Service) verifyWebhookSignature(raw []byte, signature, appID string) er
 		}
 	}
 	// Unknown WABA: a valid signature from a configured app is still accepted
-	// so Meta gets 200 and does not retry an event we cannot route.
-	for i, app := range apps {
-		if i >= 10 {
-			break
-		}
+	// so Meta gets 200 and does not retry an event we cannot route. Every
+	// configured app is tried: capping the list rejected legitimate
+	// webhooks from apps past the cap.
+	for _, app := range apps {
 		if secret, err := s.appSecret(app.AppID); err == nil && verifyHMAC(secret, raw, signature) {
 			return nil
 		}
@@ -649,9 +726,19 @@ func eventKey(instanceID, kind, id, extra string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func parseCloudTimestamp(v string) time.Time {
-	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+// parseCloudTimestamp parses Meta's unix-seconds timestamp. A malformed one
+// falls back to now (the alternative — dropping the event — is worse), but
+// is logged: silently substituting the current time shifts windows and
+// history rows, and operators should see that happening. An absent value
+// ("", and "0" from identity updates that carry no timestamp, already
+// handled by their caller) stays quiet.
+func (s *Service) parseCloudTimestamp(v string) time.Time {
+	trimmed := strings.TrimSpace(v)
+	n, err := strconv.ParseInt(trimmed, 10, 64)
 	if err != nil || n <= 0 {
+		if trimmed != "" && trimmed != "0" && s != nil && s.logger != nil {
+			s.logger.GetLogger("cloud").LogWarn("malformed cloud timestamp %q; using current time", trimmed)
+		}
 		return time.Now()
 	}
 	return time.Unix(n, 0)
@@ -791,7 +878,7 @@ func mapStatus(status inboundStatus) (apiStatus, code, title, message string) {
 		e := status.Errors[0]
 		code = strconv.Itoa(e.Code)
 		title = e.Title
-		message = firstNonEmpty(e.Message, e.Details)
+		message = firstNonEmpty(e.Message, e.detailsText())
 	}
 	return
 }

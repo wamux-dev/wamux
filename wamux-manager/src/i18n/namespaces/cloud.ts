@@ -147,6 +147,7 @@ export const cloudNs: Namespace = {
 
     'cloud.send.title': 'Enviar {name} ({language})',
     'cloud.send.number': 'Número de destino',
+    'cloud.send.numberRequired': 'Informe o número de destino',
     'cloud.send.components': 'Componentes (JSON, opcional: parâmetros do template)',
     'cloud.send.marketingApi': 'Enviar pela Marketing Messages API',
     'cloud.send.marketingApiHint':
@@ -327,6 +328,7 @@ export const cloudNs: Namespace = {
 
     'cloud.send.title': 'Send {name} ({language})',
     'cloud.send.number': 'Recipient number',
+    'cloud.send.numberRequired': 'Enter the recipient number',
     'cloud.send.components': 'Components (JSON, optional: template parameters)',
     'cloud.send.marketingApi': 'Send through the Marketing Messages API',
     'cloud.send.marketingApiHint':

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
 	"github.com/google/uuid"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	"gorm.io/gorm"
 )
 
@@ -26,20 +26,6 @@ type Group struct {
 	InviteLink       string          `json:"invite_link,omitempty"`
 	JoinApprovalMode string          `json:"join_approval_mode,omitempty"`
 	CreatedAt        string          `json:"creation_timestamp,omitempty"`
-}
-
-type Participant struct {
-	ID     string `json:"id"`
-	WaID   string `json:"wa_id,omitempty"`
-	UserID string `json:"user_id,omitempty"`
-	Role   string `json:"role,omitempty"`
-}
-
-type JoinRequest struct {
-	ID     string `json:"id"`
-	WaID   string `json:"wa_id,omitempty"`
-	UserID string `json:"user_id,omitempty"`
-	Status string `json:"status,omitempty"`
 }
 
 // GroupEvent is a signed/verified group webhook retained for the manager.

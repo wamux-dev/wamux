@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // TemplateInput is the write shape for template create/update.
@@ -78,7 +78,12 @@ func (s *Service) CreateTemplate(instance *instance_model.Instance, in TemplateI
 		return nil, MapGraphError(err)
 	}
 	now := time.Now()
+	// The create response may omit components; keep the caller's instead of
+	// caching "null" over what was just sent.
 	components, _ := json.Marshal(item.Components)
+	if item.Components == nil && in.Components != nil {
+		components, _ = json.Marshal(in.Components)
+	}
 	t := &cloud_model.Template{
 		InstanceID: instance.Id, TemplateID: item.ID, Name: firstNonEmpty(item.Name, in.Name),
 		Language: firstNonEmpty(item.Language, in.Language), Category: firstNonEmpty(item.Category, in.Category),
@@ -112,10 +117,13 @@ func (s *Service) UpdateTemplate(instance *instance_model.Instance, name, langua
 		return nil, MapGraphError(err)
 	}
 	now := time.Now()
-	components, _ := json.Marshal(item.Components)
 	local.Category = firstNonEmpty(item.Category, local.Category)
 	local.Status = firstNonEmpty(item.Status, local.Status)
-	local.Components = string(components)
+	// An update response without components must not wipe the cached ones.
+	if item.Components != nil {
+		components, _ := json.Marshal(item.Components)
+		local.Components = string(components)
+	}
 	local.RejectedReason = item.RejectedReason
 	local.LastSyncedAt = &now
 	if err := s.repo.UpsertTemplate(local); err != nil {
@@ -132,7 +140,13 @@ func (s *Service) DeleteTemplate(instance *instance_model.Instance, name, langua
 	if err != nil {
 		return err
 	}
-	if err := s.client.DeleteTemplate(context.Background(), token, c.WABAID, name); err != nil {
+	// Delete by hsm id when the synced row knows it, so deleting one
+	// language does not remove every language of that name on Meta.
+	if local, gerr := s.repo.GetTemplate(instance.Id, name, language); gerr == nil && local != nil && local.TemplateID != "" {
+		if err := s.client.DeleteTemplateByID(context.Background(), token, local.TemplateID); err != nil {
+			return MapGraphError(err)
+		}
+	} else if err := s.client.DeleteTemplate(context.Background(), token, c.WABAID, name); err != nil {
 		return MapGraphError(err)
 	}
 	return s.repo.DeleteTemplate(instance.Id, name, language)

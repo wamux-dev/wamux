@@ -7,7 +7,7 @@
 // need it, and neither should import the other.
 package content
 
-import "go.mau.fi/whatsmeow/proto/waE2E"
+import "github.com/polymorfa/hypermeow/proto/waE2E"
 
 // Summary is the persisted view of a message.
 type Summary struct {
@@ -70,6 +70,9 @@ func albumOf(msg *waE2E.Message) (string, int) {
 // unwrap returns the message inside the wrappers whatsmeow removes from received
 // messages. What we send is still wrapped when it is recorded.
 func unwrap(msg *waE2E.Message) *waE2E.Message {
+	if inner := AudioStickerInner(msg); inner != nil {
+		return inner
+	}
 	if inner := msg.GetDocumentWithCaptionMessage().GetMessage(); inner != nil {
 		return inner
 	}

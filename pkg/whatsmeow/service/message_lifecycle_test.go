@@ -6,17 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/proto/waHistorySync"
-	"go.mau.fi/whatsmeow/proto/waSyncAction"
-	"go.mau.fi/whatsmeow/proto/waWeb"
-	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
+	cache "github.com/patrickmn/go-cache"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waHistorySync"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
+	"github.com/polymorfa/hypermeow/proto/waWeb"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
 
 func revokeOf(t *testing.T, id, target string) *events.Message {
@@ -373,5 +374,30 @@ func TestBackfillMovesLIDsWithAKnownPhone(t *testing.T) {
 	broken := &lidRepo{jids: []string{"111@lid"}, failOn: "111@lid"}
 	if _, err := backfillLIDMessages(broken, known); err == nil {
 		t.Fatal("expected the failure to be reported")
+	}
+}
+
+func TestFirstDeliveryIgnoresSenderKeyDistributionPreviews(t *testing.T) {
+	cli := &MyClient{processedMessages: cache.New(time.Hour, time.Hour)}
+	chat := types.NewJID("120363000000000000", types.GroupServer)
+	skdm := &events.Message{
+		Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: chat}, ID: "SKDM1"},
+		Message: &waE2E.Message{SenderKeyDistributionMessage: &waE2E.SenderKeyDistributionMessage{}},
+	}
+	if !cli.firstDelivery(skdm) {
+		t.Fatal("SKDM preview must pass firstDelivery without consuming the slot")
+	}
+	if !cli.firstDelivery(skdm) {
+		t.Fatal("SKDM preview must never consume the dedupe slot")
+	}
+	text := &events.Message{
+		Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: chat}, ID: "SKDM1"},
+		Message: &waE2E.Message{Conversation: proto.String("real text")},
+	}
+	if !cli.firstDelivery(text) {
+		t.Fatal("real content after SKDM preview must be first delivery")
+	}
+	if cli.firstDelivery(text) {
+		t.Fatal("repeat of real content must be deduped")
 	}
 }

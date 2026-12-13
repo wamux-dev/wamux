@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_service "github.com/felipeestevanatto/wamux/pkg/instance/service"
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
 )
 
 // fakeInstanceService embeds the full interface so only the auth lookup needs a

@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/felipeestevanatto/wamux/pkg/killswitch"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
-	"github.com/felipeestevanatto/wamux/pkg/tokencrypt"
+	"github.com/wamux-dev/wamux/pkg/killswitch"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	"github.com/wamux-dev/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/tokencrypt"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,22 +18,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	instance_repository "github.com/felipeestevanatto/wamux/pkg/instance/repository"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	minio_storage "github.com/felipeestevanatto/wamux/pkg/storage/minio"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	"github.com/felipeestevanatto/wamux/pkg/walimits"
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/google/uuid"
 	"github.com/patrickmn/go-cache"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	minio_storage "github.com/wamux-dev/wamux/pkg/storage/minio"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	"github.com/wamux-dev/wamux/pkg/walimits"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 type InstanceService interface {
@@ -200,16 +200,27 @@ type CreateStruct struct {
 	AdvancedSettings *instance_model.AdvancedSettings `json:"advancedSettings"`
 	// WebSocketEnable publishes the instance's events to /ws: "enabled" or "disabled".
 	WebSocketEnable string `json:"websocketEnable"`
+	SendDelayMs     *int   `json:"sendDelayMs,omitempty"`
+	SendJitterMs    *int   `json:"sendJitterMs,omitempty"`
+	KafkaEnable     string `json:"kafkaEnable"`
+	SqsEnable       string `json:"sqsEnable"`
 }
 
 type ConnectStruct struct {
-	WebhookUrl      string   `json:"webhookUrl"`
+	// WebhookUrl is a pointer so an explicit "" clears the webhook while an
+	// omitted field leaves the current value untouched. "disabled" also
+	// disables delivery (see the dispatch check in the whatsmeow service).
+	WebhookUrl      *string  `json:"webhookUrl,omitempty"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`
 	RabbitmqEnable  string   `json:"rabbitmqEnable"`
 	WebSocketEnable string   `json:"websocketEnable"`
 	NatsEnable      string   `json:"natsEnable"`
+	SendDelayMs     *int     `json:"sendDelayMs,omitempty"`
+	SendJitterMs    *int     `json:"sendJitterMs,omitempty"`
+	KafkaEnable     string   `json:"kafkaEnable"`
+	SqsEnable       string   `json:"sqsEnable"`
 }
 
 type StatusStruct struct {
@@ -270,7 +281,7 @@ func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client,
 		err := i.whatsmeowService.StartInstance(instanceId)
 		if err != nil {
 			logger.LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
+			return nil, whatsmeow_service.ErrNoActiveSession
 		}
 
 		logger.LogInfo("[%s] Instance started, waiting for the connection...", instanceId)
@@ -286,13 +297,13 @@ func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client,
 				instanceId,
 				client != nil,
 				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
+			return nil, whatsmeow_service.ErrNoActiveSession
 		}
 	} else if !client.IsConnected() {
 		logger.LogError("[%s] Existing client is disconnected - Connected status: %v",
 			instanceId,
 			client.IsConnected())
-		return nil, errors.New("client disconnected")
+		return nil, whatsmeow_service.ErrClientDisconnected
 	}
 
 	logger.LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
@@ -339,6 +350,13 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 	if integration == channel.KindCloud && (i.config == nil || !i.config.CloudAPIEnabled) {
 		return nil, errors.New("cloud API is disabled on this deployment")
 	}
+	sendDelayMs, sendJitterMs := 0, 0
+	if data.SendDelayMs != nil {
+		sendDelayMs = *data.SendDelayMs
+	}
+	if data.SendJitterMs != nil {
+		sendJitterMs = *data.SendJitterMs
+	}
 	instance := instance_model.Instance{
 		Id:            data.InstanceId,
 		Name:          data.Name,
@@ -351,6 +369,10 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		ClientName:    i.config.ClientName,
 
 		WebSocketEnable: data.WebSocketEnable,
+		SendDelayMs:     sendDelayMs,
+		SendJitterMs:    sendJitterMs,
+		KafkaEnable:     data.KafkaEnable,
+		SqsEnable:       data.SqsEnable,
 	}
 
 	// Set advanced settings if provided (nil pointers are left as defaults).
@@ -1425,7 +1447,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 
 	// Garante que a data inicial não seja posterior à data final
 	if startDate.After(endDate) {
-		return logs, fmt.Errorf("data inicial não pode ser posterior à data final")
+		return logs, fmt.Errorf("start date cannot be after end date")
 	}
 
 	// Níveis de log válidos
@@ -1445,7 +1467,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 		for _, l := range strings.Split(level, ",") {
 			l = strings.TrimSpace(strings.ToUpper(l))
 			if !validLevels[l] {
-				return logs, fmt.Errorf("nível de log inválido: %s", l)
+				return logs, fmt.Errorf("invalid log level: %s", l)
 			}
 			levelArray = append(levelArray, l)
 		}
@@ -1461,7 +1483,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 		if os.IsNotExist(err) {
 			return logs, nil // Retorna array vazio se arquivo não existir
 		}
-		return logs, fmt.Errorf("erro ao abrir arquivo de log: %v", err)
+		return logs, fmt.Errorf("failed to open log file: %v", err)
 	}
 	defer file.Close()
 
@@ -1470,7 +1492,7 @@ func (i instances) GetLogs(instanceId string, startDate, endDate time.Time, leve
 	// `limit` matches both read the whole file and returned the OLDEST entries.
 	size, err := file.Seek(0, io.SeekEnd)
 	if err != nil {
-		return logs, fmt.Errorf("erro ao posicionar no arquivo de log: %v", err)
+		return logs, fmt.Errorf("failed to seek in log file: %v", err)
 	}
 
 	return readLogTail(file, size, startDate, endDate, levelArray, limit)

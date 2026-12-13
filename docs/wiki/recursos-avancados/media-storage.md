@@ -72,6 +72,22 @@ O WaMux armazena arquivos de mídia (imagens, vídeos, áudios, documentos) em *
 
 ---
 
+## Streaming e limites de memória
+
+A mídia nunca precisa caber inteira na RAM:
+
+- **Entrada (webhook)**: arquivos acima de `WEBHOOK_BASE64_MAX_BYTES`
+  (padrão 5 MiB) são baixados direto para disco (`DownloadToFile`) e
+  enviados ao storage com leitura contínua; o evento carrega a URL em vez
+  do base64 (`base64Omitted`). Arquivos **sem tamanho declarado** seguem o
+  mesmo caminho: baixam para um arquivo temporário e só entram em memória
+  se o tamanho real couber no limite.
+- **Saída (envio por URL)**: com `Content-Length` acima de 64 MiB o corpo
+  é gravado direto em arquivo temporário, sem passar pela memória.
+
+Figurinhas são a exceção deliberada: são pequenas por protocolo e passam
+por conversão PNG/WebP em memória.
+
 ## Configuração
 
 ### Variáveis de Ambiente
@@ -98,7 +114,7 @@ MINIO_USE_SSL=true
 
 ```bash
 # Rodar MinIO server
-docker run -d   --name minio   -p 9000:9000   -p 9001:9001   -e MINIO_ROOT_USER=admin   -e MINIO_ROOT_PASSWORD=password   -v minio_data:/data   minio/minio server /data --console-address ":9001"
+docker run -d   --name minio   -p 9000:9000   -p 9001:9001   -e MINIO_ROOT_USER=admin   -e MINIO_ROOT_PASSWORD=password   -v minio_data:/data   cgr.dev/chainguard/minio@sha256:1d62b9f15204c202bb495aab15a1ab9e07b436cb14a9b31fc2934efe36166bfe server /data --console-address ":9001"
 
 # Criar bucket via mc (MinIO Client)
 docker run --rm   --network host   minio/mc alias set local http://localhost:9000 admin password

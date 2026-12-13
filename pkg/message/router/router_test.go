@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_service "github.com/felipeestevanatto/wamux/pkg/message/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_service "github.com/wamux-dev/wamux/pkg/message/service"
 )
 
 type fakeCloud struct {

@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMountLoad } from '@/hooks/useMountLoad';
+// Raw axios on purpose: the tester targets arbitrary servers entered by the
+// user, so the shared client's stored-credential interceptor and 30s timeout
+// must not apply to spec fetches or executed requests.
 import axios, { AxiosHeaders } from 'axios';
 import { toast } from 'sonner';
 import {
@@ -214,20 +218,14 @@ function ApiTester() {
         headers: { 'Cache-Control': 'no-cache' },
       });
       setSpec(res.data);
-    } catch (err) {
-      console.error('Failed to load swagger spec:', err);
+    } catch {
       setSpecError(t('apiTester.specError'));
     } finally {
       setLoadingSpec(false);
     }
   }, [apiUrl, t]);
 
-  useEffect(() => {
-    // Loading starts synchronously (setLoadingSpec) and the rest resolves in the
-    // promise; the rule cannot see through the async callback.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadSpec();
-  }, [loadSpec]);
+  useMountLoad(loadSpec);
 
   useEffect(() => {
     fetchInstances();

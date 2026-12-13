@@ -135,13 +135,13 @@ curl -H "apikey: SUA-CHAVE-API" http://localhost:8081/endpoint
 **Diagnóstico**:
 ```bash
 # Verificar status do PostgreSQL
-docker-compose ps postgres
+docker compose ps postgres
 
 # Verificar logs
-docker-compose logs postgres
+docker compose logs postgres
 
 # Testar conectividade
-docker-compose exec wamux nc -zv postgres 5432
+docker compose exec wamux nc -zv postgres 5432
 ```
 
 **Resolução**:
@@ -198,7 +198,7 @@ docker-compose exec wamux nc -zv postgres 5432
 **Diagnóstico**:
 ```bash
 # Verificar logs detalhados
-docker-compose logs -f wamux
+docker compose logs -f wamux
 
 # Verificar status da instância
 curl -H "apikey: SUA-CHAVE" \
@@ -219,7 +219,7 @@ DEBUG_ENABLED=DEBUG
 
 ```bash
 # Docker Compose
-docker-compose logs -f wamux
+docker compose logs -f wamux
 
 # Docker (container específico)
 docker logs -f wamux --tail=100

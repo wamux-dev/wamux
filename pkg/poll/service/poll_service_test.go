@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
 )
 
 // The caller (whatsmeow handlePollVote) resolves the voter's LID to a phone

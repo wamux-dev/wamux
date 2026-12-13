@@ -4,20 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 	"io"
 	"strings"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gin-gonic/gin"
+	"github.com/polymorfa/hypermeow"
+	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/vincent-petithory/dataurl"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/types"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 // groupImageHTTPClient bounds downloads of user-supplied group photo URLs. It is
@@ -126,42 +127,7 @@ type UpdateGroupRequestParticipantsStruct struct {
 }
 
 func (g *groupService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	client := g.clientPointer.Get(instanceId)
-	g.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		g.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := g.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			g.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		g.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting 2 seconds...", instanceId)
-		time.Sleep(2 * time.Second)
-
-		client = g.clientPointer.Get(instanceId)
-		g.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking new client - Exists: %v, Connected: %v",
-			instanceId,
-			client != nil,
-			client != nil && client.IsConnected())
-
-		if client == nil || !client.IsConnected() {
-			g.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed - Exists: %v, Connected: %v",
-				instanceId,
-				client != nil,
-				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
-		}
-	} else if !client.IsConnected() {
-		g.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	g.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
+	return whatsmeow_service.EnsureClientConnected(context.Background(), g.clientPointer, g.whatsmeowService, g.loggerWrapper, instanceId, nil)
 }
 
 func (g *groupService) ListGroups(instance *instance_model.Instance) ([]*types.GroupInfo, error) {
@@ -653,6 +619,43 @@ func (g *groupService) GetGroupRequestParticipants(data *GetGroupRequestParticip
 	return enrichedRequests, nil
 }
 
+// pendingRequestByUser reads the raw membership_approval_requests IQ,
+// whose nodes carry both jid (LID) and phone_number attributes. The typed
+// GetGroupRequestParticipants API drops phone_number, and the local LID
+// store may not hold the pair — either gap makes PN-addressed approvals
+// hang server-side, so this raw read is the authoritative mapping.
+func pendingRequestByUser(ctx context.Context, client *whatsmeow.Client, group types.JID) map[string]types.JID {
+	out := map[string]types.JID{}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resp, err := client.DangerousInternals().SendIQ(ctx, whatsmeow.DangerousInfoQuery{
+		Namespace: "w:g2",
+		Type:      whatsmeow.DangerousInfoQueryType("get"),
+		To:        group,
+		Content:   []waBinary.Node{{Tag: "membership_approval_requests"}},
+		Timeout:   10 * time.Second,
+	})
+	if err != nil || resp == nil {
+		return out
+	}
+	requests, ok := resp.GetOptionalChildByTag("membership_approval_requests")
+	if !ok {
+		return out
+	}
+	for _, child := range requests.GetChildrenByTag("membership_approval_request") {
+		ag := child.AttrGetter()
+		jid := ag.JID("jid")
+		if jid.IsEmpty() {
+			continue
+		}
+		out[strings.TrimPrefix(jid.User, "+")] = jid
+		if pn := ag.OptionalJIDOrEmpty("phone_number"); !pn.IsEmpty() {
+			out[strings.TrimPrefix(pn.User, "+")] = jid
+		}
+	}
+	return out
+}
+
 func (g *groupService) UpdateGroupRequestParticipants(data *UpdateGroupRequestParticipantsStruct, instance *instance_model.Instance) ([]types.GroupParticipant, error) {
 	client, err := g.ensureClientConnected(instance.Id)
 	if err != nil {
@@ -677,13 +680,66 @@ func (g *groupService) UpdateGroupRequestParticipants(data *UpdateGroupRequestPa
 		return nil, errors.New("invalid action. Valid actions: approve, reject")
 	}
 
-	// Parse participants JIDs
+	// Parse participants JIDs. Join requests are keyed by the requester's
+	// LID in LID-addressed groups: addressing the approval IQ with the
+	// phone-number JID is silently dropped by the server (the call hangs
+	// until the IQ timeout — reproduced live). The pending-request list
+	// is authoritative for the JID form, so map inputs through it first
+	// (by LID user or resolved PN), then fall back to generic PN→LID.
+	requestByUser := pendingRequestByUser(context.Background(), client, recipient)
+	if requests, rerr := client.GetGroupRequestParticipants(context.Background(), recipient); rerr == nil {
+		for _, req := range requests {
+			requestByUser[strings.TrimPrefix(req.JID.User, "+")] = req.JID
+			if client.Store != nil && client.Store.LIDs != nil {
+				if pn, err := client.Store.LIDs.GetPNForLID(context.Background(), req.JID); err == nil && !pn.IsEmpty() {
+					requestByUser[strings.TrimPrefix(pn.User, "+")] = req.JID
+				}
+			}
+		}
+	}
+	// The local LID store may not hold the pair (observed live), so also
+	// map from the group's own participant list, which carries both the
+	// LID and phone-number JIDs per member.
+	if info, ierr := client.GetGroupInfo(context.Background(), recipient); ierr == nil && info != nil {
+		for _, p := range info.Participants {
+			lid := p.JID
+			if !p.LID.IsEmpty() {
+				lid = p.LID
+			}
+			if lid.IsEmpty() {
+				continue
+			}
+			requestByUser[strings.TrimPrefix(lid.User, "+")] = lid
+			if !p.PhoneNumber.IsEmpty() {
+				requestByUser[strings.TrimPrefix(p.PhoneNumber.User, "+")] = lid
+			}
+			if p.JID.Server == types.DefaultUserServer && lid.Server == types.HiddenUserServer {
+				requestByUser[strings.TrimPrefix(p.JID.User, "+")] = lid
+			}
+		}
+	}
 	var participants []types.JID
 	for _, participant := range data.Participants {
 		participantJID, ok := utils.ParseJID(participant)
 		if !ok {
 			g.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error validating participant jid: %s", instance.Id, participant)
 			return nil, errors.New("invalid participant jid: " + participant)
+		}
+		if mapped, ok := requestByUser[strings.TrimPrefix(participantJID.User, "+")]; ok {
+			participantJID = mapped
+		} else if participantJID.Server == types.DefaultUserServer {
+			// Bounded: ResolveLID's usync fallback can hang for minutes
+			// on LID-hidden users. Fail fast instead of sending an IQ
+			// the server silently drops (2m30s timeout observed live).
+			rctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			lid, err := client.ResolveLID(rctx, participantJID)
+			cancel()
+			if err == nil && !lid.IsEmpty() {
+				participantJID = lid
+			} else {
+				g.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] could not resolve %s to LID for %s: %v (known mappings: %d)", instance.Id, participantJID.String(), data.Action, err, len(requestByUser))
+				return nil, fmt.Errorf("participant %s has no pending join request (use the JID from GET /group/requestparticipants)", participant)
+			}
 		}
 		participants = append(participants, participantJID)
 	}

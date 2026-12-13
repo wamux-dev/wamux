@@ -2,6 +2,330 @@
 
 ## Unreleased
 
+## 1.3.0 — real calls, Chatwoot, and the hypermeow engine
+
+Read [the release notes](.github/release-notes/1.3.0.md) first: the Go module
+moved to `github.com/wamux-dev/wamux`, the engine swapped to hypermeow
+(a few inbound webhook fields are gone), and migrations `0040`–`0041`
+run on start.
+
+### 📦 Dependencies
+- **Module renamed: `github.com/felipeestevanatto/wamux` →
+  `github.com/wamux-dev/wamux`** (org transfer). GitHub redirects keep
+  old clone URLs working; downstream Go consumers should update imports
+  at the 1.3.0 boundary. GHCR images publish under
+  `ghcr.io/wamux-dev/wamux` from this release (older tags remain under
+  the old namespace). See `FORK_NOTES.md` for the transfer checklist.
+- Bumped `github.com/pion/dtls/v3` to v3.1.14 (via meowcaller), fixing
+  CVE-2026-135388/135389/135390/135392 that failed the Trivy image scan.
+- **Engine swap: `go.mau.fi/whatsmeow` → `github.com/polymorfa/hypermeow`**
+  (pinned to `v0.0.0-20260906031440-90f9e4ec2c88`, the revision meowcaller
+  targets — newer hypermeow restructured the dispatch loop meowcaller's
+  raw `<call>` hook reflects into), the fork the pure-Go VoIP library
+  (meowcaller) builds on — prerequisite for real voice/video calls. The fork's proto predates a few recent
+  whatsmeow fields, shimmed via protobuf unknown fields: sticker-with-sound
+  (Message field 134 + StickerMessage field 26) keeps working, blocklist
+  responses keep their `Items/PN/Active` shape via a local response type,
+  and `IsNewsletterStatus` is read from hypermeow's bool instead of
+  `StanzaTag`. Golden webhook payloads lost only the fields hypermeow
+  predates (`StanzaTag`, `IsSpoiler`, `IsGroupMentioned`, `IsBotForwarded`,
+  `IsAudioSticker`, two `MsgBotInfo` fields). Full Go suite green; live
+  session-store compatibility verified against the running deploy.
+- Bumped `github.com/klauspost/compress` (indirect, via minio-go) from v1.20.0
+  to v1.20.2, fixing CVE-2026-116591 (HIGH, denial of service via crafted zstd
+  compressed input in `compress/zstd`) that failed the Trivy image scan.
+- Image bases moved to `alpine:3.25.0` and `golang:1.27.5-alpine` (Go 1.27.5),
+  which carries **FFmpeg 9.1** instead of 8.1.4. Alpine stable branches never
+  take major version bumps, so this requires the base move; the build and
+  runtime stages stay on the same Alpine major.minor (musl). All FFmpeg/ffprobe
+  command shapes used for media sends (Opus conversion, GIF to MP4, video
+  thumbnails and probing) verified against FFmpeg 9.1.
+- Bumped direct Go dependencies: `golang.org/x/net` v0.62.0 → v0.65.0 (fixes
+  GO-2026-7051, reachable through outbound HTTP calls; `govulncheck` reports 0
+  vulnerabilities again), `gabriel-vasile/mimetype` v1.4.15 (retracted) →
+  v1.4.16, `minio-go/v7` v7.4.1, `nats.go` v1.56.0, `amqp091-go` v1.17.0,
+  `x/image` v0.49.0, `modernc.org/sqlite` v1.64.0 and `goccy/go-json` v0.12.0.
+
+### ✨ Features
+- **Real voice/video calls with a media bridge.** `POST /call/start`
+  (`{number, video}`), `/call/accept`, `/call/end`, `GET /call/active`,
+  and `GET /call/media/{callId}` — a WebSocket carrying PCM16LE 16 kHz
+  audio frames and Annex-B H.264 video access units both ways — powered
+  by meowcaller's pure-Go VoIP stack on the hypermeow engine (wrapped
+  pre-connect in StartClient; inbound offers still flow through the
+  existing CallOffer webhook/auto-reject path). Attaching the bridge to
+  a ringing call answers it. `/call/reject` now routes through the VoIP
+  engine when the call is tracked, falling back to the raw reject
+  stanza otherwise.
+- **Chatwoot integration (API-first).** Per-instance Chatwoot config
+  (token/webhook-secret AES-encrypted at rest, never returned),
+  WhatsApp↔Chatwoot contact/conversation mapping, inbound text+media
+  forwarded as incoming Chatwoot messages, and a secret-signed webhook
+  receiver that routes agent replies (text and attachments) back to
+  WhatsApp. 1:1 only; groups/status/own messages ignored; no tick sync
+  or manager page yet. Migration 0041.
+- **File-backed media pipeline for unknown-size attachments.** Inbound
+  media with no declared length previously downloaded fully into RAM
+  (`[]byte` + base64 + JSON copies, unbounded). It now downloads to a
+  temp file via whatsmeow's `DownloadToFile` and only enters memory when
+  the real size fits the webhook base64 limit; larger files are stored
+  streamed like declared-large ones. Outbound URL sends with a known
+  `Content-Length` above 64 MiB likewise spool straight to disk instead
+  of reading a 64 MiB head first.
+- **SQS event transport.** Per-instance `sqsEnable` publishes events to
+  one global SQS queue (`WAMUX_SQS_QUEUE_URL` + standard `AWS_*`
+  credentials, SigV4-signed Query API with no AWS SDK). Message
+  attributes carry instance/queue/event; FIFO queues use the instance id
+  as group and a payload-hash deduplication id. Manager gains an SQS
+  enable select next to Kafka.
+- **Kafka SASL/TLS for managed clusters.** `KAFKA_SASL_MECHANISM`
+  (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `KAFKA_SASL_USERNAME` /
+  `KAFKA_SASL_PASSWORD`, `KAFKA_TLS_ENABLED` and
+  `KAFKA_TLS_INSECURE_SKIP_VERIFY` env vars. Invalid combinations disable
+  the producer loudly instead of silently connecting unauthenticated.
+- **History-sync progress fields on the Baileys channel.** `HistorySync`
+  webhook events now carry additive `progress`, `chunkOrder`, `syncType`,
+  `isLatest` and storage counters (inserted/skipped/failed) next to the raw
+  payload, mirroring the Cloud channel's chunk event — subscribers no
+  longer parse the whole proto to track an import.
+- **Auto-mentions from `@number` tokens in group sends.** `@<digits>`
+  already typed in the text/caption now resolve to that participant's
+  mention JID automatically (best-effort: a failed group lookup logs and
+  sends untagged rather than failing). Explicit `mentionedJid` and
+  `mentionAll` merge into one `ContextInfo` instead of the explicit list
+  overwriting the mention-all list.
+- **Newsletter follow/leave/mute endpoints.** `POST /newsletter/follow`,
+  `/leave`, `/mute` and `/unmute` (previously only live-updates
+  subscription existed), wrapping the whatsmeow follow/unfollow/mute-toggle
+  calls.
+- **`gifAttribution` passthrough on media sends.** `POST /send/media`
+  accepts `gifAttribution` (`GIPHY`, `TENOR`, `KLIPY`) as a JSON field and
+  multipart form field, mapping to the proto `VideoMessage.gifAttribution`
+  so clients show the source credit on GIF bubbles. Unknown values are
+  rejected with an error instead of being silently dropped. The multipart
+  path also stopped dropping `viewOnce`, `gifPlayback` and
+  `forwardingScore`.
+
+### 🐛 Fixes
+- **Inbound group messages were dropped as duplicates.** On hypermeow a
+  group stanza first dispatches the sender-key-distribution message as a
+  `Message` event, then retries and dispatches the real content under
+  the same id; the dedupe recorder consumed the id on the preview, so
+  the real message was dropped as a repeat. Phones received the
+  messages, WaMux history/webhooks did not (found by two-instance peer
+  testing). Ignore-typed previews no longer consume the dedupe slot.
+- **Join-request approvals by phone number hung ~2m30s.** LID-addressed
+  groups key requests by LID and silently drop PN-addressed approval
+  IQs. Approvals now resolve PN→LID from the raw request-list IQ (its
+  `phone_number` attrs, which the typed API drops) with a bounded
+  fallback and a fast, clear error instead of the hang.
+- **Block/unblock on LID accounts.** The Sep engine's blocklist IQ lacks
+  `pn_jid` for blocks (server 400) and the "+"-prefixed PN form hangs;
+  block/unblock now resolve the (LID, PN) pair and send the raw IQ with
+  both attrs, and blocklist reads preserve `pn_jid`/`active`. Also
+  `/user/info` and `/user/check` accept a single-string `number` (the
+  JID middleware's normalization broke the []string bind).
+- **Kafka producer crashed the process on first publish** when no
+  SASL/TLS was configured: a nil `*kafka.Transport` panics in kafka-go's
+  pool grab. The default transport is now substituted explicitly, and
+  `Produce` recovers panics from the client as errors.
+- **Inbound sticker-with-sound media was never downloaded.** The media
+  block keyed only on the top-level `stickerMessage`, but sound stickers
+  arrive wrapped in field 134 — history recorded the row while the image
+  and embedded clip were never fetched (found by two-instance peer
+  testing; live-verified fix: audio now stored and served).
+- **`downloadmedia` with `{id, audio: true}` now serves the stored clip.**
+  It previously demanded a full proto payload, which sticker-with-sound
+  fields don't survive in JSON on engines without the generated fields.
+  Sticker sends also accept base64/data-URI sticker bytes (mirroring
+  album media), so animated stickers no longer need a public URL.
+- **`/user/info` and `/user/check` accept a single-string `number`.** The
+  JID middleware normalizes `number` to a JID string, but the DTO bound
+  `[]string`, so the common single-number shape always 400'd on unmarshal.
+- **Global history search and react validation.** `/chat/history/search`
+  rejected an empty `chat`, breaking the manager's cross-conversation
+  palette search (the service already supports all-chats search);
+  `/message/react` without an id returned 500 instead of 400.
+- **Manager shows the server's error message again.** The API client rejected
+  with plain objects, so the `error instanceof Error` checks used across the
+  manager never matched and every failure showed a generic fallback (login
+  also misclassified 403s). Rejections are now an `ApiError` carrying the
+  HTTP status.
+- **`forwardingScore` now applies to Buttons, Product and Event messages**
+  (and their ephemeral timer reaches `ContextInfo` too). The forwarding and
+  context switches lacked those three message types, so the score was
+  silently dropped for them.
+- **Media-by-URL sends send a descriptive `User-Agent`.** Caller-supplied
+  fetches (media, album items, stickers, link previews/thumbnails, product
+  images) used Go's default agent, which some hosts (e.g. Wikimedia) answer
+  with 403; the downloads now carry `WaMux/1.0`.
+- **Reaction removal works with an empty reaction.** `POST /message/react`
+  rejected `reaction: ""` (and an omitted field) with 400; an empty reaction
+  now removes the existing one, like the literal `"remove"` already did.
+- **`GET /instance/info/{id}` returns 404 for a missing instance** (and 400
+  for a malformed id) instead of 500; other lookup failures stay 500.
+- **The webhook can be cleared via the API.** Sending `"webhookUrl": ""` to
+  `POST /instance/connect` now clears the instance webhook; omitting the
+  field still leaves it untouched (previously no value could clear it).
+- **Manager: voice-note recording.** The composer gained a microphone
+  button (replacing send while the draft is empty, WhatsApp-style) with a
+  recording bar — live timer, cancel, send — that uploads the clip through
+  the existing audio send path. Recording now behaves like WhatsApp's: a
+  live waveform while talking, pause to preview what was recorded (with
+  seekable playback), resume to continue the same take, or trash to
+  discard it; the timer excludes paused time.
+- **Manager: emoji picker, skip-link, live announcements, denser dashboard.** The composer gained a curated emoji grid; the layout gained a skip-to-content link and screen-reader announcements for messages arriving outside the open chat; the messages-per-day chart now zero-fills quiet days so gaps keep their slot on the axis.
+- **Manager: global palette search and chat media gallery.** Ctrl/Cmd+K
+  now searches message text across every instance/conversation (debounced,
+  deep-links into the thread at the exact hit via `?instance=&chat=&jump=`,
+  also used by notification clicks), and the thread header gained a media
+  gallery grid fed by per-type history queries. Opening a gallery item
+  older than the loaded pages now shows just that item instead of the
+  wrong viewer position.
+- **Manager: browser notifications and installable PWA.** An opt-in header
+  bell requests Notification permission and alerts on inbound messages
+  while the tab is hidden (clicking opens the conversation). The manager
+  ships a manifest, icons and a network-first service worker under
+  `/manager/`, making it installable; the Go server now serves those files
+  alongside the SPA and never caches the worker itself.
+- **Delete-for-everyone now enforces WhatsApp's rules up front.** The
+  delete route previously revoked blindly: out-of-window or foreign
+  revokes were silently ignored by recipients while the local copy was
+  tombstoned anyway, and failures surfaced as opaque 500s. It now
+  pre-validates like edit does (own message, matching chat, two-day
+  window from the stored timestamp) and returns stable 400 codes
+  (`WHATSAPP_DELETE_TIME_EXPIRED` / `WHATSAPP_DELETE_RESTRICTED`), which
+  the manager localizes in its delete/edit toasts (`ApiError` gained a
+  `code` field).
+- **Manager: message actions and per-chat drafts.** Bubbles gained an
+  actions menu (reply with a quote chip in the composer, edit your own
+  text messages in place, delete for everyone with confirmation, copy
+  text), and composer drafts are now saved per conversation in
+  localStorage instead of one global string following you between chats.
+- **Manager: message reactions.** Bubbles gained a hover react button with
+  a preset emoji picker (picking your current emoji again removes it), and
+  incoming reactions render as chips on the reacted message instead of
+  thread rows of their own. Own reactions are now also persisted to
+  history (Baileys `React` previously never wrote a row, and Cloud
+  reaction rows carried no target id), and the manager applies them
+  optimistically so the chip appears/clears instantly with rollback on
+  error.
+- **Manager appearance preferences.** The header gained an appearance menu:
+  accent color presets (green/blue/violet/amber, token-driven so bubbles,
+  charts and sidebar follow) and a comfortable/compact density toggle for
+  chat bubbles and settings cards, both persisted and applied pre-paint.
+  Also: Inter is now actually loaded (self-hosted variable font instead of
+  per-OS fallbacks), the dashboard connection chart uses theme tokens, and
+  message bubbles get more vertical breathing room.
+- **Manager stickers and reactions look like WhatsApp.** Stickers render
+  borderless (no bubble background/padding) at sticker size, sound
+  stickers carry a speaker badge that toggles the clip instead of a
+  separate player, and reaction chips now overlap the bubble's bottom
+  corner with per-emoji sender counts instead of sitting inline.
+- **Animated stickers keep their animation.** Inbound stickers were
+  re-encoded to a first-frame PNG for storage (and outbound webhook
+  payloads likewise), freezing animations; animated WebP now stays WebP
+  end-to-end (static stickers keep the historical PNG form).
+- **Manager plays sticker-with-sound clips.** Sound stickers render their
+  embedded audio with inline playback controls under the sticker image.
+- **Stickers with sound are sent and preserved.** `POST /send/sticker`
+  accepts an optional `audio` URL: the clip is uploaded as audio and
+  embedded in the sticker inside the `audioStickerMessage` envelope real
+  clients send (WhatsApp Web only; Cloud rejects it). Inbound sound
+  stickers now keep their clip — downloaded beside the sticker image,
+  pointed at by the new `audio_media_url`/`audio_mimetype` history fields
+  (migration 0039), served at `GET /chat/media/{id}?audio=1` and via
+  `POST /message/downloadmedia` with `"audio": true` — instead of silently
+  losing the sound. The webhook already carried `IsAudioSticker` and the
+  embedded `audioMessage` references.
+- **Manager: Kafka toggle and send pacing in instance settings.** The
+  webhook/producers card gained the Kafka producer select (parity with
+  RabbitMQ/NATS/WebSocket) and per-instance send delay/jitter inputs
+  (`sendDelayMs`/`sendJitterMs`, 0 = server default). Also fixed: the
+  manager's connect helper synthesised `webhookUrl: ""` on every connect,
+  which — since the API learned to treat an explicit empty string as
+  "clear" — wiped the webhook on plain QR connects; only explicitly set
+  fields are sent now.
+- **MCP server grew tools and an HTTP transport.** `wamux-mcp` now also
+  offers templates (list/send), polls, groups (list/info), and chat
+  listings, and can serve a stateless `POST /mcp` endpoint (`-http` /
+  `WAMUX_MCP_HTTP`, optional `WAMUX_MCP_HTTP_TOKEN` bearer auth) alongside
+  stdio. Malformed Cloud webhook timestamps are now logged instead of
+  silently falling back to the current time.
+- **Cloud-only routes refuse WhatsApp Web instances cleanly.** Credentials,
+  templates and business-asset routes now sit behind `cloudOnly()`, the
+  inverse of `whatsAppWebOnly()`: a Baileys token gets 422
+  `unsupported_on_channel` instead of an opaque missing-credentials error.
+- **Cloud API send builders match Meta's rules.** Stickers no longer carry
+  a caption and static stickers are capped at Meta's 100KB (animated keep
+  500KB); mixed reply+URL button sets are rejected locally instead of
+  earning a Meta error; product/product-list messages require body text
+  and cap header/footer at 60 characters; contacts omit empty phone/email
+  lists and derive `first_name` from the first name token; only one target
+  (`to` or `recipient`) is sent per payload; an already-uploaded Meta
+  media id (`MediaID` on the channel message) is sent as-is without a
+  re-upload; template create/update keep the known components when Meta's
+  response omits them instead of caching `null`; the app verify-token
+  comparison is constant-time.
+- **Cloud API media upload now sends the fields Meta requires.**
+  `messaging_product=whatsapp` was missing and the file part was labelled
+  `application/octet-stream` instead of the media MIME type. Template
+  deletion by name+language deletes by hsm id when the synced row knows it
+  (the name-based delete removes every language). Graph rate-limit codes
+  that arrive on HTTP 400 (131048 etc.) are now retryable for idempotent
+  calls, and mapped errors carry Meta's own message/details in `details`.
+- **Cloud API: failed statuses are no longer dropped with their batch.**
+  Meta sends `error_data` as an object (`{"details": ...}`) on failed
+  delivery statuses; it was typed as a string, so the whole webhook change
+  failed to unmarshal and every message/status in it was silently skipped.
+  It is now kept raw and the detail text extracted either way. Inbound
+  `edit`/`revoke` messages (coexistence numbers) are modelled like the
+  Business-app echoes — edit rows point at the original with the new
+  content, revokes tombstone the original in that chat — instead of blank
+  rows; `type:"unsupported"` messages keep Meta's error text, top-level
+  webhook errors are logged, and the signature fallback tries every
+  configured app instead of only the first ten.
+- **History reads are documented as eventually consistent.** Outbound
+  messages are persisted asynchronously after the WhatsApp send returns and
+  inbound ones via the event pipeline, so a just-sent message can take a
+  moment to appear in `GET /chat/history`.
+
+### 🧹 Cleanup
+- Removed dead code superseded since the fork: duplicate `CreateAuthDB`, the
+  single-hook `SetWebhookHook`, connected-instance repository getters
+  (replaced by the paired-instance ones), unused label CRUD, proxy helpers, a
+  MinIO constructor wrapper and unused cloud response types. Deliberate
+  extension points (`WithHTTPClient`, cloud error predicates,
+  `SendGuard.InFlight`) were kept.
+- **CI now tests the stack that ships.** The security workflow's Postgres moved
+  16 → 18 and RabbitMQ 3 → 4.3 to match compose and the smoke test; MinIO is
+  one digest-pinned Chainguard build everywhere instead of floating `:latest`
+  across two images. Bun, `govulncheck` (v1.11.0), Trivy (0.77.0) and
+  `golangci-lint` (v2.16.0) are pinned, and every job has a timeout. The
+  manager's dependencies were refreshed within their ranges (unused `date-fns`
+  and `@types/uuid` dropped), and the stale merged `fix/high-severity-review`
+  branch was deleted.
+- **CI supply chain tightened.** Every GitHub Action is pinned by commit SHA
+  (Dependabot keeps them current), repeated setup lives in composite actions,
+  and the example compose files pin the app version to the `VERSION` file
+  (guarded in the release workflow) instead of floating `:latest`, with the
+  app service's container hardening copied over from the main compose.
+- **Manager internals**: the Vite/Vitest configs are typechecked by the build,
+  `console.error` is lint-banned outside tests, test setup/mounting is shared,
+  and coverage is available opt-in via `--coverage`. The Cloud API client is
+  its own module, polling goes through one `usePolling` hook, the settings
+  page's proxy/storage/security sections are separate components with
+  React Hook Form forms, and `Messages`' bubble/avatar/thread helpers moved
+  out of the page file.
+- **Shared helpers replace copied glue** (no behavior change): one
+  ctx-aware client-ready poll (`EnsureClientConnected`, sentinels instead of
+  string-matched errors) for the ten services that each had a copy, one
+  `Instance()` extraction for the 125 handler copies, shared JSON handling
+  across the five JID validators, one `ContextInfo` slot behind
+  `SendMessage`'s three switches, and one temp-file helper for media
+  probing/conversion. `CheckUser` and the newsletter service now take the
+  request context. Returned error messages are English throughout.
+
 ## 1.2.0 — the official Cloud API, faster events, and accurate docs
 
 Read [the release notes](.github/release-notes/1.2.0.md) first: some webhook

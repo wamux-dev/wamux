@@ -10,10 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
 	"github.com/google/uuid"
 	"github.com/patrickmn/go-cache"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -216,7 +216,7 @@ func messageUpdateColumns(message message_model.Message) []string {
 	updates := []string{
 		"timestamp", "status", "source",
 		"chat_jid", "sender_jid", "message_type", "text_content",
-		"media_url", "media_mimetype", "quoted_message_id", "is_from_me",
+		"media_url", "media_mimetype", "audio_media_url", "audio_mimetype", "quoted_message_id", "is_from_me",
 		"file_name", "file_size", "is_forwarded", "page_count", "file_thumbnail",
 		"album_id", "album_index",
 	}

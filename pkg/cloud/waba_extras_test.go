@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -8,8 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,12 +23,13 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	"github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	"github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
 
 // graphCall is one request the fake Graph server received.
@@ -528,5 +534,374 @@ func TestMarketingTemplateGoesToMarketingMessagesAPI(t *testing.T) {
 	status, err := svc.MarketingMessagesStatus(ctx, inst)
 	if err != nil || status["status"] != "ONBOARDED" {
 		t.Fatalf("status = %v, %v", status, err)
+	}
+}
+
+// Meta sends error_data as an object on failed statuses. Typed as a string
+// it made the whole change fail to unmarshal, dropping the status and any
+// message batched with it.
+func TestFailedStatusWithObjectErrorDataIsNotDropped(t *testing.T) {
+	svc, inst, messages, sink, _ := newWABAService(t, nil)
+	receive(t, svc, "messages", `{`+meta+`,"contacts":[{"profile":{"name":"Ana"},"wa_id":"5511888888888","user_id":"US.1"}],
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.keep","timestamp":"`+now()+`","type":"text","text":{"body":"still here"}}],
+		"statuses":[{"id":"wamid.out","status":"failed","timestamp":"`+now()+`","recipient_id":"5511888888888",
+			"errors":[{"code":131047,"title":"Re-engagement message","error_data":{"details":"window closed detail"}}]}]}`)
+
+	if row, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.keep"); err != nil || row.TextContent != "still here" {
+		t.Fatalf("batched message was dropped: %+v, %v", row, err)
+	}
+	r := byName(sink.snapshot(), "Receipt")
+	if r == nil {
+		t.Fatal("no Receipt event for the failed status")
+	}
+	if dig(r, "data", "status") != "Failed" || dig(r, "data", "error", "message") != "window closed detail" {
+		t.Fatalf("receipt = %v", r["data"])
+	}
+}
+
+func TestInboundEditRevokeAndUnsupported(t *testing.T) {
+	svc, inst, messages, sink, _ := newWABAService(t, nil)
+	contact := `"contacts":[{"profile":{"name":"Ana"},"wa_id":"5511888888888","user_id":"US.1"}],`
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.orig","timestamp":"`+now()+`","type":"text","text":{"body":"before"}}]}`)
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.edit1","timestamp":"`+now()+`","type":"edit",
+			"edit":{"original_message_id":"wamid.orig","message":{"type":"text","text":{"body":"after"}}}}]}`)
+	edit, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.edit1")
+	if err != nil || edit.MessageType != "edit" || edit.TextContent != "after" || edit.QuotedMessageID != "wamid.orig" {
+		t.Fatalf("edit row = %+v, %v", edit, err)
+	}
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.rev1","timestamp":"`+now()+`","type":"revoke",
+			"revoke":{"original_message_id":"wamid.orig"}}]}`)
+	revoke, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.rev1")
+	if err != nil || revoke.MessageType != "delete" || revoke.QuotedMessageID != "wamid.orig" {
+		t.Fatalf("revoke row = %+v, %v", revoke, err)
+	}
+	if original, _ := messages.GetMessageByIDForInstance(inst.Id, "wamid.orig"); original.MessageType != "deleted" || original.TextContent != "" {
+		t.Fatalf("original was not tombstoned: %+v", original)
+	}
+
+	receive(t, svc, "messages", `{`+meta+`,`+contact+`
+		"messages":[{"from":"5511888888888","from_user_id":"US.1","id":"wamid.unsup","timestamp":"`+now()+`","type":"unsupported",
+			"errors":[{"code":131051,"title":"Unsupported message type","message":"media message type is not supported"}]}]}`)
+	unsup, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.unsup")
+	if err != nil || unsup.MessageType != "unsupported" || unsup.TextContent != "media message type is not supported" {
+		t.Fatalf("unsupported row = %+v, %v", unsup, err)
+	}
+
+	var sawEdit bool
+	for _, e := range sink.snapshot() {
+		if dig(e, "data", "originalMessageId") == "wamid.orig" && dig(e, "data", "isEdit") == true {
+			sawEdit = true
+		}
+	}
+	if !sawEdit {
+		t.Fatalf("no Message event carried originalMessageId/isEdit: %v", sink.snapshot())
+	}
+}
+
+func TestParseCloudTimestampLogsMalformedValues(t *testing.T) {
+	dir := t.TempDir()
+	mgr := logger_wrapper.NewLoggerManager(&config.Config{LogDirectory: dir})
+	t.Cleanup(func() { mgr.Flush("cloud") })
+	svc := &Service{logger: mgr}
+
+	if got := svc.parseCloudTimestamp("1700000000"); got.Unix() != 1700000000 {
+		t.Fatalf("valid timestamp parsed as %v", got)
+	}
+	before := time.Now().Add(-time.Second)
+	if got := svc.parseCloudTimestamp("not-a-number"); got.Before(before) || got.After(time.Now().Add(time.Second)) {
+		t.Fatalf("malformed timestamp = %v, want ~now", got)
+	}
+	// Absent values stay quiet (no warning line).
+	_ = svc.parseCloudTimestamp("")
+	_ = svc.parseCloudTimestamp("0")
+
+	mgr.Flush("cloud")
+	logText, err := os.ReadFile(filepath.Join(dir, "cloud", "instance.log"))
+	if err != nil {
+		t.Fatalf("read log: %v", err)
+	}
+	if !strings.Contains(string(logText), "malformed cloud timestamp") {
+		t.Fatalf("log missing malformed-timestamp warning:\n%s", logText)
+	}
+	if strings.Count(string(logText), "malformed cloud timestamp") != 1 {
+		t.Fatalf("expected exactly one warning (absent values stay quiet):\n%s", logText)
+	}
+}
+
+func TestCloudReactionRowLinksTheTarget(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.react"}]}`,
+	}}
+	svc, inst, messages, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendReaction(context.Background(), inst, channel.ReactionMessage{
+		To: "5511888888888", MessageID: "wamid.target", Emoji: "👍",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// recordOutbound persists in a goroutine; poll briefly.
+	var row *message_model.Message
+	for range 40 {
+		if got, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.react"); err == nil && got != nil {
+			row = got
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if row == nil {
+		t.Fatal("reaction row: not found")
+	}
+	if row.MessageType != "reaction" || row.TextContent != "👍" || row.QuotedMessageID != "wamid.target" {
+		t.Fatalf("row = %+v, want reaction linked to wamid.target", row)
+	}
+}
+
+func TestUploadMediaSendsMessagingProductAndFileMime(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{"POST /phone-1/media": `{"id":"media-1"}`}}
+	svc, _, _, _, _ := newWABAService(t, graph)
+
+	id, err := svc.client.UploadMedia(context.Background(), "token-1", "phone-1", []byte("png-bytes"), "image/png", "x.png")
+	if err != nil || id != "media-1" {
+		t.Fatalf("upload = %q, %v", id, err)
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/media")
+	if len(calls) != 1 {
+		t.Fatalf("calls = %d", len(calls))
+	}
+	_, params, err := mime.ParseMediaType(calls[0].Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mr := multipart.NewReader(bytes.NewReader(calls[0].Body), params["boundary"])
+	fields := map[string]string{}
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(part)
+		if part.FormName() == "file" {
+			if ct := part.Header.Get("Content-Type"); ct != "image/png" {
+				t.Fatalf("file part Content-Type = %q, want image/png", ct)
+			}
+			if string(body) != "png-bytes" {
+				t.Fatalf("file part body = %q", body)
+			}
+			continue
+		}
+		fields[part.FormName()] = string(body)
+	}
+	if fields["messaging_product"] != "whatsapp" || fields["type"] != "image/png" {
+		t.Fatalf("fields = %v, want messaging_product=whatsapp type=image/png", fields)
+	}
+}
+
+func TestTemplateDeleteUsesHsmIDWhenKnown(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"DELETE /tpl-999":           `{"success":true}`,
+		"DELETE /message_templates": `{"success":true}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+	if err := svc.repo.UpsertTemplate(&cloud_model.Template{
+		InstanceID: inst.Id, TemplateID: "tpl-999", Name: "hello", Language: "pt_BR", Components: "[]",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.DeleteTemplate(inst, "hello", "pt_BR"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := graph.find(http.MethodDelete, "/tpl-999"); len(calls) != 1 {
+		t.Fatalf("delete-by-id calls = %d, want 1 (all: %+v)", len(calls), graph.calls)
+	}
+	if calls := graph.find(http.MethodDelete, "/message_templates"); len(calls) != 0 {
+		t.Fatal("name-based delete used although the hsm id was known")
+	}
+	if _, err := svc.repo.GetTemplate(inst.Id, "hello", "pt_BR"); err == nil {
+		t.Fatal("local template row still present")
+	}
+
+	// Unknown locally: fall back to the name-based delete.
+	if err := svc.DeleteTemplate(inst, "ghost", "en_US"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := graph.find(http.MethodDelete, "/message_templates"); len(calls) != 1 {
+		t.Fatalf("fallback name delete calls = %d, want 1", len(calls))
+	}
+}
+
+func TestGraphErrorRetryableCodesAndMappedDetails(t *testing.T) {
+	if !(&GraphError{Code: 131048}).IsRetryable() {
+		t.Fatal("131048 (rate limit on HTTP 400) should be retryable")
+	}
+	if (&GraphError{Code: 131047, StatusCode: 400}).IsRetryable() {
+		t.Fatal("131047 (window closed) must not be retryable")
+	}
+	apiErr := MapGraphError(&GraphError{Code: 132000, Message: "template hello is paused", Details: "detail text", UserMsg: "user text"})
+	if apiErr.Details["metaMessage"] != "template hello is paused" ||
+		apiErr.Details["metaDetails"] != "detail text" ||
+		apiErr.Details["metaUserMsg"] != "user text" {
+		t.Fatalf("details = %v", apiErr.Details)
+	}
+}
+
+func TestSendMediaIDPassthroughSkipsUpload(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/media":    `{"id":"should-not-be-used"}`,
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.media"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendMedia(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "image", MediaID: "media-xyz", Caption: "cap",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls := graph.find(http.MethodPost, "/phone-1/media"); len(calls) != 0 {
+		t.Fatal("media was re-uploaded although a media id was supplied")
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/messages")
+	if len(calls) != 1 {
+		t.Fatalf("messages calls = %d", len(calls))
+	}
+	img := bodyOf(t, calls[0])["image"].(map[string]any)
+	if img["id"] != "media-xyz" || img["caption"] != "cap" {
+		t.Fatalf("image = %v", img)
+	}
+	if _, ok := bodyOf(t, calls[0])["recipient"]; ok {
+		t.Fatal("recipient sent alongside to")
+	}
+}
+
+func TestStickerCaptionDroppedAndStaticSizeCap(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/media":    `{"id":"up-1"}`,
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.st"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	webp := func(size int, animated bool) []byte {
+		b := make([]byte, size)
+		copy(b, []byte("RIFF\x00\x00\x00\x00WEBP"))
+		if animated {
+			copy(b[12:], []byte("VP8X"))
+			b[20] = 0x02
+		}
+		return b
+	}
+
+	// Static sticker over Meta's 100KB cap is refused before any upload.
+	if _, err := svc.SendMedia(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "sticker", Data: webp(200<<10, false), MIME: "image/webp",
+	}); err == nil {
+		t.Fatal("static sticker over 100KB was accepted")
+	}
+	// Animated stickers keep the 500KB cap.
+	if _, err := svc.SendMedia(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "sticker", Data: webp(200<<10, true), MIME: "image/webp", Caption: "drop me",
+	}); err != nil {
+		t.Fatalf("animated sticker: %v", err)
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/messages")
+	if len(calls) != 1 {
+		t.Fatalf("messages calls = %d", len(calls))
+	}
+	sticker := bodyOf(t, calls[0])["sticker"].(map[string]any)
+	if _, ok := sticker["caption"]; ok {
+		t.Fatalf("sticker caption leaked into payload: %v", sticker)
+	}
+}
+
+func TestMixedURLButtonAndCommerceTextRules(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.i"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendInteractive(context.Background(), inst, channel.InteractiveMessage{
+		To: "5511888888888", Body: "pick",
+		Buttons: []channel.InteractiveButton{
+			{Type: "reply", ID: "a", Text: "A"},
+			{Type: "url", URL: "https://example.com", Text: "Go"},
+		},
+	}); err == nil {
+		t.Fatal("mixed reply+URL buttons were accepted")
+	}
+
+	if _, err := svc.SendProduct(context.Background(), inst, channel.ProductMessage{
+		To: "5511888888888", CatalogID: "cat-1", ProductRetailerID: "sku-1",
+	}); err == nil {
+		t.Fatal("product without body text was accepted")
+	}
+	if _, err := svc.SendProduct(context.Background(), inst, channel.ProductMessage{
+		To: "5511888888888", CatalogID: "cat-1", ProductRetailerID: "sku-1", Body: "Buy",
+		Header: strings.Repeat("x", 61),
+	}); err == nil {
+		t.Fatal("product with 61-char header was accepted")
+	}
+	if calls := graph.find(http.MethodPost, "/phone-1/messages"); len(calls) != 0 {
+		t.Fatalf("rejected sends reached Graph (%d calls)", len(calls))
+	}
+}
+
+func TestContactOmitsEmptyFieldsAndSplitsFirstName(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.c"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	if _, err := svc.SendContact(context.Background(), inst, channel.ContactMessage{
+		To:       "5511888888888",
+		Contacts: []channel.Contact{{Name: "Ana Souza", Phones: []string{"5511777777777"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	calls := graph.find(http.MethodPost, "/phone-1/messages")
+	contact := bodyOf(t, calls[0])["contacts"].([]any)[0].(map[string]any)
+	name := contact["name"].(map[string]any)
+	if name["formatted_name"] != "Ana Souza" || name["first_name"] != "Ana" {
+		t.Fatalf("name = %v", name)
+	}
+	if _, ok := contact["emails"]; ok {
+		t.Fatalf("empty emails key present: %v", contact)
+	}
+	if phones, ok := contact["phones"].([]any); !ok || len(phones) != 1 {
+		t.Fatalf("phones = %v", contact["phones"])
+	}
+}
+
+func TestTemplateComponentsSurviveResponsesWithoutThem(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /waba-1/message_templates": `{"id":"tpl-1","status":"APPROVED","category":"UTILITY"}`,
+		"POST /tpl-1":                    `{"id":"tpl-1","status":"APPROVED"}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	created, err := svc.CreateTemplate(inst, TemplateInput{
+		Name: "hello", Language: "pt_BR", Category: "UTILITY",
+		Components: []any{map[string]any{"type": "BODY", "text": "hi"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(created.Components, "BODY") {
+		t.Fatalf("created components = %q, want caller's input kept", created.Components)
+	}
+
+	updated, err := svc.UpdateTemplate(inst, "hello", "pt_BR", TemplateInput{Category: "MARKETING"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(updated.Components, "BODY") {
+		t.Fatalf("updated components = %q, want cached components kept", updated.Components)
 	}
 }

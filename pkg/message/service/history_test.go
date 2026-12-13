@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
 
 type recordingRepo struct {

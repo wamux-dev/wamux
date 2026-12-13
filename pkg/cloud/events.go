@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	cloud_model "github.com/felipeestevanatto/wamux/pkg/cloud/model"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 func (s *Service) publishMessage(inst *instance_model.Instance, value messageValue, msg inboundMessage, contactID string, contact webhookContact, ts time.Time, messageType, text string, media *mediaObject) {
@@ -47,7 +47,7 @@ func (s *Service) publishMessage(inst *instance_model.Instance, value messageVal
 		"key":      key,
 		"pushName": contact.Profile.Name, "message": body, "messageType": messageType,
 		"messageTimestamp": ts.Unix(), "source": sourceFor(msg.From, contactID),
-		"contactId": contactID, "bsuid": msg.FromUserID,
+		"contactId": contactID, "bsuid": firstNonEmpty(msg.FromUserID, contact.UserID),
 		"parentBsuid": firstNonEmpty(contact.ParentUserID, msg.FromParentUserID),
 		"username":    contact.Profile.Username, "waId": msg.From,
 
@@ -72,6 +72,12 @@ func (s *Service) publishMessage(inst *instance_model.Instance, value messageVal
 	}
 	if ctx := msg.Context; ctx != nil && ctx.Forwarded {
 		data["isForwarded"] = true
+	}
+	if msg.Edit != nil {
+		data["originalMessageId"], data["isEdit"] = msg.Edit.OriginalMessageID, true
+	}
+	if msg.Revoke != nil {
+		data["originalMessageId"], data["isRevoke"] = msg.Revoke.OriginalMessageID, true
 	}
 	reply := buttonReply(msg)
 	if reply != nil {
@@ -139,7 +145,7 @@ func (s *Service) publishButtonClick(inst *instance_model.Instance, msg inboundM
 			"buttonId": reply["id"], "buttonText": reply["title"], "type": reply["type"],
 			"phone": phone, "jid": chatJID, "pushName": contact.Profile.Name,
 			"messageId": msg.ID, "chat": chatJID, "fromMe": false, "timestamp": ts.Unix(),
-			"extraData": reply, "bsuid": msg.FromUserID,
+			"extraData": reply, "bsuid": firstNonEmpty(msg.FromUserID, contact.UserID),
 		},
 	})
 }
@@ -201,7 +207,7 @@ func (s *Service) publishReceipt(inst *instance_model.Instance, status inboundSt
 	case "Read":
 		data["Type"] = "read"
 	}
-	data["Timestamp"] = parseCloudTimestamp(status.Timestamp).UTC().Format(time.RFC3339)
+	data["Timestamp"] = s.parseCloudTimestamp(status.Timestamp).UTC().Format(time.RFC3339)
 	s.emit(inst, "receipt", map[string]any{
 		"event": "Receipt", "instanceId": inst.Id, "instanceName": inst.Name,
 		"channel": "cloud", "data": data,
@@ -341,7 +347,6 @@ func (s *Service) failMediaJob(job *cloud_model.MediaJob, err error) {
 	s.observeMedia(job.Status)
 }
 
-// StoreMedia is exposed for tests and future admin retry endpoints.
 func (s *Service) StoreMedia(instance *instance_model.Instance, messageID string, data []byte, mime, filename string) (string, error) {
 	return s.storeInboundMedia(instance, messageID, data, mime, filename)
 }

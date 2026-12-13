@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"mime"
 	"net/http"
 	"net/url"
@@ -14,8 +15,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	_ "github.com/felipeestevanatto/wamux/pkg/docmodels" // Swagger types.
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	_ "github.com/wamux-dev/wamux/pkg/docmodels" // Swagger types.
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 const (
@@ -66,9 +67,8 @@ func validDownload(secret, instanceID, messageID, expiry, signature string, now 
 // @Failure 404 {object} docmodels.ErrorResponse "No stored file"
 // @Router /chat/media/{messageId}/link [post]
 func (m *messageHandler) MediaDownloadLink(ctx *gin.Context) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 	messageID := ctx.Param("messageId")
@@ -96,9 +96,8 @@ func (m *messageHandler) MediaDownloadLink(ctx *gin.Context) {
 // @Failure 404 {object} docmodels.ErrorResponse "No preview for this message"
 // @Router /chat/media/{messageId}/preview [get]
 func (m *messageHandler) MediaPreview(ctx *gin.Context) {
-	instance, ok := ctx.MustGet("instance").(*instance_model.Instance)
+	instance, ok := auth_middleware.Instance(ctx)
 	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "instance not found"})
 		return
 	}
 

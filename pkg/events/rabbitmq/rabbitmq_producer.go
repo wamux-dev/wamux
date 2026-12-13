@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	producer_interfaces "github.com/felipeestevanatto/wamux/pkg/events/interfaces"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
 	amqp "github.com/rabbitmq/amqp091-go"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
 
 // publishChannels caps the channels kept open for reuse. Opening one per event cost
@@ -123,7 +123,7 @@ func (p *rabbitMQProducer) reconnect() error {
 			time.Sleep(time.Second * 2)
 		}
 	}
-	return fmt.Errorf("falha ao reconectar após 3 tentativas: %v", err)
+	return fmt.Errorf("failed to reconnect after 3 attempts: %v", err)
 }
 
 // connection returns a live connection, reconnecting if needed. Callers wait on the
@@ -156,15 +156,15 @@ func (p *rabbitMQProducer) acquire() (*amqp.Channel, error) {
 
 	conn, err := p.connection()
 	if err != nil {
-		return nil, fmt.Errorf("falha ao garantir conexão: %v", err)
+		return nil, fmt.Errorf("failed to ensure connection: %v", err)
 	}
 	channel, err := conn.Channel()
 	if err != nil {
-		return nil, fmt.Errorf("falha ao abrir canal: %v", err)
+		return nil, fmt.Errorf("failed to open channel: %v", err)
 	}
 	if err := channel.Confirm(false); err != nil {
 		channel.Close()
-		return nil, fmt.Errorf("falha ao configurar confirms do canal: %v", err)
+		return nil, fmt.Errorf("failed to configure channel confirms: %v", err)
 	}
 	return channel, nil
 }
@@ -192,7 +192,7 @@ func (p *rabbitMQProducer) publishOnce(queueName string, payload []byte) error {
 	}
 	if _, err := channel.QueueDeclare(queueName, true, false, false, false, args); err != nil {
 		channel.Close()
-		return fmt.Errorf("falha ao declarar fila %s: %v", queueName, err)
+		return fmt.Errorf("failed to declare queue %s: %v", queueName, err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
@@ -205,18 +205,18 @@ func (p *rabbitMQProducer) publishOnce(queueName string, payload []byte) error {
 	})
 	if err != nil {
 		channel.Close()
-		return fmt.Errorf("falha ao publicar: %v", err)
+		return fmt.Errorf("failed to publish: %v", err)
 	}
 
 	acked, err := confirmation.WaitContext(ctx)
 	if err != nil {
 		// The confirm may still arrive; this channel can no longer be trusted.
 		channel.Close()
-		return fmt.Errorf("sem confirmação do broker: %v", err)
+		return fmt.Errorf("no broker confirmation: %v", err)
 	}
 	p.release(channel)
 	if !acked {
-		return fmt.Errorf("broker recusou a mensagem")
+		return fmt.Errorf("broker refused the message")
 	}
 	return nil
 }
@@ -249,7 +249,7 @@ func (p *rabbitMQProducer) Produce(
 			time.Sleep(time.Second * time.Duration(i+1))
 		}
 	}
-	return fmt.Errorf("falha ao publicar mensagem após todas as tentativas: %v", err)
+	return fmt.Errorf("failed to publish message after all attempts: %v", err)
 }
 
 // CreateGlobalQueues cria todas as filas globais no startup da aplicação

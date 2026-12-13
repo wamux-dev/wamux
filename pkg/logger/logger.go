@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	"github.com/felipeestevanatto/wamux/pkg/config"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/config"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -395,5 +395,5 @@ func (l *Logger) Close() error {
 // GetLogs retorna os logs da instância com filtros opcionais
 func (l *Logger) GetLogs(startDate, endDate time.Time, level string, limit int) ([]LogEntry, error) {
 	// Implementação movida para o service
-	return nil, fmt.Errorf("método movido para instance_service")
+	return nil, fmt.Errorf("method moved to instance_service")
 }

@@ -38,7 +38,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/webhooksign"
+	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
 // ErrNoKey is returned when no encryption key could be derived.

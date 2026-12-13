@@ -14,6 +14,27 @@ definitions:
       target:
         type: string
     type: object
+  github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct:
+    properties:
+      callId:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo:
+    properties:
+      callId:
+        type: string
+      incoming:
+        type: boolean
+      peer:
+        type: string
+      startedAt:
+        type: string
+      state:
+        type: string
+      video:
+        type: boolean
+    type: object
   github_com_felipeestevanatto_wamux_pkg_call_service.RejectCallStruct:
     properties:
       callCreator:
@@ -21,6 +42,15 @@ definitions:
       callId:
         example: 3EB0A1B2C3D4E5F6A7B8C9
         type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct:
+    properties:
+      number:
+        example: "5511999999999"
+        type: string
+      video:
+        example: false
+        type: boolean
     type: object
   github_com_felipeestevanatto_wamux_pkg_chat_service.BodyStruct:
     properties:
@@ -80,6 +110,77 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession:
+    properties:
+      configId:
+        example: 11111111-2222-3333-4444-555555555555
+        type: string
+      contactId:
+        example: 42
+        type: integer
+      conversationId:
+        example: 99
+        type: integer
+      createdAt:
+        example: "2026-01-15T10:30:00Z"
+        type: string
+      id:
+        example: 11111111-2222-3333-4444-555555555555
+        type: string
+      instanceId:
+        example: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+        type: string
+      pushName:
+        example: Maria
+        type: string
+      remoteJid:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      updatedAt:
+        example: "2026-01-15T10:30:00Z"
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest:
+    properties:
+      accountId:
+        example: 1
+        type: integer
+      baseUrl:
+        example: https://app.chatwoot.com
+        type: string
+      enabled:
+        type: boolean
+      inboxId:
+        example: 5
+        type: integer
+      token:
+        type: string
+      webhookSecret:
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse:
+    properties:
+      accountId:
+        type: integer
+      baseUrl:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: string
+      inboxId:
+        type: integer
+      instanceId:
+        type: string
+      tokenConfigured:
+        type: boolean
+      updatedAt:
+        type: string
+      webhookSecretConfigured:
+        type: boolean
     type: object
   github_com_felipeestevanatto_wamux_pkg_cloud.BusinessProfile:
     properties:
@@ -153,6 +254,36 @@ definitions:
     properties:
       communityName:
         example: Minha Comunidade
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob:
+    properties:
+      attempts:
+        example: 0
+        type: integer
+      createdAt:
+        example: "2026-01-15T10:30:00-03:00"
+        type: string
+      error:
+        example: ""
+        type: string
+      jobId:
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        type: string
+      kind:
+        example: text
+        type: string
+      messageId:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+      nextAttemptAt:
+        example: "2026-01-15T10:31:00-03:00"
+        type: string
+      status:
+        example: queued
+        type: string
+      updatedAt:
+        example: "2026-01-15T10:30:00-03:00"
         type: string
     type: object
   github_com_felipeestevanatto_wamux_pkg_docmodels.Avatar:
@@ -674,6 +805,9 @@ definitions:
       jid:
         example: 5511999999999:7@s.whatsapp.net
         type: string
+      kafkaEnable:
+        example: ""
+        type: string
       msgRejectCall:
         example: ""
         type: string
@@ -701,6 +835,12 @@ definitions:
       rejectCall:
         example: false
         type: boolean
+      sendDelayMs:
+        example: 0
+        type: integer
+      sendJitterMs:
+        example: 0
+        type: integer
       token:
         example: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
         type: string
@@ -1302,6 +1442,12 @@ definitions:
         example: 0.9.1
         type: string
     type: object
+  github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription:
+    properties:
+      text:
+        example: olá mundo
+        type: string
+    type: object
   github_com_felipeestevanatto_wamux_pkg_docmodels.TypebotStatusChange:
     properties:
       remoteJid:
@@ -1483,17 +1629,29 @@ definitions:
     properties:
       immediate:
         type: boolean
+      kafkaEnable:
+        type: string
       natsEnable:
         type: string
       phone:
         type: string
       rabbitmqEnable:
         type: string
+      sendDelayMs:
+        type: integer
+      sendJitterMs:
+        type: integer
+      sqsEnable:
+        type: string
       subscribe:
         items:
           type: string
         type: array
       webhookUrl:
+        description: |-
+          WebhookUrl is a pointer so an explicit "" clears the webhook while an
+          omitted field leaves the current value untouched. "disabled" also
+          disables delivery (see the dispatch check in the whatsmeow service).
         type: string
       websocketEnable:
         type: string
@@ -1508,10 +1666,18 @@ definitions:
         type: string
       integration:
         type: string
+      kafkaEnable:
+        type: string
       name:
         type: string
       proxy:
         $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_instance_service.ProxyConfig'
+      sendDelayMs:
+        type: integer
+      sendJitterMs:
+        type: integer
+      sqsEnable:
+        type: string
       token:
         type: string
       websocketEnable:
@@ -1710,6 +1876,12 @@ definitions:
     type: object
   github_com_felipeestevanatto_wamux_pkg_message_service.DownloadMediaStruct:
     properties:
+      audio:
+        description: |-
+          Audio, on a sticker-with-sound message, downloads the embedded clip
+          instead of the sticker image.
+        example: false
+        type: boolean
       chat:
         example: 5511999999999@s.whatsapp.net
         type: string
@@ -2697,6 +2869,13 @@ definitions:
       forwardingScore:
         example: 1
         type: integer
+      gifAttribution:
+        description: |-
+          GifAttribution credits the GIF source as WhatsApp displays it
+          (GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with
+          gifPlayback/type "gif". Empty or NONE sends no attribution.
+        example: GIPHY
+        type: string
       gifPlayback:
         description: |-
           GifPlayback sends the media as a looping animation (no sound, no video
@@ -2972,6 +3151,13 @@ definitions:
     type: object
   github_com_felipeestevanatto_wamux_pkg_sendMessage_service.StickerStruct:
     properties:
+      audio:
+        description: |-
+          Audio, when set, is a short clip (Ogg/Opus) played with the sticker:
+          a sticker-with-sound. WhatsApp Web instances only; the Cloud API has
+          no equivalent and rejects it.
+        example: https://example.com/som.ogg
+        type: string
       delay:
         example: 1200
         type: integer
@@ -3066,6 +3252,20 @@ definitions:
         type: string
       text:
         example: Ola, tudo bem?
+        type: string
+    type: object
+  github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct:
+    properties:
+      base64:
+        type: string
+      filename:
+        example: audio.ogg
+        type: string
+      language:
+        example: pt
+        type: string
+      url:
+        example: https://example.com/audio.ogg
         type: string
     type: object
   github_com_felipeestevanatto_wamux_pkg_typebot_model.Typebot:
@@ -3453,13 +3653,11 @@ definitions:
     - first
     - inner
     - last
-    - full
     type: string
     x-enum-varnames:
     - EditTypeFirst
     - EditTypeInner
     - EditTypeLast
-    - EditTypeFull
   types.BroadcastRecipient:
     properties:
       lid:
@@ -3487,6 +3685,13 @@ definitions:
     type: string
     x-enum-comments:
       EditAttributeAdminEdit: only used in newsletters
+    x-enum-descriptions:
+    - ""
+    - ""
+    - ""
+    - only used in newsletters
+    - ""
+    - ""
     x-enum-varnames:
     - EditAttributeEmpty
     - EditAttributeMessageEdit
@@ -3497,10 +3702,13 @@ definitions:
   types.JID:
     properties:
       device:
+        format: int32
         type: integer
       integrator:
+        format: int32
         type: integer
       rawAgent:
+        format: int32
         type: integer
       server:
         type: string
@@ -3545,6 +3753,8 @@ definitions:
       isGroup:
         description: Whether the chat is a group chat or broadcast list.
         type: boolean
+      isNewsletterStatus:
+        type: boolean
       mediaType:
         type: string
       msgBotInfo:
@@ -3569,10 +3779,6 @@ definitions:
         description: The alternative address of the user who sent the message
       serverID:
         type: integer
-      stanzaTag:
-        description: message for normal messages, status for newsletters and status
-          broadcasts, appdata for some other things
-        type: string
       timestamp:
         type: string
       type:
@@ -3582,9 +3788,6 @@ definitions:
     type: object
   types.MsgBotInfo:
     properties:
-      clientThreadID:
-        description: For messages sent to bots
-        type: string
       editSenderTimestampMS:
         type: string
       editTargetID:
@@ -3699,8 +3902,6 @@ definitions:
     type: object
   waAICommon.AIMetadataOperation:
     properties:
-      bizAiMetadataSync:
-        $ref: '#/definitions/waAICommon.BizAIMetadataSync'
       hatchMetadataSync:
         $ref: '#/definitions/waAICommon.HatchMetadataSync'
     type: object
@@ -3738,6 +3939,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - AISubscriptionRequestType_UNSPECIFIED
@@ -3769,23 +3971,17 @@ definitions:
     - 1
     - 2
     - 3
-    - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - AIThreadInfo_AIThreadClientInfo_UNKNOWN
     - AIThreadInfo_AIThreadClientInfo_DEFAULT
     - AIThreadInfo_AIThreadClientInfo_INCOGNITO
     - AIThreadInfo_AIThreadClientInfo_SIDE_CHAT
-    - AIThreadInfo_AIThreadClientInfo_PRIVATE_SEARCH_CHAT
   waAICommon.AIThreadInfo_AIThreadServerInfo:
     properties:
       title:
         type: string
-    type: object
-  waAICommon.BizAIMetadataSync:
-    properties:
-      operation:
-        description: "Types that are valid to be assigned to Operation:\n\n\t*BizAIMetadataSync_ServerEvent_"
     type: object
   waAICommon.BotAgeCollectionMetadata:
     properties:
@@ -3800,6 +3996,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotAgeCollectionMetadata_O18_BINARY
@@ -3897,26 +4094,7 @@ definitions:
     - 67
     - 68
     - 69
-    - 70
-    - 71
-    - 72
-    - 73
-    - 74
-    - 75
-    - 76
-    - 77
-    - 78
-    - 79
-    - 80
-    - 81
-    - 82
-    - 83
-    - 84
-    - 85
-    - 86
-    - 87
-    - 88
-    - 89
+    format: int32
     type: integer
     x-enum-varnames:
     - BotCapabilityMetadata_UNKNOWN
@@ -3989,26 +4167,6 @@ definitions:
     - BotCapabilityMetadata_AI_RICH_RESPONSE_ARTIFACTS_ENABLED
     - BotCapabilityMetadata_AI_RICH_RESPONSE_EMAIL_CALENDAR_ENABLED
     - BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED
-    - BotCapabilityMetadata_AI_STOP_GENERATION_ENABLED
-    - BotCapabilityMetadata_AI_RICH_RESPONSE_3P_LINKING_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_NOTIFICATION_METADATA_EVENT_ENABLED
-    - BotCapabilityMetadata_AI_SUGGESTED_REPLIES_ENABLED
-    - BotCapabilityMetadata_RICH_RESPONSE_IN_APP_SURVEY_BLOKS
-    - BotCapabilityMetadata_RICH_RESPONSE_IMAGE_SOURCE_ATTRIBUTION
-    - BotCapabilityMetadata_HATCH_CONNECTOR_ACTION_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_SECURE_CREDENTIAL_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_BROWSER_TASK_CARD_ENABLED
-    - BotCapabilityMetadata_HATCH_ARTIFACT_CARD_ENABLED
-    - BotCapabilityMetadata_AI_STUDY_CENTER_ENABLED
-    - BotCapabilityMetadata_AI_MUSE_JARVIS_SCHEMA_ENABLED
-    - BotCapabilityMetadata_AI_STUDY_QUIZ_ENABLED
-    - BotCapabilityMetadata_HATCH_CVM_ENABLED
-    - BotCapabilityMetadata_RICH_RESPONSE_SOCIAL_ENTITY_PREFETCH_SCHEDULER_ENABLED
-    - BotCapabilityMetadata_AI_MUSE_JARVIS_EXTENDED_CARDS_ENABLED
-    - BotCapabilityMetadata_AI_INTERJECTIONS_ENABLED
-    - BotCapabilityMetadata_AI_RICH_RESPONSE_READ_ALOUD_ENABLED
-    - BotCapabilityMetadata_AI_RICH_RESPONSE_ITEM_LISTS_ENABLED
-    - BotCapabilityMetadata_RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH
   waAICommon.BotCommandMetadata:
     properties:
       commandDescription:
@@ -4027,6 +4185,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotDocumentMessageMetadata_TEXT_EXTRACTION
@@ -4065,6 +4224,7 @@ definitions:
     - 12
     - 13
     - 14
+    format: int32
     type: integer
     x-enum-varnames:
     - BotFeedbackMessage_BOT_FEEDBACK_POSITIVE
@@ -4086,6 +4246,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotFeedbackMessage_NONE
@@ -4200,6 +4361,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - BotImagineMetadata_UNKNOWN
@@ -4222,19 +4384,11 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotInfrastructureDiagnostics_AAPI
     - BotInfrastructureDiagnostics_CLIPPY
-  waAICommon.BotInterjectionMetadata:
-    properties:
-      foldedPromptMessageIDs:
-        items:
-          type: string
-        type: array
-      targetPromptMessageID:
-        type: string
-    type: object
   waAICommon.BotLinkedAccount:
     properties:
       type:
@@ -4243,6 +4397,7 @@ definitions:
   waAICommon.BotLinkedAccount_BotLinkedAccountType:
     enum:
     - 0
+    format: int32
     type: integer
     x-enum-varnames:
     - BotLinkedAccount_BOT_LINKED_ACCOUNT_TYPE_1P
@@ -4281,6 +4436,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - BotMediaMetadata_CENTER
@@ -4315,19 +4471,16 @@ definitions:
     type: object
   waAICommon.BotMessageOrigin:
     properties:
-      proactiveMessageCampaignID:
-        type: string
       type:
         $ref: '#/definitions/waAICommon.BotMessageOrigin_BotMessageOriginType'
     type: object
   waAICommon.BotMessageOrigin_BotMessageOriginType:
     enum:
     - 0
-    - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED
-    - BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_META_AI_THREAD_WELCOME
   waAICommon.BotMessageOriginMetadata:
     properties:
       origins:
@@ -4388,8 +4541,6 @@ definitions:
         $ref: '#/definitions/waAICommon.BotImagineMetadata'
       inThreadSurveyMetadata:
         $ref: '#/definitions/waAICommon.InThreadSurveyMetadata'
-      interjectionMetadata:
-        $ref: '#/definitions/waAICommon.BotInterjectionMetadata'
       internalMetadata:
         items:
           type: integer
@@ -4420,8 +4571,6 @@ definitions:
         $ref: '#/definitions/waAICommon.BotRenderingMetadata'
       resolvedToolCallMetadata:
         $ref: '#/definitions/waAICommon.BotResolvedToolCallMetadata'
-      responseStoppedByUser:
-        type: boolean
       richResponseSourcesMetadata:
         $ref: '#/definitions/waAICommon.BotSourcesMetadata'
       sessionMetadata:
@@ -4490,9 +4639,7 @@ definitions:
     - 55
     - 56
     - 57
-    - 58
-    - 59
-    - 60
+    format: int32
     type: integer
     x-enum-varnames:
     - BotMetricsEntryPoint_UNDEFINED_ENTRY_POINT
@@ -4544,9 +4691,6 @@ definitions:
     - BotMetricsEntryPoint_CHATLIST_SEARCH
     - BotMetricsEntryPoint_NEW_CHAT_LIST
     - BotMetricsEntryPoint_CONTACTS_TAB
-    - BotMetricsEntryPoint_NEW_3P_AGENT_CREATION
-    - BotMetricsEntryPoint_SHARE
-    - BotMetricsEntryPoint_BIRTHDAY_BANNER
   waAICommon.BotMetricsMetadata:
     properties:
       destinationEntryPoint:
@@ -4563,6 +4707,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - BotMetricsThreadEntryPoint_AI_TAB_THREAD
@@ -4585,6 +4730,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotModeSelectionMetadata_DEFAULT_MODE
@@ -4603,6 +4749,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - BotModelMetadata_UNKNOWN_TYPE
@@ -4613,6 +4760,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - BotModelMetadata_UNKNOWN_STATUS
@@ -4650,6 +4798,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - BotPluginMetadata_UNKNOWN_PLUGIN
@@ -4661,6 +4810,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - BotPluginMetadata_UNKNOWN
@@ -4725,6 +4875,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - BotProgressIndicatorMetadata_BotPlanningStepMetadata_BotPlanningSearchSourcesMetadata_UNKNOWN
@@ -4748,6 +4899,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - BotProgressIndicatorMetadata_BotPlanningStepMetadata_UNKNOWN_PROVIDER
@@ -4760,6 +4912,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - BotProgressIndicatorMetadata_BotPlanningStepMetadata_UNKNOWN
@@ -4778,6 +4931,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - BotPromotionMessageMetadata_UNKNOWN_TYPE
@@ -4822,6 +4976,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - BotQuotaMetadata_BotFeatureQuotaMetadata_UNKNOWN_FEATURE
@@ -4845,6 +5000,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - BotReminderMetadata_NOTIFY
@@ -4858,6 +5014,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - BotReminderMetadata_ONCE
@@ -4912,6 +5069,7 @@ definitions:
     - 5
     - 6
     - 7
+    format: int32
     type: integer
     x-enum-varnames:
     - BotSessionSource_NONE
@@ -4934,6 +5092,7 @@ definitions:
       certificateChain:
         items:
           items:
+            format: int32
             type: integer
           type: array
         type: array
@@ -4958,6 +5117,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - BotSignatureVerificationUseCaseProof_UNSPECIFIED
@@ -5006,6 +5166,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - BotSourcesMetadata_BotSourceItem_UNKNOWN
@@ -5154,6 +5315,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - SessionTransparencyType_UNKNOWN_TYPE
@@ -5182,6 +5344,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - AIRichResponseCodeMetadata_AI_RICH_RESPONSE_CODE_HIGHLIGHT_DEFAULT
@@ -5208,6 +5371,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - AIRichResponseContentItemsMetadata_DEFAULT
@@ -5228,6 +5392,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - AIRichResponseDynamicMetadata_AI_RICH_RESPONSE_DYNAMIC_METADATA_TYPE_UNKNOWN
@@ -5267,6 +5432,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - AIRichResponseInlineImageMetadata_AI_RICH_RESPONSE_IMAGE_LAYOUT_LEADING_ALIGNED
@@ -5336,6 +5502,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - AIRichResponseMessageType_AI_RICH_RESPONSE_TYPE_UNKNOWN
@@ -5375,6 +5542,7 @@ definitions:
     - 7
     - 8
     - 9
+    format: int32
     type: integer
     x-enum-varnames:
     - AIRichResponseSubMessageType_AI_RICH_RESPONSE_UNKNOWN
@@ -5409,6 +5577,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ADVEncryptionType_E2EE
@@ -5423,22 +5592,12 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - NonE2EEAttestation_E2EE
     - NonE2EEAttestation_HYBRID_E2EE
     - NonE2EEAttestation_NON_E2EE
-  waCommon.ACP2Setting:
-    properties:
-      enabled:
-        type: boolean
-      initiatedByMe:
-        type: boolean
-      settingTimestamp:
-        type: integer
-      trigger:
-        $ref: '#/definitions/waCommon.LimitSharing_Trigger'
-    type: object
   waCommon.LimitSharing:
     properties:
       initiatedByMe:
@@ -5456,6 +5615,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - LimitSharing_UNKNOWN
@@ -5541,8 +5701,6 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo'
       messageType:
         $ref: '#/definitions/waAICommonDeprecated.AIRichResponseMessageType'
-      originalRecipientMetadata:
-        $ref: '#/definitions/waAICommon.AIRichResponseUnifiedResponse'
       submessages:
         items:
           $ref: '#/definitions/waAICommonDeprecated.AIRichResponseSubMessage'
@@ -5688,6 +5846,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - BCallMessage_UNKNOWN
@@ -5749,6 +5908,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ButtonsMessage_Button_UNKNOWN
@@ -5763,6 +5923,7 @@ definitions:
     - 4
     - 5
     - 6
+    format: int32
     type: integer
     x-enum-varnames:
     - ButtonsMessage_UNKNOWN
@@ -5787,6 +5948,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ButtonsResponseMessage_UNKNOWN
@@ -5849,6 +6011,7 @@ definitions:
     - 5
     - 6
     - 7
+    format: int32
     type: integer
     x-enum-varnames:
     - CallLogMessage_CONNECTED
@@ -5871,6 +6034,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - CallLogMessage_REGULAR
@@ -5897,7 +6061,7 @@ definitions:
       settingTimestampMS:
         type: integer
       wallpaper:
-        description: "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage\n\t*ChatThemeSetting_AnimatedWallpaper"
+        description: "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage"
     type: object
   waE2E.CloudAPIThreadControlNotification:
     properties:
@@ -5920,6 +6084,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - CloudAPIThreadControlNotification_UNKNOWN
@@ -5932,13 +6097,6 @@ definitions:
         type: string
       handoffNotificationText:
         type: string
-    type: object
-  waE2E.CoexConnectionDescriptor:
-    properties:
-      product:
-        type: string
-      providerID:
-        type: integer
     type: object
   waE2E.CommentMessage:
     properties:
@@ -5966,6 +6124,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ConditionalRevealMessage_UNKNOWN
@@ -6044,24 +6203,14 @@ definitions:
         items:
           type: integer
         type: array
-      experienceIDs:
-        items:
-          type: integer
-        type: array
       expiration:
         type: integer
       externalAdReply:
         $ref: '#/definitions/waE2E.ContextInfo_ExternalAdReplyInfo'
       featureEligibilities:
         $ref: '#/definitions/waE2E.ContextInfo_FeatureEligibilities'
-      foaMutualsSignature:
-        items:
-          type: integer
-        type: array
       forwardOrigin:
         $ref: '#/definitions/waE2E.ContextInfo_ForwardOrigin'
-      forwardReachScore:
-        type: integer
       forwardedAiBotMessageInfo:
         $ref: '#/definitions/waAICommon.ForwardedAIBotMessageInfo'
       forwardedNewsletterMessageInfo:
@@ -6104,8 +6253,6 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo_PartiallySelectedContent'
       participant:
         type: string
-      partnerDeepLinkToken:
-        type: string
       placeholderKey:
         $ref: '#/definitions/waCommon.MessageKey'
       posterStatusID:
@@ -6126,12 +6273,6 @@ definitions:
         type: string
       smbServerCampaignID:
         type: string
-      sourceExperienceID:
-        type: integer
-      sourceExperienceIDs:
-        items:
-          type: integer
-        type: array
       stanzaID:
         type: string
       statusAttributionType:
@@ -6171,6 +6312,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_AdReplyInfo_NONE
@@ -6203,6 +6345,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_BusinessInteractionPills_ENTRY_POINT_UNKNOWN
@@ -6233,6 +6376,7 @@ definitions:
     - 10
     - 11
     - 12
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_BusinessInteractionPills_UNKNOWN
@@ -6269,6 +6413,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_CROSS_APP_SOURCE_UNKNOWN
@@ -6326,28 +6471,12 @@ definitions:
         type: boolean
       containsAutoReply:
         type: boolean
-      containsCtwaFlowsAutoLabel:
-        type: boolean
       containsCtwaFlowsAutoReply:
-        type: boolean
-      containsCtwaPromo:
         type: boolean
       ctaPayload:
         type: string
       ctwaClid:
         type: string
-      ctwaPromoAdEntryID:
-        type: string
-      ctwaPromoAdgroupID:
-        type: string
-      ctwaPromoOfferID:
-        type: string
-      ctwaPromoResponseExpiresAtSeconds:
-        type: integer
-      ctwaPromoResponseID:
-        type: string
-      ctwaPromoSchemaVersion:
-        type: integer
       disableNudge:
         type: boolean
       greetingMessageBody:
@@ -6357,8 +6486,6 @@ definitions:
       mediaURL:
         type: string
       originalImageURL:
-        type: string
-      productID:
         type: string
       ref:
         type: string
@@ -6391,6 +6518,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_ExternalAdReplyInfo_CTWA
@@ -6400,6 +6528,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_ExternalAdReplyInfo_NONE
@@ -6426,6 +6555,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_UNKNOWN
@@ -6454,6 +6584,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_ForwardedNewsletterMessageInfo_UPDATE
@@ -6475,12 +6606,7 @@ definitions:
     - 6
     - 7
     - 8
-    - 9
-    - 10
-    - 11
-    - 12
-    - 13
-    - 14
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_NOT_PAIRED_MEDIA
@@ -6492,12 +6618,6 @@ definitions:
     - ContextInfo_MOTION_PHOTO_CHILD
     - ContextInfo_HEVC_VIDEO_PARENT
     - ContextInfo_HEVC_VIDEO_CHILD
-    - ContextInfo_AV1_VIDEO_PARENT
-    - ContextInfo_AV1_VIDEO_CHILD
-    - ContextInfo_STREAMED_VIDEO_PARENT
-    - ContextInfo_STREAMED_VIDEO_CHILD
-    - ContextInfo_ORIGINAL_VIDEO_CHILD
-    - ContextInfo_ORIGINAL_IMAGE_CHILD
   waE2E.ContextInfo_PartiallySelectedContent:
     properties:
       text:
@@ -6516,6 +6636,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_EXPLICIT
@@ -6527,6 +6648,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_NONE
@@ -6542,21 +6664,16 @@ definitions:
         type: string
       listName:
         type: string
-      orgID:
-        type: string
     type: object
   waE2E.ContextInfo_StatusAudienceMetadata_AudienceType:
     enum:
     - 0
     - 1
-    - 2
-    - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_StatusAudienceMetadata_UNKNOWN
     - ContextInfo_StatusAudienceMetadata_CLOSE_FRIENDS
-    - ContextInfo_StatusAudienceMetadata_CUSTOM_LIST
-    - ContextInfo_StatusAudienceMetadata_ORG
   waE2E.ContextInfo_StatusSourceType:
     enum:
     - 0
@@ -6565,6 +6682,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - ContextInfo_IMAGE
@@ -6638,6 +6756,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - DisappearingMode_CHANGED_IN_CHAT
@@ -6652,6 +6771,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - DisappearingMode_UNKNOWN
@@ -6700,8 +6820,6 @@ definitions:
         type: string
       pageCount:
         type: integer
-      qrURL:
-        type: string
       thumbnailDirectPath:
         type: string
       thumbnailEncSHA256:
@@ -6814,8 +6932,6 @@ definitions:
         type: string
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
-      coverImageHandle:
-        type: string
       endTime:
         type: integer
       eventID:
@@ -6824,33 +6940,9 @@ definitions:
         type: string
       isCanceled:
         type: boolean
-      lastUpdatedTSUsec:
-        type: integer
-      locationName:
-        type: string
       startTime:
         type: integer
-      status:
-        $ref: '#/definitions/waE2E.EventInviteMessage_EventStatus'
     type: object
-  waE2E.EventInviteMessage_EventStatus:
-    enum:
-    - 0
-    - 1
-    - 2
-    - 3
-    - 4
-    - 5
-    - 6
-    type: integer
-    x-enum-varnames:
-    - EventInviteMessage_UNKNOWN
-    - EventInviteMessage_ACTIVE
-    - EventInviteMessage_CANCELED
-    - EventInviteMessage_SUSPENDED
-    - EventInviteMessage_DELETED
-    - EventInviteMessage_LEFT_EVENT
-    - EventInviteMessage_REMOVED_FROM_INVITE_LIST
   waE2E.EventMessage:
     properties:
       contextInfo:
@@ -6967,6 +7059,7 @@ definitions:
     - 8
     - 9
     - 10
+    format: int32
     type: integer
     x-enum-varnames:
     - ExtendedTextMessage_SYSTEM
@@ -6983,6 +7076,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - ExtendedTextMessage_DEFAULT
@@ -6997,6 +7091,7 @@ definitions:
     - 5
     - 6
     - 7
+    format: int32
     type: integer
     x-enum-varnames:
     - ExtendedTextMessage_NONE
@@ -7016,8 +7111,6 @@ definitions:
     properties:
       businessProduct:
         type: string
-      connection:
-        $ref: '#/definitions/waE2E.CoexConnectionDescriptor'
       opaqueClientData:
         items:
           type: integer
@@ -7055,6 +7148,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - GroupInviteMessage_DEFAULT
@@ -7064,11 +7158,6 @@ definitions:
       groupJID:
         type: string
       groupSubject:
-        type: string
-    type: object
-  waE2E.GroupRootKeyRequest:
-    properties:
-      keyID:
         type: string
     type: object
   waE2E.GroupRootKeyShare:
@@ -7189,7 +7278,7 @@ definitions:
     - 6
     - 7
     - 8
-    - 9
+    format: int32
     type: integer
     x-enum-varnames:
     - HistorySyncType_INITIAL_BOOTSTRAP
@@ -7201,7 +7290,6 @@ definitions:
     - HistorySyncType_ON_DEMAND
     - HistorySyncType_NO_HISTORY
     - HistorySyncType_MESSAGE_ACCESS_STATUS
-    - HistorySyncType_RECENT_CONVERSATIONS_ON_DEMAND
   waE2E.HydratedTemplateButton:
     properties:
       hydratedButton:
@@ -7304,6 +7392,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - ImageMessage_USER_IMAGE
@@ -7322,6 +7411,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - InsightDeliveryState_SENT
@@ -7349,6 +7439,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - InteractiveAnnotation_RASTERIZED_LINK_PREVIEW
@@ -7429,6 +7520,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - InteractiveResponseMessage_Body_DEFAULT
@@ -7468,6 +7560,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - InvoiceMessage_IMAGE
@@ -7486,6 +7579,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - KeepType_UNKNOWN_KEEP_TYPE
@@ -7518,8 +7612,6 @@ definitions:
         type: string
       videoContentURL:
         type: string
-      videoID:
-        type: string
     type: object
   waE2E.LinkPreviewMetadata_SocialMediaPostType:
     enum:
@@ -7529,6 +7621,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - LinkPreviewMetadata_NONE
@@ -7563,6 +7656,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ListMessage_UNKNOWN
@@ -7637,6 +7731,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ListResponseMessage_UNKNOWN
@@ -7750,6 +7845,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - MediaKeyDomain_MEDIA_KEY_DOMAIN_UNKNOWN
@@ -7772,37 +7868,18 @@ definitions:
         type: string
       labelTimestamp:
         type: integer
-      showAdminBadge:
-        type: boolean
-    type: object
-  waE2E.MembershipFormKeyFingerprintVerification:
-    properties:
-      keyFingerprint:
-        items:
-          type: integer
-        type: array
-      keyID:
-        type: string
-      requestID:
-        type: string
     type: object
   waE2E.Message:
     properties:
-      acp2SettingMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       albumMessage:
         $ref: '#/definitions/waE2E.AlbumMessage'
       associatedChildMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       audioMessage:
         $ref: '#/definitions/waE2E.AudioMessage'
-      audioStickerMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       bcallMessage:
         $ref: '#/definitions/waE2E.BCallMessage'
       botForwardedMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
-      botGroupParticipantMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       botInvokeMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
@@ -7876,10 +7953,6 @@ definitions:
         $ref: '#/definitions/waE2E.HighlyStructuredMessage'
       imageMessage:
         $ref: '#/definitions/waE2E.ImageMessage'
-      instantImageMessage:
-        $ref: '#/definitions/waE2E.ImageMessage'
-      instantVideoMessage:
-        $ref: '#/definitions/waE2E.VideoMessage'
       interactiveMessage:
         $ref: '#/definitions/waE2E.InteractiveMessage'
       interactiveResponseMessage:
@@ -7912,16 +7985,14 @@ definitions:
         $ref: '#/definitions/waE2E.NewsletterAdminInviteMessage'
       newsletterAdminProfileMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
+      newsletterAdminProfileMessageV2:
+        $ref: '#/definitions/waE2E.FutureProofMessage'
       newsletterAdminProfileStatusMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       newsletterFollowerInviteMessageV2:
         $ref: '#/definitions/waE2E.NewsletterFollowerInviteMessage'
-      newsletterScheduledMessage:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       orderMessage:
         $ref: '#/definitions/waE2E.OrderMessage'
-      paymentDetailsMessage:
-        $ref: '#/definitions/waE2E.PaymentDetailsMessage'
       paymentInviteMessage:
         $ref: '#/definitions/waE2E.PaymentInviteMessage'
       paymentReminderMessage:
@@ -7966,10 +8037,6 @@ definitions:
         $ref: '#/definitions/waE2E.QuestionResponseMessage'
       reactionMessage:
         $ref: '#/definitions/waE2E.ReactionMessage'
-      requestLocationMessage:
-        $ref: '#/definitions/waE2E.RequestLocationMessage'
-      requestLocationUpdateMessage:
-        $ref: '#/definitions/waE2E.RequestLocationUpdateMessage'
       requestPaymentMessage:
         $ref: '#/definitions/waE2E.RequestPaymentMessage'
       requestPhoneNumberMessage:
@@ -8026,8 +8093,6 @@ definitions:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       viewOnceMessageV2Extension:
         $ref: '#/definitions/waE2E.FutureProofMessage'
-      vpcRequestMessage:
-        $ref: '#/definitions/waE2E.VpcRequestMessage'
     type: object
   waE2E.MessageAssociation:
     properties:
@@ -8061,10 +8126,7 @@ definitions:
     - 18
     - 19
     - 20
-    - 21
-    - 22
-    - 23
-    - 24
+    format: int32
     type: integer
     x-enum-varnames:
     - MessageAssociation_UNKNOWN
@@ -8088,16 +8150,10 @@ definitions:
     - MessageAssociation_STATUS_REACTION
     - MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD
     - MessageAssociation_POLL_ADD_OPTION
-    - MessageAssociation_AV1_VIDEO_DUAL_UPLOAD
-    - MessageAssociation_STREAMED_HD_VIDEO_DUAL_UPLOAD
-    - MessageAssociation_ORIGINAL_VIDEO_DUAL_UPLOAD
-    - MessageAssociation_ORIGINAL_IMAGE_DUAL_UPLOAD
   waE2E.MessageContextInfo:
     properties:
       accountEncryptionAttestation:
         $ref: '#/definitions/waAea.NonE2EEAttestation'
-      acp2Setting:
-        $ref: '#/definitions/waCommon.ACP2Setting'
       associatedPrimaryIdentityKey:
         items:
           type: integer
@@ -8114,8 +8170,6 @@ definitions:
         $ref: '#/definitions/waE2E.DeviceListMetadata'
       deviceListMetadataVersion:
         type: integer
-      lightE2Ee:
-        type: boolean
       limitSharing:
         $ref: '#/definitions/waCommon.LimitSharing'
       limitSharingV2:
@@ -8142,8 +8196,6 @@ definitions:
         items:
           type: integer
         type: array
-      teeContextAnchorMessageID:
-        type: string
       threadID:
         items:
           $ref: '#/definitions/waE2E.ThreadID'
@@ -8155,6 +8207,7 @@ definitions:
     enum:
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - MessageContextInfo_STATIC
@@ -8190,8 +8243,6 @@ definitions:
         items:
           type: string
         type: array
-      includesChatTheme:
-        type: boolean
       messageCount:
         type: integer
       nonHistoryReceivers:
@@ -8229,42 +8280,9 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo'
       embeddedMusic:
         $ref: '#/definitions/waE2E.EmbeddedMusic'
-      lyrics:
-        $ref: '#/definitions/waE2E.MusicMessage_Lyrics'
       songUri:
         type: string
       style:
-        type: integer
-    type: object
-  waE2E.MusicMessage_Lyrics:
-    properties:
-      lines:
-        items:
-          $ref: '#/definitions/waE2E.MusicMessage_Lyrics_Line'
-        type: array
-    type: object
-  waE2E.MusicMessage_Lyrics_Line:
-    properties:
-      endTimeInMS:
-        type: integer
-      startTimeInMS:
-        type: integer
-      text:
-        type: string
-      wordOffsets:
-        items:
-          $ref: '#/definitions/waE2E.MusicMessage_Lyrics_Line_WordOffset'
-        type: array
-    type: object
-  waE2E.MusicMessage_Lyrics_Line_WordOffset:
-    properties:
-      endIndex:
-        type: integer
-      endOffsetMS:
-        type: integer
-      startIndex:
-        type: integer
-      startOffsetMS:
         type: integer
     type: object
   waE2E.NewsletterAdminInviteMessage:
@@ -8339,6 +8357,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - OrderMessage_INQUIRY
@@ -8347,6 +8366,7 @@ definitions:
   waE2E.OrderMessage_OrderSurface:
     enum:
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - OrderMessage_CATALOG
@@ -8396,45 +8416,11 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - PaymentBackground_UNKNOWN
     - PaymentBackground_DEFAULT
-  waE2E.PaymentDetailsMessage:
-    properties:
-      amount:
-        $ref: '#/definitions/waE2E.Money'
-      contextInfo:
-        $ref: '#/definitions/waE2E.ContextInfo'
-      payeeName:
-        type: string
-      payerName:
-        type: string
-      serviceType:
-        $ref: '#/definitions/waE2E.PaymentDetailsMessage_ServiceType'
-      status:
-        $ref: '#/definitions/waE2E.PaymentDetailsMessage_Status'
-      transactionID:
-        type: string
-      transactionTimestampMS:
-        type: integer
-    type: object
-  waE2E.PaymentDetailsMessage_ServiceType:
-    enum:
-    - 0
-    - 1
-    type: integer
-    x-enum-varnames:
-    - PaymentDetailsMessage_UNKNOWN
-    - PaymentDetailsMessage_UPI
-  waE2E.PaymentDetailsMessage_Status:
-    enum:
-    - 0
-    - 1
-    type: integer
-    x-enum-varnames:
-    - PaymentDetailsMessage_STATUS_UNKNOWN
-    - PaymentDetailsMessage_SUCCESS
   waE2E.PaymentExtendedMetadata:
     properties:
       messageParamsJSON:
@@ -8461,6 +8447,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - PaymentInviteMessage_DEFAULT
@@ -8472,6 +8459,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - PaymentInviteMessage_UNKNOWN
@@ -8502,6 +8490,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - PaymentLinkMetadata_PaymentLinkHeader_LINK_PREVIEW
@@ -8539,6 +8528,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - PaymentReminderMessage_REMINDER_FREQUENCY_UNKNOWN
@@ -8554,6 +8544,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - PaymentReminderMessage_REMINDER_STATUS_UNKNOWN
@@ -8584,8 +8575,6 @@ definitions:
         items:
           $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest'
         type: array
-      recentConversationsOnDemandRequest:
-        $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest'
       requestStickerReupload:
         items:
           $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_RequestStickerReupload'
@@ -8638,6 +8627,7 @@ definitions:
     enum:
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - PeerDataOperationRequestMessage_GalaxyFlowAction_NOTIFY_LAUNCH
@@ -8659,8 +8649,6 @@ definitions:
         type: string
       chatJID:
         type: string
-      mode:
-        $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode'
       oldestMsgFromMe:
         type: boolean
       oldestMsgID:
@@ -8672,25 +8660,10 @@ definitions:
       supportInlineResponse:
         type: boolean
     type: object
-  waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_Mode:
-    enum:
-    - 0
-    - 1
-    type: integer
-    x-enum-varnames:
-    - PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_MODE_UNSPECIFIED
-    - PeerDataOperationRequestMessage_HistorySyncOnDemandRequest_INITIAL_REVERSE_HISTORY
   waE2E.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest:
     properties:
       messageKey:
         $ref: '#/definitions/waCommon.MessageKey'
-    type: object
-  waE2E.PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest:
-    properties:
-      conversationCount:
-        type: integer
-      messagesPerConversation:
-        type: integer
     type: object
   waE2E.PeerDataOperationRequestMessage_RequestStickerReupload:
     properties:
@@ -8842,6 +8815,7 @@ definitions:
     - 5
     - 6
     - 7
+    format: int32
     type: integer
     x-enum-varnames:
     - PeerDataOperationRequestResponseMessage_PeerDataOperationResult_REQUEST_SUCCESS
@@ -8873,6 +8847,7 @@ definitions:
     - 4
     - 5
     - 6
+    format: int32
     type: integer
     x-enum-varnames:
     - PeerDataOperationRequestResponseMessage_PeerDataOperationResult_GENERATION_ERROR
@@ -8974,7 +8949,7 @@ definitions:
     - 12
     - 13
     - 14
-    - 15
+    format: int32
     type: integer
     x-enum-varnames:
     - PeerDataOperationRequestType_UPLOAD_STICKER
@@ -8992,7 +8967,6 @@ definitions:
     - PeerDataOperationRequestType_BUSINESS_BROADCAST_INSIGHTS_DELIVERED_TO
     - PeerDataOperationRequestType_BUSINESS_BROADCAST_INSIGHTS_REFRESH
     - PeerDataOperationRequestType_CONTACT_REFRESH_REQUEST
-    - PeerDataOperationRequestType_RECENT_CONVERSATIONS_ON_DEMAND_REQUEST
   waE2E.PinInChatMessage:
     properties:
       key:
@@ -9007,6 +8981,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - PinInChatMessage_UNKNOWN_TYPE
@@ -9020,6 +8995,7 @@ definitions:
   waE2E.PlaceholderMessage_PlaceholderType:
     enum:
     - 0
+    format: int32
     type: integer
     x-enum-varnames:
     - PlaceholderMessage_MASK_LINKED_DEVICES
@@ -9048,6 +9024,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - PollContentType_UNKNOWN_POLL_CONTENT_TYPE
@@ -9124,6 +9101,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - PollType_POLL
@@ -9177,6 +9155,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - ProcessedVideo_UNDEFINED
@@ -9236,12 +9215,6 @@ definitions:
     type: object
   waE2E.ProtocolMessage:
     properties:
-      acp2Setting:
-        $ref: '#/definitions/waCommon.ACP2Setting'
-      additionalPromptIDs:
-        items:
-          type: string
-        type: array
       afterReadDuration:
         type: integer
       aiMediaCollectionMessage:
@@ -9276,10 +9249,6 @@ definitions:
         type: integer
       ephemeralSettingTimestamp:
         type: integer
-      groupRootKeyRequest:
-        $ref: '#/definitions/waE2E.GroupRootKeyRequest'
-      groupRootKeyShare:
-        $ref: '#/definitions/waE2E.GroupRootKeyShare'
       historySyncNotification:
         $ref: '#/definitions/waE2E.HistorySyncNotification'
       initialSecurityNotificationSettingSync:
@@ -9298,18 +9267,12 @@ definitions:
         $ref: '#/definitions/waE2E.MediaNotifyMessage'
       memberLabel:
         $ref: '#/definitions/waE2E.MemberLabel'
-      membershipFormKeyFingerprintVerification:
-        $ref: '#/definitions/waE2E.MembershipFormKeyFingerprintVerification'
       peerDataOperationRequestMessage:
         $ref: '#/definitions/waE2E.PeerDataOperationRequestMessage'
       peerDataOperationRequestResponseMessage:
         $ref: '#/definitions/waE2E.PeerDataOperationRequestResponseMessage'
       requestWelcomeMessageMetadata:
         $ref: '#/definitions/waE2E.RequestWelcomeMessageMetadata'
-      sharedDeviceContactHashKeyRequest:
-        $ref: '#/definitions/waE2E.SharedDeviceContactHashKeyRequest'
-      sharedDeviceContactHashKeyShare:
-        $ref: '#/definitions/waE2E.SharedDeviceContactHashKeyShare'
       timestampMS:
         type: integer
       type:
@@ -9349,12 +9312,7 @@ definitions:
     - 35
     - 36
     - 37
-    - 39
-    - 40
-    - 41
-    - 42
-    - 43
-    - 44
+    format: int32
     type: integer
     x-enum-varnames:
     - ProtocolMessage_REVOKE
@@ -9389,12 +9347,6 @@ definitions:
     - ProtocolMessage_AI_METADATA_OPERATION
     - ProtocolMessage_MARK_AS_VERIFIED_ACTION
     - ProtocolMessage_COEX_STATE_SYNC
-    - ProtocolMessage_ACP2_SETTING
-    - ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_SHARE
-    - ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST
-    - ProtocolMessage_GROUP_ROOT_KEY_REQUEST
-    - ProtocolMessage_MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION
-    - ProtocolMessage_GROUP_ROOT_KEY_SHARE
   waE2E.QuestionResponseMessage:
     properties:
       key:
@@ -9413,28 +9365,6 @@ definitions:
       text:
         type: string
     type: object
-  waE2E.RequestLocationMessage:
-    properties:
-      contextInfo:
-        $ref: '#/definitions/waE2E.ContextInfo'
-    type: object
-  waE2E.RequestLocationUpdateMessage:
-    properties:
-      key:
-        $ref: '#/definitions/waCommon.MessageKey'
-      senderTimestampMS:
-        type: integer
-      updateType:
-        $ref: '#/definitions/waE2E.RequestLocationUpdateMessage_UpdateType'
-    type: object
-  waE2E.RequestLocationUpdateMessage_UpdateType:
-    enum:
-    - 0
-    - 1
-    type: integer
-    x-enum-varnames:
-    - RequestLocationUpdateMessage_UNKNOWN
-    - RequestLocationUpdateMessage_CANCEL
   waE2E.RequestPaymentMessage:
     properties:
       amount:
@@ -9470,6 +9400,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - RequestWelcomeMessageMetadata_EMPTY
@@ -9478,6 +9409,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - RequestWelcomeMessageMetadata_CHAT_OPEN
@@ -9501,6 +9433,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ScheduledCallCreationMessage_UNKNOWN
@@ -9517,6 +9450,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - ScheduledCallEditMessage_UNKNOWN
@@ -9546,6 +9480,7 @@ definitions:
     - 3
     - 4
     - 5
+    format: int32
     type: integer
     x-enum-varnames:
     - SecretEncryptedMessage_UNKNOWN
@@ -9573,39 +9508,6 @@ definitions:
         type: array
       groupID:
         type: string
-    type: object
-  waE2E.SharedDeviceContactHashKey:
-    properties:
-      epoch:
-        type: integer
-      keyData:
-        items:
-          type: integer
-        type: array
-      kind:
-        $ref: '#/definitions/waE2E.SharedDeviceContactHashKey_Kind'
-    type: object
-  waE2E.SharedDeviceContactHashKey_Kind:
-    enum:
-    - 0
-    - 1
-    - 2
-    type: integer
-    x-enum-varnames:
-    - SharedDeviceContactHashKey_UNKNOWN
-    - SharedDeviceContactHashKey_LID
-    - SharedDeviceContactHashKey_PHONE_NUMBER
-  waE2E.SharedDeviceContactHashKeyRequest:
-    properties:
-      knownEpoch:
-        type: integer
-    type: object
-  waE2E.SharedDeviceContactHashKeyShare:
-    properties:
-      keys:
-        items:
-          $ref: '#/definitions/waE2E.SharedDeviceContactHashKey'
-        type: array
     type: object
   waE2E.SplitPaymentMessage:
     properties:
@@ -9639,6 +9541,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - SplitPaymentParticipant_PENDING
@@ -9661,6 +9564,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - StatusLinkPreviewMetadata_AUTO
@@ -9683,6 +9587,7 @@ definitions:
     - 2
     - 3
     - 4
+    format: int32
     type: integer
     x-enum-varnames:
     - StatusNotificationMessage_UNKNOWN
@@ -9713,6 +9618,7 @@ definitions:
   waE2E.StatusQuotedMessage_StatusQuotedMessageType:
     enum:
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - StatusQuotedMessage_QUESTION_ANSWER
@@ -9729,6 +9635,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - StatusStickerInteractionMessage_UNKNOWN
@@ -9739,8 +9646,6 @@ definitions:
         type: string
       accessibilityLabel:
         type: string
-      audio:
-        description: "Types that are valid to be assigned to Audio:\n\n\t*StickerMessage_AudioMessage"
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
       directPath:
@@ -9875,6 +9780,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - StickerPackMessage_FIRST_PARTY
@@ -9944,6 +9850,7 @@ definitions:
     - 0
     - 1
     - 2
+    format: int32
     type: integer
     x-enum-varnames:
     - ThreadID_UNKNOWN
@@ -10001,8 +9908,6 @@ definitions:
         type: string
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
-      dashManifestURL:
-        type: string
       directPath:
         type: string
       externalShareFullVideoDurationInSeconds:
@@ -10045,8 +9950,6 @@ definitions:
         type: array
       seconds:
         type: integer
-      smartThumbnailTS:
-        type: integer
       staticURL:
         type: string
       streamingSidecar:
@@ -10076,6 +9979,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - VideoMessage_NONE
@@ -10086,39 +9990,16 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - VideoMessage_USER_VIDEO
     - VideoMessage_AI_GENERATED
-  waE2E.VpcRequestMessage:
-    properties:
-      payloadSchemaVersion:
-        type: integer
-      requestID:
-        type: string
-      scopeHint:
-        $ref: '#/definitions/waE2E.VpcRequestMessage_ScopeHint'
-    type: object
-  waE2E.VpcRequestMessage_ScopeHint:
-    enum:
-    - 0
-    - 1
-    - 2
-    - 3
-    - 4
-    - 5
-    type: integer
-    x-enum-varnames:
-    - VpcRequestMessage_UNKNOWN
-    - VpcRequestMessage_WA_ONLY
-    - VpcRequestMessage_WAFFLE
-    - VpcRequestMessage_WA_META_AI
-    - VpcRequestMessage_META_AI_ONLY
-    - VpcRequestMessage_FOA_ONLY
   waE2E.WebLinkRenderConfig:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - WebLinkRenderConfig_WEBVIEW
@@ -10129,6 +10010,7 @@ definitions:
     - 1
     - 2
     - 3
+    format: int32
     type: integer
     x-enum-varnames:
     - MediaRetryNotification_GENERAL_ERROR
@@ -10173,6 +10055,7 @@ definitions:
     enum:
     - 0
     - 1
+    format: int32
     type: integer
     x-enum-varnames:
     - SyncdMutation_SET
@@ -10206,6 +10089,7 @@ definitions:
     - 8
     - 9
     - 10
+    format: int32
     type: integer
     x-enum-varnames:
     - StatusAttribution_UNKNOWN
@@ -10290,6 +10174,92 @@ paths:
       summary: Service info
       tags:
       - Server
+  /call/accept:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo'
+              type: object
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Accept a ringing call
+      tags:
+      - Call
+  /call/active:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            items:
+              $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo'
+            type: array
+      summary: List active calls
+      tags:
+      - Call
+  /call/end:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallIDStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: End an active call
+      tags:
+      - Call
+  /call/media/{callId}:
+    get:
+      description: 'Binary frames: first byte 0x01 = audio (s16le mono 16kHz PCM),
+        0x02 = video (Annex-B H.264 access unit). Auth: apikey header, or ?ticket=
+        instance ticket from POST /ws/ticket.'
+      parameters:
+      - description: Call ID
+        in: path
+        name: callId
+        required: true
+        type: string
+      responses:
+        "101":
+          description: Switching Protocols
+      summary: Call media bridge (WebSocket)
+      tags:
+      - Call
   /call/reject:
     post:
       consumes:
@@ -10318,6 +10288,42 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Reject call
+      tags:
+      - Call
+  /call/start:
+    post:
+      consumes:
+      - application/json
+      description: Place an outbound 1:1 WhatsApp voice (or video) call. Attach the
+        media bridge (WS /call/media/{callId}) to speak.
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.StartCallStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_call_service.CallInfo'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Start a call
       tags:
       - Call
   /chat/archive:
@@ -10434,7 +10440,11 @@ paths:
     get:
       description: Returns stored messages for one conversation, newest first. `chat`
         accepts a phone number or a full JID. Page backwards with `before` (the timestamp
-        of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES.
+        of the oldest message already seen). Requires DATABASE_SAVE_MESSAGES. Persistence
+        is asynchronous (outbound messages are written after the WhatsApp send returns,
+        inbound via the event pipeline), so a just-sent or just-received message can
+        take a moment to appear — poll briefly instead of treating a first empty read
+        as final.
       parameters:
       - description: Phone number or JID of the conversation
         in: query
@@ -10677,6 +10687,11 @@ paths:
         name: messageId
         required: true
         type: string
+      - description: Serve the audio clip embedded in a sticker-with-sound instead
+          of the sticker image
+        in: query
+        name: audio
+        type: boolean
       produces:
       - application/octet-stream
       responses:
@@ -10973,6 +10988,175 @@ paths:
       summary: Unpin a chat
       tags:
       - Chat
+  /chatwoot:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get the instance's Chatwoot configuration
+      tags:
+      - Chatwoot
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Chatwoot configuration
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Create a Chatwoot configuration for the instance
+      tags:
+      - Chatwoot
+  /chatwoot/{id}:
+    delete:
+      parameters:
+      - description: Config ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Deleted
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Delete the instance's Chatwoot configuration
+      tags:
+      - Chatwoot
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Config ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Chatwoot configuration
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ConfigResponse'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Update the instance's Chatwoot configuration
+      tags:
+      - Chatwoot
+  /chatwoot/sessions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_chatwoot_model.ChatwootSession'
+            type: array
+      summary: List Chatwoot conversation mappings for the instance
+      tags:
+      - Chatwoot
+  /chatwoot/sessions/{id}:
+    delete:
+      parameters:
+      - description: Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Deleted
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Delete a Chatwoot conversation mapping
+      tags:
+      - Chatwoot
+  /chatwoot/webhook/{instanceId}:
+    post:
+      consumes:
+      - application/json
+      description: Verified by the config's webhook secret (X-Chatwoot-Signature).
+        No instance apikey.
+      parameters:
+      - description: Instance ID
+        in: path
+        name: instanceId
+        required: true
+        type: string
+      - description: X-Chatwoot-Signature
+        in: header
+        name: signature
+        type: string
+      - description: X-Chatwoot-Timestamp
+        in: header
+        name: timestamp
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "401":
+          description: Bad signature
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Not configured
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Chatwoot webhook receiver (agent replies → WhatsApp)
+      tags:
+      - Chatwoot
   /cloud/account-events:
     get:
       description: Account, template, quality and coexistence webhooks as received.
@@ -14910,6 +15094,10 @@ paths:
           description: Error on validation
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Instance not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
         "500":
           description: Internal server error
           schema:
@@ -15808,7 +15996,8 @@ paths:
       consumes:
       - application/json
       description: React to a message with support for fromMe field and participant
-        field for group messages
+        field for group messages. An empty reaction (or "remove") removes the existing
+        reaction.
       parameters:
       - description: React to a message with fromMe and participant fields
         in: body
@@ -15958,6 +16147,36 @@ paths:
       summary: Create newsletter
       tags:
       - Newsletter
+  /newsletter/follow:
+    post:
+      consumes:
+      - application/json
+      description: Follow (subscribe to) a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Follow newsletter
+      tags:
+      - Newsletter
   /newsletter/info:
     post:
       consumes:
@@ -15991,6 +16210,36 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Get newsletter
+      tags:
+      - Newsletter
+  /newsletter/leave:
+    post:
+      consumes:
+      - application/json
+      description: Leave (unfollow) a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Leave newsletter
       tags:
       - Newsletter
   /newsletter/link:
@@ -16091,6 +16340,36 @@ paths:
       summary: Get newsletter messages
       tags:
       - Newsletter
+  /newsletter/mute:
+    post:
+      consumes:
+      - application/json
+      description: Mute notifications for a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Mute newsletter
+      tags:
+      - Newsletter
   /newsletter/subscribe:
     post:
       consumes:
@@ -16119,6 +16398,36 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Subscribe newsletter
+      tags:
+      - Newsletter
+  /newsletter/unmute:
+    post:
+      consumes:
+      - application/json
+      description: Unmute notifications for a newsletter channel
+      parameters:
+      - description: Newsletter data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_newsletter_service.GetNewsletterStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Unmute newsletter
       tags:
       - Newsletter
   /passkey-ceremony/{token}:
@@ -16340,6 +16649,107 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Send an album
+      tags:
+      - Send Message
+  /send/async/{jobId}:
+    get:
+      description: Returns the job status (queued, sending, sent or failed) and, once
+        sent, the WhatsApp message id.
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob'
+              type: object
+        "404":
+          description: Job not found
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get an async send job
+      tags:
+      - Send Message
+  /send/async/media:
+    post:
+      consumes:
+      - application/json
+      description: 'Persists the send as an outbox job (202). JSON form only: media
+        by URL, same fields as POST /send/media.'
+      parameters:
+      - description: Message data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.MediaStruct'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: queued
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Queue an async media message
+      tags:
+      - Send Message
+  /send/async/text:
+    post:
+      consumes:
+      - application/json
+      description: Persists the send as an outbox job (202) instead of sending synchronously.
+        Poll GET /send/async/{jobId} for the result.
+      parameters:
+      - description: Message data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TextStruct'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: queued
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.AsyncJob'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Queue an async text message
       tags:
       - Send Message
   /send/button:
@@ -17191,6 +17601,47 @@ paths:
           schema:
             $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
       summary: Send a text message
+      tags:
+      - Send Message
+  /send/transcribe:
+    post:
+      consumes:
+      - application/json
+      description: Sends audio (by URL or base64) to the configured transcription
+        API (OPENAI_BASE_URL, default api.openai.com) and returns the plain text.
+        Requires OPENAI_API_KEY; not tied to a WhatsApp channel.
+      parameters:
+      - description: Message data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_sendMessage_service.TranscribeStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.Transcription'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "502":
+          description: Upstream transcription failed
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Transcription not configured
+          schema:
+            $ref: '#/definitions/github_com_felipeestevanatto_wamux_pkg_docmodels.ErrorResponse'
+      summary: Transcribe audio to text
       tags:
       - Send Message
   /server/audit:

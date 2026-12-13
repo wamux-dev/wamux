@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 // MarketingMessagesStatus reports whether the WABA can use the Marketing

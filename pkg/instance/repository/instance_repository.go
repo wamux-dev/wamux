@@ -3,21 +3,20 @@ package instance_repository
 import (
 	"fmt"
 
-	applog "github.com/felipeestevanatto/wamux/pkg/applog"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	"github.com/felipeestevanatto/wamux/pkg/tokencrypt"
 	"github.com/google/uuid"
+	applog "github.com/wamux-dev/wamux/pkg/applog"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/tokencrypt"
 	"gorm.io/gorm"
 
-	label_model "github.com/felipeestevanatto/wamux/pkg/label/model"
+	label_model "github.com/wamux-dev/wamux/pkg/label/model"
 
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 type InstanceRepository interface {
 	Create(instance instance_model.Instance) (*instance_model.Instance, error)
 	GetInstanceByID(instanceId string) (*instance_model.Instance, error)
-	GetConnectedInstanceByID(instanceId string) (*instance_model.Instance, error)
 	GetInstanceByToken(token string) (*instance_model.Instance, error)
 	// GetInstanceByTokenHash looks an instance up by the deterministic HMAC of
 	// its token, so the plaintext credential need not be stored or compared.
@@ -34,8 +33,6 @@ type InstanceRepository interface {
 	UpdateS3Config(instanceId string, updates map[string]interface{}) error
 	UpdateName(instanceId string, name string) error
 	UpdateConnectSettings(instanceId string, updates map[string]interface{}) error
-	GetAllConnectedInstances() ([]*instance_model.Instance, error)
-	GetAllConnectedInstancesByClientName(clientName string) ([]*instance_model.Instance, error)
 	GetAllPairedInstances() ([]*instance_model.Instance, error)
 	GetAllPairedInstancesByClientName(clientName string) ([]*instance_model.Instance, error)
 	GetAll(clientName string) ([]*instance_model.Instance, error)
@@ -138,17 +135,6 @@ func (i *instanceRepository) GetInstanceByID(instanceId string) (*instance_model
 	return &instance, nil
 }
 
-func (i *instanceRepository) GetConnectedInstanceByID(instanceId string) (*instance_model.Instance, error) {
-	var instance instance_model.Instance
-	err := i.db.Where("id = ? AND connected = ?", instanceId, true).First(&instance).Error
-	if err != nil {
-		return nil, err
-	}
-
-	i.hydrate(&instance)
-	return &instance, nil
-}
-
 func (i *instanceRepository) Update(instance *instance_model.Instance) error {
 	// Token on this struct is the decrypted credential after hydrate. Saving it
 	// would put the plaintext back in the legacy column. Token changes go
@@ -213,36 +199,6 @@ func (i *instanceRepository) UpdateS3Config(instanceId string, updates map[strin
 	return err
 }
 
-func (i *instanceRepository) GetAllConnectedInstances() ([]*instance_model.Instance, error) {
-	var instances []*instance_model.Instance
-	err := i.db.Where("connected = ?", true).Find(&instances).Error
-	if err != nil {
-		return nil, err
-	}
-
-	i.hydrateAll(instances)
-	return instances, nil
-}
-
-func (i *instanceRepository) GetAllConnectedInstancesByClientName(clientName string) ([]*instance_model.Instance, error) {
-	var instances []*instance_model.Instance
-	err := i.db.Where("connected = ? AND client_name = ?", true, clientName).Find(&instances).Error
-	if err != nil {
-		return nil, err
-	}
-
-	i.hydrateAll(instances)
-	return instances, nil
-}
-
-// GetAllPairedInstances returns instances that have already completed pairing
-// (they have a JID) that are still supposed to run. The Connected column is
-// intentionally not used: it reflects the live socket, which is always false
-// right after a restart, so relying on it would leave every paired session
-// offline until a manual reconnect. auto_reconnect records operator intent and
-// stays false when the instance was explicitly disconnected through the API.
-// StartClient safely skips instances whose session is no longer in the
-// whatsmeow auth store, so a stale JID cannot start a QR loop here.
 func (i *instanceRepository) GetAllPairedInstances() ([]*instance_model.Instance, error) {
 	var instances []*instance_model.Instance
 	err := i.db.Where("jid IS NOT NULL AND jid <> '' AND auto_reconnect = ?", true).Find(&instances).Error
@@ -280,18 +236,18 @@ func (i *instanceRepository) Delete(instanceId string) error {
 	return i.db.Transaction(func(tx *gorm.DB) error {
 		// Deleta todas as labels associadas à instância
 		if err := tx.Where("instance_id = ?", instanceId).Delete(&label_model.Label{}).Error; err != nil {
-			return fmt.Errorf("erro ao deletar labels: %v", err)
+			return fmt.Errorf("failed to delete labels: %v", err)
 		}
 
 		// Deleta todas as mensagens associadas à instância. (This used to filter
 		// on source, which holds the contact number, so it never matched.)
 		if err := tx.Where("instance_id = ?", instanceId).Delete(&message_model.Message{}).Error; err != nil {
-			return fmt.Errorf("erro ao deletar mensagens: %v", err)
+			return fmt.Errorf("failed to delete messages: %v", err)
 		}
 
 		// Deleta a instância
 		if err := tx.Where("id = ?", instanceId).Delete(&instance_model.Instance{}).Error; err != nil {
-			return fmt.Errorf("erro ao deletar instância: %v", err)
+			return fmt.Errorf("failed to delete instance: %v", err)
 		}
 
 		return nil

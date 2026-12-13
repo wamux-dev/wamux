@@ -8,8 +8,9 @@
 # and kept in the wamux_data volume. To choose your own, set GLOBAL_API_KEY.
 #
 # Every setting is optional and goes in a .env file next to this one; see
-# .env.example. Common ones: CLIENT_NAME, WAMUX_PORT, WAMUX_VERSION (`latest`, `1.0.0`
-# or `dev`) and POSTGRES_PASSWORD, which must be set before the first boot.
+# .env.example. Common ones: CLIENT_NAME, WAMUX_PORT, WAMUX_VERSION (defaults to
+# the pinned release version; override with a version, `latest` or `dev`) and
+# POSTGRES_PASSWORD, which must be set before the first boot.
 #
 # Behind a reverse proxy on this host, this network or your LAN, client IPs already
 # work. For a proxy on a public address, set TRUSTED_PROXIES.
@@ -19,9 +20,13 @@
 
 services:
   wamux:
-    image: ghcr.io/felipeestevanatto/wamux:${WAMUX_VERSION:-latest}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.3.0}
     restart: unless-stopped
     init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     env_file:
       - path: .env
         required: false

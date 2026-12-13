@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
-	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -262,6 +262,12 @@ func fetchAlbumMedia(rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	resp, err := largeMediaHTTPClient.Do(req)
 	if err != nil {
 		return nil, err

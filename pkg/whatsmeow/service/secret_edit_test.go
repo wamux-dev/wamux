@@ -3,9 +3,9 @@ package whatsmeow_service
 import (
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/wamux-dev/wamux/pkg/utils"
 )
 
 func secretEditEnvelope(encType waE2E.SecretEncryptedMessage_SecretEncType) *waE2E.Message {

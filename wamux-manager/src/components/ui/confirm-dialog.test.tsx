@@ -1,24 +1,22 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from './confirm-dialog';
 
 // React 19 requires this flag for act() outside the test runner's own setup.
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const button = (name: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement;
 
 describe('ConfirmDialog', () => {
-  let root: Root;
+  let ui: MountedUI;
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
 
   const render = (open: boolean) =>
     act(() => {
-      root.render(
+      ui.render(
         <ConfirmDialog
           open={open}
           title="Delete"
@@ -35,13 +33,11 @@ describe('ConfirmDialog', () => {
   beforeEach(() => {
     onConfirm.mockClear();
     onCancel.mockClear();
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
+    ui.unmount();
     document.body.innerHTML = '';
   });
 

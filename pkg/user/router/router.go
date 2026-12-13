@@ -7,12 +7,12 @@ import (
 	"context"
 	"net/http"
 
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	user_service "github.com/felipeestevanatto/wamux/pkg/user/service"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	user_service "github.com/wamux-dev/wamux/pkg/user/service"
 )
 
 // cloudAccount is the part of the Cloud service the router uses.
@@ -63,10 +63,10 @@ func jidOf(u cloud_service.BlockedUser) types.JID {
 }
 
 // blocklist puts Cloud users in whatsmeow's shape, phone number (or BSUID) in PN.
-func blocklist(users []cloud_service.BlockedUser) *types.Blocklist {
-	out := &types.Blocklist{Items: make([]types.BlocklistItem, 0, len(users))}
+func blocklist(users []cloud_service.BlockedUser) *user_service.BlocklistResponse {
+	out := &user_service.BlocklistResponse{Items: make([]user_service.BlocklistItem, 0, len(users))}
 	for _, u := range users {
-		out.Items = append(out.Items, types.BlocklistItem{PN: jidOf(u), Active: true})
+		out.Items = append(out.Items, user_service.BlocklistItem{PN: jidOf(u), Active: true})
 	}
 	return out
 }
@@ -77,7 +77,7 @@ var errNotApplied = &cloud_service.APIError{
 	Message: "Meta did not apply the change to this user; only users who messaged the business in the last 24 hours can be blocked",
 }
 
-func (r *Router) BlockContact(data *user_service.BlockStruct, inst *instance_model.Instance) (*types.Blocklist, error) {
+func (r *Router) BlockContact(data *user_service.BlockStruct, inst *instance_model.Instance) (*user_service.BlocklistResponse, error) {
 	if !isCloud(inst) {
 		return r.UserService.BlockContact(data, inst)
 	}
@@ -94,7 +94,7 @@ func (r *Router) BlockContact(data *user_service.BlockStruct, inst *instance_mod
 	return blocklist(res.Done), nil
 }
 
-func (r *Router) UnlockContact(data *user_service.BlockStruct, inst *instance_model.Instance) (*types.Blocklist, error) {
+func (r *Router) UnlockContact(data *user_service.BlockStruct, inst *instance_model.Instance) (*user_service.BlocklistResponse, error) {
 	if !isCloud(inst) {
 		return r.UserService.UnlockContact(data, inst)
 	}
@@ -111,7 +111,7 @@ func (r *Router) UnlockContact(data *user_service.BlockStruct, inst *instance_mo
 	return blocklist(res.Done), nil
 }
 
-func (r *Router) GetBlockList(inst *instance_model.Instance) (*types.Blocklist, error) {
+func (r *Router) GetBlockList(inst *instance_model.Instance) (*user_service.BlocklistResponse, error) {
 	if !isCloud(inst) {
 		return r.UserService.GetBlockList(inst)
 	}

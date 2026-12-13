@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { mountUI, type MountedUI } from '@/test/render';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,8 +7,6 @@ import { I18nProvider } from '@/i18n/I18nContext';
 import type { Instance, InstanceOverview } from '@/types/instance';
 import InstanceCard from './InstanceCard';
 
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
 
 const instance: Instance = {
   id: 'desk 1',
@@ -26,27 +24,24 @@ const overview: InstanceOverview = {
 };
 
 describe('InstanceCard', () => {
-  let root: Root;
-  let host: HTMLDivElement;
+  let ui: MountedUI;
   const onOpen = vi.fn();
 
   beforeEach(() => {
     onOpen.mockClear();
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ui = mountUI();
   });
 
   afterEach(() => {
-    act(() => root.unmount());
-    host.remove();
+    ui.unmount();
+    ui.host.remove();
     localStorage.clear();
   });
 
   const render = async (lang: 'pt' | 'en') => {
     localStorage.setItem('wamux-lang', lang);
     await act(async () => {
-      root.render(
+      ui.render(
         <I18nProvider>
           <MemoryRouter>
             <InstanceCard
@@ -90,8 +85,8 @@ describe('InstanceCard', () => {
     await render('en');
     expect(document.body.textContent).toContain('1,000');
 
-    act(() => root.unmount());
-    root = createRoot(host);
+    ui.unmount();
+    ui = mountUI();
     await render('pt');
     expect(document.body.textContent).toContain('1.000');
   });

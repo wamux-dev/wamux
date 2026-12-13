@@ -1,24 +1,25 @@
 package routes
 
 import (
-	call_handler "github.com/felipeestevanatto/wamux/pkg/call/handler"
-	chat_handler "github.com/felipeestevanatto/wamux/pkg/chat/handler"
-	cloud_handler "github.com/felipeestevanatto/wamux/pkg/cloud/handler"
-	community_handler "github.com/felipeestevanatto/wamux/pkg/community/handler"
-	config "github.com/felipeestevanatto/wamux/pkg/config"
-	group_handler "github.com/felipeestevanatto/wamux/pkg/group/handler"
-	"github.com/felipeestevanatto/wamux/pkg/httpguard"
-	instance_handler "github.com/felipeestevanatto/wamux/pkg/instance/handler"
-	label_handler "github.com/felipeestevanatto/wamux/pkg/label/handler"
-	message_handler "github.com/felipeestevanatto/wamux/pkg/message/handler"
-	auth_middleware "github.com/felipeestevanatto/wamux/pkg/middleware"
-	newsletter_handler "github.com/felipeestevanatto/wamux/pkg/newsletter/handler"
-	poll_handler "github.com/felipeestevanatto/wamux/pkg/poll/handler"
-	send_handler "github.com/felipeestevanatto/wamux/pkg/sendMessage/handler"
-	server_handler "github.com/felipeestevanatto/wamux/pkg/server/handler"
-	typebot_handler "github.com/felipeestevanatto/wamux/pkg/typebot/handler"
-	user_handler "github.com/felipeestevanatto/wamux/pkg/user/handler"
 	"github.com/gin-gonic/gin"
+	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
+	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
+	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
+	cloud_handler "github.com/wamux-dev/wamux/pkg/cloud/handler"
+	community_handler "github.com/wamux-dev/wamux/pkg/community/handler"
+	config "github.com/wamux-dev/wamux/pkg/config"
+	group_handler "github.com/wamux-dev/wamux/pkg/group/handler"
+	"github.com/wamux-dev/wamux/pkg/httpguard"
+	instance_handler "github.com/wamux-dev/wamux/pkg/instance/handler"
+	label_handler "github.com/wamux-dev/wamux/pkg/label/handler"
+	message_handler "github.com/wamux-dev/wamux/pkg/message/handler"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
+	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
+	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
+	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
+	user_handler "github.com/wamux-dev/wamux/pkg/user/handler"
 )
 
 // The no-op handlers below satisfy their interfaces by embedding the interface
@@ -45,8 +46,11 @@ type (
 	noopNewsletterHandler struct {
 		newsletter_handler.NewsletterHandler
 	}
-	noopServerHandler  struct{ server_handler.ServerHandler }
-	noopTypebotHandler struct{ typebot_handler.TypebotHandler }
+	noopServerHandler   struct{ server_handler.ServerHandler }
+	noopTypebotHandler  struct{ typebot_handler.TypebotHandler }
+	noopChatwootHandler struct {
+		chatwoot_handler.ChatwootHandler
+	}
 )
 
 // NewTestRouter builds a Gin engine with the complete production route table
@@ -80,11 +84,12 @@ func NewTestRouter(cfg *config.Config, authMiddleware auth_middleware.Middleware
 		newsletterHandler:       noopNewsletterHandler{},
 		// PollHandler is a concrete struct, not an interface, so it cannot be
 		// embedded; the zero value is enough to bind its method value.
-		pollHandler:    &poll_handler.PollHandler{},
-		serverHandler:  noopServerHandler{},
-		typebotHandler: noopTypebotHandler{},
-		cloudHandler:   cloud_handler.New(nil, cfg),
-		sendGuard:      httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
+		pollHandler:     &poll_handler.PollHandler{},
+		serverHandler:   noopServerHandler{},
+		typebotHandler:  noopTypebotHandler{},
+		cloudHandler:    cloud_handler.New(nil, cfg),
+		chatwootHandler: noopChatwootHandler{},
+		sendGuard:       httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
 	}
 
 	r.AssignRoutes(eng)

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
 )
 
 // The package's outbound fetches must use the SSRF-guarded client in

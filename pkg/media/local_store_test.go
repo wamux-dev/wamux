@@ -48,6 +48,54 @@ func TestLocalStoreSaveOpenRemove(t *testing.T) {
 	}
 }
 
+func TestLocalStoreAudioSidecar(t *testing.T) {
+	root := t.TempDir()
+	if err := Configure(filepath.Join(root, "media")); err != nil {
+		t.Fatalf("Configure: %v", err)
+	}
+
+	if err := Save("instance-1", "msg-1", []byte("webp-bytes")); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if err := SaveAudio("instance-1", "msg-1", []byte("ogg-bytes")); err != nil {
+		t.Fatalf("SaveAudio: %v", err)
+	}
+	if AudioURLPath("msg-1") != "/chat/media/msg-1?audio=1" {
+		t.Fatalf("AudioURLPath = %q", AudioURLPath("msg-1"))
+	}
+
+	f, info, err := OpenAudio("instance-1", "msg-1")
+	if err != nil {
+		t.Fatalf("OpenAudio: %v", err)
+	}
+	defer f.Close()
+	if info.Size() != int64(len("ogg-bytes")) {
+		t.Fatalf("audio size = %d", info.Size())
+	}
+	got, _ := io.ReadAll(f)
+	if string(got) != "ogg-bytes" {
+		t.Fatalf("audio content = %q", got)
+	}
+
+	// The image side is untouched by the audio save.
+	img, _, err := Open("instance-1", "msg-1")
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer img.Close()
+	imgBytes, _ := io.ReadAll(img)
+	if string(imgBytes) != "webp-bytes" {
+		t.Fatalf("image content = %q, want webp-bytes", imgBytes)
+	}
+
+	if err := Remove("instance-1", "msg-1"); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if _, _, err := OpenAudio("instance-1", "msg-1"); err == nil {
+		t.Fatal("audio sidecar survived Remove")
+	}
+}
+
 func TestLocalStoreRejectsTraversal(t *testing.T) {
 	root := t.TempDir()
 	if err := Configure(filepath.Join(root, "media")); err != nil {

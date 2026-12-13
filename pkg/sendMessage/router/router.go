@@ -11,11 +11,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	cloud_service "github.com/felipeestevanatto/wamux/pkg/cloud"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	send_service "github.com/felipeestevanatto/wamux/pkg/sendMessage/service"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
 // Router implements send_service.SendService.
@@ -36,6 +36,12 @@ func isCloud(inst *instance_model.Instance) bool {
 
 func unsupported(op string) error {
 	return &channel.UnsupportedError{Channel: channel.KindCloud, Op: op}
+}
+
+// TranscribeAudio is channel-agnostic (it transcribes supplied audio, it
+// does not send), so both channels delegate to the baileys implementation.
+func (r *Router) TranscribeAudio(data *send_service.TranscribeStruct) (string, error) {
+	return r.baileys.TranscribeAudio(data)
 }
 
 func (r *Router) SendText(data *send_service.TextStruct, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
@@ -122,6 +128,11 @@ func (r *Router) SendPoll(data *send_service.PollStruct, inst *instance_model.In
 func (r *Router) SendSticker(data *send_service.StickerStruct, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
 	if !isCloud(inst) {
 		return r.baileys.SendSticker(data, inst)
+	}
+	// Meta stickers are a bare WebP media id/link; there is no audio clip
+	// to embed, so a sound sticker is WhatsApp Web only.
+	if data.Audio != "" {
+		return nil, unsupported("send/sticker with audio")
 	}
 	res, err := r.cloud.SendMedia(context.Background(), inst, channel.MediaMessage{
 		To: data.Number, Kind: "sticker", URL: data.Sticker, ReplyTo: data.Quoted.MessageID,

@@ -24,7 +24,7 @@ function ConnectionChart({ connected, total }: { connected: number; total: numbe
           r={RADIUS}
           fill="none"
           strokeWidth="4"
-          className={total > 0 ? 'stroke-red-500' : 'stroke-muted'}
+          className={total > 0 ? 'stroke-destructive' : 'stroke-muted'}
         />
         {connected > 0 && (
           <circle
@@ -35,7 +35,7 @@ function ConnectionChart({ connected, total }: { connected: number; total: numbe
             strokeWidth="4"
             pathLength={100}
             strokeDasharray={`${share} ${100 - share}`}
-            className="stroke-green-500"
+            className="stroke-primary"
           />
         )}
         <text
@@ -51,12 +51,12 @@ function ConnectionChart({ connected, total }: { connected: number; total: numbe
       </svg>
       <dl className="space-y-2 text-sm">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-green-500" />
+          <span className="h-2.5 w-2.5 rounded-full bg-primary" />
           <dt className="text-muted-foreground">{t('dashboard.kpiConnected')}</dt>
           <dd className="font-mono text-foreground">{connected}</dd>
         </div>
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+          <span className="h-2.5 w-2.5 rounded-full bg-destructive" />
           <dt className="text-muted-foreground">{t('dashboard.kpiDisconnected')}</dt>
           <dd className="font-mono text-foreground">{disconnected}</dd>
         </div>

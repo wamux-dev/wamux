@@ -26,7 +26,7 @@ Métodos de instalação do WaMux para diferentes ambientes.
 
 ### Instalação Local
 
-- Go 1.24+
+- Go 1.27+
 - PostgreSQL 12+
 - Git
 - Mínimo 1GB RAM
@@ -130,7 +130,7 @@ go version
 ### 4. Clonar Repositório
 
 ```bash
-git clone https://github.com/FelipeEstevanatto/wamux.git
+git clone https://github.com/wamux-dev/wamux.git
 cd wamux
 ```
 
@@ -322,14 +322,14 @@ tail -f logs/wamux.log
 
 **Diagnóstico:**
 ```bash
-docker-compose ps postgres
+docker compose ps postgres
 # Ou local:
 sudo systemctl status postgresql
 ```
 
 **Verificar databases:**
 ```bash
-docker-compose exec postgres psql -U postgres -c "\l"
+docker compose exec postgres psql -U postgres -c "\l"
 ```
 
 ### Porta em Uso
@@ -346,7 +346,7 @@ Acesso via: http://localhost:4001
 
 **Ver logs:**
 ```bash
-docker-compose logs wamux
+docker compose logs wamux
 ```
 
 **Causas comuns:**
@@ -376,7 +376,7 @@ volumes:
 
 Ou via CLI:
 ```bash
-docker-compose exec minio mc mb /data/wamux-media
+docker compose exec minio mc mb /data/wamux-media
 ```
 
 ---
@@ -387,7 +387,7 @@ docker-compose exec minio mc mb /data/wamux-media
 
 ```bash
 # Iniciar
-docker-compose up -d
+docker compose up -d
 
 # Parar
 docker-compose stop
@@ -396,17 +396,17 @@ docker-compose stop
 docker-compose restart
 
 # Status
-docker-compose ps
+docker compose ps
 
 # Logs
-docker-compose logs -f
+docker compose logs -f
 
 # Remover
-docker-compose down
+docker compose down
 
 # Atualizar
 docker-compose pull
-docker-compose up -d
+docker compose up -d
 ```
 
 ### Docker Swarm
@@ -422,7 +422,7 @@ docker service logs wamux_wamux -f
 docker service scale wamux_wamux=3
 
 # Atualizar
-docker service update --image ghcr.io/felipeestevanatto/wamux:latest wamux_wamux
+docker service update --image ghcr.io/wamux-dev/wamux:1.3.0 wamux_wamux
 
 # Remover
 docker stack rm wamux

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/felipeestevanatto/wamux/pkg/config"
+	"github.com/wamux-dev/wamux/pkg/config"
 )
 
 // Every API route must appear in docs/swagger.json. A route added without

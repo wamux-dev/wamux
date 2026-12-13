@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/felipeestevanatto/wamux/pkg/safemap"
+	"github.com/wamux-dev/wamux/pkg/safemap"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -20,27 +20,30 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+
+	"math/rand/v2"
 	"time"
 
 	"github.com/chai2010/webp"
-	"github.com/felipeestevanatto/wamux/pkg/channel"
-	config "github.com/felipeestevanatto/wamux/pkg/config"
-	instance_model "github.com/felipeestevanatto/wamux/pkg/instance/model"
-	logger_wrapper "github.com/felipeestevanatto/wamux/pkg/logger"
-	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
-	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
-	message_model "github.com/felipeestevanatto/wamux/pkg/message/model"
-	message_repository "github.com/felipeestevanatto/wamux/pkg/message/repository"
-	"github.com/felipeestevanatto/wamux/pkg/ssrf"
-	"github.com/felipeestevanatto/wamux/pkg/utils"
-	whatsmeow_service "github.com/felipeestevanatto/wamux/pkg/whatsmeow/service"
 	"github.com/gabriel-vasile/mimetype"
 	"github.com/patrickmn/go-cache"
-	"go.mau.fi/whatsmeow"
-	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/proto/waCommon"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"go.mau.fi/whatsmeow/types"
+	"github.com/polymorfa/hypermeow"
+	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/polymorfa/hypermeow/proto/waCommon"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"github.com/polymorfa/hypermeow/types"
+	"github.com/wamux-dev/wamux/pkg/channel"
+	config "github.com/wamux-dev/wamux/pkg/config"
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/ssrf"
+	"github.com/wamux-dev/wamux/pkg/utils"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"golang.org/x/image/draw"
 	"golang.org/x/net/html"
 	"google.golang.org/protobuf/proto"
@@ -48,6 +51,7 @@ import (
 
 type SendService interface {
 	SendText(data *TextStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
+	TranscribeAudio(data *TranscribeStruct) (string, error)
 	SendLink(data *LinkStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendMediaUrl(data *MediaStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendMediaStream(data *MediaStruct, file *os.File, instance *instance_model.Instance) (*MessageSendStruct, error)
@@ -106,6 +110,10 @@ type sendService struct {
 	isOnWhatsApp     func(context.Context, *whatsmeow.Client, []string) ([]types.IsOnWhatsAppResponse, error)
 	groupInfo        func(context.Context, *whatsmeow.Client, types.JID) (*types.GroupInfo, error)
 
+	// Per-instance send pacing reservations (see paceInstance).
+	paceMu     sync.Mutex
+	lastSendAt map[string]time.Time
+
 	// userExistsCache memoizes phone -> WhatsApp resolution (remoteJID / not on
 	// WhatsApp). Without it every send to a non-group recipient pays a usync
 	// round trip, which dominates the latency of a text send. Keyed by the raw
@@ -162,6 +170,10 @@ type SendDataStruct struct {
 	// payload does not have to download the media back from WhatsApp. Only set
 	// for plain media (not stickers, whose payload is re-encoded to PNG).
 	MediaData []byte
+	// AudioData/AudioMimetype carry a sticker-with-sound clip's bytes for
+	// the local history copy, beside the sticker image in MediaData.
+	AudioData     []byte
+	AudioMimetype string
 	// MediaFile is the path of a file sent from disk, in place of MediaData.
 	MediaFile string
 	// AlbumParentKey and AlbumIndex tie a media message to the album container
@@ -197,6 +209,11 @@ func quotedMessageContent(text string) *waE2E.Message {
 // link-local (cloud metadata) or multicast addresses. See pkg/ssrf.
 var mediaHTTPClient = ssrf.DefaultClient(60 * time.Second)
 
+// outboundUserAgent is sent on every caller-supplied URL fetch. Go's default
+// "Go-http-client/1.1" gets a 403 from some hosts (e.g. Wikimedia) that
+// require a descriptive agent, which silently broke media-by-URL sends.
+const outboundUserAgent = "WaMux/1.0"
+
 // largeMediaHTTPClient downloads media by URL, which can run far past the timeout
 // above. Each request carries its own deadline instead.
 var largeMediaHTTPClient = ssrf.DefaultClient(0)
@@ -226,6 +243,22 @@ var (
 	ffprobeBin  = lookPathOrEmpty("ffprobe")
 	pdftoppmBin = lookPathOrEmpty("pdftoppm")
 )
+
+// Media concurrency: bounds heavy downloads/uploads/conversions so a burst
+// of large attachments cannot crowd out everything else. Reconfigured from
+// WAMUX_MEDIA_CONCURRENCY at service construction.
+var (
+	mediaSem    = localmedia.NewSemaphore(4)
+	mediaTmpDir string
+)
+
+func acquireMedia(ctx context.Context) (func(), error) {
+	release, err := mediaSem.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("media busy: %w", err)
+	}
+	return release, nil
+}
 
 // Limits for the external media tools. A malformed file can leave ffmpeg or
 // pdftoppm running forever, which pins the send request and the process with it.
@@ -303,6 +336,10 @@ type MediaStruct struct {
 	// controls). Set it for GIFs. `type: "gif"` implies it. An animated GIF is
 	// transcoded to a silent MP4 first, since WhatsApp does not accept a raw GIF.
 	GifPlayback bool `json:"gifPlayback,omitempty" example:"false"`
+	// GifAttribution credits the GIF source as WhatsApp displays it
+	// (GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with
+	// gifPlayback/type "gif". Empty or NONE sends no attribution.
+	GifAttribution string `json:"gifAttribution,omitempty" example:"GIPHY"`
 
 	// AlbumParentKey/AlbumIndex are set by SendAlbum and are not part of the
 	// public wire format.
@@ -324,8 +361,12 @@ type PollStruct struct {
 }
 
 type StickerStruct struct {
-	Number       string       `json:"number" example:"5511999999999"`
-	Sticker      string       `json:"sticker" example:"https://example.com/figurinha.webp"`
+	Number  string `json:"number" example:"5511999999999"`
+	Sticker string `json:"sticker" example:"https://example.com/figurinha.webp"`
+	// Audio, when set, is a short clip (Ogg/Opus) played with the sticker:
+	// a sticker-with-sound. WhatsApp Web instances only; the Cloud API has
+	// no equivalent and rejects it.
+	Audio        string       `json:"audio,omitempty" example:"https://example.com/som.ogg"`
 	Id           string       `json:"id" example:"3EB0A1B2C3D4E5F6A7B8C9"`
 	Delay        int32        `json:"delay" example:"1200"`
 	MentionedJID []string     `json:"mentionedJid" example:"5511999999999@s.whatsapp.net"`
@@ -585,6 +626,10 @@ type MessageSendStruct struct {
 	// MediaData is the outbound attachment's bytes, used to keep a local copy
 	// for the manager's history preview. Never serialized in API responses.
 	MediaData []byte `json:"-"`
+	// AudioData/AudioMimetype are a sticker-with-sound clip's bytes, kept
+	// for the local history copy like MediaData.
+	AudioData     []byte `json:"-"`
+	AudioMimetype string `json:"-"`
 	// MediaFile is the same for a file sent from disk.
 	MediaFile string `json:"-"`
 	// MediaMimetype is the stored attachment's content type. Not serialized.
@@ -603,42 +648,7 @@ type CloudSendInfo struct {
 }
 
 func (s *sendService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	client := s.clientPointer.Get(instanceId)
-	s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
-
-	if client == nil {
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := s.whatsmeowService.StartInstance(instanceId)
-		if err != nil {
-			s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
-			return nil, errors.New("no active session found")
-		}
-
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting 2 seconds...", instanceId)
-		time.Sleep(2 * time.Second)
-
-		client = s.clientPointer.Get(instanceId)
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking new client - Exists: %v, Connected: %v",
-			instanceId,
-			client != nil,
-			client != nil && client.IsConnected())
-
-		if client == nil || !client.IsConnected() {
-			s.loggerWrapper.GetLogger(instanceId).LogError("[%s] New client validation failed - Exists: %v, Connected: %v",
-				instanceId,
-				client != nil,
-				client != nil && client.IsConnected())
-			return nil, errors.New("no active session found")
-		}
-	} else if !s.isConnected(client) {
-		s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Existing client is disconnected - Connected status: %v",
-			instanceId,
-			client.IsConnected())
-		return nil, errors.New("client disconnected")
-	}
-
-	s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Client successfully validated - Connected: %v", instanceId, client.IsConnected())
-	return client, nil
+	return whatsmeow_service.EnsureClientConnected(context.Background(), s.clientPointer, s.whatsmeowService, s.loggerWrapper, instanceId, s.isConnected)
 }
 
 // ensureClientConnectedWithRetry attempts to ensure client connection with automatic reconnection and retry
@@ -652,7 +662,7 @@ func (s *sendService) ensureClientConnectedWithRetry(instanceId string, maxRetri
 		}
 
 		// Check if it's a disconnection error that we can retry
-		if err.Error() == "client disconnected" || err.Error() == "no active session found" {
+		if errors.Is(err, whatsmeow_service.ErrNoActiveSession) || errors.Is(err, whatsmeow_service.ErrClientDisconnected) {
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Client disconnected on attempt %d/%d, attempting reconnection...", instanceId, attempt, maxRetries)
 
 			// Attempt to reconnect the client
@@ -912,7 +922,12 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 }
 
 func fetchLinkMetadata(url string) (string, string, string, error) {
-	resp, err := mediaHTTPClient.Get(url)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	if err != nil {
+		return "", "", "", err
+	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	resp, err := mediaHTTPClient.Do(req)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -1093,7 +1108,7 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 	if convertData.Url != "" {
 		err := writer.WriteField("url", convertData.Url)
 		if err != nil {
-			return nil, 0, fmt.Errorf("erro ao adicionar a URL no form-data: %v", err)
+			return nil, 0, fmt.Errorf("failed to add URL to form-data: %v", err)
 		}
 	}
 
@@ -1101,19 +1116,19 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 	if convertData.Base64 != "" {
 		err := writer.WriteField("base64", convertData.Base64)
 		if err != nil {
-			return nil, 0, fmt.Errorf("erro ao adicionar o base64 no form-data: %v", err)
+			return nil, 0, fmt.Errorf("failed to add base64 to form-data: %v", err)
 		}
 	}
 
 	// Fecha o writer multipart
 	err := writer.Close()
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao finalizar o form-data: %v", err)
+		return nil, 0, fmt.Errorf("failed to finalize form-data: %v", err)
 	}
 
 	req, err := http.NewRequest("POST", apiUrl, &requestBody)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao criar a requisição: %v", err)
+		return nil, 0, fmt.Errorf("failed to create request: %v", err)
 	}
 
 	req.Header.Set("Content-Type", writer.FormDataContentType())
@@ -1122,34 +1137,41 @@ func convertAudioWithApi(apiUrl string, apiKey string, convertData ConvertAudio)
 	client := mediaHTTPClient
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao enviar a requisição: %v", err)
+		return nil, 0, fmt.Errorf("failed to send request: %v", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := readAllLimited(resp.Body)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao ler a resposta: %v", err)
+		return nil, 0, fmt.Errorf("failed to read response: %v", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, 0, fmt.Errorf("requisição falhou com status: %d, resposta: %s", resp.StatusCode, string(body))
+		return nil, 0, fmt.Errorf("request failed with status: %d, response: %s", resp.StatusCode, string(body))
 	}
 
 	var apiResponse ApiResponse
 	err = json.Unmarshal(body, &apiResponse)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao deserializar a resposta: %v", err)
+		return nil, 0, fmt.Errorf("failed to unmarshal response: %v", err)
 	}
 
 	base64ToBytes, err := base64.StdEncoding.DecodeString(apiResponse.Audio)
 	if err != nil {
-		return nil, 0, fmt.Errorf("erro ao decodificar o áudio: %v", err)
+		return nil, 0, fmt.Errorf("failed to decode audio: %v", err)
 	}
 
 	return base64ToBytes, apiResponse.Duration, nil
 }
 
 func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
+	ctx, actxCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer actxCancel()
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer release()
 	cmd, cancel := mediaCommand(mediaConvertTimeout, ffmpegBin, "-i", "pipe:0",
 		"-f",
 		"ogg",
@@ -1193,7 +1215,7 @@ func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
 	cmd.Stdout = &outBuffer
 	cmd.Stderr = &errBuffer
 
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil {
 		return nil, 0, fmt.Errorf("error during conversion: %v, details: %s", err, errBuffer.String())
 	}
@@ -1205,7 +1227,7 @@ func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
 	splitTime := strings.Split(outputText, "time=")
 
 	if len(splitTime) < 2 {
-		return nil, 0, errors.New("duração não encontrada")
+		return nil, 0, errors.New("duration not found")
 	}
 
 	// Use the last occurrence of time= in case there are multiple
@@ -1214,7 +1236,7 @@ func convertAudioToOpusWithDuration(inputData []byte) ([]byte, int, error) {
 	re := regexp.MustCompile(`(\d+):(\d+):(\d+\.\d+)`)
 	matches := re.FindStringSubmatch(timeString)
 	if len(matches) != 4 {
-		return nil, 0, errors.New("formato de duração não encontrado")
+		return nil, 0, errors.New("duration format not found")
 	}
 
 	hours, _ := strconv.ParseFloat(matches[1], 64)
@@ -1292,6 +1314,7 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
 		if err != nil {
 			return nil, err
 		}
+		req.Header.Set("User-Agent", outboundUserAgent)
 		resp, err := largeMediaHTTPClient.Do(req)
 		if err != nil {
 			return nil, err
@@ -1309,7 +1332,7 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
 		}
 
 		downloadStart := time.Now()
-		fileData, spooled, err := readOrSpool(resp.Body, s.config.MaxUploadBytes)
+		fileData, spooled, err := readOrSpool(resp.Body, s.config.MaxUploadBytes, resp.ContentLength)
 		// Close per attempt: this is inside a retry loop, so a deferred close
 		// would hold every attempt's connection open until the function returns.
 		resp.Body.Close()
@@ -1368,7 +1391,7 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 	// whatsmeow sends channel messages without the poll marker, and the server
 	// answers 479. Say so instead of retrying a request that cannot work.
 	if strings.Contains(data.Number, "@newsletter") {
-		return nil, errors.New("enquetes não são suportadas em canais do WhatsApp")
+		return nil, errors.New("polls are not supported on WhatsApp channels")
 	}
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
@@ -1452,7 +1475,19 @@ func jpegFromWebP(data []byte) ([]byte, error) {
 // fetchRemoteMedia downloads a caller-supplied URL. A non-2xx response is an
 // error: the body of an error page must not be uploaded as the attachment.
 func fetchRemoteMedia(rawURL string) ([]byte, error) {
-	resp, err := mediaHTTPClient.Get(rawURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to download media: %w", err)
+	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	resp, err := mediaHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download media: %w", err)
 	}
@@ -1516,6 +1551,19 @@ const stickerDownloadMaxBytes = 16 << 20 // 16 MiB
 var stickerHTTPClient = ssrf.DefaultClient(30 * time.Second)
 
 func fetchStickerData(ctx context.Context, rawURL string) ([]byte, error) {
+	// Base64 (optionally a data URI) is accepted alongside http(s) URLs,
+	// mirroring album media: animated stickers are rarely hostable, so
+	// callers embed them. The decoded size keeps the same download cap.
+	if !strings.Contains(rawURL, "://") {
+		decoded, derr := decodeAlbumMedia(rawURL)
+		if derr != nil {
+			return nil, fmt.Errorf("invalid sticker URL")
+		}
+		if len(decoded) > stickerDownloadMaxBytes {
+			return nil, fmt.Errorf("sticker exceeds %d byte download limit", stickerDownloadMaxBytes)
+		}
+		return decoded, nil
+	}
 	parsed, err := url.Parse(rawURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return nil, fmt.Errorf("invalid sticker URL")
@@ -1525,6 +1573,7 @@ func fetchStickerData(ctx context.Context, rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sticker request: %w", err)
 	}
+	req.Header.Set("User-Agent", outboundUserAgent)
 	resp, err := stickerHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch sticker from URL: %w", err)
@@ -1589,20 +1638,105 @@ func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.
 	}
 	msg := &waE2E.Message{StickerMessage: stickerMsg}
 
+	// Sticker-with-sound: upload the clip as audio and embed it in the
+	// sticker, wrapped in the audioStickerMessage envelope (field 134)
+	// real clients send — a bare stickerMessage with an audio field is
+	// not played by them.
+	var audioData []byte
+	var audioMimetype string
+	if strings.TrimSpace(data.Audio) != "" {
+		var audioMsg *waE2E.AudioMessage
+		audioMsg, audioData, audioMimetype, err = s.stickerAudioMessage(context.Background(), client, data.Audio)
+		if err != nil {
+			return nil, err
+		}
+		message_content.SetStickerAudioClip(stickerMsg, audioMsg)
+		stickerMsg.Premium = proto.Int32(0)
+		msg = message_content.WrapAudioSticker(&waE2E.Message{}, &waE2E.Message{StickerMessage: stickerMsg})
+	}
+
 	message, err := s.SendMessage(instance, msg, "StickerMessage", &SendDataStruct{
-		Id:           data.Id,
-		Number:       data.Number,
-		Quoted:       data.Quoted,
-		Delay:        data.Delay,
-		MentionAll:   data.MentionAll,
-		MentionedJID: data.MentionedJID,
-		FormatJid:    data.FormatJid,
+		Id:            data.Id,
+		Number:        data.Number,
+		Quoted:        data.Quoted,
+		Delay:         data.Delay,
+		MentionAll:    data.MentionAll,
+		MentionedJID:  data.MentionedJID,
+		FormatJid:     data.FormatJid,
+		MediaData:     filedata,
+		AudioData:     audioData,
+		AudioMimetype: audioMimetype,
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	return message, nil
+}
+
+// stickerAudioMessage downloads and uploads a sticker's sound clip and
+// builds the embedded AudioMessage. WhatsApp's own clips are Ogg/Opus;
+// other audio/* types pass through with their detected MIME type, and the
+// bare "audio/ogg" is upgraded to the opus-qualified form clients send.
+func (s *sendService) stickerAudioMessage(ctx context.Context, client *whatsmeow.Client, rawURL string) (*waE2E.AudioMessage, []byte, string, error) {
+	raw, err := fetchStickerData(ctx, rawURL)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("failed to fetch sticker audio: %v", err)
+	}
+	detected, _ := mimetype.DetectReader(bytes.NewReader(raw))
+	mime := detected.String()
+	if !strings.HasPrefix(mime, "audio/") {
+		return nil, nil, "", fmt.Errorf("sticker audio must be an audio file, got '%s'", mime)
+	}
+	if mime == "audio/ogg" {
+		mime = "audio/ogg; codecs=opus"
+	}
+	uploaded, err := s.upload(ctx, client, raw, whatsmeow.MediaAudio)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("failed to upload sticker audio: %v", err)
+	}
+	audio := &waE2E.AudioMessage{
+		URL:           proto.String(uploaded.URL),
+		DirectPath:    proto.String(uploaded.DirectPath),
+		MediaKey:      uploaded.MediaKey,
+		Mimetype:      proto.String(mime),
+		FileEncSHA256: uploaded.FileEncSHA256,
+		FileSHA256:    uploaded.FileSHA256,
+		FileLength:    proto.Uint64(uint64(len(raw))),
+	}
+	if seconds := probeAudioSeconds(raw); seconds > 0 {
+		audio.Seconds = proto.Uint32(seconds)
+	}
+	return audio, raw, mime, nil
+}
+
+// probeAudioSeconds returns the clip duration in whole seconds via ffprobe,
+// or 0 when ffprobe is unavailable or the probe fails (clients still play
+// the clip; the value is display metadata).
+func probeAudioSeconds(data []byte) uint32 {
+	if ffprobeBin == "" {
+		return 0
+	}
+	var seconds float64
+	err := withTempBytes("wamux-probe-audio-*", data, func(path string) error {
+		cmd, cancel := mediaCommand(mediaThumbnailTimeout, ffprobeBin,
+			"-v", "error",
+			"-show_entries", "format=duration",
+			"-of", "default=noprint_wrappers=1:nokey=1",
+			path,
+		)
+		defer cancel()
+		out, err := cmd.Output()
+		if err != nil {
+			return err
+		}
+		seconds, _ = strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+		return nil
+	})
+	if err != nil || seconds <= 0 {
+		return 0
+	}
+	return uint32(seconds + 0.5)
 }
 
 func (s *sendService) SendLocation(data *LocationStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
@@ -1717,22 +1851,22 @@ func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.In
 
 	if hasReply {
 		if replyCount > 3 {
-			return nil, errors.New("máximo de 3 botões do tipo 'reply' permitidos")
+			return nil, errors.New("at most 3 'reply' buttons are allowed")
 		}
 		if hasOtherTypes {
-			return nil, errors.New("botões do tipo 'reply' não podem ser misturados com outros tipos")
+			return nil, errors.New("'reply' buttons cannot be mixed with other types")
 		}
 	}
 
 	// The WhatsApp Business contract allows at most 2 call-to-action buttons.
 	// More than that is accepted by the API but is not guaranteed to render.
 	if ctaCount > 2 {
-		return nil, errors.New("máximo de 2 botões de ação (url/copy/call) permitidos")
+		return nil, errors.New("at most 2 call-to-action buttons (url/copy/call) are allowed")
 	}
 
 	if hasPix {
 		if len(data.Buttons) > 1 {
-			return nil, errors.New("botão do tipo 'pix' não pode ser combinado com outros botões")
+			return nil, errors.New("a 'pix' button cannot be combined with other buttons")
 		}
 	}
 
@@ -2140,6 +2274,31 @@ func gifRequested(data *MediaStruct, fileData []byte, mimeType string) bool {
 // be sent as a WhatsApp VideoMessage with gifPlayback=true (an autoplaying,
 // looping animation without controls). WhatsApp does not accept a raw GIF as
 // video. Returns an error when ffmpeg is unavailable or the file is unusable.
+// withTempBytes writes data to a temp file matching pattern, runs fn with
+// its path, and removes the file afterwards. probeVideo and makeVideoThumbnail
+// need a seekable input file (a pipe does not work for MP4/MOV); errors from
+// creating or writing the file are returned as-is.
+func withTempBytes(pattern string, data []byte, fn func(path string) error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	release, err := acquireMedia(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	tmp, err := os.CreateTemp(mediaTmpDir, pattern)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	tmp.Close()
+	return fn(tmp.Name())
+}
+
 func convertGifToMP4(fileData []byte) ([]byte, error) {
 	if ffmpegBin == "" {
 		return nil, fmt.Errorf("ffmpeg is required to convert GIF but was not found")
@@ -2147,46 +2306,43 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 
 	// The MP4 muxer needs a seekable output, so write to a temp file rather than
 	// piping to stdout ("muxer does not support non seekable output").
-	in, err := os.CreateTemp("", "wamux-gif-in-*")
+	var mp4 []byte
+	err := withTempBytes("wamux-gif-in-*", fileData, func(inPath string) error {
+		out, err := os.CreateTemp(mediaTmpDir, "wamux-gif-out-*.mp4")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(out.Name())
+		outName := out.Name()
+		out.Close()
+
+		// yuv420p + even dimensions keep every decoder happy; -an drops audio.
+		// -y is required because the output temp file already exists (ffmpeg would
+		// otherwise refuse to overwrite it non-interactively and exit without output).
+		cmd, cancel := mediaCommand(mediaConvertTimeout, ffmpegBin,
+			"-v", "error",
+			"-y",
+			"-i", inPath,
+			"-movflags", "+faststart",
+			"-pix_fmt", "yuv420p",
+			"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+			"-an",
+			outName,
+		)
+		defer cancel()
+		if outb, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("failed to transcode GIF to video: %s", strings.TrimSpace(string(outb)))
+		}
+
+		data, err := os.ReadFile(outName)
+		if err != nil || len(data) == 0 {
+			return fmt.Errorf("failed to transcode GIF to video")
+		}
+		mp4 = data
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	defer os.Remove(in.Name())
-	if _, err := in.Write(fileData); err != nil {
-		in.Close()
-		return nil, err
-	}
-	in.Close()
-
-	out, err := os.CreateTemp("", "wamux-gif-out-*.mp4")
-	if err != nil {
-		return nil, err
-	}
-	outName := out.Name()
-	out.Close()
-	defer os.Remove(outName)
-
-	// yuv420p + even dimensions keep every decoder happy; -an drops audio.
-	// -y is required because the output temp file already exists (ffmpeg would
-	// otherwise refuse to overwrite it non-interactively and exit without output).
-	cmd, cancel := mediaCommand(mediaConvertTimeout, ffmpegBin,
-		"-v", "error",
-		"-y",
-		"-i", in.Name(),
-		"-movflags", "+faststart",
-		"-pix_fmt", "yuv420p",
-		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-		"-an",
-		outName,
-	)
-	defer cancel()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("failed to transcode GIF to video: %s", strings.TrimSpace(string(out)))
-	}
-
-	mp4, err := os.ReadFile(outName)
-	if err != nil || len(mp4) == 0 {
-		return nil, fmt.Errorf("failed to transcode GIF to video")
 	}
 	return mp4, nil
 }
@@ -2217,17 +2373,15 @@ func probeVideo(fileData []byte) (videoMetadata, bool) {
 
 	// MP4/MOV need a seekable input (the moov atom may be at the end), so a
 	// pipe does not work: write to a temp file and probe that.
-	tmp, err := os.CreateTemp("", "wamux-probe-*")
-	if err != nil {
+	var meta videoMetadata
+	var ok bool
+	if err := withTempBytes("wamux-probe-*", fileData, func(path string) error {
+		meta, ok = probeVideoFile(path)
+		return nil
+	}); err != nil {
 		return videoMetadata{}, false
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(fileData); err != nil {
-		tmp.Close()
-		return videoMetadata{}, false
-	}
-	tmp.Close()
-	return probeVideoFile(tmp.Name())
+	return meta, ok
 }
 
 // probeVideoFile reads a video's size and length from a file on disk.
@@ -2283,17 +2437,14 @@ func makeVideoThumbnail(fileData []byte, maxWidth int) []byte {
 	}
 
 	// Same seekability requirement as probeVideo.
-	tmp, err := os.CreateTemp("", "wamux-vthumb-*")
-	if err != nil {
+	var thumb []byte
+	if err := withTempBytes("wamux-vthumb-*", fileData, func(path string) error {
+		thumb = videoThumbnailFromFile(path, maxWidth)
+		return nil
+	}); err != nil {
 		return nil
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(fileData); err != nil {
-		tmp.Close()
-		return nil
-	}
-	tmp.Close()
-	return videoThumbnailFromFile(tmp.Name(), maxWidth)
+	return thumb
 }
 
 // videoThumbnailFromFile grabs a preview frame from a file on disk.
@@ -2327,6 +2478,9 @@ func contextInfoFor(msg *waE2E.Message, messageType string) *waE2E.ContextInfo {
 	if msg == nil {
 		return nil
 	}
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
+		return contextInfoFor(inner, messageType)
+	}
 	switch messageType {
 	case "ExtendedTextMessage":
 		return msg.GetExtendedTextMessage().GetContextInfo()
@@ -2358,6 +2512,15 @@ func contextInfoFor(msg *waE2E.Message, messageType string) *waE2E.ContextInfo {
 		return msg.GetViewOnceMessage().GetMessage().GetInteractiveMessage().GetContextInfo()
 	case "ListMessage":
 		return msg.GetListMessage().GetContextInfo()
+	case "ButtonsMessage":
+		if ctx := msg.GetButtonsMessage().GetContextInfo(); ctx != nil {
+			return ctx
+		}
+		return msg.GetDocumentWithCaptionMessage().GetMessage().GetButtonsMessage().GetContextInfo()
+	case "ProductMessage":
+		return msg.GetProductMessage().GetContextInfo()
+	case "EventMessage":
+		return msg.GetEventMessage().GetContextInfo()
 	}
 	return nil
 }
@@ -2457,7 +2620,12 @@ func applyVideoMeta(vid *waE2E.VideoMessage, meta videoMetadata, ok bool, thumb 
 // is not a 2xx, or the payload cannot be decoded as an image — the caller then
 // sends the link without a preview rather than failing the request.
 func fetchLinkThumbnail(rawURL string) ([]byte, uint32, uint32) {
-	resp, err := mediaHTTPClient.Get(rawURL)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, 0, 0
+	}
+	req.Header.Set("User-Agent", outboundUserAgent)
+	resp, err := mediaHTTPClient.Do(req)
 	if err != nil {
 		return nil, 0, 0
 	}
@@ -2635,6 +2803,160 @@ func (s *sendService) SendList(data *ListStruct, instance *instance_model.Instan
 	return message, nil
 }
 
+// contextInfoSlot returns a pointer to the ContextInfo field of the message
+// part named by messageType, unwrapping the DocumentWithCaption container for
+// the types that can live inside it. known reports whether messageType is a
+// ContextInfo-carrying type at all; the slot is nil when the concrete part is
+// absent from msg. It is the one mapping the quoted, unquoted and forwarding
+// paths in SendMessage share; contextInfoFor (ephemeral stamping) keeps its
+// own unwrapping, which also handles the ViewOnce container.
+func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.ContextInfo, known bool) {
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
+		return contextInfoSlot(inner, messageType)
+	}
+	switch messageType {
+	case "ExtendedTextMessage":
+		if m := msg.GetExtendedTextMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ImageMessage":
+		if m := msg.GetImageMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "VideoMessage":
+		if m := msg.GetVideoMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "PtvMessage":
+		if m := msg.GetPtvMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "AudioMessage":
+		if m := msg.GetAudioMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "DocumentMessage":
+		if m := msg.GetDocumentMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetDocumentMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "PollCreationMessage":
+		if m := msg.GetPollCreationMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "StickerMessage":
+		if m := msg.GetStickerMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "LocationMessage":
+		if m := msg.GetLocationMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ContactMessage":
+		if m := msg.GetContactMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "InteractiveMessage":
+		if m := msg.GetInteractiveMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetInteractiveMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ListMessage":
+		if m := msg.GetListMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetListMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ButtonsMessage":
+		if m := msg.GetButtonsMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+		if m := msg.GetDocumentWithCaptionMessage().GetMessage().GetButtonsMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "ProductMessage":
+		if m := msg.GetProductMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	case "EventMessage":
+		if m := msg.GetEventMessage(); m != nil {
+			return &m.ContextInfo, true
+		}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+const maxPacingMs = 60_000
+
+// effectivePacing resolves the per-instance send pacing: instance fields win
+// when positive, otherwise the deployment defaults apply. Values are clamped
+// to [0, maxPacingMs].
+func (s *sendService) effectivePacing(instance *instance_model.Instance) (baseMs, jitterMs int) {
+	baseMs, jitterMs = instance.SendDelayMs, instance.SendJitterMs
+	if s.config != nil {
+		if baseMs == 0 {
+			baseMs = s.config.SendDelayMs
+		}
+		if jitterMs == 0 {
+			jitterMs = s.config.SendJitterMs
+		}
+	}
+	if baseMs < 0 {
+		baseMs = 0
+	}
+	if jitterMs < 0 {
+		jitterMs = 0
+	}
+	if baseMs > maxPacingMs {
+		baseMs = maxPacingMs
+	}
+	if jitterMs > maxPacingMs {
+		jitterMs = maxPacingMs
+	}
+	return baseMs, jitterMs
+}
+
+// pacingSlot reserves the next send slot: previous slot plus base delay and
+// a uniform jitter in [0, jitter]. An idle instance (slot in the past) sends
+// immediately. now and rand01 are parameters for testing.
+func pacingSlot(last time.Time, now time.Time, baseMs, jitterMs int, rand01 func() float64) (wait time.Duration, slot time.Time) {
+	slot = last.Add(time.Duration(baseMs) * time.Millisecond)
+	if jitterMs > 0 {
+		slot = slot.Add(time.Duration(rand01()*float64(jitterMs)) * time.Millisecond)
+	}
+	if slot.Before(now) {
+		return 0, now
+	}
+	return slot.Sub(now), slot
+}
+
+// paceInstance waits for the instance's next pacing slot, spacing sends so
+// automated traffic looks less robotic. Reservations happen under lock so
+// concurrent sends queue in order instead of firing together after sleeps.
+func (s *sendService) paceInstance(instance *instance_model.Instance) {
+	baseMs, jitterMs := s.effectivePacing(instance)
+	if baseMs == 0 && jitterMs == 0 {
+		return
+	}
+	s.paceMu.Lock()
+	if s.lastSendAt == nil {
+		s.lastSendAt = make(map[string]time.Time)
+	}
+	wait, slot := pacingSlot(s.lastSendAt[instance.Id], time.Now(), baseMs, jitterMs, rand.Float64)
+	s.lastSendAt[instance.Id] = slot
+	s.paceMu.Unlock()
+	if wait > 0 {
+		time.Sleep(wait)
+	}
+}
+
 func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
 	start := time.Now()
 	// Report the outcome once, on every return path, without touching each one.
@@ -2684,268 +3006,51 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		}
 	}
 
+	s.paceInstance(instance)
+
 	isMedia := false
 
 	if data.Quoted.MessageID != "" {
-		switch messageType {
-		case "ExtendedTextMessage":
-			msg.ExtendedTextMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "ImageMessage":
-			msg.ImageMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "VideoMessage":
-			msg.VideoMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "PtvMessage":
-			msg.PtvMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "AudioMessage":
-			msg.AudioMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "DocumentMessage":
-			if msg.DocumentMessage != nil {
-				msg.DocumentMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-			isMedia = true
-		case "PollCreationMessage":
-			msg.PollCreationMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "StickerMessage":
-			msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-			isMedia = true
-		case "LocationMessage":
-			msg.LocationMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "ContactMessage":
-			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{
-				StanzaID:      proto.String(data.Quoted.MessageID),
-				Participant:   proto.String(data.Quoted.Participant),
-				QuotedMessage: quotedMessageContent(data.Quoted.Message),
-			}
-		case "InteractiveMessage":
-			if msg.InteractiveMessage != nil {
-				msg.InteractiveMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil &&
-				msg.DocumentWithCaptionMessage.Message != nil &&
-				msg.DocumentWithCaptionMessage.Message.InteractiveMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.InteractiveMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "ListMessage":
-			if msg.ListMessage != nil {
-				msg.ListMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil &&
-				msg.DocumentWithCaptionMessage.Message != nil &&
-				msg.DocumentWithCaptionMessage.Message.ListMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.ListMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "ButtonsMessage":
-			if msg.ButtonsMessage != nil {
-				msg.ButtonsMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			} else if msg.DocumentWithCaptionMessage != nil &&
-				msg.DocumentWithCaptionMessage.Message != nil &&
-				msg.DocumentWithCaptionMessage.Message.ButtonsMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.ButtonsMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "ProductMessage":
-			if msg.ProductMessage != nil {
-				msg.ProductMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		case "EventMessage":
-			if msg.EventMessage != nil {
-				msg.EventMessage.ContextInfo = &waE2E.ContextInfo{
-					StanzaID:      proto.String(data.Quoted.MessageID),
-					Participant:   proto.String(data.Quoted.Participant),
-					QuotedMessage: quotedMessageContent(data.Quoted.Message),
-				}
-			}
-		default:
+		slot, known := contextInfoSlot(msg, messageType)
+		if !known {
 			return nil, fmt.Errorf("invalid messageType: %s", messageType)
+		}
+		if slot != nil {
+			*slot = &waE2E.ContextInfo{
+				StanzaID:      proto.String(data.Quoted.MessageID),
+				Participant:   proto.String(data.Quoted.Participant),
+				QuotedMessage: quotedMessageContent(data.Quoted.Message),
+			}
+		}
+		switch messageType {
+		case "ImageMessage", "VideoMessage", "PtvMessage", "AudioMessage", "DocumentMessage", "StickerMessage":
+			isMedia = true
 		}
 	} else {
 		switch messageType {
-		case "ExtendedTextMessage":
-			msg.ExtendedTextMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "ImageMessage":
-			msg.ImageMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "VideoMessage":
-			msg.VideoMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "PtvMessage":
-			msg.PtvMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "AudioMessage":
-			msg.AudioMessage.ContextInfo = &waE2E.ContextInfo{}
-			isMedia = true
-		case "DocumentMessage":
-			if msg.DocumentMessage != nil {
-				msg.DocumentMessage.ContextInfo = &waE2E.ContextInfo{}
-			} else if msg.DocumentWithCaptionMessage != nil {
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
-			isMedia = true
-		case "PollCreationMessage":
-			msg.PollCreationMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "StickerMessage":
-			msg.StickerMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "LocationMessage":
-			msg.LocationMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "ContactMessage":
-			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{}
-		case "InteractiveMessage":
+		case "InteractiveMessage", "ListMessage", "ButtonsMessage":
 			// ContextInfo already set in SendCarousel/SendButton/SendList
-		case "ListMessage":
-			// ContextInfo already set in SendList
-		case "ButtonsMessage":
-			// Reply-only buttons: ContextInfo already set in SendButton
-		case "ProductMessage":
-			if msg.ProductMessage != nil {
-				msg.ProductMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
-		case "EventMessage":
-			if msg.EventMessage != nil {
-				msg.EventMessage.ContextInfo = &waE2E.ContextInfo{}
-			}
 		default:
-			return nil, fmt.Errorf("invalid messageType: %s", messageType)
+			slot, known := contextInfoSlot(msg, messageType)
+			if !known {
+				return nil, fmt.Errorf("invalid messageType: %s", messageType)
+			}
+			if slot != nil {
+				*slot = &waE2E.ContextInfo{}
+			}
+		}
+		switch messageType {
+		case "ImageMessage", "VideoMessage", "PtvMessage", "AudioMessage", "DocumentMessage":
+			isMedia = true
 		}
 	}
 
 	// Apply ForwardingScore to whichever ContextInfo was set above.
 	// WhatsApp renders "Encaminhada" when ContextInfo.ForwardingScore > 0.
 	if data.ForwardingScore != nil && *data.ForwardingScore > 0 {
-		switch messageType {
-		case "ExtendedTextMessage":
-			if msg.ExtendedTextMessage != nil && msg.ExtendedTextMessage.ContextInfo != nil {
-				msg.ExtendedTextMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ExtendedTextMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ImageMessage":
-			if msg.ImageMessage != nil && msg.ImageMessage.ContextInfo != nil {
-				msg.ImageMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ImageMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "VideoMessage":
-			if msg.VideoMessage != nil && msg.VideoMessage.ContextInfo != nil {
-				msg.VideoMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.VideoMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "PtvMessage":
-			if msg.PtvMessage != nil && msg.PtvMessage.ContextInfo != nil {
-				msg.PtvMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.PtvMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "AudioMessage":
-			if msg.AudioMessage != nil && msg.AudioMessage.ContextInfo != nil {
-				msg.AudioMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.AudioMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "DocumentMessage":
-			if msg.DocumentMessage != nil && msg.DocumentMessage.ContextInfo != nil {
-				msg.DocumentMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.DocumentMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			} else if msg.DocumentWithCaptionMessage != nil && msg.DocumentWithCaptionMessage.Message != nil && msg.DocumentWithCaptionMessage.Message.DocumentMessage != nil && msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo != nil {
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.DocumentWithCaptionMessage.Message.DocumentMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "PollCreationMessage":
-			if msg.PollCreationMessage != nil && msg.PollCreationMessage.ContextInfo != nil {
-				msg.PollCreationMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.PollCreationMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "StickerMessage":
-			if msg.StickerMessage != nil && msg.StickerMessage.ContextInfo != nil {
-				msg.StickerMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.StickerMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "LocationMessage":
-			if msg.LocationMessage != nil && msg.LocationMessage.ContextInfo != nil {
-				msg.LocationMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.LocationMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ContactMessage":
-			if msg.ContactMessage != nil && msg.ContactMessage.ContextInfo != nil {
-				msg.ContactMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ContactMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "InteractiveMessage":
-			if msg.InteractiveMessage != nil && msg.InteractiveMessage.ContextInfo != nil {
-				msg.InteractiveMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.InteractiveMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
-		case "ListMessage":
-			if msg.ListMessage != nil && msg.ListMessage.ContextInfo != nil {
-				msg.ListMessage.ContextInfo.ForwardingScore = data.ForwardingScore
-				msg.ListMessage.ContextInfo.IsForwarded = proto.Bool(true)
-			}
+		if slot, known := contextInfoSlot(msg, messageType); known && slot != nil && *slot != nil {
+			(*slot).ForwardingScore = data.ForwardingScore
+			(*slot).IsForwarded = proto.Bool(true)
 		}
 	}
 
@@ -2971,26 +3076,59 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	// Only try to get participants for actual groups, not newsletters
 	if isGroup && !isNewsletter {
-		if data.MentionAll {
-			groupInfo, err := s.getGroupInfoCached(instance.Id, recipient)
+		var mentionedJIDs []string
+		ownUser := ""
+		if own := s.clientPointer.Get(instance.Id); own != nil && own.Store != nil && own.Store.ID != nil {
+			ownUser = own.Store.ID.User
+		}
+
+		// Auto-mentions: "@<number>" tokens already typed in the text or
+		// caption tag that participant without an explicit mentionedJid.
+		autoNumbers := autoMentionNumbers(mentionText(msg, messageType))
+
+		var groupInfo *types.GroupInfo
+		loadGroup := func() error {
+			if groupInfo != nil {
+				return nil
+			}
+			info, err := s.getGroupInfoCached(instance.Id, recipient)
 			if err != nil {
+				return err
+			}
+			groupInfo = info
+			return nil
+		}
+
+		if data.MentionAll {
+			if err := loadGroup(); err != nil {
 				return nil, err
 			}
-
-			var mentionedJIDs []string
-			own := s.clientPointer.Get(instance.Id).Store.ID
 			for _, participant := range groupInfo.Participants {
 				// "Everyone" is everyone else: the text would tag the sender too.
-				if own != nil && participant.PhoneNumber.User == own.User {
+				if ownUser != "" && participant.PhoneNumber.User == ownUser {
 					continue
 				}
 				mentionedJIDs = append(mentionedJIDs, participantMentionJID(participant))
 			}
-			setMessageMentionedJIDs(msg, messageType, mentionedJIDs)
 		}
 
-		if len(data.MentionedJID) > 0 {
-			setMessageMentionedJIDs(msg, messageType, data.MentionedJID)
+		mentionedJIDs = append(mentionedJIDs, data.MentionedJID...)
+
+		if len(autoNumbers) > 0 {
+			// Best effort: a failed roster lookup must not fail the send,
+			// it only loses the automatic tags.
+			if err := loadGroup(); err != nil {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] auto-mentions skipped, group info: %v", instance.Id, err)
+			} else {
+				mentionedJIDs = append(mentionedJIDs, autoMentionJIDs(groupInfo.Participants, autoNumbers, ownUser)...)
+			}
+		}
+
+		if len(mentionedJIDs) > 0 {
+			// One call with the merged list: the previous two-step form
+			// overwrote ContextInfo with the explicit list while the
+			// tokens from both accumulated in the text.
+			setMessageMentionedJIDs(msg, messageType, dedupeStrings(mentionedJIDs))
 		}
 	}
 
@@ -3049,6 +3187,8 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		// Keep the attachment bytes (when present) so a local copy can be
 		// stored for the manager's history preview.
 		MediaData:     data.MediaData,
+		AudioData:     data.AudioData,
+		AudioMimetype: data.AudioMimetype,
 		MediaFile:     data.MediaFile,
 		MediaMimetype: detectMessageMimetype(msg),
 	}
@@ -3105,12 +3245,17 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			} else if sticker != nil {
 				mediaBytes, err = s.clientPointer.Get(instance.Id).Download(context.Background(), sticker)
 
-				webpReader := bytes.NewReader(mediaBytes)
-				decoded, decErr := webp.Decode(webpReader)
-				if decErr == nil {
-					var pngBuffer bytes.Buffer
-					if encErr := png.Encode(&pngBuffer, decoded); encErr == nil {
-						mediaBytes = pngBuffer.Bytes()
+				// Static stickers ride the payload as PNG (the historical
+				// shape); animated ones keep their WebP bytes so the
+				// animation survives, matching stored history media.
+				if err == nil && !sticker.GetIsAnimated() && !isAnimatedWebP(mediaBytes) {
+					webpReader := bytes.NewReader(mediaBytes)
+					decoded, decErr := webp.Decode(webpReader)
+					if decErr == nil {
+						var pngBuffer bytes.Buffer
+						if encErr := png.Encode(&pngBuffer, decoded); encErr == nil {
+							mediaBytes = pngBuffer.Bytes()
+						}
 					}
 				}
 			}
@@ -3508,7 +3653,7 @@ func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *inst
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "WaMux/1.0")
+	req.Header.Set("User-Agent", outboundUserAgent)
 
 	httpClient := mediaHTTPClient
 	resp, err := httpClient.Do(req)
@@ -3711,12 +3856,21 @@ func NewSendService(
 	messageRepository message_repository.MessageRepository,
 	observer SendObserver,
 ) SendService {
+	if config != nil {
+		if config.MediaConcurrency > 0 {
+			mediaSem = localmedia.NewSemaphore(config.MediaConcurrency)
+		}
+		if config.MediaTmpDir != "" {
+			mediaTmpDir = config.MediaTmpDir
+		}
+	}
 	return &sendService{
 		clientPointer:     clientPointer,
 		whatsmeowService:  whatsmeowService,
 		config:            config,
 		loggerWrapper:     loggerWrapper,
 		messageRepository: messageRepository,
+		lastSendAt:        make(map[string]time.Time),
 		userExistsCache:   cache.New(userExistsCacheTTL, 2*userExistsCacheTTL),
 		groupInfoCache:    cache.New(groupInfoCacheTTL, 2*groupInfoCacheTTL),
 		observer:          observer,
@@ -3724,6 +3878,11 @@ func NewSendService(
 			return client.SendMessage(ctx, to, msg, extra)
 		},
 		upload: func(ctx context.Context, client *whatsmeow.Client, data []byte, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.Upload(ctx, data, mediaType)
 		},
 		chatPresence: func(ctx context.Context, client *whatsmeow.Client, to types.JID, state types.ChatPresence, media types.ChatPresenceMedia) error {
@@ -3732,12 +3891,27 @@ func NewSendService(
 		isConnected: func(client *whatsmeow.Client) bool { return client.IsConnected() },
 		// nil: whatsmeow creates the temporary file the encryption needs, and removes it.
 		uploadReader: func(ctx context.Context, client *whatsmeow.Client, data io.Reader, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.UploadReader(ctx, data, nil, mediaType)
 		},
 		uploadNewsletterReader: func(ctx context.Context, client *whatsmeow.Client, data io.ReadSeeker, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.UploadNewsletterReader(ctx, data, mediaType)
 		},
 		uploadNewsletter: func(ctx context.Context, client *whatsmeow.Client, data []byte, mediaType whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
+			release, err := acquireMedia(ctx)
+			if err != nil {
+				return whatsmeow.UploadResponse{}, err
+			}
+			defer release()
 			return client.UploadNewsletter(ctx, data, mediaType)
 		},
 		isOnWhatsApp: func(ctx context.Context, client *whatsmeow.Client, phones []string) ([]types.IsOnWhatsAppResponse, error) {
@@ -3806,6 +3980,14 @@ func (s *sendService) persistSentMessage(instanceId string, sent *MessageSendStr
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to store sent media locally for %s: %v", instanceId, sent.Info.ID, err)
 		}
 	}
+	if len(sent.AudioData) > 0 && s.config.MediaLocalStore {
+		if err := localmedia.SaveAudio(instanceId, sent.Info.ID, sent.AudioData); err == nil {
+			msg.AudioMediaUrl = localmedia.AudioURLPath(sent.Info.ID)
+			msg.AudioMimetype = sent.AudioMimetype
+		} else if err != localmedia.ErrNotConfigured {
+			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to store sent sticker audio locally for %s: %v", instanceId, sent.Info.ID, err)
+		}
+	}
 	go func() {
 		if err := s.messageRepository.InsertMessage(msg); err != nil {
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to persist sent message %s: %v", instanceId, msg.MessageID, err)
@@ -3821,6 +4003,9 @@ func detectMessageMimetype(msg *waE2E.Message) string {
 	}
 	// A document with a caption is sent wrapped.
 	if inner := msg.GetDocumentWithCaptionMessage().GetMessage(); inner != nil {
+		msg = inner
+	}
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
 		msg = inner
 	}
 	switch {
