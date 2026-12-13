@@ -77,6 +77,11 @@ func (m *messageHandler) React(ctx *gin.Context) {
 		return
 	}
 
+	if data.Id == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "message id is required"})
+		return
+	}
+
 	// An empty reaction removes the existing one (the service also accepts
 	// the literal "remove"); WhatsApp represents removal as an empty emoji.
 
@@ -558,11 +563,9 @@ func (m *messageHandler) SearchHistory(ctx *gin.Context) {
 		return
 	}
 
-	if query.Chat == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chat is required"})
-		return
-	}
-
+	// Empty chat searches every conversation of the instance (the
+	// manager's global palette search relies on this). The service
+	// validates q length and chat shape when present.
 	page, err := m.messageService.SearchHistory(&query, instance)
 	if errors.Is(err, message_service.ErrInvalidHistorySearch) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
