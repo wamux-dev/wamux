@@ -382,9 +382,14 @@ type MyClient struct {
 	loggerWrapper     *logger_wrapper.LoggerManager
 	qrcodeCount       int
 	// qrLifetime replaces the code lifetimes below when set, for tests.
-	qrLifetime      time.Duration
-	passkeyCeremony *ceremony.Store
-	persistPool     *persistPool
+	qrLifetime time.Duration
+	// editOriginalWait/Poll bound the deferred inbound-edit re-check (see
+	// persistEditWhenOriginalLands); zero uses the defaults. Tests set them
+	// on the client before dispatch.
+	editOriginalWait time.Duration
+	editOriginalPoll time.Duration
+	passkeyCeremony  *ceremony.Store
+	persistPool      *persistPool
 	// events counts in-flight event handlers so shutdown can wait for them.
 	events *eventTracker
 	health *instanceHealthTracker

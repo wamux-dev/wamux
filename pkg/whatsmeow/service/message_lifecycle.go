@@ -119,12 +119,24 @@ func (mycli *MyClient) rejectInboundEdit(evt *events.Message, targetID string, c
 	return ""
 }
 
-var (
-	// Bounds for the deferred edit re-check below. Variables (not constants)
-	// so tests can shrink them.
-	editOriginalWait = 30 * time.Second
-	editOriginalPoll = 250 * time.Millisecond
+const (
+	defaultEditOriginalWait = 30 * time.Second
+	defaultEditOriginalPoll = 250 * time.Millisecond
 )
+
+// editOriginalDelays resolves the deferred edit re-check bounds: the
+// per-client overrides when set (tests), else the defaults. Resolved once
+// at schedule time, so the timer chain captures plain values.
+func (mycli *MyClient) editOriginalDelays() (wait, poll time.Duration) {
+	wait, poll = mycli.editOriginalWait, mycli.editOriginalPoll
+	if wait <= 0 {
+		wait = defaultEditOriginalWait
+	}
+	if poll <= 0 {
+		poll = defaultEditOriginalPoll
+	}
+	return wait, poll
+}
 
 // persistEditWhenOriginalLands re-checks an edit whose original is not stored
 // yet — the original may still be downloading its media on another event
@@ -137,7 +149,8 @@ func (mycli *MyClient) persistEditWhenOriginalLands(row message_model.Message, e
 		return
 	}
 	evtCopy := *evt // the dispatched event may be mutated by later steps
-	deadline := time.Now().Add(editOriginalWait)
+	wait, poll := mycli.editOriginalDelays()
+	deadline := time.Now().Add(wait)
 	// A timer chain, not a pool job: sleeping between checks must not hold a
 	// bounded-pool worker for the whole wait.
 	var check func()
@@ -151,10 +164,10 @@ func (mycli *MyClient) persistEditWhenOriginalLands(row message_model.Message, e
 					"[%s] Dropped edit of %s: original never stored", mycli.userID, targetID)
 				return
 			}
-			time.AfterFunc(editOriginalPoll, check)
+			time.AfterFunc(poll, check)
 		}
 	}
-	time.AfterFunc(editOriginalPoll, check)
+	time.AfterFunc(poll, check)
 }
 
 // ForgetSentMessage drops a revoked message from whatsmeow's retry cache. Otherwise a

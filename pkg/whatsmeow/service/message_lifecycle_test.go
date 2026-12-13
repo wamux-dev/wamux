@@ -79,11 +79,12 @@ func TestInboundEditFromAnotherAuthorIsRejected(t *testing.T) {
 	}
 }
 
-func shrinkEditOriginalWaits(t *testing.T) {
-	t.Helper()
-	oldWait, oldPoll := editOriginalWait, editOriginalPoll
-	editOriginalWait, editOriginalPoll = 5*time.Second, 10*time.Millisecond
-	t.Cleanup(func() { editOriginalWait, editOriginalPoll = oldWait, oldPoll })
+// shrinkEditOriginalWaits sets the deferred-edit bounds on this test's
+// client. Per-client fields (not package vars) so the timer goroutine never
+// races a test cleanup restore.
+func shrinkEditOriginalWaits(h *eventHarness) {
+	h.cli.editOriginalWait = 5 * time.Second
+	h.cli.editOriginalPoll = 10 * time.Millisecond
 }
 
 func landOriginal(h *eventHarness, senderJid string) {
@@ -102,8 +103,8 @@ func landOriginal(h *eventHarness, senderJid string) {
 // downloading media) is re-verified once the original is stored, and kept
 // only if it then passes the same author/chat rules.
 func TestInboundEditBeforeOriginalLandsIsStoredOnceItVerifies(t *testing.T) {
-	shrinkEditOriginalWaits(t)
 	h := newEventHarness(t)
+	shrinkEditOriginalWaits(h)
 	h.cli.processEvent(editOf(t, "EDIT1", "TARGET", "fixed"))
 	if got := h.messages.stored(); len(got) != 0 {
 		t.Fatalf("edit stored before the original landed: %+v", got)
@@ -128,8 +129,8 @@ func TestInboundEditBeforeOriginalLandsIsStoredOnceItVerifies(t *testing.T) {
 }
 
 func TestInboundEditBeforeOriginalLandsIsDroppedForAnotherAuthor(t *testing.T) {
-	shrinkEditOriginalWaits(t)
 	h := newEventHarness(t)
+	shrinkEditOriginalWaits(h)
 	h.cli.processEvent(editOf(t, "EDIT1", "TARGET", "forged"))
 
 	landOriginal(h, "5511888888888@s.whatsapp.net")
