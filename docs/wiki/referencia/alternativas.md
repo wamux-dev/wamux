@@ -29,7 +29,7 @@ comparativo da WACrew com dados de nov/2026 e os repositórios no GitHub);
 
 | Projeto | Cloud oficial (Meta) | UI gerencial | Histórico persistido | Eventos | Integrações prontas | Observabilidade |
 |---|---|---|---|---|---|---|
-| **WaMux** | Sim, opt-in (coexistence, BSUID, templates, grupos/calling/flows opcionais) | Sim, embarcada (PT/EN) | Sim, com busca (`/chat/history`) | Webhook HMAC, RabbitMQ, NATS, WebSocket | Typebot | Prometheus `/metrics`, `/server/health` |
+| **WaMux** | Sim, opt-in (coexistence, BSUID, templates, grupos/calling/flows opcionais) | Sim, embarcada (PT/EN) | Sim, com busca (`/chat/history`) | Webhook HMAC, RabbitMQ, NATS, **Kafka**, WebSocket | Typebot, MCP (tools via stdio/HTTP), transcrição OpenAI-compatível | Prometheus `/metrics`, `/server/health` |
 | Evolution API | Sim | Sim (UI com logo/crédito obrigatórios) | — | Webhook, RabbitMQ, Kafka¹ | Typebot, Chatwoot, n8n, Dify, OpenAI | — |
 | Evolution in Purple | Sim (herdado) | Sim (herdado; + exemplos Prometheus/Grafana) | — (herdado) | Idem Evolution API (herdado) | Typebot, Chatwoot, Dify, OpenAI (herdados) | Prometheus (exemplos no repo) |
 | Evolution Go | Não na base 0.7.2 | Sim (manager herdado pelo WaMux) | — | — | — | — |
@@ -80,7 +80,8 @@ A escolha que mais importa é a de baixo nível:
 - **Biblioteca para apps Rust** (não é um servidor): wa-rs.
 - **WaMux**: Go/whatsmeow com manager completo, canal oficial Cloud API
   (incluindo coexistence) no mesmo gateway, Typebot nos dois canais, pareamento
-  por passkey, limites por instância e operação em frota (leases no Postgres),
+  por passkey, limites por instância, outbox assíncrono durável, pacing de
+  envios, servidor MCP e operação em frota (leases no Postgres),
   sem ativação nem telemetria.
 
 ## Onde o WaMux se encaixa
@@ -99,13 +100,14 @@ preparação file-backed com alocação quase constante (~70 KB de heap para
 1–100 MiB); o WaMux faz streaming para disco acima de 64 MiB, mas sem a mesma
 disciplina de preparação — é um ponto onde ele está à frente.
 
-**Envio síncrono vs. outbox.** O WaMux envia de forma síncrona (a requisição
-espera o ACK do WhatsApp). O ApiMe expõe também um outbox assíncrono
-(`202` + fila + workers): o benchmark comparativo em `benchmarks/` deste
-repo modela isso com RTT de 20 ms — a requisição cai de ~20 ms para
-~23 ns no enqueue, mas a vazão por cliente **não muda**, porque o lock de
-envio do whatsmeow serializa por cliente. O outbox é um recurso de
-latência/durabilidade (sobrevive a crash, retenta), não de throughput.
+**Envio síncrono vs. outbox.** O caminho padrão do WaMux é síncrono (a
+requisição espera o ACK do WhatsApp), e há um outbox assíncrono durável
+(`202` + fila + workers com retry/backoff, `POST /send/async/*`) equivalente
+ao do ApiMe: o benchmark comparativo em `benchmarks/` deste repo modela isso
+com RTT de 20 ms — a requisição cai de ~20 ms para ~23 ns no enqueue, mas a
+vazão por cliente **não muda**, porque o lock de envio do whatsmeow serializa
+por cliente. O outbox é um recurso de latência/durabilidade (sobrevive a
+crash, retenta), não de throughput.
 
 **UI.** O manager do WaMux é um SPA React embarcado e completo (instâncias,
 pareamento, tela de mensagens ao vivo, feed de eventos, API tester, PT/EN).
@@ -136,18 +138,25 @@ pareamento por passkey, num único gateway sem gate de licença.
 
 ## Limitações relativas do WaMux
 
-- **Ecossistema de integrações**: só Typebot de forma nativa; Chatwoot,
-  n8n, Dify, OpenAI e Kafka/SQS são território da Evolution API. Não há
-  SDK oficial (o ApiMe publica um SDK TypeScript).
+- **Ecossistema de integrações**: Typebot é a única integração de chatbot
+  nativa (além de MCP e transcrição); Chatwoot, Dify, Flowise, n8n como
+  produto e SQS são território da Evolution API/WAHA. Não há SDK oficial
+  (o ApiMe publica um SDK TypeScript tipado por token).
+- **Chamadas de voz/vídeo**: só rejeição de chamada (`/call/reject`) e o
+  programa opt-in de calling da Cloud API. O ApiMe expõe chamadas
+  completas com ponte de mídia (PCM/H.264).
 - **Sem engine de browser**: se o protocolo mudar, o WaMux espera o
   whatsmeow atualizar — WAHA/WPPConnect podem trocar para o engine browser
   na mesma instalação.
-- **Envio síncrono**: sem outbox durável equivalente ao do ApiMe (a
-  idempotência por `Idempotency-Key` cobre retry do cliente, não crash
-  no meio do envio).
+- **Pipeline de mídia em memória**: downloads de entrada e a preparação
+  de payloads webhooks ainda materializam bytes em memória (com tetos e
+  spool acima de 64 MiB na saída); o WuzAPI faz o pipeline inteiro
+  file-backed com alocação ~constante por operação (ver a nota de
+  performance acima).
 - **Deploy Postgres-centrado**: instalações mínimas são mais simples com
   binários SQLite (WuzAPI, WPPConnect Server Go, ZapMeow); no WaMux o
-  SQLite é fallback de desenvolvimento.
+  SQLite é fallback de desenvolvimento. Sem usuários/RBAC (chave global +
+  tokens por instância) e sem pool de proxies por instância.
 
 ## Ressalva comum
 
