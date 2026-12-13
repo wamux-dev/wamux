@@ -486,9 +486,13 @@ Envia um cartão de contato (VCard).
 | Campo | Tipo | Obrigatório | Descrição |
 |-------|------|-------------|-----------|
 | `number` | string | ✅ Sim | Número do destinatário |
-| `vcard.fullName` | string | ✅ Sim | Nome completo do contato |
-| `vcard.phone` | string | ✅ Sim | Telefone do contato |
+| `vcard.fullName` | string | ✅ Sim* | Nome completo do contato |
+| `vcard.phone` | string | ✅ Sim* | Telefone do contato |
 | `vcard.organization` | string | ❌ Não | Empresa/organização |
+| `contacts` | array | ❌ Não | Vários cartões de uma vez (`[{fullName, phone, organization}]`); alternativo ao `vcard` |
+| `displayName` | string | ❌ Não | Nome da mensagem com vários contatos, usado como texto no histórico/prévia do WaMux (padrão: nome do primeiro contato; o WhatsApp pode não exibi-lo como título) |
+
+\* Obrigatório quando `contacts` não é informado. Envie **um** dos dois: `vcard` (um cartão, formato legado) ou `contacts` (vários cartões; com um único item o comportamento é o mesmo do `vcard`). Com dois ou mais itens, a mensagem vai como contatos múltiplos (`ContactsArrayMessage`), exibida como uma lista pelo WhatsApp.
 
 **Resposta de Sucesso (200)**:
 ```json
@@ -515,6 +519,21 @@ curl -X POST http://localhost:8081/send/contact \
       "phone": "5511777777777",
       "organization": "Vendas LTDA"
     }
+  }'
+```
+
+**Vários contatos de uma vez**:
+```bash
+curl -X POST http://localhost:8081/send/contact \
+  -H "Content-Type: application/json" \
+  -H "apikey: SUA-CHAVE-API" \
+  -d '{
+    "number": "5511999999999",
+    "displayName": "Meus contatos",
+    "contacts": [
+      {"fullName": "Maria Santos", "phone": "5511777777777"},
+      {"fullName": "João Silva", "phone": "5511888888888", "organization": "Empresa LTDA"}
+    ]
   }'
 ```
 

@@ -396,7 +396,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/poll", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPoll)...)
 			routes.POST("/sticker", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendSticker)...)
 			routes.POST("/location", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLocation)...)
-			routes.POST("/contact", r.withIdempotency(r.jidValidationMiddleware.ValidateContactFields(), r.sendHandler.SendContact)...) // TODO: send multiple contacts
+			routes.POST("/contact", r.withIdempotency(r.jidValidationMiddleware.ValidateContactFields(), r.sendHandler.SendContact)...)
 			routes.POST("/button", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendButton)...)
 			routes.POST("/list", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendList)...)
 			routes.POST("/carousel", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendCarousel)...)

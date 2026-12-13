@@ -88,6 +88,25 @@ func TestSummarizeLocationAndContact(t *testing.T) {
 	if contact.Type != "contact" || contact.Text != "Jane" {
 		t.Fatalf("contact = %+v", contact)
 	}
+
+	arr := Summarize(&waE2E.Message{ContactsArrayMessage: &waE2E.ContactsArrayMessage{
+		DisplayName: proto.String("My Contacts"),
+		Contacts: []*waE2E.ContactMessage{
+			{DisplayName: proto.String("Jane")},
+			{DisplayName: proto.String("Bob")},
+		},
+	}})
+	if arr.Type != "contact" || arr.Text != "My Contacts" {
+		t.Fatalf("contacts array = %+v", arr)
+	}
+
+	// Without an array displayName the first contact names the history row.
+	arr2 := Summarize(&waE2E.Message{ContactsArrayMessage: &waE2E.ContactsArrayMessage{
+		Contacts: []*waE2E.ContactMessage{{DisplayName: proto.String("Jane")}},
+	}})
+	if arr2.Type != "contact" || arr2.Text != "Jane" {
+		t.Fatalf("contacts array without displayName = %+v", arr2)
+	}
 }
 
 func TestSummarizeReactionAndQuotedTarget(t *testing.T) {

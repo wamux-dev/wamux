@@ -329,6 +329,19 @@ func TestValidateContactFields(t *testing.T) {
 			t.Fatalf("status = %d, want 400", w.Code)
 		}
 	})
+
+	t.Run("contacts phones validated", func(t *testing.T) {
+		body := `{"number":"11999999999","contacts":[{"fullName":"A","phone":"11988888888"},{"fullName":"B","phone":"11977777777"}]}`
+		r := newTestRouter(m.ValidateContactFields())
+		if w := doJSON(r, body); w.Code != http.StatusOK {
+			t.Fatalf("valid contacts: status = %d", w.Code)
+		}
+		r = newTestRouter(m.ValidateContactFields())
+		body = `{"number":"11999999999","contacts":[{"fullName":"A","phone":"11988888888"},{"fullName":"B","phone":"+++"}]}`
+		if w := doJSON(r, body); w.Code != http.StatusBadRequest {
+			t.Fatalf("invalid contacts phone: status = %d, want 400", w.Code)
+		}
+	})
 }
 
 func TestValidateJIDFieldsMultipartForm(t *testing.T) {

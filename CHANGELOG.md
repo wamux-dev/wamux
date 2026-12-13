@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### ✨ Features
+- **`POST /send/contact` can send several contact cards at once.** The
+  optional `contacts` array (`[{fullName, phone, organization}]`, plus an
+  optional `displayName` title) sends a `ContactsArrayMessage` when it has
+  2+ entries — the same shape Baileys, WAHA (`sendContactVcard`) and
+  Evolution API expose — and keeps the single-card shape for one entry.
+  The legacy `vcard` object is unchanged; sending both is a 400. The
+  Cloud channel maps the array onto its existing multi-contact payload.
+  History rows for contact arrays now carry the display name instead of
+  empty text.
 - **Instance-to-instance calls now activate media.** Two WaMux instances
   on opposite ends of a call previously looped (the caller's
   accepted-elsewhere dismissal tore down the answering instance) and,

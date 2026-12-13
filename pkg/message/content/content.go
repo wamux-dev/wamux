@@ -141,6 +141,8 @@ func contextOf(msg *waE2E.Message) *waE2E.ContextInfo {
 		return msg.GetLocationMessage().GetContextInfo()
 	case msg.GetContactMessage() != nil:
 		return msg.GetContactMessage().GetContextInfo()
+	case msg.GetContactsArrayMessage() != nil:
+		return msg.GetContactsArrayMessage().GetContextInfo()
 	}
 	return nil
 }
@@ -204,8 +206,12 @@ func summarize(msg *waE2E.Message) Summary {
 	if c := msg.GetContactMessage(); c != nil {
 		return Summary{Type: "contact", Text: c.GetDisplayName(), QuotedID: quotedID(c.GetContextInfo())}
 	}
-	if msg.GetContactsArrayMessage() != nil {
-		return Summary{Type: "contact"}
+	if arr := msg.GetContactsArrayMessage(); arr != nil {
+		text := arr.GetDisplayName()
+		if text == "" && len(arr.GetContacts()) > 0 {
+			text = arr.GetContacts()[0].GetDisplayName()
+		}
+		return Summary{Type: "contact", Text: text, QuotedID: quotedID(arr.GetContextInfo())}
 	}
 
 	switch {

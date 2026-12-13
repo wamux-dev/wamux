@@ -277,6 +277,14 @@ func setMessageMentionedJIDs(msg *waE2E.Message, messageType string, mentionedJI
 			msg.ContactMessage.ContextInfo = &waE2E.ContextInfo{}
 		}
 		msg.ContactMessage.ContextInfo.MentionedJID = mentionedJIDs
+	case "ContactsArrayMessage":
+		if msg.ContactsArrayMessage == nil {
+			return
+		}
+		if msg.ContactsArrayMessage.ContextInfo == nil {
+			msg.ContactsArrayMessage.ContextInfo = &waE2E.ContextInfo{}
+		}
+		msg.ContactsArrayMessage.ContextInfo.MentionedJID = mentionedJIDs
 	case "EventMessage":
 		if msg.EventMessage == nil {
 			return

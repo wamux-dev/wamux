@@ -325,6 +325,21 @@ func (m *JIDValidationMiddleware) ValidateContactFields() gin.HandlerFunc {
 			}
 		}
 
+		// Validate each contacts[] phone the same way when present.
+		if arr, isArr := data["contacts"].([]interface{}); isArr {
+			for _, item := range arr {
+				itemMap, isMap := item.(map[string]interface{})
+				if !isMap {
+					continue
+				}
+				if phoneStr, isStr := itemMap["phone"].(string); isStr && phoneStr != "" {
+					if _, valid := validateJIDString(c, "contacts phone", phoneStr); !valid {
+						return
+					}
+				}
+			}
+		}
+
 		finishJSON(c, data, modified)
 	}
 }
