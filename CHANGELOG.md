@@ -94,6 +94,28 @@
   `forwardingScore`.
 
 ### 🐛 Fixes
+- **Inbound group messages were dropped as duplicates.** On hypermeow a
+  group stanza first dispatches the sender-key-distribution message as a
+  `Message` event, then retries and dispatches the real content under
+  the same id; the dedupe recorder consumed the id on the preview, so
+  the real message was dropped as a repeat. Phones received the
+  messages, WaMux history/webhooks did not (found by two-instance peer
+  testing). Ignore-typed previews no longer consume the dedupe slot.
+- **Join-request approvals by phone number hung ~2m30s.** LID-addressed
+  groups key requests by LID and silently drop PN-addressed approval
+  IQs. Approvals now resolve PN→LID from the raw request-list IQ (its
+  `phone_number` attrs, which the typed API drops) with a bounded
+  fallback and a fast, clear error instead of the hang.
+- **Block/unblock on LID accounts.** The Sep engine's blocklist IQ lacks
+  `pn_jid` for blocks (server 400) and the "+"-prefixed PN form hangs;
+  block/unblock now resolve the (LID, PN) pair and send the raw IQ with
+  both attrs, and blocklist reads preserve `pn_jid`/`active`. Also
+  `/user/info` and `/user/check` accept a single-string `number` (the
+  JID middleware's normalization broke the []string bind).
+- **Kafka producer crashed the process on first publish** when no
+  SASL/TLS was configured: a nil `*kafka.Transport` panics in kafka-go's
+  pool grab. The default transport is now substituted explicitly, and
+  `Produce` recovers panics from the client as errors.
 - **Inbound sticker-with-sound media was never downloaded.** The media
   block keyed only on the top-level `stickerMessage`, but sound stickers
   arrive wrapped in field 134 — history recorded the row while the image

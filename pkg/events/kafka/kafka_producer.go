@@ -125,6 +125,12 @@ func NewKafkaProducerWithOptions(brokers string, opts Options, logger *logger_wr
 		}
 		return p
 	}
+	if transport == nil {
+		// Explicitly non-nil: a nil *kafka.Transport in the Writer field
+		// panics inside kafka-go's pool grab (grabPool on a nil receiver,
+		// reproduced live — crashed the process on first publish).
+		transport = kafka.DefaultTransport.(*kafka.Transport)
+	}
 	p.writer = &kafka.Writer{
 		Addr:         kafka.TCP(list...),
 		Balancer:     &kafka.Hash{},
@@ -139,7 +145,14 @@ func NewKafkaProducerWithOptions(brokers string, opts Options, logger *logger_wr
 // (the instance id), matching the RabbitMQ/NATS dispatch contract. The
 // enable-string argument (webhookUrl slot) is unused: dispatch already
 // gated on the instance's KafkaEnable setting.
-func (p *Producer) Produce(queueName string, payload []byte, _ string, userID string) error {
+func (p *Producer) Produce(queueName string, payload []byte, _ string, userID string) (err error) {
+	// A panic inside the client must never take the gateway down with it
+	// (observed live with a nil transport in kafka-go's pool grab).
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("kafka publish to %s: panic: %v", queueName, r)
+		}
+	}()
 	if p.writer == nil {
 		return errDisabled
 	}
