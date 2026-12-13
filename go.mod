@@ -15,7 +15,7 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/patrickmn/go-cache v2.1.0+incompatible
-	github.com/polymorfa/hypermeow v0.0.0
+	github.com/polymorfa/hypermeow v0.0.0-20260906031440-90f9e4ec2c88
 	github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11
 	github.com/purpshell/meowcaller v0.0.0-20261208073839-59cb69003f2b
 	github.com/rabbitmq/amqp091-go v1.17.0

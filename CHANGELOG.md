@@ -3,9 +3,11 @@
 ## Unreleased
 
 ### 📦 Dependencies
-- **Engine swap: `go.mau.fi/whatsmeow` → `github.com/polymorfa/hypermeow`**,
-  the fork the pure-Go VoIP library (meowcaller) builds on — prerequisite
-  for real voice/video calls. The fork's proto predates a few recent
+- **Engine swap: `go.mau.fi/whatsmeow` → `github.com/polymorfa/hypermeow`**
+  (pinned to `v0.0.0-20260906031440-90f9e4ec2c88`, the revision meowcaller
+  targets — newer hypermeow restructured the dispatch loop meowcaller's
+  raw `<call>` hook reflects into), the fork the pure-Go VoIP library
+  (meowcaller) builds on — prerequisite for real voice/video calls. The fork's proto predates a few recent
   whatsmeow fields, shimmed via protobuf unknown fields: sticker-with-sound
   (Message field 134 + StickerMessage field 26) keeps working, blocklist
   responses keep their `Items/PN/Active` shape via a local response type,
