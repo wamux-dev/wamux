@@ -74,14 +74,59 @@ func TestRepeatedPlayedReceiptIsStoredOnce(t *testing.T) {
 	}
 }
 
-// A read receipt must not be stored as a separate state after Played, and a
-// duplicate played receipt must not reopen anything.
-func TestReadSelfIsDeliveredButNotStored(t *testing.T) {
+// A ReadSelf receipt (read on the phone) still fires its webhook and stores
+// no status row — inbound messages stay "Received" — but it advances the
+// chat's read position, so the manager badge clears without opening the chat.
+func TestReadSelfAdvancesChatReadPosition(t *testing.T) {
 	h := newEventHarness(t)
 	got := h.one(t, receipt(t, types.ReceiptTypeReadSelf, "A"))
 	wantField(t, got, "ReadSelf", "state")
 	if n := len(h.messages.stored()); n != 0 {
 		t.Errorf("stored %d messages", n)
+	}
+	want := testContact + "|" + testTime.Format("2006-01-02 15:04:05")
+	if reads := h.messages.reads; len(reads) != 1 || reads[0] != want {
+		t.Fatalf("reads %v, want %s", reads, want)
+	}
+
+	h = newEventHarness(t)
+	h.cli.config.DatabaseSaveMessages = false
+	h.one(t, receipt(t, types.ReceiptTypeReadSelf, "A"))
+	if len(h.messages.reads) != 0 {
+		t.Fatalf("reads with history off: %v", h.messages.reads)
+	}
+}
+
+// WhatsApp mirrors a phone read to companions as a plain "read" receipt whose
+// sender is our own JID (verified live) — "read-self" is only for readers with
+// read receipts off. That receipt stores the status write as before, and must
+// also advance the read position. A peer's read receipt must not.
+func TestSelfReadReceiptAdvancesChatReadPosition(t *testing.T) {
+	want := testContact + "|" + testTime.Format("2006-01-02 15:04:05")
+
+	h := newEventHarness(t)
+	self := receipt(t, types.ReceiptTypeRead, "A")
+	self.Sender = mustJID(t, "5511999990000@s.whatsapp.net")
+	h.one(t, self)
+	if reads := h.messages.reads; len(reads) != 1 || reads[0] != want {
+		t.Fatalf("reads %v, want %s", reads, want)
+	}
+	if stored := h.messages.stored(); len(stored) != 1 || stored[0].Status != "Read" {
+		t.Fatalf("stored %+v", stored)
+	}
+
+	peer := newEventHarness(t)
+	peer.one(t, receipt(t, types.ReceiptTypeRead, "A"))
+	if len(peer.messages.reads) != 0 {
+		t.Fatalf("peer read advanced the position: %v", peer.messages.reads)
+	}
+
+	played := newEventHarness(t)
+	selfPlayed := receipt(t, types.ReceiptTypePlayed, "V")
+	selfPlayed.Sender = mustJID(t, testOwnJID)
+	played.one(t, selfPlayed)
+	if reads := played.messages.reads; len(reads) != 1 || reads[0] != want {
+		t.Fatalf("played reads %v, want %s", reads, want)
 	}
 }
 

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 🐛 Fixes
+- **Manager unread badges now clear when a chat is read on the phone.** A
+  read receipt from this account on another device — WhatsApp mirrors phone
+  reads to companions as a plain `read` receipt from the account's own JID,
+  not `read-self` — advances the chat's read position (canonical and
+  alternate JID forms) and clears the marked-unread flag, like the existing
+  app-state path. Previously the receipt only fired its webhook and flipped
+  message statuses, so chats read on the primary device kept showing as
+  unread in the manager until opened there.
+
 ## 1.3.0 — real calls, Chatwoot, and the hypermeow engine
 
 Read [the release notes](.github/release-notes/1.3.0.md) first: the Go module

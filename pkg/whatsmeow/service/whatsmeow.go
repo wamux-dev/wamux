@@ -3509,6 +3509,14 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message was read by %s", mycli.userID, evt.SourceString())
 			if evt.Type == types.ReceiptTypeRead {
 				postMap["state"] = "Read"
+				// A plain "read" receipt from our own account was read on
+				// another device (the phone): WhatsApp mirrors it to
+				// companions as "read", not "read-self" (verified live).
+				// Follow it so the manager badge clears; the status writes
+				// below stay as they are for both directions.
+				if mycli.receiptFromSelf(evt) {
+					mycli.chatReadBySelf(evt)
+				}
 				for _, v := range evt.MessageIDs {
 					messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Read")
 					if _, found := mycli.processedMessages.Get(messageKey); found {
@@ -3532,9 +3540,17 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			} else {
 				postMap["state"] = "ReadSelf"
+				// Read on the phone (or another device): follow it so the
+				// manager badge clears. See chatReadBySelf.
+				mycli.chatReadBySelf(evt)
 			}
 		} else if evt.Type == types.ReceiptTypePlayed {
 			postMap["state"] = "Played"
+
+			// Played on another device implies read there too.
+			if mycli.receiptFromSelf(evt) {
+				mycli.chatReadBySelf(evt)
+			}
 
 			fresh := false
 			for _, v := range evt.MessageIDs {
