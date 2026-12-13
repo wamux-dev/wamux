@@ -679,6 +679,18 @@ func TestEmbeddedSignupStartCallbackSelect(t *testing.T) {
 	if _, err := svc.CompleteEmbeddedSignup("code-1", "wrong-state"); err == nil {
 		t.Fatal("expected invalid state error")
 	}
+	// The public callback is single-use: replaying the state with another code
+	// (someone else's account) must not replace the discovered assets.
+	if _, err := svc.CompleteEmbeddedSignup("attacker-code", start.State); err == nil {
+		t.Fatal("second callback for a used state was accepted")
+	}
+	// Assets are only visible to the instance that started the signup.
+	if _, err := svc.EmbeddedAssets(&instance_model.Instance{Id: "someone-else"}, start.State); err == nil {
+		t.Fatal("another instance read this signup's assets")
+	}
+	if got, err := svc.EmbeddedAssets(inst, start.State); err != nil || len(got) != 1 || got[0].PhoneNumberID != "phone-9" {
+		t.Fatalf("own assets = %+v err=%v", got, err)
+	}
 	status, err := svc.SelectEmbeddedAsset(inst, start.State, "waba-9", "phone-9")
 	if err != nil {
 		t.Fatal(err)
@@ -690,7 +702,7 @@ func TestEmbeddedSignupStartCallbackSelect(t *testing.T) {
 	if err != nil || creds.WABAID != "waba-9" || creds.PhoneNumberID != "phone-9" || creds.BusinessID != "business-1" {
 		t.Fatalf("creds = %+v err=%v", creds, err)
 	}
-	if _, err := svc.EmbeddedAssets(start.State); err == nil {
+	if _, err := svc.EmbeddedAssets(inst, start.State); err == nil {
 		t.Fatal("state should be consumed after select")
 	}
 }

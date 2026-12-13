@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	chatwoot_model "github.com/wamux-dev/wamux/pkg/chatwoot/model"
@@ -30,6 +32,8 @@ var (
 	ErrWebhookNotConfigured = errors.New("chatwoot webhook not configured for instance")
 	// ErrWebhookBadSignature: HMAC verification failed.
 	ErrWebhookBadSignature = errors.New("chatwoot webhook signature invalid")
+	// ErrWebhookStale: signed, but the timestamp is outside webhookMaxSkew.
+	ErrWebhookStale = errors.New("chatwoot webhook timestamp too old or too far ahead")
 	// ErrConfigNotFound for CRUD by id.
 	ErrConfigNotFound = errors.New("chatwoot config not found")
 )
@@ -252,6 +256,7 @@ func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remote
 }
 
 type chatwootWebhookPayload struct {
+	ID           int64  `json:"id"`
 	Event        string `json:"event"`
 	MessageType  string `json:"message_type"`
 	Private      bool   `json:"private"`
@@ -263,6 +268,59 @@ type chatwootWebhookPayload struct {
 		DataURL  string `json:"data_url"`
 		FileType string `json:"file_type"`
 	} `json:"attachments"`
+}
+
+// webhookMaxSkew is how far X-Chatwoot-Timestamp may be from this server's
+// clock. Deliveries outside it are rejected as replays (or a badly wrong clock).
+const webhookMaxSkew = 5 * time.Minute
+
+// webhookNow is the clock the replay checks use; tests replace it.
+var webhookNow = time.Now
+
+// freshTimestamp reports whether a Unix-seconds timestamp lies within
+// webhookMaxSkew of now.
+func freshTimestamp(timestamp string, now time.Time) bool {
+	ts, err := strconv.ParseInt(strings.TrimSpace(timestamp), 10, 64)
+	if err != nil {
+		return false
+	}
+	delta := now.Sub(time.Unix(ts, 0))
+	if delta < 0 {
+		delta = -delta
+	}
+	return delta <= webhookMaxSkew
+}
+
+// replayCache remembers recently accepted webhook message ids. Entries only need
+// to outlive the freshness window: anything older fails freshTimestamp anyway.
+// It is per process; behind a load balancer the timestamp window still bounds
+// a replay to a few minutes.
+type replayCache struct {
+	mu        sync.Mutex
+	seen      map[string]time.Time
+	lastSweep time.Time
+}
+
+var webhookReplays = &replayCache{seen: make(map[string]time.Time)}
+
+// firstSeen records key and reports whether it was new.
+func (c *replayCache) firstSeen(key string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ttl := 2 * webhookMaxSkew
+	if now.Sub(c.lastSweep) >= ttl {
+		for k, at := range c.seen {
+			if now.Sub(at) >= ttl {
+				delete(c.seen, k)
+			}
+		}
+		c.lastSweep = now
+	}
+	if at, ok := c.seen[key]; ok && now.Sub(at) < ttl {
+		return false
+	}
+	c.seen[key] = now
+	return true
 }
 
 // verifySignature checks X-Chatwoot-Signature ("sha256=" + HMAC-SHA256 of
@@ -300,12 +358,23 @@ func (s *chatwootService) HandleWebhook(_ context.Context, instanceID string, pa
 	if !verifySignature(secret, timestamp, payload, signature) {
 		return ErrWebhookBadSignature
 	}
+	// The signature covers the timestamp, so a fresh one proves the delivery is
+	// recent. Without this check a captured delivery replays forever.
+	if !freshTimestamp(timestamp, webhookNow()) {
+		return ErrWebhookStale
+	}
 
 	var p chatwootWebhookPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return fmt.Errorf("chatwoot webhook payload: %w", err)
 	}
 	if p.Event != "message_created" || p.MessageType != "outgoing" || p.Private {
+		return nil
+	}
+	// Within the freshness window a replay is caught by the message id: the same
+	// agent reply is never sent to WhatsApp twice.
+	if p.ID != 0 && !webhookReplays.firstSeen(instanceID+"|"+strconv.FormatInt(p.ID, 10), webhookNow()) {
+		s.log(instanceID).LogWarn("[%s] chatwoot webhook: duplicate delivery of message %d ignored", instanceID, p.ID)
 		return nil
 	}
 	sess, err := s.repo.GetSessionByConversation(instanceID, p.Conversation.ID)

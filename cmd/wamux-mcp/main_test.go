@@ -258,3 +258,44 @@ func TestHTTPTransport(t *testing.T) {
 		t.Fatalf("healthz status = %d, want 200", resp.StatusCode)
 	}
 }
+
+func TestHTTPTransportRejectsBrowserOrigin(t *testing.T) {
+	srv, paths, _, _ := fakeAPI(t)
+	c := &apiClient{baseURL: srv.URL, http: srv.Client()}
+	// No token: the loopback-without-auth case a web page could reach.
+	mcp := httptest.NewServer(mcpHTTPHandler(c, ""))
+	defer mcp.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, mcp.URL+"/mcp",
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_instances"}}`))
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("Origin", "https://evil.example")
+	resp, err := mcp.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", resp.StatusCode)
+	}
+	if len(*paths) != 0 {
+		t.Fatalf("browser request reached the API: %v", *paths)
+	}
+}
+
+func TestLoopbackAddr(t *testing.T) {
+	cases := map[string]bool{
+		"127.0.0.1:8080": true,
+		"[::1]:8080":     true,
+		"localhost:8080": true,
+		":8080":          false,
+		"0.0.0.0:8080":   false,
+		"10.0.0.5:8080":  false,
+		"garbage":        false,
+	}
+	for addr, want := range cases {
+		if got := loopbackAddr(addr); got != want {
+			t.Errorf("loopbackAddr(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}

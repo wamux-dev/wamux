@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### 🔒 Security
+- **A resent message id can no longer rewrite someone else's message.** The
+  sender picks a message id and every group member sees it. A content upsert
+  now only replaces a row written by the same author (or a receipt
+  placeholder), inbound media never replaces a stored file (`SaveNew` /
+  `AdoptNew`), and ids ending in `.audio` / `.preview.jpg` are refused so they
+  cannot name another message's companion file.
+- **Object-store keys are per instance and unique.** Inbound media was stored
+  as `wamux-medias/<messageId><ext>` (Cloud: the sender's file name) in a
+  bucket shared by every instance, so tenants and senders could overwrite each
+  other's objects. Keys are now `<instance>_<message>_<random><ext>`; existing
+  objects and their URLs are unchanged.
+- **Chatwoot webhooks reject replays.** `X-Chatwoot-Timestamp` must be within
+  5 minutes, and a message id is acted on once, so a captured delivery can no
+  longer resend an agent reply.
+- **`wamux-mcp` HTTP no longer runs open.** Without `WAMUX_MCP_HTTP_TOKEN` it
+  refuses to listen on anything but loopback, and requests carrying an
+  `Origin` header (a web page) are refused.
+- **Stored media can no longer run as a page.** A file's type comes from its
+  sender: anything but raster images, audio, video and PDF is now served as an
+  `application/octet-stream` attachment, always with `nosniff` and a sandbox
+  CSP. The manager also re-types such blobs before making `blob:` URLs, and its
+  page now sends a Content-Security-Policy (inline scripts allowed by hash).
+- **Embedded Signup state is single-use and per instance.** The public callback
+  accepts a state once, so a leaked state cannot swap in another account's
+  WABA, and `/cloud/embedded/assets` only answers the instance that started it.
+  A failed callback now needs a new signup.
+- **Request bodies are capped everywhere.** 16 MiB on every route without files,
+  public ones included; file routes and `/send/transcribe` keep
+  `MAX_UPLOAD_BYTES`, now also enforced on chunked JSON bodies.
+- **CORS wildcards keep their scheme.** `https://*.example.com` no longer admits
+  `http://` origins.
+- **Startup warns when stored secrets are encrypted under the admin key.** Set
+  `WEBHOOK_HMAC_ENCRYPTION_KEY` (or `GLOBAL_ENCRYPTION_KEY`) so
+  `GLOBAL_API_KEY` can be rotated independently.
+
 ### 🐛 Fixes
 - **Group avatars now show in the manager, and missing pictures are not
   errors.** `ChatAvatar` never fetched group pictures (a wrong assumption

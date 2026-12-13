@@ -1,9 +1,15 @@
 package routes
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -67,8 +73,65 @@ func serveManager() gin.HandlerFunc {
 			return
 		}
 		c.Header("Cache-Control", "no-cache")
+		c.Header("Content-Security-Policy", managerCSP("./manager/dist/index.html"))
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Referrer-Policy", "no-referrer")
 		c.File("./manager/dist/index.html")
 	}
+}
+
+// managerCSPBase is the manager's Content-Security-Policy without its inline
+// script hashes. The manager keeps the global API key in localStorage, so the
+// point is that only this origin's bundles ever run as script. Images, media and
+// API calls stay open: avatars come from WhatsApp's CDN, media may come from an
+// operator's S3 and the manager can be pointed at another API URL.
+const managerCSPBase = "default-src 'self'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: https: http:; " +
+	"media-src 'self' data: blob: https: http:; " +
+	"font-src 'self' data:; " +
+	"connect-src * ws: wss: data: blob:; " +
+	"worker-src 'self'; manifest-src 'self'; " +
+	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+var (
+	inlineScriptRe = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+	managerCSPMu   sync.Mutex
+	managerCSPKey  struct {
+		path string
+		mod  time.Time
+		size int64
+	}
+	managerCSPValue string
+)
+
+// managerCSP returns the policy for index.html, allowing exactly its inline
+// scripts by hash. They are hashed from the file itself (re-read when it
+// changes), so a rebuilt manager never needs this list edited by hand. If the
+// file cannot be read the inline scripts are simply not allowed, which costs a
+// theme flash, not the app.
+func managerCSP(indexPath string) string {
+	info, err := os.Stat(indexPath)
+	if err != nil {
+		return managerCSPBase + "; script-src 'self'"
+	}
+	managerCSPMu.Lock()
+	defer managerCSPMu.Unlock()
+	if managerCSPValue != "" && indexPath == managerCSPKey.path && info.ModTime().Equal(managerCSPKey.mod) && info.Size() == managerCSPKey.size {
+		return managerCSPValue
+	}
+	html, err := os.ReadFile(indexPath)
+	if err != nil {
+		return managerCSPBase + "; script-src 'self'"
+	}
+	script := "script-src 'self'"
+	for _, m := range inlineScriptRe.FindAllSubmatch(html, -1) {
+		sum := sha256.Sum256(m[1])
+		script += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	managerCSPKey.path, managerCSPKey.mod, managerCSPKey.size = indexPath, info.ModTime(), info.Size()
+	managerCSPValue = managerCSPBase + "; " + script
+	return managerCSPValue
 }
 
 func (r *Routes) uploadGuard() gin.HandlerFunc {
@@ -124,6 +187,21 @@ func (r *Routes) withIdempotency(handlers ...gin.HandlerFunc) []gin.HandlerFunc 
 	out := make([]gin.HandlerFunc, 0, len(handlers)+1)
 	out = append(out, r.idempotency.Middleware())
 	return append(out, handlers...)
+}
+
+// LargeBodyRoutes are the routes allowed past httpguard.BodyLimit: they carry
+// files and enforce MAX_UPLOAD_BYTES themselves (uploadGuard), or, for Meta's
+// webhook, CLOUD_API_MAX_WEBHOOK_BYTES. A route added with uploadGuard must be
+// listed here, or the default cap would cut its uploads short
+// (TestLargeBodyRoutesAreRegistered catches typos).
+var LargeBodyRoutes = map[string]struct{}{
+	"/send/media":           {},
+	"/send/album":           {},
+	"/send/status/media":    {},
+	"/send/async/media":     {},
+	"/send/transcribe":      {},
+	"/webhook/cloud":        {},
+	"/webhook/cloud/:appId": {},
 }
 
 // loopbackOnly admits a scrape only from a loopback TCP peer. It deliberately
@@ -416,7 +494,9 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)
 				routes.GET("/async/:jobId", r.outbox.GetJob)
 			}
-			routes.POST("/transcribe", r.sendHandler.TranscribeAudio)
+			// Carries base64 audio, so it gets the upload cap rather than the
+			// default body cap.
+			routes.POST("/transcribe", r.uploadGuard(), r.sendHandler.TranscribeAudio)
 		}
 	}
 	routes = eng.Group("/user")

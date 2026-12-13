@@ -10,9 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	chatwoot_model "github.com/wamux-dev/wamux/pkg/chatwoot/model"
 	"github.com/wamux-dev/wamux/pkg/config"
@@ -225,7 +227,7 @@ func TestHandleWebhookForwardsAgentReply(t *testing.T) {
 	}
 
 	body := []byte(`{"event":"message_created","message_type":"outgoing","private":false,"content":"ola de volta","conversation":{"id":99}}`)
-	ts := "1700000000"
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", ts, body), ts); err != nil {
 		t.Fatal(err)
 	}
@@ -269,5 +271,65 @@ func TestWaIdentity(t *testing.T) {
 	}
 	if got := waNumber("5511999999999:15@s.whatsapp.net"); got != "5511999999999" {
 		t.Fatalf("waNumber device suffix = %q", got)
+	}
+}
+
+func TestHandleWebhookRejectsReplays(t *testing.T) {
+	webhookReplays = &replayCache{seen: make(map[string]time.Time)}
+	fake := newFakeChatwoot(t)
+	repo := newFakeRepo()
+	sender := &fakeSender{}
+	svc := testService(t, repo, sender, fake.srv.URL)
+	enabledConfig(t, svc, fake.srv.URL)
+	repo.sessions["5511999999999@s.whatsapp.net"] = &chatwoot_model.ChatwootSession{
+		Id: "sess-1", InstanceID: "inst-1", RemoteJid: "5511999999999@s.whatsapp.net", ConversationID: 99,
+	}
+	body := []byte(`{"id":4242,"event":"message_created","message_type":"outgoing","private":false,"content":"uma vez","conversation":{"id":99}}`)
+
+	// A validly signed but old delivery is refused.
+	old := strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10)
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", old, body), old); !errors.Is(err, ErrWebhookStale) {
+		t.Fatalf("stale err = %v", err)
+	}
+	if sender.text != nil {
+		t.Fatal("stale delivery must not be sent")
+	}
+	// So is a non-numeric timestamp.
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", "x", body), "x"); !errors.Is(err, ErrWebhookStale) {
+		t.Fatalf("garbage ts err = %v", err)
+	}
+
+	// A fresh one is sent once; replaying it in the window is acknowledged but not resent.
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", ts, body), ts); err != nil {
+		t.Fatal(err)
+	}
+	if sender.text == nil || sender.text.Text != "uma vez" {
+		t.Fatalf("sent = %+v", sender.text)
+	}
+	sender.text = nil
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", ts, body), ts); err != nil {
+		t.Fatal(err)
+	}
+	if sender.text != nil {
+		t.Fatal("replayed delivery was sent again")
+	}
+}
+
+func TestFreshTimestamp(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	cases := map[string]bool{
+		"1800000000": true,
+		"1799999701": true,  // 299 s old
+		"1799999699": false, // 301 s old
+		"1800000299": true,
+		"1800000301": false,
+		"":           false,
+		"abc":        false,
+	}
+	for ts, want := range cases {
+		if got := freshTimestamp(ts, now); got != want {
+			t.Errorf("freshTimestamp(%q) = %v, want %v", ts, got, want)
+		}
 	}
 }

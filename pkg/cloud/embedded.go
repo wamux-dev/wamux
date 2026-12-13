@@ -38,6 +38,10 @@ type embeddedSession struct {
 	Token      string
 	Assets     []EmbeddedAsset
 	Expires    time.Time
+	// Claimed is set once a callback starts exchanging a code for this state.
+	// The callback URL is public and the state travels in it (history, logs,
+	// Referer), so a second callback must not swap in another account's assets.
+	Claimed bool
 }
 
 // embeddedSessions is per-process. A callback that lands on another replica
@@ -201,14 +205,22 @@ func (s *Service) StartEmbeddedSignupWith(instance *instance_model.Instance, opt
 // CompleteEmbeddedSignup exchanges the callback code and caches the assets.
 // It is safe to call once per state; a second call is rejected.
 func (s *Service) CompleteEmbeddedSignup(code, state string) ([]EmbeddedAsset, error) {
-	embeddedSessions.Lock()
-	session, ok := embeddedSessions.m[state]
-	embeddedSessions.Unlock()
-	if !ok || time.Now().After(session.Expires) {
-		return nil, &APIError{Status: http.StatusBadRequest, Code: "cloud_embedded_state_invalid", Message: "Embedded Signup state is invalid or expired"}
-	}
 	if strings.TrimSpace(code) == "" {
 		return nil, &APIError{Status: http.StatusBadRequest, Code: "invalid_request", Message: "authorization code is required"}
+	}
+	// Claim the state under the lock, so exactly one callback (the first) can
+	// ever exchange a code for it, even when two race.
+	embeddedSessions.Lock()
+	session, ok := embeddedSessions.m[state]
+	if ok && !session.Claimed && !time.Now().After(session.Expires) {
+		session.Claimed = true
+		embeddedSessions.m[state] = session
+	} else {
+		ok = false
+	}
+	embeddedSessions.Unlock()
+	if !ok {
+		return nil, &APIError{Status: http.StatusBadRequest, Code: "cloud_embedded_state_invalid", Message: "Embedded Signup state is invalid, expired or already used"}
 	}
 	app, err := s.repo.GetApp(session.AppID)
 	if err != nil {
@@ -283,11 +295,13 @@ func (s *Service) decryptSecret(enc string) (string, error) {
 }
 
 // EmbeddedAssets returns the non-secret assets cached for an active state.
-func (s *Service) EmbeddedAssets(state string) ([]EmbeddedAsset, error) {
+func (s *Service) EmbeddedAssets(instance *instance_model.Instance, state string) ([]EmbeddedAsset, error) {
 	embeddedSessions.Lock()
 	session, ok := embeddedSessions.m[state]
 	embeddedSessions.Unlock()
-	if !ok || time.Now().After(session.Expires) {
+	// Scoped like SelectEmbeddedAsset: one tenant's token must not read the
+	// WABAs and numbers another tenant's signup discovered.
+	if !ok || time.Now().After(session.Expires) || instance == nil || session.InstanceID != instance.Id {
 		return nil, &APIError{Status: http.StatusBadRequest, Code: "cloud_embedded_state_invalid", Message: "Embedded Signup state is invalid or expired"}
 	}
 	return session.Assets, nil
