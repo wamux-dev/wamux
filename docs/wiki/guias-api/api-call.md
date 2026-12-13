@@ -211,11 +211,13 @@ Aceitar apenas chamadas de áudio:
    jitter buffer e cancelamento de eco ficam no seu cliente. Sem
    ponte anexada, a chamada conecta mas fica em silêncio.
 
-4. **Instância ligando para instância**: duas instâncias WaMux em
-   lados opostos da mesma chamada apresentam um loop conhecido da
-   engine (o `terminate` de dispensa do chamador derruba a sessão do
-   atendente, que reaceita). Chamadas entre instância e telefone
-   funcionam nos dois sentidos (verificado em teste par-a-par).
+4. **Instância ligando para instância**: funciona — duas instâncias
+   WaMux em lados opostos da mesma chamada estabelecem mídia nos dois
+   sentidos (verificado em teste par-a-par, incluindo áudio medido nas
+   duas pontes). Como a engine é embutida no WaMux (fork local do
+   meowcaller, ver `third_party/meowcaller/WAMUX_FORK.md`), chamadas
+   entre instâncias usam o mesmo caminho de sinalização das chamadas
+   para telefones.
 
 ### Boas Práticas
 

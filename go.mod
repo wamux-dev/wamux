@@ -119,3 +119,8 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+// Local fork of meowcaller with WaMux's dismissal-terminate guard; see
+// third_party/meowcaller and FORK_NOTES.md. The directory is a full copy of
+// upstream 59cb69003f2b (Go sources, tests, seed data, LICENSE).
+replace github.com/purpshell/meowcaller => ./third_party/meowcaller

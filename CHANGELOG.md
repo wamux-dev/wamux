@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### ✨ Features
+- **Instance-to-instance calls now activate media.** Two WaMux instances
+  on opposite ends of a call previously looped (the caller's
+  accepted-elsewhere dismissal tore down the answering instance) and,
+  with that survived, never bridged RTP (caller and callee allocated
+  different relays). meowcaller is now vendored in
+  `third_party/meowcaller` with two WaMux patches — ignore
+  dismissal terminates once this device accepted, and prefer the
+  FNA-marked relay endpoint on both sides — wired via a `go.mod`
+  `replace`. See `third_party/meowcaller/WAMUX_FORK.md`. Verified live:
+  instance↔instance audio measured on both bridges, and tone/phone
+  audio in both instance↔phone directions.
 - **`POST /message/edit` now edits media captions.** Editing an image,
   video or document message sends the same media type carrying the new
   caption, matching what WhatsApp clients send; the media itself is

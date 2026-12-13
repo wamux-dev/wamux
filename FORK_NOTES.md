@@ -34,6 +34,17 @@ and why.
   method/proto/event surface gaps. VoIP calls run on
   [`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) (MIT,
   pure Go), wrapped pre-connect in `StartClient`.
+- **meowcaller is vendored** in `third_party/meowcaller` (full copy of
+  `59cb69003f2b` plus two WaMux patches, wired via a `replace` in the
+  root `go.mod`): the dismissal-terminate guard in `onTerminate` and
+  FNA-first relay endpoint selection in `getMediaRelayEndpoint`. Together
+  they fix instance-to-instance calls, which previously looped on the
+  caller's sibling dismissal and then never bridged media (caller and
+  callee allocated different relays). See
+  `third_party/meowcaller/WAMUX_FORK.md` for the patches and the re-sync
+  procedure. The Dockerfile copies the replaced module's `go.mod` before
+  `go mod download`; CI lint/test paths (`cmd pkg benchmarks`, main
+  module `./...`) deliberately exclude the nested module.
 - **Features.** Versioned manager source, per-instance overview (picture,
   platform, counts), proxy settings and checks, account limits, Typebot,
   webhook HMAC signing, SSRF protection, message history readback, per-instance
@@ -49,7 +60,8 @@ live re-verification). The coupling was deliberately localized:
   so `/call/start|accept|end|active` and the `/call/media/{id}` bridge go
   away; `/call/reject` (raw stanza) stays. Delete the call registry/
   bridge and the offer gate; routes can return 503 or be removed (the
-  manager has no calls UI).
+  manager has no calls UI). Also delete `third_party/meowcaller` and the
+  `replace` in `go.mod`.
 - **Import paths:** mechanical rename in ~100 files + `go.mod`
   (drop hypermeow/meowcaller/pion/libsignal-fork, restore tulir +
   `go.mau.fi/libsignal`; benchmarks too).

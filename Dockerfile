@@ -19,6 +19,9 @@ WORKDIR /build
 
 # Copiar apenas arquivos de dependências primeiro para cachear o download
 COPY go.mod go.sum ./
+# meowcaller is a local fork (replace in go.mod): `go mod download` needs
+# its go.mod present before the full source copy below.
+COPY third_party/meowcaller/go.mod ./third_party/meowcaller/go.mod
 
 # whatsmeow agora vem do proxy oficial (go.mau.fi/whatsmeow, sem replace local) —
 # não há mais submódulo whatsmeow-lib para copiar.
