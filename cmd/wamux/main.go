@@ -406,6 +406,11 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	// now means same-origin only.
 	r.Use(httpguard.CORSMiddleware(config.CorsAllowedOrigins))
 
+	// Cap request bodies everywhere, public routes included (the passkey and
+	// Chatwoot receivers bind JSON before any auth). File routes keep their
+	// own MAX_UPLOAD_BYTES cap.
+	r.Use(httpguard.BodyLimit(httpguard.DefaultMaxBodyBytes, routes.LargeBodyRoutes))
+
 	// Rate limiting: per credential (instance token / admin key) or per client
 	// IP when unauthenticated. Stops apikey brute force and POST /send/* floods.
 	// Health/scrape routes are exempt and the admin key gets its own, more
