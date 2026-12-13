@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	message_content "github.com/felipeestevanatto/wamux/pkg/message/content"
 	"io"
 	"os"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	localmedia "github.com/felipeestevanatto/wamux/pkg/media"
 	storage_interfaces "github.com/felipeestevanatto/wamux/pkg/storage/interfaces"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"google.golang.org/protobuf/proto"
 )
 
 type fakeObjectStore struct {
@@ -205,5 +207,25 @@ func TestUnknownSizeMedia(t *testing.T) {
 	// practice, but the streamable helper guards the same way).
 	if unknownSizeMedia(&waE2E.Message{}) != nil {
 		t.Fatal("empty message must not match")
+	}
+}
+
+func TestStickerMessageOfWrapped(t *testing.T) {
+	inner := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{}}
+	wrapped := message_content.WrapAudioSticker(&waE2E.Message{}, inner)
+	if got := stickerMessageOf(wrapped); got == nil {
+		t.Fatal("wrapped sound sticker not resolved")
+	}
+	if got := stickerMessageOf(inner); got == nil {
+		t.Fatal("plain sticker not resolved")
+	}
+	if stickerMessageOf(&waE2E.Message{Conversation: proto.String("hi")}) != nil {
+		t.Fatal("text message must not resolve a sticker")
+	}
+	if stickerMessageOf(nil) != nil {
+		t.Fatal("nil message must not resolve a sticker")
+	}
+	if !hasDownloadableMedia(wrapped) {
+		t.Fatal("sound sticker must count as downloadable media (routes to the media pool and the download block)")
 	}
 }

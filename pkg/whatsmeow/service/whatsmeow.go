@@ -1195,6 +1195,7 @@ func messageEphemeralExpiration(msg *waE2E.Message) uint32 {
 		msg.GetAudioMessage().GetContextInfo(),
 		msg.GetDocumentMessage().GetContextInfo(),
 		msg.GetStickerMessage().GetContextInfo(),
+		stickerMessageOf(msg).GetContextInfo(),
 		msg.GetLocationMessage().GetContextInfo(),
 		msg.GetContactMessage().GetContextInfo(),
 		msg.GetPollCreationMessage().GetContextInfo(),
@@ -2194,11 +2195,29 @@ func hasDownloadableMedia(msg *waE2E.Message) bool {
 	child := msg.GetAssociatedChildMessage().GetMessage()
 	for _, m := range []*waE2E.Message{msg, child} {
 		if m.GetImageMessage() != nil || m.GetAudioMessage() != nil || m.GetDocumentMessage() != nil ||
-			m.GetVideoMessage() != nil || m.GetStickerMessage() != nil {
+			m.GetVideoMessage() != nil || m.GetStickerMessage() != nil || stickerMessageOf(m) != nil {
 			return true
 		}
 	}
 	return false
+}
+
+// stickerMessageOf resolves the sticker proto for plain and
+// sticker-with-sound (field-134 wrapped) messages alike. The media
+// download block keyed only on the top-level field, so inbound sound
+// stickers were classified and persisted but their media (and embedded
+// clip) was never downloaded.
+func stickerMessageOf(msg *waE2E.Message) *waE2E.StickerMessage {
+	if msg == nil {
+		return nil
+	}
+	if sticker := msg.GetStickerMessage(); sticker != nil {
+		return sticker
+	}
+	if inner := message_content.AudioStickerInner(msg); inner != nil {
+		return inner.GetStickerMessage()
+	}
+	return nil
 }
 
 // isAnimatedWebPBytes detects an animated WebP (VP8X animation flag, with
@@ -2241,7 +2260,7 @@ func MediaFileLength(msg *waE2E.Message) uint64 {
 		for _, size := range []uint64{
 			m.GetImageMessage().GetFileLength(), m.GetAudioMessage().GetFileLength(),
 			m.GetDocumentMessage().GetFileLength(), m.GetVideoMessage().GetFileLength(),
-			m.GetStickerMessage().GetFileLength(),
+			m.GetStickerMessage().GetFileLength(), stickerMessageOf(m).GetFileLength(),
 		} {
 			largest = max(largest, size)
 		}
@@ -2837,7 +2856,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			audio := evt.Message.GetAudioMessage()
 			document := evt.Message.GetDocumentMessage()
 			video := evt.Message.GetVideoMessage()
-			sticker := evt.Message.GetStickerMessage()
+			sticker := stickerMessageOf(evt.Message)
 
 			// Check for associated child messages (like media in replies)
 			var associatedImg *waE2E.ImageMessage
@@ -2853,7 +2872,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					associatedAudio = childMsg.GetAudioMessage()
 					associatedDocument = childMsg.GetDocumentMessage()
 					associatedVideo = childMsg.GetVideoMessage()
-					associatedSticker = childMsg.GetStickerMessage()
+					associatedSticker = stickerMessageOf(childMsg)
 				}
 			}
 
