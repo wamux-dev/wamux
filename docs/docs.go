@@ -12367,7 +12367,7 @@ const docTemplate = `{
         },
         "/user/avatars": {
             "post": {
-                "description": "Batch profile pictures: one result per input number, in input order. Empty url with no error means no picture (not set, hidden, cached miss, or newsletter); a tagged error (rate_limited, timeout, invalid_jid, error) means not fetched and must not be cached as missing. The limiter is charged once per unique uncached JID.",
+                "description": "Batch profile pictures: one result per input number, in input order. Empty url with no error means no picture (not set, hidden, cached miss, or newsletter); a tagged error (rate_limited, timeout, error) means not fetched; malformed numbers are rejected up front by JID validation (400) like every /user route and must not be cached as missing. The limiter is charged once per unique uncached JID.",
                 "consumes": [
                     "application/json"
                 ],

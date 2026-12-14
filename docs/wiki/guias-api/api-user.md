@@ -267,7 +267,7 @@ como no endpoint individual.
 - `url` vazio **sem** `error`: sem foto (não definida/oculta, miss em
   cache, ou newsletter/broadcast, que a query de foto não resolve) —
   pode tratar como ausência definitiva.
-- `error` presente (`rate_limited`, `timeout`, `invalid_jid`, `error`):
+- `error` presente (`rate_limited`, `timeout`, `error`):
   item **não buscado**; não guarde como "sem foto". Se todos os itens
   buscarem estiverem limitados, a resposta é `429` com
   `code: "AVATAR_RATE_LIMITED"` (como no endpoint individual).

@@ -46,8 +46,13 @@ async function flushAvatarQueue() {
     try {
       const results = await messagesApi.getAvatars(token, jids, true);
       const byJid = new Map(results.map((r) => [r.jid, r]));
-      for (const jid of jids) {
-        const result = byJid.get(jid);
+      // The backend answers in input order; pair by position when counts
+      // match because the echoed jid can be normalized by validation
+      // middleware (bare digits come back +-prefixed).
+      const byPosition = results.length === jids.length;
+      for (let i = 0; i < jids.length; i++) {
+        const jid = jids[i];
+        const result = byPosition ? results[i] : byJid.get(jid);
         if (!result) {
           settleAvatarWaiters(token, jid, (w) => w.reject(new ApiError('avatar result missing')));
         } else if (result.error) {

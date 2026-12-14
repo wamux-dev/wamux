@@ -151,6 +151,17 @@ describe('ChatAvatar', () => {
     expect(ui.host.querySelector('svg')).toBeTruthy();
   });
 
+  it('pairs results by position when the echoed jid is normalized', async () => {
+    vi.mocked(messagesApi.getAvatars).mockResolvedValue([
+      { jid: '+5511999990021@s.whatsapp.net', url: PIC },
+    ]);
+    await act(async () => {
+      ui.render(<ChatAvatar jid="5511999990021@s.whatsapp.net" token="tok" label="Echo" />);
+    });
+    await flush();
+    expect(ui.host.querySelector('img')?.getAttribute('src')).toBe(PIC);
+  });
+
   it('caches a definitive no-picture so a remount does not refetch', async () => {
     vi.mocked(messagesApi.getAvatars).mockResolvedValue([
       { jid: '120363000000000014@g.us' },
