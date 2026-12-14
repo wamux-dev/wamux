@@ -89,6 +89,15 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Official TypeScript SDK (`@wamux/sdk`, in `sdk/typescript/`).**
+  Zero-dependency client on global `fetch` covering the core surface:
+  server health/stats, instance CRUD + connect/QR/pair, send
+  (text/link/media multipart-or-URL/contact/poll/location), chats +
+  history with `hasMore`, message react/edit/delete/download, and user
+  info/check/avatar(s)/block. Admin vs instance-token clients via
+  `withInstanceToken`; envelope unwrapping; `WaMuxError` carries the
+  API's stable error `code`. Long-tail endpoints remain on the
+  OpenAPI/wiki contract for now.
 - **Peer video now renders in the manager calls panel.** Inbound
   Annex-B H.264 from the media bridge is converted to AVCC and decoded
   with WebCodecs onto a canvas (SPS/PPS cached in-band, drop-deltas when
