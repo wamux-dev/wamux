@@ -78,7 +78,7 @@ var videoSource = &mediaSource{media: &waE2E.VideoMessage{}, extension: ".mp4", 
 func TestStreamMediaToLocalStore(t *testing.T) {
 	mycli := streamingClient(t, true, fakeMediaService{delivery: "base64"})
 
-	got := mycli.streamMedia("msg", videoSource, writes("bytes"))
+	got := mycli.streamMedia("msg", "", videoSource, writes("bytes"))
 
 	if !got.local || got.url != localmedia.URLPath("msg") || got.objectURL != "" {
 		t.Fatalf("result = %+v", got)
@@ -98,7 +98,7 @@ func TestStreamMediaToBothStores(t *testing.T) {
 	object := &fakeObjectStore{}
 	mycli := streamingClient(t, true, fakeMediaService{storage: object, delivery: "both"})
 
-	got := mycli.streamMedia("msg", videoSource, writes("bytes"))
+	got := mycli.streamMedia("msg", "", videoSource, writes("bytes"))
 
 	if got.url != "https://cdn.example/file" || !got.local {
 		t.Fatalf("result = %+v", got)
@@ -116,7 +116,7 @@ func TestStreamMediaSkipsDownloadWithNoStore(t *testing.T) {
 	mycli := streamingClient(t, false, fakeMediaService{delivery: "base64"})
 
 	called := false
-	got := mycli.streamMedia("msg", videoSource, func(context.Context, *os.File) error {
+	got := mycli.streamMedia("msg", "", videoSource, func(context.Context, *os.File) error {
 		called = true
 		return nil
 	})
@@ -129,7 +129,7 @@ func TestStreamMediaSkipsDownloadWithNoStore(t *testing.T) {
 func TestStreamMediaFailedDownloadStoresNothing(t *testing.T) {
 	mycli := streamingClient(t, true, fakeMediaService{delivery: "base64"})
 
-	got := mycli.streamMedia("msg", videoSource, func(context.Context, *os.File) error {
+	got := mycli.streamMedia("msg", "", videoSource, func(context.Context, *os.File) error {
 		return errors.New("network")
 	})
 
@@ -143,7 +143,7 @@ func TestStreamMediaKeepsLocalCopyWhenObjectStoreFails(t *testing.T) {
 	object := &fakeObjectStore{err: errors.New("down")}
 	mycli := streamingClient(t, true, fakeMediaService{storage: object, delivery: "both"})
 
-	got := mycli.streamMedia("msg", videoSource, writes("bytes"))
+	got := mycli.streamMedia("msg", "", videoSource, writes("bytes"))
 
 	if got.objectURL != "" || !got.local || got.url != localmedia.URLPath("msg") {
 		t.Fatalf("result = %+v", got)
@@ -179,7 +179,7 @@ func TestStreamableMedia(t *testing.T) {
 	}
 }
 
-func TestUnknownSizeMedia(t *testing.T) {
+func TestFileBackedMedia(t *testing.T) {
 	size := func(n uint64) *uint64 { return &n }
 	cases := []struct {
 		name string
@@ -189,15 +189,19 @@ func TestUnknownSizeMedia(t *testing.T) {
 		{"nil", nil, false},
 		{"text", &waE2E.Message{Conversation: new(string)}, false},
 		{"video no length", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{}}, true},
-		{"video with length", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{FileLength: size(5)}}, false},
+		{"video with length", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{FileLength: size(5)}}, true},
 		{"image no length", &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}, true},
 		{"audio no length", &waE2E.Message{AudioMessage: &waE2E.AudioMessage{}}, true},
 		{"document no length", &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{}}, true},
-		{"sticker no length stays in memory", &waE2E.Message{StickerMessage: &waE2E.StickerMessage{}}, false},
+		{"sticker goes through the spool too", &waE2E.Message{StickerMessage: &waE2E.StickerMessage{}}, true},
+		{"sticker with length", &waE2E.Message{StickerMessage: &waE2E.StickerMessage{FileLength: size(5)}}, true},
+		{"child video no length", &waE2E.Message{AssociatedChildMessage: &waE2E.FutureProofMessage{
+			Message: &waE2E.Message{VideoMessage: &waE2E.VideoMessage{}},
+		}}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := unknownSizeMedia(tc.msg) != nil; got != tc.want {
+			if got := fileBackedMedia(tc.msg) != nil; got != tc.want {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
@@ -205,7 +209,7 @@ func TestUnknownSizeMedia(t *testing.T) {
 	// Getters on a nil message would panic in the typed branches; the
 	// helper must tolerate it (callers pass evt.Message, non-nil in
 	// practice, but the streamable helper guards the same way).
-	if unknownSizeMedia(&waE2E.Message{}) != nil {
+	if fileBackedMedia(&waE2E.Message{}) != nil {
 		t.Fatal("empty message must not match")
 	}
 }

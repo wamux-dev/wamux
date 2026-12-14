@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
@@ -51,6 +52,7 @@ type UserService interface {
 	GetUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*UserCollection, error)
 	CheckUser(ctx context.Context, data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error)
 	GetAvatar(ctx context.Context, data *GetAvatarStruct, instance *instance_model.Instance) (*types.ProfilePictureInfo, error)
+	GetAvatars(ctx context.Context, data *GetAvatarsStruct, instance *instance_model.Instance) ([]AvatarResult, error)
 	GetContacts(instance *instance_model.Instance) ([]ContactInfo, error)
 	SaveContact(data *SaveContactStruct, instance *instance_model.Instance) error
 	GetPrivacy(instance *instance_model.Instance) (types.PrivacySettings, error)
@@ -173,6 +175,35 @@ type CheckUserStruct struct {
 type GetAvatarStruct struct {
 	Number  string `json:"number" example:"5511999999999"`
 	Preview bool   `json:"preview" example:"false"`
+}
+
+// MaxAvatarBatch caps POST /user/avatars so one request cannot fan out an
+// unbounded number of WhatsApp profile-picture queries.
+const MaxAvatarBatch = 100
+
+// Stable per-item error tags for AvatarResult. Empty error with empty URL
+// is a definitive "no picture"; a tagged error means "not fetched" and
+// must not be cached by clients as a missing picture.
+const (
+	avatarErrRateLimited = "rate_limited"
+	avatarErrTimeout     = "timeout"
+	avatarErrError       = "error"
+	avatarErrInvalidJID  = "invalid_jid"
+)
+
+type GetAvatarsStruct struct {
+	Number  []string `json:"number" example:"5511999999999"`
+	Preview bool     `json:"preview" example:"true"`
+}
+
+// AvatarResult is one entry of a batch avatar response, aligned with the
+// input order. JID echoes the input string as sent (post-middleware).
+type AvatarResult struct {
+	JID   string `json:"jid"`
+	URL   string `json:"url,omitempty"`
+	ID    string `json:"id,omitempty"`
+	Type  string `json:"type,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 type BlockStruct struct {
@@ -503,89 +534,197 @@ func (u *userService) ResolveLid(data *ResolveLidStruct, instance *instance_mode
 	}, nil
 }
 
-func (u *userService) GetAvatar(ctx context.Context, data *GetAvatarStruct, instance *instance_model.Instance) (*types.ProfilePictureInfo, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	client, err := u.ensureClientConnectedCtx(ctx, instance.Id)
-
+// connectedAvatarClient returns the connected client or the same errors
+// the single-avatar endpoint has always produced.
+func (u *userService) connectedAvatarClient(ctx context.Context, instanceID string) (*whatsmeow.Client, error) {
+	client, err := u.ensureClientConnectedCtx(ctx, instanceID)
 	if err != nil {
 		return nil, err
 	}
-
-	// 🔒 FIX: Verificar se o cliente está conectado antes de fazer a requisição
 	if !client.IsConnected() {
 		return nil, errors.New("client is not connected to WhatsApp")
 	}
-
-	// 🔒 FIX: Verificar se o cliente está autenticado
 	if !client.IsLoggedIn() {
 		return nil, errors.New("client is not logged in to WhatsApp")
 	}
+	return client, nil
+}
 
-	jid, ok := utils.ParseJID(data.Number)
+// resolveAvatarJID parses, canonicalizes and (for @lid) PN-resolves one raw
+// input. The profile-picture IQ is a raw node (Target=jid): a "+" prefix
+// from CreateJID is not accepted there, hence CanonicalJID (same class of
+// bug as typing/receipts).
+func (u *userService) resolveAvatarJID(ctx context.Context, client *whatsmeow.Client, instanceID, raw string) (types.JID, bool) {
+	jid, ok := utils.ParseJID(raw)
 	if !ok {
-		return nil, errors.New("invalid phone number")
+		return types.JID{}, false
 	}
-	// Profile picture IQ is a RAW node (Target=jid). CreateJID/ParseJID may
-	// prefix "+" which WhatsApp does not accept on this path — same class of
-	// bug as typing/receipts (see utils.CanonicalJID).
 	jid = utils.CanonicalJID(jid).ToNonAD()
-	// Prefer PN JID when the store knows the mapping for @lid.
 	if jid.Server == types.HiddenUserServer && client.Store.LIDs != nil {
 		if pn, lidErr := client.Store.LIDs.GetPNForLID(ctx, jid); lidErr == nil && !pn.IsEmpty() {
-			u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Resolved LID %s to PN %s for avatar", instance.Id, jid, pn)
+			u.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] Resolved LID %s to PN %s for avatar", instanceID, jid, pn)
 			jid = utils.CanonicalJID(pn).ToNonAD()
 		}
 	}
+	return jid, true
+}
 
-	if pic, hit, missing := avatarcache.Get(instance.Id, jid, data.Preview); hit {
+// fetchAvatar resolves one canonical JID through cache, limiter and
+// singleflight. code is "" when the answer is definitive (pic set, or pic
+// nil meaning no picture); otherwise code is a stable batch error tag and
+// cause carries the underlying error for the single endpoint's mapping.
+func (u *userService) fetchAvatar(ctx context.Context, client *whatsmeow.Client, instance *instance_model.Instance, jid types.JID, preview bool) (pic *types.ProfilePictureInfo, code string, cause error) {
+	if cached, hit, missing := avatarcache.Get(instance.Id, jid, preview); hit {
 		if missing {
 			// No picture is a normal outcome, not an error: the API
 			// returns data:null and clients render their fallback glyph.
-			return nil, nil
+			return nil, "", nil
 		}
 		u.loggerWrapper.GetLogger(instance.Id).LogDebug("[%s] avatar cache hit for %s", instance.Id, jid.String())
-		return pic, nil
+		return cached, "", nil
 	}
 	if !avatarcache.Allow(instance.Id, time.Now()) {
-		return nil, ErrAvatarRateLimited
+		return nil, avatarErrRateLimited, ErrAvatarRateLimited
 	}
 
 	// Singleflight has no eviction; this key is only held for the duration of
 	// one WhatsApp query.
-	cacheKey := fmt.Sprintf("%s|%s|%t", instance.Id, jid.String(), data.Preview)
+	cacheKey := fmt.Sprintf("%s|%s|%t", instance.Id, jid.String(), preview)
 	value, err, _ := u.avatarFetch.Do(cacheKey, func() (any, error) {
-		u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Requesting avatar for JID: %s, Preview: %v", instance.Id, jid, data.Preview)
-		pic, err := u.fetchProfilePicture(ctx, client, jid, data.Preview, avatarRequestTimeout)
+		u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Requesting avatar for JID: %s, Preview: %v", instance.Id, jid, preview)
+		fetched, err := u.fetchProfilePicture(ctx, client, jid, preview, avatarRequestTimeout)
 		if err != nil {
 			// Not-set and hidden pictures are stable outcomes, not
 			// transient failures: cache the miss like a nil picture.
 			if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized) {
-				avatarcache.SetMiss(instance.Id, jid, data.Preview)
+				avatarcache.SetMiss(instance.Id, jid, preview)
 				return nil, nil
 			}
 			// Do not cache a transient failure as "no picture".
 			return nil, err
 		}
-		if pic == nil {
-			avatarcache.SetMiss(instance.Id, jid, data.Preview)
+		if fetched == nil {
+			avatarcache.SetMiss(instance.Id, jid, preview)
 			return nil, nil
 		}
-		avatarcache.Set(instance.Id, jid, data.Preview, pic)
-		return pic, nil
+		avatarcache.Set(instance.Id, jid, preview, fetched)
+		return fetched, nil
 	})
 	if err != nil {
 		u.loggerWrapper.GetLogger(instance.Id).LogError("[%s] GetProfilePictureInfo failed: %v", instance.Id, err)
+		switch {
+		case errors.Is(err, whatsmeow.ErrIQRateOverLimit):
+			return nil, avatarErrRateLimited, err
+		case errors.Is(err, whatsmeow.ErrIQTimedOut), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+			return nil, avatarErrTimeout, err
+		default:
+			return nil, avatarErrError, err
+		}
+	}
+	fetched, ok := value.(*types.ProfilePictureInfo)
+	if !ok || fetched == nil {
+		return nil, "", nil
+	}
+	u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Got avatar %s", instance.Id, fetched.URL)
+	return fetched, "", nil
+}
+
+func (u *userService) GetAvatar(ctx context.Context, data *GetAvatarStruct, instance *instance_model.Instance) (*types.ProfilePictureInfo, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	client, err := u.connectedAvatarClient(ctx, instance.Id)
+	if err != nil {
 		return nil, err
 	}
-	pic, ok := value.(*types.ProfilePictureInfo)
-	if !ok || pic == nil {
-		return nil, nil
+	jid, ok := u.resolveAvatarJID(ctx, client, instance.Id, data.Number)
+	if !ok {
+		return nil, errors.New("invalid phone number")
 	}
-	u.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Got avatar %s", instance.Id, pic.URL)
+	pic, _, cause := u.fetchAvatar(ctx, client, instance, jid, data.Preview)
+	if cause != nil {
+		return nil, cause
+	}
 	return pic, nil
+}
+
+// GetAvatars resolves many avatars in one request: cache hits answer
+// without spending limiter tokens, duplicates (including PN/LID forms of
+// the same chat) collapse into one fetch, and the limiter is charged once
+// per unique uncached JID. Newsletters/broadcasts settle immediately as
+// "no picture" — the profile-picture IQ times out on them. When every
+// fetched entry was rate-limited the call returns ErrAvatarRateLimited so
+// the handler keeps the single endpoint's 429 + code contract; otherwise
+// per-item errors ride in AvatarResult.Error.
+func (u *userService) GetAvatars(ctx context.Context, data *GetAvatarsStruct, instance *instance_model.Instance) ([]AvatarResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if data == nil || len(data.Number) == 0 {
+		return []AvatarResult{}, nil
+	}
+	client, err := u.connectedAvatarClient(ctx, instance.Id)
+	if err != nil {
+		return nil, err
+	}
+	batchCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+
+	results := make([]AvatarResult, len(data.Number))
+	groups := map[string][]int{}
+	order := []types.JID{}
+	for i, raw := range data.Number {
+		results[i].JID = raw
+		jid, ok := u.resolveAvatarJID(batchCtx, client, instance.Id, raw)
+		if !ok {
+			results[i].Error = avatarErrInvalidJID
+			continue
+		}
+		if jid.Server == types.NewsletterServer || jid.Server == types.BroadcastServer {
+			continue
+		}
+		key := jid.String()
+		if _, seen := groups[key]; !seen {
+			order = append(order, jid)
+		}
+		groups[key] = append(groups[key], i)
+	}
+
+	sem := make(chan struct{}, 5)
+	var wg sync.WaitGroup
+	for _, jid := range order {
+		idxs := groups[jid.String()]
+		wg.Add(1)
+		go func(jid types.JID, idxs []int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			pic, code, _ := u.fetchAvatar(batchCtx, client, instance, jid, data.Preview)
+			for _, idx := range idxs {
+				if pic != nil {
+					results[idx].URL = pic.URL
+					results[idx].ID = pic.ID
+					results[idx].Type = pic.Type
+				}
+				results[idx].Error = code
+			}
+		}(jid, idxs)
+	}
+	wg.Wait()
+
+	if len(order) > 0 {
+		allLimited := true
+		for _, r := range results {
+			if r.Error != avatarErrRateLimited {
+				allLimited = false
+				break
+			}
+		}
+		if allLimited {
+			return nil, ErrAvatarRateLimited
+		}
+	}
+	return results, nil
 }
 
 func (u *userService) GetContacts(instance *instance_model.Instance) ([]ContactInfo, error) {

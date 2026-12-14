@@ -730,6 +730,10 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 // @title WaMux
 // @version 1.0
 // @description WaMux - whatsmeow
+// @securityDefinitions.apikey
+// @in header
+// @name apikey
+// @description Global API key (admin-scoped routes) or instance token (instance-scoped routes); the route group decides which one a route accepts.
 func main() {
 	flag.Parse()
 	if *devMode {
@@ -857,6 +861,9 @@ func main() {
 	tableDeleter := message_cleanup.GormTableDeleter{DB: db}
 	cleanerOpts := []message_cleanup.Option{
 		message_cleanup.WithMediaRetention(cfg.MediaRetentionDays, localmedia.RemoveOlderThan),
+		message_cleanup.WithTempPruning(func(cutoff time.Time) (int, error) {
+			return localmedia.RemoveStaleTemps(cutoff, cfg.MediaTmpDir)
+		}),
 		message_cleanup.WithCleanupMetrics(observability),
 		message_cleanup.WithTableRetention(tableDeleter, message_cleanup.TableRetention{Table: "send_operations", Column: "created_at", Days: cfg.SendOperationRetentionDays}),
 		message_cleanup.WithTableRetention(tableDeleter, message_cleanup.TableRetention{Table: "chat_reads", Column: "read_at", Days: cfg.ChatReadRetentionDays, TextColumn: true}),

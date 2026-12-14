@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Alert, AlertTitle, Button, Input } from '@/components/ui';
 import useAuth from '@/hooks/useAuth';
 import useCallAudio from '@/hooks/useCallAudio';
+import useCallVideo from '@/hooks/useCallVideo';
 import useInstances from '@/hooks/useInstances';
 import { useI18n } from '@/i18n/I18nContext';
 import * as callsApi from '@/services/api/calls';
@@ -37,7 +38,16 @@ function Calls() {
   const { instances } = useInstances();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const audio = useCallAudio(apiUrl);
+  const videoRx = useCallVideo();
+  const audio = useCallAudio(apiUrl, {
+    onVideoFrame: videoRx.feed,
+    onKeyframeRequest: videoRx.requestKeyframe,
+    onOrientation: videoRx.feedOrientation,
+  });
+  const resetVideo = videoRx.reset;
+  useEffect(() => {
+    if (audio.state === 'idle') resetVideo();
+  }, [audio.state, resetVideo]);
 
   const connected = useMemo(() => instances.filter((i) => i.connected), [instances]);
   const requestedId = searchParams.get('instance') || '';
@@ -213,7 +223,25 @@ function Calls() {
                       )}
                     </p>
                     {joined && call.video && (
-                      <p className="mt-1 text-xs text-muted-foreground">{t('calls.videoNotShown')}</p>
+                      <>
+                        {videoRx.supported ? (
+                          <canvas
+                            ref={videoRx.canvasRef}
+                            className="mt-2 block max-h-64 w-full max-w-sm rounded bg-black"
+                          />
+                        ) : (
+                          <p className="mt-1 text-xs text-muted-foreground">{t('calls.videoUnsupported')}</p>
+                        )}
+                        {videoRx.cameraOn && (
+                          <video
+                            ref={videoRx.videoRef}
+                            autoPlay
+                            muted
+                            playsInline
+                            className="mt-2 block max-h-32 w-full max-w-40 rounded bg-black"
+                          />
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -265,6 +293,26 @@ function Calls() {
                           {audio.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                           {audio.muted ? t('calls.unmute') : t('calls.mute')}
                         </Button>
+                        {call.video && videoRx.encoderSupported && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5"
+                            aria-pressed={videoRx.cameraOn}
+                            onClick={() => {
+                              if (videoRx.cameraOn) {
+                                videoRx.stopCamera();
+                              } else {
+                                void videoRx
+                                  .startCamera(audio.sendVideo)
+                                  .catch(() => toast.error(t('calls.cameraError')));
+                              }
+                            }}
+                          >
+                            {videoRx.cameraOn ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+                            {videoRx.cameraOn ? t('calls.cameraStop') : t('calls.cameraStart')}
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" className="gap-1.5" onClick={audio.leave}>
                           {t('calls.leaveAudio')}
                         </Button>

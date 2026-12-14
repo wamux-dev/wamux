@@ -56,6 +56,7 @@ type SendService interface {
 	SendMediaUrl(data *MediaStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendMediaStream(data *MediaStruct, file *os.File, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendMediaFile(data *MediaStruct, fileData []byte, instance *instance_model.Instance) (*MessageSendStruct, error)
+	SendMediaBase64(data *MediaStruct, encoded string, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendAlbum(data *AlbumStruct, instance *instance_model.Instance) (*AlbumSendResult, error)
 	SendPoll(data *PollStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendSticker(data *StickerStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
@@ -69,6 +70,7 @@ type SendService interface {
 	SendStatusText(data *StatusTextStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendStatusMediaUrl(data *StatusMediaStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendStatusMediaFile(data *StatusMediaStruct, fileData []byte, instance *instance_model.Instance) (*MessageSendStruct, error)
+	SendStatusMediaStream(data *StatusMediaStruct, file *os.File, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendTemplate(data *TemplateStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 }
 
@@ -3718,9 +3720,14 @@ func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *inst
 		return nil, fmt.Errorf("failed to download file: HTTP status %d", resp.StatusCode)
 	}
 
-	fileData, err := readAllLimited(resp.Body)
+	fileData, spooled, err := readOrSpool(resp.Body, s.config.MaxUploadBytes, resp.ContentLength)
 	if err != nil {
 		return nil, err
+	}
+	if spooled != nil {
+		defer os.Remove(spooled.Name())
+		defer spooled.Close()
+		return s.SendStatusMediaStream(data, spooled, instance)
 	}
 
 	return s.sendStatusMedia(client, data, fileData, instance)
@@ -3816,43 +3823,7 @@ func (s *sendService) sendStatusMedia(client *whatsmeow.Client, data *StatusMedi
 		mediaType = "VideoMessage"
 	}
 
-	messageID := data.Id
-	if messageID == "" {
-		messageID = client.GenerateMessageID()
-	}
-
-	recipient := types.NewJID("status", "broadcast")
-
-	response, err := s.deliver(context.Background(), client, recipient, media, whatsmeow.SendRequestExtra{ID: messageID})
-	if err != nil {
-		return nil, err
-	}
-
-	messageInfo := types.MessageInfo{
-		MessageSource: types.MessageSource{
-			Chat:     recipient,
-			Sender:   *client.Store.ID,
-			IsFromMe: true,
-			IsGroup:  false,
-		},
-		ID:        messageID,
-		Timestamp: time.Now(),
-		ServerID:  response.ServerID,
-		Type:      mediaType,
-	}
-
-	messageSent := &MessageSendStruct{
-		Info:    messageInfo,
-		Message: media,
-		MessageContextInfo: &waE2E.ContextInfo{
-			StanzaID:      proto.String(""),
-			Participant:   proto.String(""),
-			QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
-		},
-	}
-
-	s.sendStatusWebhook(messageSent, instance, "media")
-	return messageSent, nil
+	return s.deliverStatusMedia(client, data, media, mediaType, instance)
 }
 
 // sentMediaMessage is a sent media message with the keys the SendMessage webhook

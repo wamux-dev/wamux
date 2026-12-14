@@ -36,6 +36,11 @@ var (
 	ErrWebhookStale = errors.New("chatwoot webhook timestamp too old or too far ahead")
 	// ErrConfigNotFound for CRUD by id.
 	ErrConfigNotFound = errors.New("chatwoot config not found")
+	// ErrConfigExists: the instance already has a config. Chatwoot config
+	// is a singleton in practice (reads/writes only see the first row), so
+	// a second create would silently shadow-update. Best-effort check: no
+	// unique index, since existing databases may already hold duplicates.
+	ErrConfigExists = errors.New("chatwoot config already exists for instance")
 )
 
 type ChatwootService interface {
@@ -425,6 +430,13 @@ func (s *chatwootService) HandleWebhook(_ context.Context, instanceID string, pa
 // --- CRUD (handler-facing) ---
 
 func (s *chatwootService) CreateConfig(instanceID string, req *chatwoot_model.ConfigRequest) (*chatwoot_model.ConfigResponse, error) {
+	existing, err := s.repo.GetConfigByInstance(instanceID)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return nil, ErrConfigExists
+	}
 	token, err := s.encrypt(req.Token)
 	if err != nil {
 		return nil, err

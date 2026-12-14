@@ -20,7 +20,7 @@
 
 services:
   wamux:
-    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.4.0}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.4.1}
     restart: unless-stopped
     init: true
     security_opt:

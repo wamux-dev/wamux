@@ -304,6 +304,24 @@ definitions:
         example: https://pps.whatsapp.net/v/t61.24694-24/example.jpg
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_docmodels.AvatarBatchResult:
+    properties:
+      error:
+        example: rate_limited
+        type: string
+      id:
+        example: "1062917621"
+        type: string
+      jid:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      type:
+        example: preview
+        type: string
+      url:
+        example: https://pps.whatsapp.net/v/t61.24694-24/example.jpg
+        type: string
+    type: object
   github_com_wamux-dev_wamux_pkg_docmodels.Blocklist:
     properties:
       DHash:
@@ -3459,6 +3477,18 @@ definitions:
         type: string
       preview:
         example: false
+        type: boolean
+    type: object
+  github_com_wamux-dev_wamux_pkg_user_service.GetAvatarsStruct:
+    properties:
+      number:
+        example:
+        - "5511999999999"
+        items:
+          type: string
+        type: array
+      preview:
+        example: true
         type: boolean
     type: object
   github_com_wamux-dev_wamux_pkg_user_service.PrivacyStruct:
@@ -10173,7 +10203,7 @@ info:
   contact: {}
   description: WaMux - whatsmeow
   title: WaMux
-  version: "1.0"
+  version: "1.4.1"
 paths:
   /:
     get:
@@ -11038,6 +11068,10 @@ paths:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chatwoot_model.ConfigResponse'
         "400":
           description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "409":
+          description: Config already exists for this instance
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
         "500":
@@ -17197,17 +17231,43 @@ paths:
     post:
       consumes:
       - application/json
+      - ' multipart/form-data'
       description: |-
         Send a media message. `type` is one of image, video, gif, audio, document, ptv.
         For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
         transcoded to a silent MP4 and sent as a looping animation without controls.
+        Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
       parameters:
-      - description: Message data
+      - description: Message data (JSON calls)
         in: body
         name: message
         required: true
         schema:
           $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct'
+      - description: Media file (for multipart upload)
+        in: formData
+        name: file
+        type: file
+      - description: Recipient JID or number (multipart)
+        in: formData
+        name: number
+        type: string
+      - description: 'Media type: image, video, gif, audio, document, ptv (multipart)'
+        in: formData
+        name: type
+        type: string
+      - description: Caption (multipart)
+        in: formData
+        name: caption
+        type: string
+      - description: File name (multipart)
+        in: formData
+        name: filename
+        type: string
+      - description: Custom message ID (multipart; also JSON `id`)
+        in: formData
+        name: id
+        type: string
       produces:
       - application/json
       responses:
@@ -18197,6 +18257,56 @@ paths:
       summary: Get a user's avatar
       tags:
       - User
+  /user/avatars:
+    post:
+      consumes:
+      - application/json
+      description: 'Batch profile pictures: one result per input number, in input
+        order. Empty url with no error means no picture (not set, hidden, cached miss,
+        or newsletter); a tagged error (rate_limited, timeout, error) means not fetched;
+        malformed numbers are rejected up front by JID validation (400) like every
+        /user route and must not be cached as missing. The limiter is charged once
+        per unique uncached JID.'
+      parameters:
+      - description: Avatar data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_user_service.GetAvatarsStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.AvatarBatchResult'
+                  type: array
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "429":
+          description: WhatsApp rate limit
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "504":
+          description: WhatsApp query timeout
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get avatars for many users at once
+      tags:
+      - User
   /user/block:
     post:
       consumes:
@@ -18823,4 +18933,11 @@ paths:
       summary: Flow data exchange callback
       tags:
       - Cloud API Flows
+securityDefinitions:
+  "":
+    description: Global API key (admin-scoped routes) or instance token (instance-scoped
+      routes); the route group decides which one a route accepts.
+    in: header
+    name: apikey
+    type: apiKey
 swagger: "2.0"

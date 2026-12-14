@@ -2,9 +2,138 @@
 
 ## Unreleased
 
+## 1.4.1 — file-backed media, SDK, and browser video
+
+Read [the release notes](.github/release-notes/1.4.1.md) first: media handling streams through spool files end to end, object keys are redelivery-stable, and `/send/transcribe` keeps the server's normal timeouts.
+
+### ✨ Features
+- **Peer video orientation is honored in the manager.** The bridge
+  forwards the RTP display orientation as a `0x04` control frame
+  (deduplicated; clockwise quarter turns) and the calls page rotates
+  portrait frames upright on the canvas. Outbound camera capture is
+  portrait-aware: portrait cameras encode a portrait stream instead
+  of a stretched landscape frame.
+- **Typebot now has a manager page.** Instance settings gain a Typebot
+  section (enabled, viewer URL, flow name, description, session expiry,
+  finish keyword, unknown-message fallback, per-message delay,
+  listening-from-me / stop-from-me toggles, linked sessions with
+  pause/resume/end) over the existing instance-token API. The backend
+  intentionally allows several bots per instance (first enabled wins);
+  the section edits the active one.
+- **SDK Phase 2: generated OpenAPI types + `client.raw()`.** All 631
+  swagger definitions now generate as a typed `ApiTypes` namespace
+  (`sdk/typescript/src/generated/types.ts`, via `scripts/gen-types.mjs`
+  with a `--check` freshness mode run by the publish script), giving
+  compile-time shapes for the long tail (groups, Cloud, newsletters)
+  through the new `client.raw<T>(method, path, body?)` escape hatch.
+- **Browser camera sends video in manager calls (Phase 2).** Joined
+  video calls gain a Share camera toggle: `getUserMedia` frames are
+  drawn to a 640x360 canvas and encoded as Annex-B H.264
+  (`avc1.640028`, ~700kbps, IDR every ~2s) into the media bridge.
+  Peer PLI/FIR now surfaces as a payload-less `0x03` control frame so
+  the encoder forces an IDR on demand. A small self-preview shows
+  while sharing. Camera access needs a secure context (HTTPS /
+  localhost), as with any `getUserMedia`.
+- **Albums and base64 media no longer buffer whole payloads.** Album
+  items spool to temp files during preparation (URL fetch and streamed
+  base64 decode) and are read back one at a time at send — or streamed
+  for large MP4s — instead of holding up to 30 items in RAM; spool
+  files are cleaned up on success, prepare failure, and rollback.
+  `/send/media` JSON base64 now decodes by streaming into a spool file
+  (`SendMediaBase64`): small payloads behave exactly as before, large
+  documents/MP4s upload from disk, invalid base64 stays a 400. The
+  encoded JSON string itself remains in memory once (bounded by
+  `MAX_UPLOAD_BYTES` at the route guard) — multipart/URL are the
+  fully-streaming paths for giant files.
+- **Inbound media always lands on disk first.** WhatsApp Web
+  attachments (including stickers and associated-child media, with
+  lying or absent declared lengths) download to a spool file; the
+  real size decides between a bounded read-back for the in-memory
+  flows and streamed storage. Cloud inbound media jobs stream the
+  Graph download to a spool file (SHA-256 checked as it copies) and
+  store via reader/AdoptNew instead of buffering up to 100MiB.
+- **Cloud media uploads and downloads stream instead of buffering.**
+  The Cloud channel uploads spool files to Meta via a new reader path
+  (multipart assembled in a temp file, declared-size caps enforced
+  before upload, local copy saved from the seeker); transcription
+  spools audio and its OpenAI multipart body to disk (single copy);
+  `/message/downloadmedia` serves the local store copy when present
+  and otherwise streams the WhatsApp download to a spool file under
+  `MAX_UPLOAD_BYTES` (declared length refused up front) instead of
+  buffering unbounded bytes for the data URL.
+- **Status media over 64 MiB now streams from disk instead of being
+  rejected.** Multipart uploads the parser spooled and URL downloads
+  past the in-memory limit go through a new `SendStatusMediaStream`
+  (file-based probe/thumbnail for video; streamed images carry no
+  thumbnail/dimensions and large WebP is rejected with a clear error).
+  The shared deliver tail guarantees both paths behave identically.
+- **Official TypeScript SDK (`@wamux/sdk`, in `sdk/typescript/`).**
+  Zero-dependency client on global `fetch` covering the core surface:
+  server health/stats, instance CRUD + connect/QR/pair, send
+  (text/link/media multipart-or-URL/contact/poll/location), chats +
+  history with `hasMore`, message react/edit/delete/download, and user
+  info/check/avatar(s)/block. Admin vs instance-token clients via
+  `withInstanceToken`; envelope unwrapping; `WaMuxError` carries the
+  API's stable error `code`. Long-tail endpoints remain on the
+  OpenAPI/wiki contract for now.
+- **Peer video now renders in the manager calls panel.** Inbound
+  Annex-B H.264 from the media bridge is converted to AVCC and decoded
+  with WebCodecs onto a canvas (SPS/PPS cached in-band, drop-deltas when
+  the decoder falls behind, synthetic 30fps clock since bridge frames
+  carry no timestamps). Browsers without `VideoDecoder` keep the
+  audio-only notice.
+- **Chatwoot now has a manager page.** Instance settings gain a Chatwoot
+  section (enabled, base URL, account/inbox IDs, write-only agent token and
+  webhook secret, public webhook URL with copy button, linked sessions
+  with unlink) over the existing instance-token API. Creating a second
+  config for an instance is now refused with `409 CHATWOOT_CONFIG_EXISTS`
+  instead of silently shadowing the first row, which reads/writes only
+  ever see.
+- **`POST /user/avatars` resolves a whole chat list in one call.** Up to
+  100 numbers per request (string or array, like `/user/info`), one result
+  per input in input order. Cache hits cost no limiter tokens, duplicates
+  and PN/LID forms of the same chat collapse into one WhatsApp query, and
+  the limiter is charged once per unique uncached JID. Empty `url` with no
+  `error` is a definitive no-picture (newsletters/broadcasts settle
+  immediately instead of timing out); tagged per-item errors
+  (`rate_limited`, `timeout`, `error`) mean "not fetched" and must
+  not be cached as missing. Malformed numbers are rejected up front by
+  JID validation (400) like every /user route. When every fetched entry is rate-limited the
+  endpoint answers `429 AVATAR_RATE_LIMITED` like the single-avatar one.
+
+### 🐛 Fixes
+- **Typing indicators now arrive from group members too.** Receiving side
+  subscribes the group JID when the first group message of a session
+  arrives (DMs unchanged); a live pair spike showed the baseline
+  delivering nothing and the group subscription delivering `composing`
+  with `Chat`=group and `Sender`=participant. Outbound group chatstate
+  needed no change — it already routed once delivery was unlocked.
+- **Media spool temps no longer leak or fill the disk silently.**
+  Multipart temp parts are removed after every upload request (the guard
+  now defers `RemoveAll`), crash-orphaned `.incoming-*` spool files are
+  swept after 24h even with retention disabled, and spooling paths
+  (outbound URL/media, inbound large/unknown-size downloads, multipart
+  intake) refuse up front with a clear error when the filesystem cannot
+  hold the declared size instead of dying mid-copy.
+- **Object-store keys are stable across redeliveries; transcribe keeps
+  normal timeouts.** Random per-upload keys orphaned a copy on every
+  redelivery (dedupe TTL expiry, restart, retried Cloud media job);
+  keys now derive from instance + message + an author hash, so a
+  redelivery overwrites its own object while another tenant or sender
+  still gets a different key (measured: 1000 redeliveries went from 1000
+  objects to 1). `/send/transcribe` keeps its size cap but no longer
+  extends read/write deadlines to an hour — stalled clients are dropped
+  at the server's `ReadTimeout` (5m) like any other route.
+- **Instance settings sections no longer reload in a loop.** The
+  mount-load hook keys on the load function's identity; inline closures
+  changed identity on every render the load itself triggered, re-running
+  the fetch endlessly (with instant responses this starves the event
+  loop outright). All settings sections now pass stable callbacks.
+
+
 ## 1.4.0 — security hardening, manager calls, and typing indicators
 
-Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per-instance random, and migration `0042` backfills phone-side reads.
+Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per instance and per author, and migration `0042` backfills phone-side reads.
 
 ### 🔒 Security
 - **A resent message id can no longer rewrite someone else's message.** The
@@ -13,11 +142,13 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   placeholder), inbound media never replaces a stored file (`SaveNew` /
   `AdoptNew`), and ids ending in `.audio` / `.preview.jpg` are refused so they
   cannot name another message's companion file.
-- **Object-store keys are per instance and unique.** Inbound media was stored
+- **Object-store keys are per instance and per author.** Inbound media was stored
   as `wamux-medias/<messageId><ext>` (Cloud: the sender's file name) in a
   bucket shared by every instance, so tenants and senders could overwrite each
-  other's objects. Keys are now `<instance>_<message>_<random><ext>`; existing
-  objects and their URLs are unchanged.
+  other's objects. Keys are now `<instance>_<message>_<author hash><ext>`
+  (Cloud API: `<instance>_<message>_<file name>`, Meta assigns those ids). A
+  redelivered message overwrites its own object instead of adding a copy;
+  existing objects and their URLs are unchanged.
 - **Chatwoot webhooks reject replays.** `X-Chatwoot-Timestamp` must be within
   5 minutes, and a message id is acted on once, so a captured delivery can no
   longer resend an agent reply.
@@ -36,6 +167,8 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
 - **Request bodies are capped everywhere.** 16 MiB on every route without files,
   public ones included; file routes and `/send/transcribe` keep
   `MAX_UPLOAD_BYTES`, now also enforced on chunked JSON bodies.
+  `/send/transcribe` keeps the server's read timeout: only file uploads get
+  the one-hour window.
 - **CORS wildcards keep their scheme.** `https://*.example.com` no longer admits
   `http://` origins.
 - **Startup warns when stored secrets are encrypted under the admin key.** Set

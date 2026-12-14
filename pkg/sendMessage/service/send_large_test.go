@@ -3,6 +3,7 @@ package send_service
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
@@ -304,5 +305,61 @@ func TestSendMediaUrlRefusesAFileOverTheLimit(t *testing.T) {
 	}
 	if len(h.uploads) != 0 {
 		t.Fatal("uploaded anyway")
+	}
+}
+
+func TestSendMediaBase64RejectsInvalidEncoding(t *testing.T) {
+	h := newSendHarness(t)
+	_, err := h.SendMediaBase64(&MediaStruct{Number: "5511999990001", Type: "image"}, "not!base64!!", h.instance)
+	if !errors.Is(err, ErrInvalidBase64) {
+		t.Fatalf("err = %v, want ErrInvalidBase64", err)
+	}
+}
+
+func TestSendMediaBase64RespectsUploadCap(t *testing.T) {
+	h := newSendHarness(t)
+	h.config.MaxUploadBytes = 10
+	payload := base64.StdEncoding.EncodeToString(make([]byte, 20))
+	_, err := h.SendMediaBase64(&MediaStruct{Number: "5511999990001", Type: "document"}, payload, h.instance)
+	if !errors.Is(err, ErrMediaTooLarge) {
+		t.Fatalf("err = %v, want ErrMediaTooLarge", err)
+	}
+}
+
+func TestSendMediaBase64SmallGoesThroughMemoryPath(t *testing.T) {
+	h := newSendHarness(t)
+	payload := append(append([]byte{}, mp4Header...), bytes.Repeat([]byte{7}, 4096)...)
+	encoded := base64.StdEncoding.EncodeToString(payload)
+	sent, err := h.SendMediaBase64(&MediaStruct{Number: "5511999990001", Type: "video"}, encoded, h.instance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent == nil {
+		t.Fatal("expected a sent message")
+	}
+	if len(h.sent) != 1 {
+		t.Fatalf("sent = %d, want 1 via the in-memory path", len(h.sent))
+	}
+}
+
+func TestSendMediaBase64LargeDocumentStreams(t *testing.T) {
+	h := newSendHarness(t)
+	read := recordStream(h)
+
+	// One byte past the in-memory limit, as zeros: the encoded form is
+	// ~87MB of string, decoded by streaming into the spool file.
+	payload := make([]byte, MaxInMemoryMediaBytes+1)
+	encoded := base64.StdEncoding.EncodeToString(payload)
+	sent, err := h.SendMediaBase64(&MediaStruct{
+		Number: "5511999990001", Type: "document", Filename: "big.bin",
+	}, encoded, h.instance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent == nil {
+		t.Fatal("expected a sent message")
+	}
+	if !bytes.Equal(read.Bytes(), payload) {
+		t.Fatalf("streamed %d bytes, want the full %d-byte payload", read.Len(), len(payload))
 	}
 }

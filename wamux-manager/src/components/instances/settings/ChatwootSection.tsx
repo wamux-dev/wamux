@@ -1,0 +1,320 @@
+import { useCallback, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Button, ConfirmDialog } from "@/components/ui";
+import * as chatwootApi from "@/services/api/chatwoot";
+import { useI18n } from "@/i18n/I18nContext";
+import useAuth from "@/hooks/useAuth";
+import { useMountLoad } from "@/hooks/useMountLoad";
+import { sectionClass } from "./shared";
+import '@/i18n/namespaces/instanceSettings';
+
+interface ChatwootFormValues {
+  enabled: boolean;
+  baseUrl: string;
+  accountId: number;
+  inboxId: number;
+  token: string;
+  webhookSecret: string;
+}
+
+const EMPTY_FORM: ChatwootFormValues = {
+  enabled: true,
+  baseUrl: "",
+  accountId: 0,
+  inboxId: 0,
+  token: "",
+  webhookSecret: "",
+};
+
+function toForm(config: chatwootApi.ChatwootConfigResponse): ChatwootFormValues {
+  return {
+    enabled: config.enabled,
+    baseUrl: config.baseUrl,
+    accountId: config.accountId,
+    inboxId: config.inboxId,
+    // Secrets are write-only: fields start empty ("keep stored" on save).
+    token: "",
+    webhookSecret: "",
+  };
+}
+
+export default function ChatwootSection({
+  token,
+  instanceId,
+}: {
+  token: string;
+  instanceId: string;
+}) {
+  const { t } = useI18n();
+  const { apiUrl } = useAuth();
+  const { register, getValues, reset } = useForm<ChatwootFormValues>({
+    defaultValues: EMPTY_FORM,
+  });
+  const [configId, setConfigId] = useState<string | null>(null);
+  const [tokenConfigured, setTokenConfigured] = useState(false);
+  const [webhookSecretConfigured, setWebhookSecretConfigured] = useState(false);
+  const [sessions, setSessions] = useState<chatwootApi.ChatwootSession[]>([]);
+  const [busy, setBusy] = useState<null | "save" | "delete" | "session">(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const applyConfig = useCallback(
+    (config: chatwootApi.ChatwootConfigResponse) => {
+      setConfigId(config.id);
+      setTokenConfigured(Boolean(config.tokenConfigured));
+      setWebhookSecretConfigured(Boolean(config.webhookSecretConfigured));
+      reset(toForm(config));
+    },
+    [reset]
+  );
+
+  const clearConfig = () => {
+    setConfigId(null);
+    setTokenConfigured(false);
+    setWebhookSecretConfigured(false);
+    setSessions([]);
+    reset(EMPTY_FORM);
+  };
+
+  // Stable load identity: useMountLoad keys on it, and an inline closure
+  // would re-run the fetch after every state change this load itself makes.
+  const load = useCallback(async () => {
+    const config = await chatwootApi.getChatwootConfig(token).catch(() => null);
+    if (config) {
+      applyConfig(config);
+      const loaded = await chatwootApi.listChatwootSessions(token).catch(() => []);
+      setSessions(loaded);
+    }
+  }, [token, applyConfig]);
+  useMountLoad(load);
+
+  const handleSave = async () => {
+    const form = getValues();
+    const accountId = Number(form.accountId) || 0;
+    const inboxId = Number(form.inboxId) || 0;
+    if (!form.baseUrl.trim() || accountId === 0 || inboxId === 0) {
+      toast.error(t("instanceSettings.chatwoot.validationRequired"));
+      return;
+    }
+    if (!configId && !tokenConfigured && !form.token) {
+      toast.error(t("instanceSettings.chatwoot.validationRequired"));
+      return;
+    }
+    const payload: chatwootApi.ChatwootConfigRequest = {
+      enabled: form.enabled,
+      baseUrl: form.baseUrl.trim(),
+      accountId,
+      inboxId,
+      // Empty means "keep the stored secret" on the backend.
+      token: form.token || undefined,
+      webhookSecret: form.webhookSecret || undefined,
+    };
+    setBusy("save");
+    try {
+      const saved = configId
+        ? await chatwootApi.updateChatwootConfig(token, configId, payload)
+        : await chatwootApi.createChatwootConfig(token, payload);
+      applyConfig(saved);
+      toast.success(t("instanceSettings.toast.chatwootSaved"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("instanceSettings.toast.chatwootSaveError"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!configId) return;
+    setBusy("delete");
+    try {
+      await chatwootApi.deleteChatwootConfig(token, configId);
+      clearConfig();
+      toast.success(t("instanceSettings.toast.chatwootRemoved"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("instanceSettings.toast.chatwootRemoveError"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDeleteSession = async (id: string) => {
+    setBusy("session");
+    try {
+      await chatwootApi.deleteChatwootSession(token, id);
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      toast.success(t("instanceSettings.toast.chatwootSessionRemoved"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("instanceSettings.toast.chatwootSessionRemoveError"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const publicBase = (apiUrl || window.location.origin).replace(/\/+$/, "");
+  const webhookUrl = `${publicBase}/chatwoot/webhook/${instanceId}`;
+
+  const handleCopyWebhookUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      toast.success(t("instanceSettings.chatwoot.copied"));
+    } catch {
+      toast.error(t("instanceSettings.chatwoot.copyFailed"));
+    }
+  };
+
+  const inputClass =
+    "mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
+
+  return (
+    <>
+      <section id="chatwoot" className={sectionClass(false)}>
+        <h2 className="mb-1 text-lg font-semibold text-foreground">
+          {t("instanceSettings.nav.chatwoot")}
+        </h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          {t("instanceSettings.chatwoot.description")}
+        </p>
+        <div className="space-y-4">
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" {...register("enabled")} />
+            {t("instanceSettings.chatwoot.enabled")}
+          </label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="text-sm sm:col-span-2">
+              <span className="font-medium">{t("instanceSettings.chatwoot.baseUrl")}</span>
+              <input
+                className={inputClass}
+                {...register("baseUrl")}
+                placeholder="https://app.chatwoot.com"
+              />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium">{t("instanceSettings.chatwoot.accountId")}</span>
+              <input
+                type="number"
+                min={1}
+                className={inputClass}
+                {...register("accountId", { valueAsNumber: true })}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium">{t("instanceSettings.chatwoot.inboxId")}</span>
+              <input
+                type="number"
+                min={1}
+                className={inputClass}
+                {...register("inboxId", { valueAsNumber: true })}
+              />
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {t("instanceSettings.chatwoot.inboxHint")}
+              </span>
+            </label>
+            <label className="text-sm">
+              <span className="font-medium">{t("instanceSettings.chatwoot.token")}</span>
+              <input
+                type="password"
+                autoComplete="off"
+                className={inputClass}
+                {...register("token")}
+                placeholder={tokenConfigured ? t("instanceSettings.chatwoot.tokenStored") : ""}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium">{t("instanceSettings.chatwoot.webhookSecret")}</span>
+              <input
+                type="password"
+                autoComplete="off"
+                className={inputClass}
+                {...register("webhookSecret")}
+                placeholder={
+                  webhookSecretConfigured ? t("instanceSettings.chatwoot.webhookSecretStored") : ""
+                }
+              />
+            </label>
+          </div>
+
+          <div>
+            <span className="text-sm font-medium">{t("instanceSettings.chatwoot.webhookUrl")}</span>
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                readOnly
+                value={webhookUrl}
+                className={`${inputClass} mt-0 font-mono text-xs`}
+              />
+              <Button type="button" variant="outline" onClick={handleCopyWebhookUrl}>
+                {t("instanceSettings.chatwoot.copy")}
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("instanceSettings.chatwoot.webhookUrlHint")}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={handleSave} disabled={busy !== null}>
+              {busy === "save" ? t("instanceSettings.action.saving") : t("instanceSettings.chatwoot.save")}
+            </Button>
+            {configId && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setConfirmDelete(true)}
+                disabled={busy !== null}
+              >
+                {t("instanceSettings.chatwoot.remove")}
+              </Button>
+            )}
+          </div>
+
+          {configId && sessions.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("instanceSettings.chatwoot.sessions")}
+              </h3>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {sessions.map((session) => (
+                  <li
+                    key={session.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {session.pushName || session.remoteJid}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {session.remoteJid} · #{session.conversationId}
+                      </span>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy !== null}
+                      onClick={() => handleDeleteSession(session.id)}
+                    >
+                      {t("instanceSettings.chatwoot.removeSession")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        destructive
+        title={t("instanceSettings.confirm.removeChatwootTitle")}
+        description={t("instanceSettings.confirm.removeChatwoot")}
+        confirmLabel={t("instanceSettings.chatwoot.remove")}
+        cancelLabel={t("common.cancel")}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          void handleDelete();
+        }}
+      />
+    </>
+  );
+}

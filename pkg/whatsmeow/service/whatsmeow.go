@@ -2798,9 +2798,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// Presence/chatstate from this peer is only delivered while we are
 		// subscribed to them (verified live); phones subscribe implicitly on
 		// chat activity, companions do not. Register once per peer per
-		// session, off the dispatch path.
-		if !evt.Info.IsFromMe && !evt.Info.IsGroup {
+		// session, off the dispatch path. Groups subscribe the group JID
+		// itself: that is what unlocks member chatstate (verified live —
+		// baseline delivered nothing, group subscribe delivered composing
+		// with Chat=group, Sender=participant).
+		if !evt.Info.IsFromMe {
 			peer := readSender
+			if evt.Info.IsGroup {
+				peer = readChat
+			}
 			mycli.bgPool.Go(func() { mycli.subscribePresenceToPeer(peer) })
 		}
 
@@ -2928,7 +2934,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			// and the event carries a pointer.
 			if isMedia {
 				if source := streamableMedia(evt.Message, mycli.config.WebhookBase64MaxBytes); source != nil {
-					stored := mycli.streamMedia(evt.Info.ID, source, mycli.downloadToFile(source))
+					stored := mycli.streamMedia(evt.Info.ID, mycli.mediaAuthor(evt), source, mycli.downloadToFile(source))
 					body := payload.media()
 					body.Base64Omitted = true
 					body.setMimetype(source.mimeType)
@@ -2944,16 +2950,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 
-			// Attachments with no declared length cannot take the streamable
-			// branch (nothing to compare against the limit) and must not be
-			// pulled into memory whole: fetch them to a temp file first. A
-			// real size within the limit is read back bounded and continues
-			// on the legacy path below via preloaded; over the limit it is
-			// stored like a streamed file.
+			// Everything the streamable branch did not claim downloads to a
+			// temp file first (declared lengths can lie or be absent): the
+			// real size decides. Within the limit the bytes are read back
+			// bounded and continue on the legacy path via preloaded; over
+			// the limit the file is stored like a streamed download.
 			var preloaded []byte
 			if isMedia {
-				if source := unknownSizeMedia(evt.Message); source != nil {
-					data, streamed, handled := mycli.downloadUnknownSize(evt.Info.ID, source, mycli.config.WebhookBase64MaxBytes)
+				if source := fileBackedMedia(evt.Message); source != nil {
+					data, streamed, handled := mycli.downloadToSpool(evt.Info.ID, mycli.mediaAuthor(evt), source, mycli.config.WebhookBase64MaxBytes)
 					switch {
 					case !handled:
 						// Temp path failed; legacy download below retries.
@@ -3264,7 +3269,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					storage, delivery := mycli.service.MediaStorageFor(mycli.Instance)
 
 					if storage != nil && (delivery == "s3" || delivery == "both") {
-						fileName := localmedia.ObjectName(mycli.userID, evt.Info.ID, extension)
+						fileName := localmedia.ObjectName(mycli.userID, mycli.mediaAuthor(evt), evt.Info.ID, extension)
 						storageStart := time.Now()
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Uploading to S3/Minio - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, fileName, len(data))

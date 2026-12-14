@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,12 +165,25 @@ func (c *Client) send(ctx context.Context, token, phoneNumberID, endpoint string
 	return out, err
 }
 
-// UploadMedia uploads bytes and returns the media id. Meta requires the
+// UploadMedia uploads bytes and returns the media id.
+func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, data []byte, mime, filename string) (string, error) {
+	return c.UploadMediaReader(ctx, token, phoneNumberID, bytes.NewReader(data), mime, filename)
+}
+
+// UploadMediaReader uploads r (size unknown to the client) as a media id
+// without holding it in memory: the multipart body is assembled in a temp
+// file, then streamed with a known Content-Length. Meta requires the
 // messaging_product field and a file part whose Content-Type is the media
 // MIME type; CreateFormFile would label the part application/octet-stream.
-func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, data []byte, mime, filename string) (string, error) {
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
+func (c *Client) UploadMediaReader(ctx context.Context, token, phoneNumberID string, r io.Reader, mime, filename string) (string, error) {
+	tmp, err := os.CreateTemp("", "wamux-cloud-upload-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+
+	w := multipart.NewWriter(tmp)
 	header := make(textproto.MIMEHeader)
 	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, filename))
 	header.Set("Content-Type", mime)
@@ -177,7 +191,7 @@ func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, d
 	if err != nil {
 		return "", err
 	}
-	if _, err := fw.Write(data); err != nil {
+	if _, err := io.Copy(fw, r); err != nil {
 		return "", err
 	}
 	if err := w.WriteField("messaging_product", "whatsapp"); err != nil {
@@ -189,14 +203,65 @@ func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, d
 	if err := w.Close(); err != nil {
 		return "", err
 	}
+	info, err := tmp.Stat()
+	if err != nil {
+		return "", err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
 
 	var out struct {
 		ID string `json:"id"`
 	}
 	ctx, cancel := c.withTimeout(ctx, c.mediaTimeout)
 	defer cancel()
-	err = c.doRaw(ctx, token, http.MethodPost, phoneNumberID+"/media", w.FormDataContentType(), body.Bytes(), &out, false)
+	err = c.doRawReader(ctx, token, http.MethodPost, phoneNumberID+"/media", w.FormDataContentType(), tmp, info.Size(), &out)
 	return out.ID, err
+}
+
+// doRawReader is doRaw for a single-attempt streaming body (media
+// uploads are not idempotent, so no retries): same auth, headers,
+// observer and limiter reporting, one request.
+func (c *Client) doRawReader(ctx context.Context, token, method, path, contentType string, body io.Reader, size int64, out any) (retErr error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	start := time.Now()
+	defer func() {
+		if c.observer != nil {
+			c.observer.ObserveCloudGraph(graphOperation(path), time.Since(start), retErr)
+		}
+	}()
+	req, err := http.NewRequestWithContext(ctx, method, c.url(path), body)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = size
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	req.Header.Set("User-Agent", "WaMux")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	c.limiter.Observe(resp)
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if out != nil {
+			decErr := json.NewDecoder(io.LimitReader(resp.Body, 10<<20)).Decode(out)
+			// Empty bodies are valid for some Graph versions.
+			if decErr != nil && !errors.Is(decErr, io.EOF) {
+				return decErr
+			}
+		}
+		return nil
+	}
+	return graphErrorFromResponse(resp, method, req.URL.String())
 }
 
 // GetMedia resolves a media id to its short-lived download URL.
@@ -206,18 +271,21 @@ func (c *Client) GetMedia(ctx context.Context, token, mediaID string) (MediaInfo
 	return out, err
 }
 
-// DownloadMedia fetches a Graph-provided media URL with the access token.
-func (c *Client) DownloadMedia(ctx context.Context, token, rawURL string, maxBytes int64) ([]byte, error) {
+// DownloadMediaReader opens a Graph media URL for streamed download. The
+// caller owns and must close the body; contentLength is the response's
+// declared length (-1 when unknown). Same guards as DownloadMedia:
+// http(s) only, non-2xx becomes a Graph error.
+func (c *Client) DownloadMediaReader(ctx context.Context, token, rawURL string) (io.ReadCloser, int64, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("invalid media url: %w", err)
+		return nil, 0, fmt.Errorf("invalid media url: %w", err)
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
-		return nil, errors.New("media url must be http(s)")
+		return nil, 0, errors.New("media url must be http(s)")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	client := c.mediaClient
@@ -226,23 +294,13 @@ func (c *Client) DownloadMedia(ctx context.Context, token, rawURL string, maxByt
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, graphErrorFromResponse(resp, http.MethodGet, rawURL)
+		defer resp.Body.Close()
+		return nil, 0, graphErrorFromResponse(resp, http.MethodGet, rawURL)
 	}
-	if maxBytes <= 0 {
-		maxBytes = 100 << 20
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > maxBytes {
-		return nil, fmt.Errorf("media exceeds %d bytes", maxBytes)
-	}
-	return data, nil
+	return resp.Body, resp.ContentLength, nil
 }
 
 // VerifyPhone returns the display name, quality and registration status.

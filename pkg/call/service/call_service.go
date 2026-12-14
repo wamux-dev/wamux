@@ -91,6 +91,7 @@ type callHandle interface {
 	Receive(sink meowcaller.AudioSink)
 	ReceiveVideo(sink meowcaller.VideoSink)
 	SendVideo(accessUnit []byte) error
+	OnVideoKeyframeRequest(fn func())
 	OnStateChange(fn func(meowcaller.CallPhase))
 }
 
@@ -271,9 +272,50 @@ func (c *callService) OnIncomingCall(instanceID string, call *meowcaller.Call) {
 	c.register(ac)
 }
 
+// bridgeVideoSink forwards peer access units (0x02) and display
+// orientation changes (0x04, deduplicated: the engine re-reports the
+// same value on every frame that carries the extension) to the browser.
+type bridgeVideoSink struct {
+	sendFrame func(kind byte, payload []byte) error
+
+	mu          sync.Mutex
+	orientation int
+	sent        bool
+}
+
+func (s *bridgeVideoSink) WriteVideo(accessUnit []byte) error {
+	_ = s.sendFrame(0x02, accessUnit)
+	return nil
+}
+
+func (s *bridgeVideoSink) Close() error { return nil }
+
+// SetOrientation implements meowcaller.VideoOrientationSink. Orientation
+// arrives from the RTP display-orientation extension (clockwise quarter
+// turns); the initial <video> stanza value converges on the first frame,
+// so no separate stanza registration is needed.
+func (s *bridgeVideoSink) SetOrientation(orientation int) {
+	normalized := ((orientation % 4) + 4) % 4
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sent && s.orientation == normalized {
+		return
+	}
+	s.orientation = normalized
+	s.sent = true
+	_ = s.sendFrame(0x04, []byte{byte(normalized)})
+}
+
+var (
+	_ meowcaller.VideoSink            = (*bridgeVideoSink)(nil)
+	_ meowcaller.VideoOrientationSink = (*bridgeVideoSink)(nil)
+)
+
 // AttachMedia wires the live PCM/H.264 bridge. Frame kinds: 0x01 audio
 // (s16le mono 16 kHz both ways), 0x02 video (Annex-B access units both
-// ways). Attaching to a ringing incoming call answers it.
+// ways), 0x03 keyframe request (peer PLI/FIR, no payload), 0x04 display
+// orientation (one payload byte: clockwise quarter turns to rotate to
+// upright). Attaching to a ringing incoming call answers it.
 func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind byte, payload []byte) error) (pushAudio func(data []byte) error, pushVideo func(au []byte) error, detach func(), err error) {
 	ac := c.lookup(instanceID, callID)
 	if ac == nil {
@@ -307,9 +349,12 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 		}
 		_ = sendFrame(0x01, buf)
 	}))
-	ac.handle.ReceiveVideo(meowcaller.VideoSinkFunc(func(au []byte) {
-		_ = sendFrame(0x02, au)
-	}))
+	ac.handle.ReceiveVideo(&bridgeVideoSink{sendFrame: sendFrame})
+	// Peer PLI/FIR: ask the browser encoder for an IDR on the next frame
+	// (frame kind 0x03 with no payload is the keyframe-request control).
+	ac.handle.OnVideoKeyframeRequest(func() {
+		_ = sendFrame(0x03, nil)
+	})
 
 	pushAudio = func(data []byte) error {
 		_, err := pipeW.Write(data)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
@@ -28,13 +28,16 @@ export default function StorageSection({ token }: { token: string }) {
   const [secretKeySet, setSecretKeySet] = useState(false);
   const [s3Busy, setS3Busy] = useState<null | "save" | "test" | "delete">(null);
 
-  useMountLoad(async () => {
+  // Stable load identity (see ChatwootSection): an inline closure would
+  // re-run the fetch after every render this load itself triggers.
+  const loadStorage = useCallback(async () => {
     const config = await instancesApi.getS3Config(token).catch(() => null);
     if (config) {
       reset({ ...EMPTY_S3_CONFIG, ...config, secretKey: "" });
       setSecretKeySet(Boolean(config.secretKeySet));
     }
-  });
+  }, [token, reset]);
+  useMountLoad(loadStorage);
 
   const handleSaveS3 = async () => {
     const s3Form = getValues();

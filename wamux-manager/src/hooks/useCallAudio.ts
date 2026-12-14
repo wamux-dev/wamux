@@ -4,7 +4,13 @@ import * as callsApi from '@/services/api/calls';
 /**
  * Browser audio for a tracked call, over the server media bridge
  * (GET /call/media/{callId}): binary frames, first byte 0x01 = PCM s16le
- * mono 16 kHz audio in both directions (0x02 video is ignored here).
+ * mono 16 kHz audio in both directions. Video frames (0x02, Annex-B
+ * H.264) are routed to options.onVideoFrame when provided (the call
+ * page's WebCodecs receiver); without it they are ignored. Control
+ * frame 0x03 (peer PLI/FIR) routes to options.onKeyframeRequest;
+ * frame 0x04 carries peer display orientation (1 payload byte:
+ * clockwise quarter turns to rotate upright) to options.onOrientation.
+ * Outbound video access units go out through sendVideo (0x02-framed).
  *
  * The microphone is captured with a ScriptProcessorNode (widely supported;
  * the AudioWorklet successor needs a separate module file) and resampled
@@ -42,7 +48,29 @@ interface Session {
   muted: boolean;
 }
 
-export default function useCallAudio(apiUrl: string | null) {
+export interface CallAudioOptions {
+  onVideoFrame?: (au: ArrayBuffer) => void;
+  onKeyframeRequest?: () => void;
+  onOrientation?: (quarterTurnsClockwise: number) => void;
+}
+
+/** Frames a payload with its 1-byte bridge kind prefix (0x02 = video). */
+export function prependFrameKind(kind: number, payload: Uint8Array): Uint8Array {
+  const frame = new Uint8Array(1 + payload.length);
+  frame[0] = kind;
+  frame.set(payload, 1);
+  return frame;
+}
+
+export default function useCallAudio(apiUrl: string | null, options?: CallAudioOptions) {
+  const onVideoFrameRef = useRef(options?.onVideoFrame);
+  const onKeyframeRequestRef = useRef(options?.onKeyframeRequest);
+  const onOrientationRef = useRef(options?.onOrientation);
+  useEffect(() => {
+    onVideoFrameRef.current = options?.onVideoFrame;
+    onKeyframeRequestRef.current = options?.onKeyframeRequest;
+    onOrientationRef.current = options?.onOrientation;
+  }, [options?.onVideoFrame, options?.onKeyframeRequest, options?.onOrientation]);
   const [state, setState] = useState<CallAudioState>('idle');
   const [callId, setCallId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -132,6 +160,19 @@ export default function useCallAudio(apiUrl: string | null) {
         ws.onmessage = (ev) => {
           const s = sessionRef.current;
           if (!s || ev.data instanceof Blob) return;
+          const videoBytes = new Uint8Array(ev.data as ArrayBuffer);
+          if (videoBytes.length > 0 && videoBytes[0] === 0x02) {
+            onVideoFrameRef.current?.(ev.data as ArrayBuffer);
+            return;
+          }
+          if (videoBytes.length > 0 && videoBytes[0] === 0x03) {
+            onKeyframeRequestRef.current?.();
+            return;
+          }
+          if (videoBytes.length > 1 && videoBytes[0] === 0x04) {
+            onOrientationRef.current?.(videoBytes[1]);
+            return;
+          }
           const float = decodeAudioFrame(ev.data as ArrayBuffer);
           if (!float) return;
           const buffer = s.ctx.createBuffer(1, float.length, SAMPLE_RATE);
@@ -172,6 +213,18 @@ export default function useCallAudio(apiUrl: string | null) {
     [apiUrl, leave, teardown]
   );
 
+  // Sends one outbound Annex-B access unit (from the camera encoder) to
+  // the peer through the bridge. No-op without a live session.
+  const sendVideo = useCallback((au: ArrayBuffer) => {
+    const s = sessionRef.current;
+    if (!s || s.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      s.ws.send(prependFrameKind(0x02, new Uint8Array(au)) as unknown as ArrayBuffer);
+    } catch {
+      // socket closing mid-send; the session teardown handles state
+    }
+  }, []);
+
   const toggleMute = useCallback(() => {
     const s = sessionRef.current;
     if (!s) return;
@@ -188,5 +241,5 @@ export default function useCallAudio(apiUrl: string | null) {
     };
   }, [teardown]);
 
-  return { state, callId, muted, join, leave, toggleMute };
+  return { state, callId, muted, join, leave, toggleMute, sendVideo };
 }

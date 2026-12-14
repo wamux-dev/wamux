@@ -320,6 +320,33 @@ export const getAvatar = async (
   return response.data.data?.url ?? '';
 };
 
+export interface AvatarBatchResult {
+  jid: string;
+  url?: string;
+  id?: string;
+  type?: string;
+  // Present when the entry was not fetched (rate_limited, timeout,
+  // invalid_jid, error): must not be cached as "no picture".
+  error?: string;
+}
+
+/**
+ * Batch profile-picture resolution: one POST for many chats. Results align
+ * with the input by `jid`. POST /user/avatars
+ */
+export const getAvatars = async (
+  instanceToken: string,
+  numbers: string[],
+  preview = true
+): Promise<AvatarBatchResult[]> => {
+  const response = await apiClient.post<{ message: string; data: AvatarBatchResult[] }>(
+    '/user/avatars',
+    { number: numbers, preview },
+    asInstance(instanceToken)
+  );
+  return response.data.data ?? [];
+};
+
 /**
  * List the instance's known contacts (from the WhatsApp store).
  * GET /user/contacts

@@ -37,6 +37,10 @@ func NewChatwootHandler(service chatwoot_service.ChatwootService, loggerWrapper 
 }
 
 func (h *chatwootHandler) fail(ctx *gin.Context, instanceID string, err error, logMsg string) {
+	if errors.Is(err, chatwoot_service.ErrConfigExists) {
+		ctx.JSON(http.StatusConflict, gin.H{"error": "chatwoot config already exists for this instance", "code": "CHATWOOT_CONFIG_EXISTS"})
+		return
+	}
 	if errors.Is(err, chatwoot_service.ErrConfigNotFound) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "chatwoot config not found"})
 		return
@@ -53,6 +57,7 @@ func (h *chatwootHandler) fail(ctx *gin.Context, instanceID string, err error, l
 // @Param data body chatwoot_model.ConfigRequest true "Chatwoot configuration"
 // @Success 201 {object} chatwoot_model.ConfigResponse "Created"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 409 {object} docmodels.ErrorResponse "Config already exists for this instance"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
 // @Router /chatwoot [post]
 func (h *chatwootHandler) CreateConfig(ctx *gin.Context) {

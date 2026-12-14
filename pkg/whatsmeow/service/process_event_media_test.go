@@ -33,6 +33,8 @@ type recordingStorage struct {
 	stored []byte
 	name   string
 	mime   string
+	// names counts uploads per key: a repeat delivery must reuse its key.
+	names map[string]int
 }
 
 func (s *recordingStorage) Store(_ context.Context, data []byte, name, mime string) (string, error) {
@@ -40,6 +42,10 @@ func (s *recordingStorage) Store(_ context.Context, data []byte, name, mime stri
 		return "", s.err
 	}
 	s.stored, s.name, s.mime = data, name, mime
+	if s.names == nil {
+		s.names = map[string]int{}
+	}
+	s.names[name]++
 	return "https://cdn.example/" + name, nil
 }
 
@@ -51,7 +57,7 @@ func (s *recordingStorage) Delete(context.Context, string) error { return nil }
 
 func (s *recordingStorage) GetURL(context.Context, string) (string, error) { return "", nil }
 
-func mediaHarness(t *testing.T, file []byte) *eventHarness {
+func mediaHarness(t testing.TB, file []byte) *eventHarness {
 	t.Helper()
 	h := newEventHarness(t)
 	h.cli.config.WebhookFiles = true
@@ -61,7 +67,7 @@ func mediaHarness(t *testing.T, file []byte) *eventHarness {
 	return h
 }
 
-func mediaMessage(t *testing.T, message *waE2E.Message) *events.Message {
+func mediaMessage(t testing.TB, message *waE2E.Message) *events.Message {
 	t.Helper()
 	evt := inbound(t, "MSG1", "")
 	evt.Message = message
@@ -120,8 +126,8 @@ func TestMediaGoesToObjectStorage(t *testing.T) {
 			h.svc.storage, h.svc.deliveryMode = storage, tc.mode
 			got := h.one(t, mediaMessage(t, &waE2E.Message{VideoMessage: &waE2E.VideoMessage{}}))
 
-			// The key is scoped to the instance and made unique, so another
-			// tenant or a replayed id can never overwrite the object.
+			// The key is scoped to the instance and the author, so another
+			// tenant or a sender reusing the id can never overwrite the object.
 			if string(storage.stored) != "the file" || storage.mime != "video/mp4" ||
 				!strings.HasPrefix(storage.name, "11111111-2222-3333-4444-555555555555_MSG1_") || !strings.HasSuffix(storage.name, ".mp4") {
 				t.Errorf("stored %q as %s (%s)", storage.stored, storage.name, storage.mime)

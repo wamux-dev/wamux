@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -903,5 +905,157 @@ func TestTemplateComponentsSurviveResponsesWithoutThem(t *testing.T) {
 	}
 	if !strings.Contains(updated.Components, "BODY") {
 		t.Fatalf("updated components = %q, want cached components kept", updated.Components)
+	}
+}
+
+func TestSendMediaReaderStreamsUpload(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/media":    `{"id":"up-reader"}`,
+		"POST /phone-1/messages": `{"messaging_product":"whatsapp","messages":[{"id":"wamid.rdr"}]}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	// 200KB PNG-ish payload: bigger than the sniffing head read, so the
+	// upload proves the reader streams past the head via MultiReader.
+	data := make([]byte, 200<<10)
+	copy(data, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'})
+	for i := 8; i < len(data); i++ {
+		data[i] = byte(i % 251)
+	}
+
+	res, err := svc.SendMediaReader(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "image", Filename: "foto.png", Caption: "cap",
+	}, bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ID != "wamid.rdr" {
+		t.Fatalf("result id = %q, want wamid.rdr", res.ID)
+	}
+
+	mediaCalls := graph.find(http.MethodPost, "/phone-1/media")
+	if len(mediaCalls) != 1 {
+		t.Fatalf("media calls = %d, want 1", len(mediaCalls))
+	}
+	_, params, err := mime.ParseMediaType(mediaCalls[0].Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mr := multipart.NewReader(bytes.NewReader(mediaCalls[0].Body), params["boundary"])
+	sawFile, sawProduct := false, false
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, _ := io.ReadAll(part)
+		switch part.FormName() {
+		case "file":
+			sawFile = true
+			if !bytes.Equal(content, data) {
+				t.Fatalf("uploaded file bytes differ: got %d bytes, want %d", len(content), len(data))
+			}
+			if ct := part.Header.Get("Content-Type"); ct != "image/png" {
+				t.Fatalf("file part content-type = %q, want image/png (sniffed)", ct)
+			}
+		case "messaging_product":
+			sawProduct = string(content) == "whatsapp"
+		}
+	}
+	if !sawFile || !sawProduct {
+		t.Fatalf("multipart missing file=%v messaging_product=%v", sawFile, sawProduct)
+	}
+
+	msgCalls := graph.find(http.MethodPost, "/phone-1/messages")
+	if len(msgCalls) != 1 {
+		t.Fatalf("messages calls = %d, want 1", len(msgCalls))
+	}
+	img := bodyOf(t, msgCalls[0])["image"].(map[string]any)
+	if img["id"] != "up-reader" {
+		t.Fatalf("image id = %v, want up-reader", img["id"])
+	}
+}
+
+func TestSendMediaReaderRefusesDeclaredOversizeBeforeUpload(t *testing.T) {
+	graph := &fakeGraph{answers: map[string]string{
+		"POST /phone-1/media": `{"id":"should-not-upload"}`,
+	}}
+	svc, inst, _, _, _ := newWABAService(t, graph)
+
+	// Declared size (what the router stats from the spool file) over the
+	// 5MiB image cap: refused without touching the reader or Graph.
+	if _, err := svc.SendMediaReader(context.Background(), inst, channel.MediaMessage{
+		To: "5511888888888", Kind: "image",
+	}, bytes.NewReader([]byte("tiny")), 6<<20); err == nil {
+		t.Fatal("oversize declared image was accepted")
+	}
+	if calls := graph.find(http.MethodPost, "/phone-1/media"); len(calls) != 0 {
+		t.Fatal("media upload attempted for an oversize declaration")
+	}
+}
+
+func TestProcessMediaJobStreamsDownloadToLocalStore(t *testing.T) {
+	payload := bytes.Repeat([]byte("streamed-cloud-media-"), 700) // ~15KB
+	sum := sha256.Sum256(payload)
+	mediaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer mediaSrv.Close()
+
+	graph := &fakeGraph{answers: map[string]string{
+		"GET /media-123": fmt.Sprintf(
+			`{"id":"media-123","url":%q,"mime_type":"image/png","sha256":%q,"file_size":%d}`,
+			mediaSrv.URL+"/bytes", hex.EncodeToString(sum[:]), len(payload)),
+	}}
+	svc, inst, messages, _, cfg := newWABAService(t, graph)
+	// The Graph download client is SSRF-guarded by default; point it at
+	// the loopback test server explicitly.
+	svc.client.mediaClient = mediaSrv.Client()
+	cfg.MediaLocalStore = true
+	storeDir := t.TempDir()
+	if err := localmedia.Configure(filepath.Join(storeDir, "media")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := messages.InsertMessage(message_model.Message{
+		MessageID: "wamid.job1", InstanceId: inst.Id, ChatJid: "5511888888888@s.whatsapp.net",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job := &cloud_model.MediaJob{
+		InstanceID: inst.Id, MessageID: "wamid.job1", MediaID: "media-123",
+		MimeType: "image/png", Status: "downloading",
+	}
+	if err := svc.repo.CreateMediaJob(job); err != nil {
+		t.Fatal(err)
+	}
+	svc.processMediaJob(context.Background(), job)
+
+	if job.Status != "stored" {
+		t.Fatalf("job status = %q (last error %q), want stored", job.Status, job.LastError)
+	}
+	row, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.job1")
+	if err != nil || row == nil {
+		t.Fatalf("row = %v, err = %v", row, err)
+	}
+	if row.FileSize != int64(len(payload)) {
+		t.Fatalf("row.FileSize = %d, want %d", row.FileSize, len(payload))
+	}
+	if row.MediaUrl == "" {
+		t.Fatal("row.MediaUrl empty after streaming store")
+	}
+	// The adopted local file holds exactly the downloaded bytes.
+	found := false
+	_ = filepath.Walk(filepath.Join(storeDir, "media"), func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && info.Size() == int64(len(payload)) && !strings.HasPrefix(info.Name(), ".incoming-") {
+			found = true
+		}
+		return nil
+	})
+	if !found {
+		t.Fatal("no stored media file with the payload size under the local store")
 	}
 }

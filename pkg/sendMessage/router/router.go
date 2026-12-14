@@ -5,9 +5,12 @@
 package router
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 
@@ -92,11 +95,36 @@ func (r *Router) SendMediaStream(data *send_service.MediaStruct, file *os.File, 
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	buf, err := io.ReadAll(io.LimitReader(file, 100<<20+1))
+	info, err := file.Stat()
 	if err != nil {
 		return nil, err
 	}
-	return r.SendMediaFile(data, buf, inst)
+	// Stream the spool file to Meta's upload endpoint; the Cloud caps
+	// (global + per-kind) are enforced against the declared size inside.
+	res, err := r.cloud.SendMediaReader(context.Background(), inst, channel.MediaMessage{
+		To: data.Number, Recipient: data.Recipient, RecipientType: data.RecipientType,
+		Kind: data.Type, Filename: data.Filename, Caption: data.Caption,
+		ReplyTo: data.Quoted.MessageID, OperationID: data.Id,
+	}, file, info.Size())
+	return toMessageSend(res, err), err
+}
+
+// SendMediaBase64 delegates the streamed decode to the Baileys service;
+// the Cloud channel needs bytes for its upload, bounded by Meta's cap.
+func (r *Router) SendMediaBase64(data *send_service.MediaStruct, encoded string, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	if !isCloud(inst) {
+		return r.baileys.SendMediaBase64(data, encoded, inst)
+	}
+	var buf bytes.Buffer
+	written, err := io.Copy(&buf, io.LimitReader(
+		base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded)), (100<<20)+1))
+	if err != nil {
+		return nil, send_service.ErrInvalidBase64
+	}
+	if written > 100<<20 {
+		return nil, &cloud_service.APIError{Status: http.StatusRequestEntityTooLarge, Code: "media_too_large", Message: "media exceeds the Cloud API limit"}
+	}
+	return r.SendMediaFile(data, buf.Bytes(), inst)
 }
 
 func (r *Router) SendMediaFile(data *send_service.MediaStruct, fileData []byte, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
@@ -379,6 +407,13 @@ func (r *Router) SendStatusMediaUrl(data *send_service.StatusMediaStruct, inst *
 func (r *Router) SendStatusMediaFile(data *send_service.StatusMediaStruct, fileData []byte, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
 	if !isCloud(inst) {
 		return r.baileys.SendStatusMediaFile(data, fileData, inst)
+	}
+	return nil, unsupported("send/status/media")
+}
+
+func (r *Router) SendStatusMediaStream(data *send_service.StatusMediaStruct, file *os.File, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	if !isCloud(inst) {
+		return r.baileys.SendStatusMediaStream(data, file, inst)
 	}
 	return nil, unsupported("send/status/media")
 }

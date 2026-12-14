@@ -1,7 +1,6 @@
 package send_handler
 
 import (
-	"encoding/base64"
 	"errors"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
@@ -181,9 +180,16 @@ func (s *sendHandler) SendLink(ctx *gin.Context) {
 // @Description For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
 // @Description transcoded to a silent MP4 and sent as a looping animation without controls.
 // @Tags Send Message
-// @Accept json
+// @Accept json, multipart/form-data
 // @Produce json
-// @Param message body send_service.MediaStruct true "Message data"
+// @Param message body send_service.MediaStruct true "Message data (JSON calls)"
+// @Param file formData file false "Media file (for multipart upload)"
+// @Param number formData string false "Recipient JID or number (multipart)"
+// @Param type formData string false "Media type: image, video, gif, audio, document, ptv (multipart)"
+// @Param caption formData string false "Caption (multipart)"
+// @Param filename formData string false "File name (multipart)"
+// @Param id formData string false "Custom message ID (multipart; also JSON `id`)"
+// @Description Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
 // @Success 200 {object} docmodels.Envelope{data=docmodels.MessageSend} "success"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
@@ -343,15 +349,15 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 		var message *send_service.MessageSendStruct
 
 		if !strings.HasPrefix(data.Url, "http://") && !strings.HasPrefix(data.Url, "https://") {
-			// Treat as base64-encoded media
-			fileBytes, err := base64.StdEncoding.DecodeString(data.Url)
+			// Base64 payload: the service streams the decode to a spool
+			// file (large documents/MP4s upload from there).
+			message, err = s.sendMessageService.SendMediaBase64(data, data.Url, instance)
 			if err != nil {
-				ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid base64 encoding"})
-				return
-			}
-			message, err = s.sendMessageService.SendMediaFile(data, fileBytes, instance)
-			if err != nil {
-				writeSendError(ctx, err)
+				if errors.Is(err, send_service.ErrInvalidBase64) {
+					ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid base64 encoding"})
+					return
+				}
+				writeMediaError(ctx, err)
 				return
 			}
 		} else {
@@ -913,6 +919,24 @@ func (s *sendHandler) SendStatusMedia(ctx *gin.Context) {
 			return
 		}
 		defer fileData.Close()
+		// Past the in-memory limit the parser already spooled the part to
+		// disk: stream it instead of rejecting (or buffering) the upload.
+		if osFile, ok := fileData.(*os.File); ok {
+			if info, err := osFile.Stat(); err == nil && info.Size() > send_service.MaxInMemoryMediaBytes {
+				data = &send_service.StatusMediaStruct{
+					Type:    mediaType,
+					Caption: caption,
+					Id:      id,
+				}
+				message, err := s.sendMessageService.SendStatusMediaStream(data, osFile, instance)
+				if err != nil {
+					writeSendError(ctx, err)
+					return
+				}
+				ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": message})
+				return
+			}
+		}
 		fileBytes, err := readUpload(fileData)
 		if err != nil {
 			writeMediaError(ctx, err)

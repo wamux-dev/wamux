@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -303,14 +304,16 @@ func (s *Service) processMediaJob(ctx context.Context, job *cloud_model.MediaJob
 		return
 	}
 	inst, _ := s.instanceFor(job.InstanceID)
-	data, info, err := s.downloadMedia(ctx, token, job.MediaID)
+	file, info, size, err := s.downloadMediaToFile(ctx, token, job.MediaID)
 	if err != nil {
 		s.failMediaJob(job, err)
 		return
 	}
+	defer os.Remove(file.Name())
+	defer file.Close()
 	mime := firstNonEmpty(info.MimeType, job.MimeType)
 	filename := safeMediaFilename(firstNonEmpty(job.Filename, info.ID), job.MessageID)
-	url, err := s.storeInboundMedia(inst, job.MessageID, data, mime, filename)
+	url, err := s.storeInboundMediaFile(ctx, inst, job.MessageID, file, size, mime, filename)
 	if err != nil {
 		s.failMediaJob(job, err)
 		return
@@ -320,7 +323,7 @@ func (s *Service) processMediaJob(ctx context.Context, job *cloud_model.MediaJob
 			row.MediaUrl = url
 			row.MediaMimetype = mime
 			row.FileName = filename
-			row.FileSize = int64(len(data))
+			row.FileSize = size
 			_ = s.messages.InsertMessage(*row)
 		}
 	}

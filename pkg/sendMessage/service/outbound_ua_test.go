@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -29,8 +30,11 @@ func TestOutboundFetchesSendUserAgent(t *testing.T) {
 	// fetchLinkThumbnail swallows errors (a non-image body just yields no
 	// thumbnail); the request must still have gone out with the agent.
 	fetchLinkThumbnail(srv.URL)
-	if _, err := fetchAlbumMedia(srv.URL); err != nil {
-		t.Fatalf("fetchAlbumMedia: %v", err)
+	if albumFile, err := fetchAlbumMediaToFile(srv.URL, 1<<20); err != nil {
+		t.Fatalf("fetchAlbumMediaToFile: %v", err)
+	} else {
+		albumFile.Close()
+		os.Remove(albumFile.Name())
 	}
 	if _, err := productImageBytes(&ProductStruct{ImageURL: srv.URL}); err != nil {
 		t.Fatalf("productImageBytes: %v", err)

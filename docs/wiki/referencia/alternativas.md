@@ -139,11 +139,12 @@ RabbitMQ, NATS, Kafka (SASL/TLS), SQS e WebSocket.
 
 ## Limitações relativas do WaMux
 
-- **Ecossistema de integrações**: Typebot e Chatwoot (API-first, sem
+- **Ecossistema de integrações**: Typebot e Chatwoot (ambos com
   página no manager) são as integrações de atendimento nativas, além de
   MCP e transcrição; Dify, Flowise e n8n como produto continuam
-  território da Evolution API/WAHA. Também não há SDK oficial (o ApiMe
-  publica um SDK TypeScript tipado por token).
+  território da Evolution API/WAHA. O SDK oficial TypeScript
+  (`@wamux/sdk`) cobre o núcleo (instâncias, envio, chats, mensagens,
+  usuários); endpoints de cauda longa seguem pela API/OpenAPI.
 - **Chamadas de voz/vídeo**: chamadas 1:1 reais com ponte de mídia
   (PCM/H.264 via WebSocket) sobre o fork hypermeow + biblioteca meowcaller
   — o custo foi trocar a engine whatsmeow oficial pela fork. Sem chamadas

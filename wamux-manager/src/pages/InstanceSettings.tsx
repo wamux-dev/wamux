@@ -6,6 +6,8 @@ import { InstanceSettingsSkeleton } from "@/components/base/PageSkeleton";
 import { CloudSettingsCard } from "@/components/instances";
 import ProxySection from "@/components/instances/settings/ProxySection";
 import StorageSection from "@/components/instances/settings/StorageSection";
+import ChatwootSection from "@/components/instances/settings/ChatwootSection";
+import TypebotSection from "@/components/instances/settings/TypebotSection";
 import SecuritySection from "@/components/instances/settings/SecuritySection";
 import { sectionClass, UnsavedMark } from "@/components/instances/settings/shared";
 import { toast } from "sonner";
@@ -61,6 +63,8 @@ const SECTIONS = [
   { id: "events", labelKey: "instanceSettings.nav.events" },
   { id: "proxy", labelKey: "instanceSettings.nav.proxy" },
   { id: "storage", labelKey: "instanceSettings.nav.storage" },
+  { id: "chatwoot", labelKey: "instanceSettings.nav.chatwoot" },
+  { id: "typebot", labelKey: "instanceSettings.nav.typebot" },
   { id: "security", labelKey: "instanceSettings.nav.security" },
   { id: "behavior", labelKey: "instanceSettings.nav.behavior" },
   { id: "danger", labelKey: "instanceSettings.nav.danger" },
@@ -1115,6 +1119,8 @@ export default function InstanceSettings() {
           {/* Webhook HMAC + health */}
           <ProxySection instanceId={instanceId} onDirtyChange={setProxyDirty} />
           <StorageSection token={instance.apikey || ""} />
+          <ChatwootSection token={instance.apikey || ""} instanceId={instanceId ?? ""} />
+          <TypebotSection token={instance.apikey || ""} />
           <SecuritySection token={instance.apikey || ""} health={health} />
           {/* Advanced Settings Card */}
           <form onSubmit={handleSubmitAdvanced(onSubmitAdvanced)}>

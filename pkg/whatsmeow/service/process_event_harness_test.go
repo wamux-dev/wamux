@@ -265,7 +265,7 @@ type eventHarness struct {
 	labels    *fakeLabelRepo
 }
 
-func mustJID(t *testing.T, s string) types.JID {
+func mustJID(t testing.TB, s string) types.JID {
 	t.Helper()
 	jid, err := types.ParseJID(s)
 	if err != nil {
@@ -275,7 +275,7 @@ func mustJID(t *testing.T, s string) types.JID {
 }
 
 // newEventHarness builds a paired client with history saving on.
-func newEventHarness(t *testing.T) *eventHarness {
+func newEventHarness(t testing.TB) *eventHarness {
 	t.Helper()
 	own := mustJID(t, testOwnJID)
 	logs := logger_wrapper.NewLoggerManager(&config.Config{LogDirectory: t.TempDir()})

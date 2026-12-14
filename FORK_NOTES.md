@@ -65,6 +65,11 @@ and why.
   tulir is 28 commits past hypermeow's merge point (Nov 10); notable
   unmerged fixes include bot-forwarded/spoiler/audio-sticker unwrapping
   and download hash handling.
+  Re-checked 2026-12-14: tulir HEAD `c9d56b9` (Dec 9) and hypermeow HEAD
+  `441faed86d3a` are both unchanged since this audit (merge-base
+  `c88388f`, still 28 tulir-only commits); pin-vs-tulir and
+  HEAD-vs-tulir surface diffs are identical to the above. Still blocked
+  solely on upstream #82.
 - **Features.** Versioned manager source, per-instance overview (picture,
   platform, counts), proxy settings and checks, account limits, Typebot,
   webhook HMAC signing, SSRF protection, message history readback, per-instance

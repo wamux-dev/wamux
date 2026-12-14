@@ -1351,6 +1351,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Config already exists for this instance",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
                         "schema": {
@@ -10806,9 +10812,10 @@ const docTemplate = `{
         },
         "/send/media": {
             "post": {
-                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.",
+                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.\nMultipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.",
                 "consumes": [
-                    "application/json"
+                    "application/json",
+                    " multipart/form-data"
                 ],
                 "produces": [
                     "application/json"
@@ -10819,13 +10826,49 @@ const docTemplate = `{
                 "summary": "Send a media message",
                 "parameters": [
                     {
-                        "description": "Message data",
+                        "description": "Message data (JSON calls)",
                         "name": "message",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct"
                         }
+                    },
+                    {
+                        "type": "file",
+                        "description": "Media file (for multipart upload)",
+                        "name": "file",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Recipient JID or number (multipart)",
+                        "name": "number",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Media type: image, video, gif, audio, document, ptv (multipart)",
+                        "name": "type",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Caption (multipart)",
+                        "name": "caption",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "File name (multipart)",
+                        "name": "filename",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Custom message ID (multipart; also JSON ` + "`" + `id` + "`" + `)",
+                        "name": "id",
+                        "in": "formData"
                     }
                 ],
                 "responses": {
@@ -12359,6 +12402,79 @@ const docTemplate = `{
                 }
             }
         },
+        "/user/avatars": {
+            "post": {
+                "description": "Batch profile pictures: one result per input number, in input order. Empty url with no error means no picture (not set, hidden, cached miss, or newsletter); a tagged error (rate_limited, timeout, error) means not fetched; malformed numbers are rejected up front by JID validation (400) like every /user route and must not be cached as missing. The limiter is charged once per unique uncached JID.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get avatars for many users at once",
+                "parameters": [
+                    {
+                        "description": "Avatar data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_user_service.GetAvatarsStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.AvatarBatchResult"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "WhatsApp rate limit",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "WhatsApp query timeout",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/user/block": {
             "post": {
                 "description": "Block a contact",
@@ -13790,6 +13906,31 @@ const docTemplate = `{
                 "type": {
                     "type": "string",
                     "example": "image"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://pps.whatsapp.net/v/t61.24694-24/example.jpg"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_docmodels.AvatarBatchResult": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "rate_limited"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "1062917621"
+                },
+                "jid": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "preview"
                 },
                 "url": {
                     "type": "string",
@@ -18106,6 +18247,24 @@ const docTemplate = `{
                 "preview": {
                     "type": "boolean",
                     "example": false
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_user_service.GetAvatarsStruct": {
+            "type": "object",
+            "properties": {
+                "number": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "5511999999999"
+                    ]
+                },
+                "preview": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -27751,12 +27910,20 @@ const docTemplate = `{
                 "ParticipantChangeDemote"
             ]
         }
+    },
+    "securityDefinitions": {
+        "": {
+            "description": "Global API key (admin-scoped routes) or instance token (instance-scoped routes); the route group decides which one a route accepts.",
+            "type": "apiKey",
+            "name": "apikey",
+            "in": "header"
+        }
     }
 }`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.0",
+	Version: "1.4.1",
 	Host:             "",
 	BasePath:         "",
 	Schemes:          []string{},

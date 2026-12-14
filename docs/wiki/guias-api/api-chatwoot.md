@@ -57,6 +57,14 @@ LID), cria a conversa na inbox configurada e guarda o mapeamento
 Mídia recebida vai como anexo; anexos de agente voltam como envio de
 mídia.
 
+## Manager
+
+As configurações da instância (URL, conta, inbox, token, segredo do
+webhook, URL pública do webhook para copiar e sessões vinculadas) ficam
+em **Instâncias → Chatwoot** na seção de configurações da instância.
+Os segredos são write-only: os campos começam vazios e deixam em branco
+para manter o valor salvo.
+
 ## Limites desta versão
 
 - Apenas conversas **1:1**: grupos, canais e status são ignorados.
@@ -64,4 +72,3 @@ mídia.
   são espelhadas (`fromMe` é ignorado) — o agente atende só pelo
   Chatwoot.
 - Sem sincronização de ticks/leituras.
-- Sem página no manager ainda: configuração e sessões pela API.

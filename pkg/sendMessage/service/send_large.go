@@ -3,6 +3,7 @@ package send_service
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
@@ -32,6 +34,52 @@ var ErrMediaTooLarge = errors.New("file is larger than MAX_UPLOAD_BYTES")
 // ErrLargeMediaType means the type needs the file in memory. Over the in-memory
 // limit only documents and MP4 videos can be sent.
 var ErrLargeMediaType = fmt.Errorf("files over %d MiB must be sent as document or as an MP4 video", MaxInMemoryMediaBytes>>20)
+
+// ErrInvalidBase64 marks a /send/media JSON payload whose `url` is
+// neither an http(s) URL nor valid standard base64.
+var ErrInvalidBase64 = errors.New("invalid base64 encoding")
+
+// SendMediaBase64 decodes a base64 media payload by streaming it into a
+// spool file instead of materializing the decoded bytes: the encoded
+// string itself is already in memory (the JSON body, capped by
+// MAX_UPLOAD_BYTES at the route guard), and this avoids a second
+// full-size copy. Decoded payloads over the in-memory limit upload via
+// SendMediaStream (document/MP4 only, beyond which ErrLargeMediaType);
+// smaller ones take the identical SendMediaFile path as before.
+func (s *sendService) SendMediaBase64(data *MediaStruct, encoded string, instance *instance_model.Instance) (*MessageSendStruct, error) {
+	maxBytes := s.config.MaxUploadBytes
+	if maxBytes <= 0 {
+		maxBytes = config.DefaultMaxUploadBytes
+	}
+	file, err := localmedia.CreateTemp()
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	written, err := io.Copy(file, io.LimitReader(
+		base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded)), maxBytes+1))
+	if err != nil {
+		return nil, ErrInvalidBase64
+	}
+	if written > maxBytes {
+		return nil, ErrMediaTooLarge
+	}
+	if written > MaxInMemoryMediaBytes {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		return s.SendMediaStream(data, file, instance)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	dataBytes, err := io.ReadAll(io.LimitReader(file, MaxInMemoryMediaBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	return s.SendMediaFile(data, dataBytes, instance)
+}
 
 // SendMediaStream sends a large file without loading it into memory. file must stay
 // open until it returns. There is no retry: a failed attempt can cost minutes of
@@ -157,7 +205,7 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 // without first materializing a MaxInMemoryMediaBytes head in RAM.
 func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *os.File, error) {
 	if contentLength > MaxInMemoryMediaBytes {
-		return spoolToFile(body, maxBytes)
+		return spoolToFile(body, maxBytes, contentLength)
 	}
 	head, err := io.ReadAll(io.LimitReader(body, MaxInMemoryMediaBytes+1))
 	if err != nil {
@@ -166,11 +214,14 @@ func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *
 	if int64(len(head)) <= MaxInMemoryMediaBytes {
 		return head, nil, nil
 	}
-	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes)
+	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes, 0)
 }
 
 // spoolToFile streams r into a temp file, enforcing maxBytes.
-func spoolToFile(r io.Reader, maxBytes int64) ([]byte, *os.File, error) {
+func spoolToFile(r io.Reader, maxBytes int64, needed int64) ([]byte, *os.File, error) {
+	if err := localmedia.EnsureFreeSpace("", needed); err != nil {
+		return nil, nil, err
+	}
 	file, err := localmedia.CreateTemp()
 	if err != nil {
 		return nil, nil, err

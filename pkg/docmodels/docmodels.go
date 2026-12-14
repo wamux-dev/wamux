@@ -252,6 +252,16 @@ type Avatar struct {
 	Hash       string `json:"hash" example:"mprE5+0w7jtC7PY4NhW3O2qZpvyOo9T+n8kgPbY7L9s="`
 }
 
+// AvatarBatchResult is one entry of the /user/avatars payload, aligned
+// with the input order. Empty URL with no Error means no picture.
+type AvatarBatchResult struct {
+	JID   string `json:"jid" example:"5511999999999@s.whatsapp.net"`
+	URL   string `json:"url,omitempty" example:"https://pps.whatsapp.net/v/t61.24694-24/example.jpg"`
+	ID    string `json:"id,omitempty" example:"1062917621"`
+	Type  string `json:"type,omitempty" example:"preview"`
+	Error string `json:"error,omitempty" example:"rate_limited"`
+}
+
 // Privacy is the /user/privacy payload.
 type Privacy struct {
 	GroupAdd     string `json:"GroupAdd" example:"all"`

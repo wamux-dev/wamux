@@ -12,7 +12,7 @@ import (
 )
 
 // inbound is a text message from a contact, in the shape whatsmeow delivers it.
-func inbound(t *testing.T, id, text string) *events.Message {
+func inbound(t testing.TB, id, text string) *events.Message {
 	t.Helper()
 	contact := mustJID(t, testContact)
 	return &events.Message{

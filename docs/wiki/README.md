@@ -81,6 +81,7 @@ Referência completa de todos os endpoints disponíveis.
 | [**Envio Assíncrono**](./guias-api/envio-assincrono.md) | - | Fila durável de envios com status e retry |
 | [**Transcrição de Áudio**](./guias-api/transcricao.md) | - | Áudio para texto via OpenAI-compatível |
 | [**MCP**](./guias-api/mcp.md) | - | Servidor MCP (tools) sobre a API HTTP |
+| [**SDK TypeScript**](./guias-api/sdk-typescript.md) | - | Cliente oficial `@wamux/sdk` (núcleo da API, zero deps) |
 | [**Usuários**](./guias-api/api-user.md) | 13 | Perfil, contatos, privacidade, bloqueio |
 | [**Grupos**](./guias-api/api-groups.md) | 11 | Criar e administrar grupos |
 | [**Chats**](./guias-api/api-chats.md) | 7 | Pin, archive, mute, histórico |
