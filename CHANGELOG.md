@@ -43,6 +43,12 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   `GLOBAL_API_KEY` can be rotated independently.
 
 ### 🐛 Fixes
+- **Typing indicators now arrive from group members too.** Receiving side
+  subscribes the group JID when the first group message of a session
+  arrives (DMs unchanged); a live pair spike showed the baseline
+  delivering nothing and the group subscription delivering `composing`
+  with `Chat`=group and `Sender`=participant. Outbound group chatstate
+  needed no change — it already routed once delivery was unlocked.
 - **Media spool temps no longer leak or fill the disk silently.**
   Multipart temp parts are removed after every upload request (the guard
   now defers `RemoveAll`), crash-orphaned `.incoming-*` spool files are

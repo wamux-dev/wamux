@@ -2798,9 +2798,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// Presence/chatstate from this peer is only delivered while we are
 		// subscribed to them (verified live); phones subscribe implicitly on
 		// chat activity, companions do not. Register once per peer per
-		// session, off the dispatch path.
-		if !evt.Info.IsFromMe && !evt.Info.IsGroup {
+		// session, off the dispatch path. Groups subscribe the group JID
+		// itself: that is what unlocks member chatstate (verified live —
+		// baseline delivered nothing, group subscribe delivered composing
+		// with Chat=group, Sender=participant).
+		if !evt.Info.IsFromMe {
 			peer := readSender
+			if evt.Info.IsGroup {
+				peer = readChat
+			}
 			mycli.bgPool.Go(func() { mycli.subscribePresenceToPeer(peer) })
 		}
 

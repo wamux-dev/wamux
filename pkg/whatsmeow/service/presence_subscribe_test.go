@@ -54,3 +54,18 @@ func TestPresenceSubscribeFormsCoverBothAddressingModes(t *testing.T) {
 		t.Fatalf("unmapped: forms = %v, want [%s]", got, pn)
 	}
 }
+
+// Groups subscribe the group JID itself (one form; no PN/LID alternate).
+// Verified live: with that subscription, member composing arrives as
+// ChatPresence{Chat: group, Sender: participant, IsGroup: true}.
+func TestPresenceSubscribeFormsForGroupIsTheGroupOnly(t *testing.T) {
+	group := types.JID{User: "120363000000000001", Server: types.GroupServer}
+	pn := types.NewJID("5511999990002", types.DefaultUserServer)
+	lid := types.JID{User: "100000000000002", Server: types.HiddenUserServer}
+	client := clientWithMapping(pn, lid)
+
+	got := presenceSubscribeForms(client, group)
+	if len(got) != 1 || got[0] != group {
+		t.Fatalf("group forms = %v, want [%s]", got, group)
+	}
+}

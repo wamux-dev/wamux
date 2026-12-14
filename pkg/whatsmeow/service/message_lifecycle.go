@@ -194,16 +194,19 @@ func presenceSubscribeForms(client *whatsmeow.Client, peer types.JID) []types.JI
 	return out
 }
 
-// subscribePresenceToPeer subscribes this client to a 1:1 peer's presence so
-// the server delivers their Presence/ChatPresence updates to us. WhatsApp
+// subscribePresenceToPeer subscribes this client to a peer's presence (or,
+// for a group JID, to the group's member chatstate) so the server
+// delivers their Presence/ChatPresence updates to us. WhatsApp
 // only routes presence/chatstate between mutually subscribed devices
 // (verified live: without the receiver-side subscription, a peer's
 // composing never arrived even with LID addressing and an available
 // receiver). Once per peer per session; failures clear the marker so the
 // next message from the peer retries.
 func (mycli *MyClient) subscribePresenceToPeer(peer types.JID) {
+	// Broadcasts and newsletters have no presence surface to subscribe to;
+	// groups do (the group JID itself — see subscribePresenceToPeer).
 	if mycli.WAClient == nil || peer.IsEmpty() ||
-		peer.Server == types.GroupServer || peer.Server == types.BroadcastServer || peer.Server == types.NewsletterServer {
+		peer.Server == types.BroadcastServer || peer.Server == types.NewsletterServer {
 		return
 	}
 	key := CanonicalChatJID(context.Background(), mycli.WAClient, peer).String()
