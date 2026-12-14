@@ -89,6 +89,12 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **SDK Phase 2: generated OpenAPI types + `client.raw()`.** All 631
+  swagger definitions now generate as a typed `ApiTypes` namespace
+  (`sdk/typescript/src/generated/types.ts`, via `scripts/gen-types.mjs`
+  with a `--check` freshness mode run by the publish script), giving
+  compile-time shapes for the long tail (groups, Cloud, newsletters)
+  through the new `client.raw<T>(method, path, body?)` escape hatch.
 - **Browser camera sends video in manager calls (Phase 2).** Joined
   video calls gain a Share camera toggle: `getUserMedia` frames are
   drawn to a 640x360 canvas and encoded as Annex-B H.264

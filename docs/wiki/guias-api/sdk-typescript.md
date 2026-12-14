@@ -82,6 +82,23 @@ Notas de uso:
 - Erros não-2xx lançam `WaMuxError` com `status`, o `code` estável da
   API quando presente (ex.: `AVATAR_RATE_LIMITED`) e o `body` bruto.
 
+## Tipos gerados e `raw()`
+
+Endpoints fora do núcleo não têm métodos dedicados, mas têm tipos: o
+SDK gera `ApiTypes` (631 definições do OpenAPI como interfaces/enums
+TypeScript, via `npm run gen:types` a partir de `docs/swagger.json`) e
+expõe `client.raw<T>(método, caminho, corpo?)` com o mesmo unwrap de
+envelope e `WaMuxError` dos métodos dedicados:
+
+```ts
+import type { ApiTypes } from '@wamux/sdk';
+
+const group = await wa.raw<unknown>(
+  'POST', '/group/create',
+  { groupName: 'Equipe', participants: ['5511999999999'] } satisfies ApiTypes.GroupServiceCreateGroupStruct,
+);
+```
+
 ## Desenvolvimento do SDK
 
 ```bash

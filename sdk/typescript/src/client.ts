@@ -64,12 +64,22 @@ export class WaMux {
     this.fetchImpl = options.fetch ?? fetch;
   }
 
+  /**
+   * Escape hatch for endpoints without a dedicated method (groups,
+   * newsletters, Cloud API, integrations): raw<T> is typed by the
+   * generated ApiTypes (src/generated/types.ts, from the OpenAPI spec).
+   * Envelope unwrapping and WaMuxError mapping apply as usual.
+   */
+  raw<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return this.request<T>(method, path, body !== undefined ? { json: body } : {});
+  }
+
   /** A client scoped to one instance token (same base URL and fetch). */
   withInstanceToken(instanceToken: string): WaMux {
     return new WaMux({ baseUrl: this.baseUrl, instanceToken, fetch: this.fetchImpl });
   }
 
-  private async raw(
+  private async requestRaw(
     method: string,
     path: string,
     opts: { json?: unknown; form?: FormData; query?: Query; token?: string } = {}
@@ -114,9 +124,9 @@ export class WaMux {
   private async request<T>(
     method: string,
     path: string,
-    opts?: Parameters<WaMux['raw']>[2]
+    opts?: Parameters<WaMux['requestRaw']>[2]
   ): Promise<T> {
-    const body = await this.raw(method, path, opts);
+    const body = await this.requestRaw(method, path, opts);
     return (isEnvelope(body) ? body.data : body) as T;
   }
 
@@ -245,7 +255,7 @@ export class WaMux {
       chatJid: string,
       opts: HistoryOptions = {}
     ): Promise<unknown[] & { hasMore: boolean }> => {
-      const body = await this.raw('GET', '/chat/history', {
+      const body = await this.requestRaw('GET', '/chat/history', {
         query: {
           chat: chatJid,
           limit: opts.limit ?? 50,

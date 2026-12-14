@@ -9,5 +9,6 @@ cd "$(dirname "$0")/../sdk/typescript"
 V="$(tr -d '[:space:]' < ../../VERSION)"
 echo "Publishing @wamux/sdk@$V"
 npm version "$V" --no-git-tag-version
+npm run check:types
 npm run build
 npm publish --access public

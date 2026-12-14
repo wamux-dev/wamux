@@ -60,7 +60,23 @@ pass through. Non-2xx answers throw `WaMuxError` with `status`, the API's
 stable machine-readable `code` (e.g. `AVATAR_RATE_LIMITED`) and the raw `body`.
 
 Long-tail endpoints (groups, newsletters, labels, Cloud API, integrations)
-are not wrapped yet — the full contract is in the server's OpenAPI spec at
+have no dedicated methods yet — reach them with the typed escape hatch
+`client.raw<T>(method, path, body?)`, using the generated `ApiTypes`
+namespace (all 631 OpenAPI definitions as TypeScript interfaces/enums,
+regenerated from `docs/swagger.json` by `npm run gen:types`; `npm run
+check:types` fails when the committed file is stale):
+
+```ts
+import type { ApiTypes } from '@wamux/sdk';
+
+const group = await wa.raw<unknown>(
+  'POST',
+  '/group/create',
+  { groupName: 'Equipe', participants: ['5511999999999'] } satisfies ApiTypes.GroupServiceCreateGroupStruct
+);
+```
+
+The full contract is also in the server's OpenAPI spec at
 `/swagger/index.html`, and the manager UI (`wamux-manager/`) is a larger
 in-repo TypeScript client for reference.
 

@@ -16,3 +16,4 @@ export type {
   SendTextPayload,
   VCard,
 } from './types.js';
+export type * as ApiTypes from './generated/types.js';

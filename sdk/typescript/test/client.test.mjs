@@ -146,6 +146,24 @@ describe('WaMux client', () => {
     assert.match(calls[0].url, /limit=1/);
   });
 
+  it('raw passes method/path/body through with envelope unwrapping', async () => {
+    const { calls, fetchImpl } = mockFetch(() => ({
+      body: { message: 'success', data: { ok: 1 } },
+    }));
+    const client = new WaMux({ baseUrl: 'http://x', instanceToken: 't', fetch: fetchImpl });
+    const out = await client.raw('POST', '/group/create', {
+      groupName: 'Equipe',
+      participants: ['5511999999999'],
+    });
+    assert.deepEqual(out, { ok: 1 });
+    assert.equal(calls[0].init.method, 'POST');
+    assert.match(calls[0].url, /\/group\/create$/);
+    assert.deepEqual(JSON.parse(calls[0].init.body), {
+      groupName: 'Equipe',
+      participants: ['5511999999999'],
+    });
+  });
+
   it('avatars posts the batch shape', async () => {
     const { calls, fetchImpl } = mockFetch(() => ({
       body: {
