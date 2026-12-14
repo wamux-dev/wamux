@@ -89,6 +89,17 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Albums and base64 media no longer buffer whole payloads.** Album
+  items spool to temp files during preparation (URL fetch and streamed
+  base64 decode) and are read back one at a time at send — or streamed
+  for large MP4s — instead of holding up to 30 items in RAM; spool
+  files are cleaned up on success, prepare failure, and rollback.
+  `/send/media` JSON base64 now decodes by streaming into a spool file
+  (`SendMediaBase64`): small payloads behave exactly as before, large
+  documents/MP4s upload from disk, invalid base64 stays a 400. The
+  encoded JSON string itself remains in memory once (bounded by
+  `MAX_UPLOAD_BYTES` at the route guard) — multipart/URL are the
+  fully-streaming paths for giant files.
 - **Inbound media always lands on disk first.** WhatsApp Web
   attachments (including stickers and associated-child media, with
   lying or absent declared lengths) download to a spool file; the

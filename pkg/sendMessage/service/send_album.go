@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -118,10 +120,13 @@ func (s *sendService) SendAlbum(data *AlbumStruct, instance *instance_model.Inst
 	for i, item := range data.Items {
 		prepared, err := s.prepareAlbumItem(data, item, i)
 		if err != nil {
+			cleanupAlbumItems(items[:i])
 			return nil, fmt.Errorf("album item %d failed: %w", i, err)
 		}
 		items[i] = prepared
 	}
+	// Spool files live until every item is sent (or rolled back).
+	defer cleanupAlbumItems(items)
 
 	containerID := data.Id
 	if containerID == "" {
@@ -157,7 +162,32 @@ func (s *sendService) SendAlbum(data *AlbumStruct, instance *instance_model.Inst
 	accepted := []string{containerID}
 	for i := range items {
 		items[i].media.AlbumParentKey = parentKey
-		sent, err := s.SendMediaFile(items[i].media, items[i].data, instance)
+		// One item in memory at a time: prepared items are spool files.
+		// Over the in-memory limit only MP4 video streams (SendMediaStream
+		// rejects other types with ErrLargeMediaType); the container
+		// rollback above still leaves nothing behind on failure.
+		info, err := items[i].file.Stat()
+		if err != nil {
+			s.rollbackAlbum(client, instance, recipient, accepted)
+			return nil, fmt.Errorf("album item %d failed: %w", i, err)
+		}
+		var sent *MessageSendStruct
+		if info.Size() > MaxInMemoryMediaBytes {
+			sent, err = s.SendMediaStream(items[i].media, items[i].file, instance)
+		} else {
+			var data []byte
+			if _, serr := items[i].file.Seek(0, io.SeekStart); serr == nil {
+				data, err = io.ReadAll(io.LimitReader(items[i].file, MaxInMemoryMediaBytes+1))
+			} else {
+				err = serr
+			}
+			if err == nil && int64(len(data)) > MaxInMemoryMediaBytes {
+				err = ErrLargeMediaType
+			}
+			if err == nil {
+				sent, err = s.SendMediaFile(items[i].media, data, instance)
+			}
+		}
 		if err != nil {
 			s.rollbackAlbum(client, instance, recipient, accepted)
 			return nil, fmt.Errorf("album item %d failed: %w", i, err)
@@ -213,14 +243,26 @@ func (s *sendService) rollbackAlbum(client *whatsmeow.Client, instance *instance
 	}
 }
 
-// preparedAlbumItem is one album item whose bytes are already in memory.
+// preparedAlbumItem is one album item spooled to a temp file. Bytes enter
+// memory one item at a time at send time, never all thirty at once.
 type preparedAlbumItem struct {
 	media *MediaStruct
-	data  []byte
+	file  *os.File
 }
 
-// prepareAlbumItem decodes or downloads one item. A URL is copied onto the
-// media struct: SendMediaUrl reads MediaStruct.Url, not the album field.
+func cleanupAlbumItems(items []preparedAlbumItem) {
+	for i := range items {
+		if items[i].file != nil {
+			items[i].file.Close()
+			os.Remove(items[i].file.Name())
+			items[i].file = nil
+		}
+	}
+}
+
+// prepareAlbumItem decodes or downloads one item into a spool file. A URL
+// is copied onto the media struct: SendMediaUrl reads MediaStruct.Url, not
+// the album field.
 func (s *sendService) prepareAlbumItem(album *AlbumStruct, item AlbumItem, index int) (preparedAlbumItem, error) {
 	media := &MediaStruct{
 		Number:     album.Number,
@@ -238,24 +280,26 @@ func (s *sendService) prepareAlbumItem(album *AlbumStruct, item AlbumItem, index
 		media.Delay = album.Delay
 	}
 
+	maxBytes := s.config.MaxUploadBytes
 	if isMediaURL(item.Media) {
 		media.Url = strings.TrimSpace(item.Media)
-		data, err := fetchAlbumMedia(media.Url)
+		file, err := fetchAlbumMediaToFile(media.Url, maxBytes)
 		if err != nil {
 			return preparedAlbumItem{}, err
 		}
-		return preparedAlbumItem{media: media, data: data}, nil
+		return preparedAlbumItem{media: media, file: file}, nil
 	}
-	data, err := decodeAlbumMedia(item.Media)
+	file, err := decodeAlbumMediaToFile(item.Media, maxBytes)
 	if err != nil {
 		return preparedAlbumItem{}, err
 	}
-	return preparedAlbumItem{media: media, data: data}, nil
+	return preparedAlbumItem{media: media, file: file}, nil
 }
 
-// fetchAlbumMedia downloads one album item. The caller has not sent anything
-// yet, so a refusal here leaves the chat untouched.
-func fetchAlbumMedia(rawURL string) ([]byte, error) {
+// fetchAlbumMediaToFile downloads one album item to a spool file. The
+// caller has not sent anything yet, so a refusal here leaves the chat
+// untouched.
+func fetchAlbumMediaToFile(rawURL string, maxBytes int64) (*os.File, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), largeDownloadTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
@@ -276,7 +320,30 @@ func fetchAlbumMedia(rawURL string) ([]byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("failed to download media: HTTP %s", resp.Status)
 	}
-	return readAllLimited(resp.Body)
+	if err := localmedia.EnsureFreeSpace("", resp.ContentLength); err != nil {
+		return nil, err
+	}
+	file, err := localmedia.CreateTemp()
+	if err != nil {
+		return nil, err
+	}
+	written, err := io.Copy(file, io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, err
+	}
+	if written > maxBytes {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, ErrMediaTooLarge
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, err
+	}
+	return file, nil
 }
 
 // isMediaURL reports whether media is an HTTP(S) URL rather than base64.
@@ -285,9 +352,59 @@ func isMediaURL(media string) bool {
 	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
 }
 
-// decodeAlbumMedia accepts a data URI or raw base64. A data URI's declared
-// MIME type is ignored on purpose: the send path detects the real type from the
-// bytes, so a mislabeled payload cannot become a broken message.
+// decodeAlbumMediaToFile accepts a data URI or raw base64 and streams the
+// decode into a spool file. A data URI's declared MIME type is ignored on
+// purpose: the send path detects the real type from the bytes, so a
+// mislabeled payload cannot become a broken message. Padded standard
+// base64 is tried first, raw (unpadded) as fallback — same acceptance as
+// the previous whole-string decode.
+func decodeAlbumMediaToFile(media string, maxBytes int64) (*os.File, error) {
+	media = strings.TrimSpace(media)
+	if strings.HasPrefix(media, "data:") {
+		comma := strings.IndexByte(media, ',')
+		if comma < 0 {
+			return nil, errors.New("invalid data URI")
+		}
+		media = media[comma+1:]
+	}
+	file, err := localmedia.CreateTemp()
+	if err != nil {
+		return nil, err
+	}
+	decode := func(enc *base64.Encoding) (int64, error) {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return 0, err
+		}
+		if err := file.Truncate(0); err != nil {
+			return 0, err
+		}
+		return io.Copy(file, io.LimitReader(base64.NewDecoder(enc, strings.NewReader(media)), maxBytes+1))
+	}
+	written, err := decode(base64.StdEncoding)
+	if err != nil {
+		written, err = decode(base64.RawStdEncoding)
+	}
+	if err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, errors.New("media is neither a URL nor valid base64")
+	}
+	if written > maxBytes {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, ErrMediaTooLarge
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, err
+	}
+	return file, nil
+}
+
+// decodeAlbumMedia accepts a data URI or raw base64, in memory. The
+// sticker-send path still uses it (its 16MiB cap is checked by the
+// caller); album preparation streams through decodeAlbumMediaToFile.
 func decodeAlbumMedia(media string) ([]byte, error) {
 	media = strings.TrimSpace(media)
 	if strings.HasPrefix(media, "data:") {

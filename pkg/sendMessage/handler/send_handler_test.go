@@ -2,6 +2,7 @@ package send_handler
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"mime/multipart"
@@ -59,6 +60,16 @@ func (f *fakeSender) SendMediaUrl(d *send_service.MediaStruct, _ *inst) (*send_s
 	f.media = d
 	return f.done()
 }
+
+// SendMediaBase64 mirrors the real service's validation: an undecodable
+// payload is rejected before anything counts as a send.
+func (f *fakeSender) SendMediaBase64(_ *send_service.MediaStruct, encoded string, _ *inst) (*send_service.MessageSendStruct, error) {
+	if _, err := base64.StdEncoding.DecodeString(encoded); err != nil {
+		return nil, send_service.ErrInvalidBase64
+	}
+	return f.done()
+}
+
 func (f *fakeSender) SendMediaFile(d *send_service.MediaStruct, file []byte, _ *inst) (*send_service.MessageSendStruct, error) {
 	f.media, f.file = d, file
 	return f.done()

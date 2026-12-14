@@ -1,7 +1,6 @@
 package send_handler
 
 import (
-	"encoding/base64"
 	"errors"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	"io"
@@ -350,15 +349,15 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 		var message *send_service.MessageSendStruct
 
 		if !strings.HasPrefix(data.Url, "http://") && !strings.HasPrefix(data.Url, "https://") {
-			// Treat as base64-encoded media
-			fileBytes, err := base64.StdEncoding.DecodeString(data.Url)
+			// Base64 payload: the service streams the decode to a spool
+			// file (large documents/MP4s upload from there).
+			message, err = s.sendMessageService.SendMediaBase64(data, data.Url, instance)
 			if err != nil {
-				ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid base64 encoding"})
-				return
-			}
-			message, err = s.sendMessageService.SendMediaFile(data, fileBytes, instance)
-			if err != nil {
-				writeSendError(ctx, err)
+				if errors.Is(err, send_service.ErrInvalidBase64) {
+					ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid base64 encoding"})
+					return
+				}
+				writeMediaError(ctx, err)
 				return
 			}
 		} else {

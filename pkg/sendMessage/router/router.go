@@ -5,9 +5,12 @@
 package router
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 
@@ -104,6 +107,24 @@ func (r *Router) SendMediaStream(data *send_service.MediaStruct, file *os.File, 
 		ReplyTo: data.Quoted.MessageID, OperationID: data.Id,
 	}, file, info.Size())
 	return toMessageSend(res, err), err
+}
+
+// SendMediaBase64 delegates the streamed decode to the Baileys service;
+// the Cloud channel needs bytes for its upload, bounded by Meta's cap.
+func (r *Router) SendMediaBase64(data *send_service.MediaStruct, encoded string, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	if !isCloud(inst) {
+		return r.baileys.SendMediaBase64(data, encoded, inst)
+	}
+	var buf bytes.Buffer
+	written, err := io.Copy(&buf, io.LimitReader(
+		base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded)), (100<<20)+1))
+	if err != nil {
+		return nil, send_service.ErrInvalidBase64
+	}
+	if written > 100<<20 {
+		return nil, &cloud_service.APIError{Status: http.StatusRequestEntityTooLarge, Code: "media_too_large", Message: "media exceeds the Cloud API limit"}
+	}
+	return r.SendMediaFile(data, buf.Bytes(), inst)
 }
 
 func (r *Router) SendMediaFile(data *send_service.MediaStruct, fileData []byte, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
