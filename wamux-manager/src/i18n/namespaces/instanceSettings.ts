@@ -258,6 +258,41 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.confirm.removeChatwootTitle': 'Remover Chatwoot?',
     'instanceSettings.confirm.removeChatwoot':
       'Remove a configuração e todos os vínculos de conversa desta instância.',
+    'instanceSettings.nav.typebot': 'Typebot',
+    'instanceSettings.toast.typebotSaved': 'Typebot salvo!',
+    'instanceSettings.toast.typebotSaveError': 'Não foi possível salvar o Typebot',
+    'instanceSettings.toast.typebotRemoved': 'Configuração Typebot removida!',
+    'instanceSettings.toast.typebotRemoveError': 'Não foi possível remover o Typebot',
+    'instanceSettings.toast.typebotSessionPaused': 'Sessão pausada!',
+    'instanceSettings.toast.typebotSessionResumed': 'Sessão retomada!',
+    'instanceSettings.toast.typebotSessionStatusError': 'Não foi possível alterar a sessão',
+    'instanceSettings.toast.typebotSessionRemoved': 'Sessão removida!',
+    'instanceSettings.toast.typebotSessionRemoveError': 'Não foi possível remover a sessão',
+    'instanceSettings.typebot.description':
+      'Encaminha as mensagens desta instância para um fluxo Typebot: cada contato conversa com o bot, e palavras de encerramento ou escrita manual do operador encerram a sessão.',
+    'instanceSettings.typebot.enabled': 'Ativar integração com Typebot',
+    'instanceSettings.typebot.url': 'URL do Typebot',
+    'instanceSettings.typebot.typebot': 'Fluxo (typebot)',
+    'instanceSettings.typebot.descriptionLabel': 'Descrição',
+    'instanceSettings.typebot.expire': 'Expiração da sessão (minutos, 0 = nunca)',
+    'instanceSettings.typebot.expireHint': 'Sem interação por esse tempo, a próxima mensagem começa um fluxo novo.',
+    'instanceSettings.typebot.keywordFinish': 'Palavra de encerramento',
+    'instanceSettings.typebot.unknownMessage': 'Mensagem quando não há resposta',
+    'instanceSettings.typebot.delayMessage': 'Atraso por mensagem (ms)',
+    'instanceSettings.typebot.listeningFromMe':
+      'Reagir também às mensagens enviadas por esta instância',
+    'instanceSettings.typebot.stopBotFromMe':
+      'Encerrar a sessão quando o operador escreve na conversa',
+    'instanceSettings.typebot.save': 'Salvar Typebot',
+    'instanceSettings.typebot.remove': 'Remover Typebot',
+    'instanceSettings.typebot.validationRequired': 'Preencha a URL do Typebot e o nome do fluxo.',
+    'instanceSettings.typebot.sessions': 'Sessões de conversa',
+    'instanceSettings.typebot.pauseSession': 'Pausar',
+    'instanceSettings.typebot.resumeSession': 'Retomar',
+    'instanceSettings.typebot.removeSession': 'Encerrar',
+    'instanceSettings.confirm.removeTypebotTitle': 'Remover Typebot?',
+    'instanceSettings.confirm.removeTypebot':
+      'Remove a configuração e todas as sessões de conversa desta instância.',
 
     'instanceSettings.hmac.description':
       'Assine cada webhook desta instância com HMAC-SHA256. A chave tem no mínimo 32 caracteres e é gravada criptografada; ela não é exibida depois.',
@@ -559,6 +594,41 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.confirm.removeChatwootTitle': 'Remove Chatwoot?',
     'instanceSettings.confirm.removeChatwoot':
       'Removes the configuration and every conversation link of this instance.',
+    'instanceSettings.nav.typebot': 'Typebot',
+    'instanceSettings.toast.typebotSaved': 'Typebot saved!',
+    'instanceSettings.toast.typebotSaveError': 'Could not save Typebot',
+    'instanceSettings.toast.typebotRemoved': 'Typebot configuration removed!',
+    'instanceSettings.toast.typebotRemoveError': 'Could not remove Typebot',
+    'instanceSettings.toast.typebotSessionPaused': 'Session paused!',
+    'instanceSettings.toast.typebotSessionResumed': 'Session resumed!',
+    'instanceSettings.toast.typebotSessionStatusError': 'Could not change the session',
+    'instanceSettings.toast.typebotSessionRemoved': 'Session removed!',
+    'instanceSettings.toast.typebotSessionRemoveError': 'Could not remove the session',
+    'instanceSettings.typebot.description':
+      'Forwards this instance messages to a Typebot flow: each contact talks to the bot, and finish keywords or the operator typing manually end the session.',
+    'instanceSettings.typebot.enabled': 'Enable Typebot integration',
+    'instanceSettings.typebot.url': 'Typebot URL',
+    'instanceSettings.typebot.typebot': 'Flow (typebot)',
+    'instanceSettings.typebot.descriptionLabel': 'Description',
+    'instanceSettings.typebot.expire': 'Session expiry (minutes, 0 = never)',
+    'instanceSettings.typebot.expireHint': 'After this idle time, the next message starts a fresh flow.',
+    'instanceSettings.typebot.keywordFinish': 'Finish keyword',
+    'instanceSettings.typebot.unknownMessage': 'Message when there is no reply',
+    'instanceSettings.typebot.delayMessage': 'Delay per message (ms)',
+    'instanceSettings.typebot.listeningFromMe':
+      'Also react to messages sent by this instance',
+    'instanceSettings.typebot.stopBotFromMe':
+      'End the session when the operator writes in the conversation',
+    'instanceSettings.typebot.save': 'Save Typebot',
+    'instanceSettings.typebot.remove': 'Remove Typebot',
+    'instanceSettings.typebot.validationRequired': 'Fill in the Typebot URL and flow name.',
+    'instanceSettings.typebot.sessions': 'Conversation sessions',
+    'instanceSettings.typebot.pauseSession': 'Pause',
+    'instanceSettings.typebot.resumeSession': 'Resume',
+    'instanceSettings.typebot.removeSession': 'End',
+    'instanceSettings.confirm.removeTypebotTitle': 'Remove Typebot?',
+    'instanceSettings.confirm.removeTypebot':
+      'Removes the configuration and every conversation session of this instance.',
 
     'instanceSettings.hmac.description':
       'Sign every webhook of this instance with HMAC-SHA256. The key is at least 32 characters and stored encrypted; it is never shown again.',

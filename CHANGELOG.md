@@ -93,6 +93,13 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Typebot now has a manager page.** Instance settings gain a Typebot
+  section (enabled, viewer URL, flow name, description, session expiry,
+  finish keyword, unknown-message fallback, per-message delay,
+  listening-from-me / stop-from-me toggles, linked sessions with
+  pause/resume/end) over the existing instance-token API. The backend
+  intentionally allows several bots per instance (first enabled wins);
+  the section edits the active one.
 - **SDK Phase 2: generated OpenAPI types + `client.raw()`.** All 631
   swagger definitions now generate as a typed `ApiTypes` namespace
   (`sdk/typescript/src/generated/types.ts`, via `scripts/gen-types.mjs`

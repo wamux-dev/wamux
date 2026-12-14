@@ -139,7 +139,7 @@ RabbitMQ, NATS, Kafka (SASL/TLS), SQS e WebSocket.
 
 ## Limitações relativas do WaMux
 
-- **Ecossistema de integrações**: Typebot (API-first) e Chatwoot (com
+- **Ecossistema de integrações**: Typebot e Chatwoot (ambos com
   página no manager) são as integrações de atendimento nativas, além de
   MCP e transcrição; Dify, Flowise e n8n como produto continuam
   território da Evolution API/WAHA. O SDK oficial TypeScript
