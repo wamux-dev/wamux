@@ -271,26 +271,6 @@ func (c *Client) GetMedia(ctx context.Context, token, mediaID string) (MediaInfo
 	return out, err
 }
 
-// DownloadMedia fetches a Graph-provided media URL with the access token.
-func (c *Client) DownloadMedia(ctx context.Context, token, rawURL string, maxBytes int64) ([]byte, error) {
-	rc, _, err := c.DownloadMediaReader(ctx, token, rawURL)
-	if err != nil {
-		return nil, err
-	}
-	defer rc.Close()
-	if maxBytes <= 0 {
-		maxBytes = 100 << 20
-	}
-	data, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > maxBytes {
-		return nil, fmt.Errorf("media exceeds %d bytes", maxBytes)
-	}
-	return data, nil
-}
-
 // DownloadMediaReader opens a Graph media URL for streamed download. The
 // caller owns and must close the body; contentLength is the response's
 // declared length (-1 when unknown). Same guards as DownloadMedia:

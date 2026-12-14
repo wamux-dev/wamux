@@ -1259,28 +1259,6 @@ func (s *Service) downloadForUpload(ctx context.Context, rawURL string) ([]byte,
 	return data, mime, nil
 }
 
-func (s *Service) downloadMedia(ctx context.Context, token, mediaID string) ([]byte, MediaInfo, error) {
-	info, err := s.client.GetMedia(ctx, token, mediaID)
-	if err != nil {
-		return nil, info, err
-	}
-	max := int64(100 << 20)
-	if s.cfg != nil && s.cfg.CloudAPIMaxMediaBytes > 0 {
-		max = s.cfg.CloudAPIMaxMediaBytes
-	}
-	data, err := s.client.DownloadMedia(ctx, token, info.URL, max)
-	if err != nil {
-		return nil, info, err
-	}
-	if info.SHA256 != "" {
-		sum := sha256.Sum256(data)
-		if !strings.EqualFold(hex.EncodeToString(sum[:]), info.SHA256) {
-			return nil, info, errors.New("cloud: media sha256 does not match")
-		}
-	}
-	return data, info, nil
-}
-
 // downloadMediaToFile streams a Graph media download to a spool file,
 // hashing as it copies and enforcing the same cap and SHA-256 check as
 // downloadMedia. The caller removes and closes the file.
