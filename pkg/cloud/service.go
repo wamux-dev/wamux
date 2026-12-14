@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -646,6 +647,25 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 	if err != nil {
 		return channel.Result{}, s.sendError(err)
 	}
+	var saveLocal func(messageID string) string
+	if s.cfg != nil && s.cfg.MediaLocalStore && len(data) > 0 {
+		saveLocal = func(messageID string) string {
+			if messageID == "" {
+				return ""
+			}
+			if err := localmedia.Save(instance.Id, messageID, data); err == nil {
+				return localmedia.URLPath(messageID)
+			}
+			return ""
+		}
+	}
+	return s.deliverUploadedMedia(ctx, instance, c, token, msg, to, recipient, kind, mediaID, mime, filename, saveLocal)
+}
+
+// deliverUploadedMedia sends an already-uploaded media id as the message
+// payload and records the outbound message. saveLocal, when set, persists
+// a local copy under the sent message id and returns its URL path.
+func (s *Service) deliverUploadedMedia(ctx context.Context, instance *instance_model.Instance, c *cloud_model.Credentials, token string, msg channel.MediaMessage, to, recipient, kind, mediaID, mime, filename string, saveLocal func(messageID string) string) (channel.Result, error) {
 	body := map[string]any{"id": mediaID}
 	if msg.Caption != "" && kind != "audio" && kind != "sticker" {
 		body["caption"] = msg.Caption
@@ -667,12 +687,109 @@ func (s *Service) SendMedia(ctx context.Context, instance *instance_model.Instan
 		return channel.Result{}, s.sendError(err)
 	}
 	mediaURL := ""
-	if s.cfg != nil && s.cfg.MediaLocalStore && len(data) > 0 && resp.MessageID() != "" {
-		if err := localmedia.Save(instance.Id, resp.MessageID(), data); err == nil {
-			mediaURL = localmedia.URLPath(resp.MessageID())
-		}
+	if saveLocal != nil {
+		mediaURL = saveLocal(resp.MessageID())
 	}
 	return s.recordOutbound(instance, c, resp, to, recipient, kind, msg.Caption, mediaURL, mime, filename, "", msg.OperationID)
+}
+
+// SendMediaReader is SendMedia with the bytes streaming from r (size is
+// the declared total) instead of held in memory: the router's spool-file
+// path. Validation mirrors SendMedia — global and per-kind caps against
+// the declared size, MIME/animation sniffing from a bounded head read.
+func (s *Service) SendMediaReader(ctx context.Context, instance *instance_model.Instance, msg channel.MediaMessage, r io.Reader, size int64) (result channel.Result, err error) {
+	// An already-uploaded media id never touches the bytes; delegate
+	// without double-counting the observation SendMedia performs.
+	if strings.TrimSpace(msg.MediaID) != "" {
+		return s.SendMedia(ctx, instance, msg)
+	}
+	defer func() { s.observeSend("media", err) }()
+	if err := validateRecipientType(msg.RecipientType); err != nil {
+		return channel.Result{}, err
+	}
+	c, token, err := s.credentialsToken(instance.Id)
+	if err != nil {
+		return channel.Result{}, err
+	}
+	to, recipient, err := target(msg.To, msg.Recipient)
+	if err != nil {
+		return channel.Result{}, err
+	}
+	if err := s.ensureWindow(instance, c, msg.Recipient, msg.To, false); err != nil {
+		return channel.Result{}, err
+	}
+	kind := strings.ToLower(msg.Kind)
+	if kind == "gif" || kind == "ptv" {
+		kind = "video"
+	}
+	if !validMediaKind(kind) {
+		return channel.Result{}, &APIError{Status: http.StatusUnprocessableEntity, Code: "unsupported_on_channel", Message: "media type is not supported by Cloud API"}
+	}
+	if r == nil || size <= 0 {
+		return channel.Result{}, &APIError{Status: http.StatusBadRequest, Code: "invalid_request", Message: "media data or url is required"}
+	}
+	limit := int64(100 << 20)
+	switch kind {
+	case "image":
+		limit = 5 << 20
+	case "video", "audio":
+		limit = 16 << 20
+	case "sticker":
+		limit = 500 << 10
+	}
+	headSize := int64(64 << 10)
+	if kind == "sticker" {
+		headSize = 512 << 10
+	}
+	if headSize > size {
+		headSize = size
+	}
+	head := make([]byte, headSize)
+	nHead, herr := io.ReadFull(r, head)
+	head = head[:nHead]
+	if herr != nil && !errors.Is(herr, io.ErrUnexpectedEOF) && !errors.Is(herr, io.EOF) {
+		return channel.Result{}, herr
+	}
+	stream := io.MultiReader(bytes.NewReader(head), r)
+	if s.cfg != nil && s.cfg.CloudAPIMaxMediaBytes > 0 && size > s.cfg.CloudAPIMaxMediaBytes {
+		return channel.Result{}, &APIError{Status: http.StatusRequestEntityTooLarge, Code: "media_too_large", Message: "media exceeds the Cloud API limit"}
+	}
+	if kind == "sticker" && !isAnimatedWebP(head) {
+		limit = 100 << 10 // Meta caps static stickers at 100KB (animated: 500KB).
+	}
+	if size > limit {
+		return channel.Result{}, &APIError{Status: http.StatusRequestEntityTooLarge, Code: "media_too_large", Message: "media exceeds the Cloud API limit for " + kind}
+	}
+	mime := msg.MIME
+	if strings.TrimSpace(mime) == "" {
+		mime = http.DetectContentType(head)
+	}
+	filename := msg.Filename
+	if filename == "" {
+		filename = "media"
+	}
+	mediaID, err := s.client.UploadMediaReader(ctx, token, c.PhoneNumberID, stream, mime, filename)
+	if err != nil {
+		return channel.Result{}, s.sendError(err)
+	}
+	var saveLocal func(messageID string) string
+	if s.cfg != nil && s.cfg.MediaLocalStore {
+		if seeker, ok := r.(io.ReadSeeker); ok {
+			saveLocal = func(messageID string) string {
+				if messageID == "" {
+					return ""
+				}
+				if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+					return ""
+				}
+				if err := localmedia.SaveFrom(instance.Id, messageID, seeker); err == nil {
+					return localmedia.URLPath(messageID)
+				}
+				return ""
+			}
+		}
+	}
+	return s.deliverUploadedMedia(ctx, instance, c, token, msg, to, recipient, kind, mediaID, mime, filename, saveLocal)
 }
 
 // SendTemplate sends an approved template.

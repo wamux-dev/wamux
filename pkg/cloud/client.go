@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,12 +165,25 @@ func (c *Client) send(ctx context.Context, token, phoneNumberID, endpoint string
 	return out, err
 }
 
-// UploadMedia uploads bytes and returns the media id. Meta requires the
+// UploadMedia uploads bytes and returns the media id.
+func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, data []byte, mime, filename string) (string, error) {
+	return c.UploadMediaReader(ctx, token, phoneNumberID, bytes.NewReader(data), mime, filename)
+}
+
+// UploadMediaReader uploads r (size unknown to the client) as a media id
+// without holding it in memory: the multipart body is assembled in a temp
+// file, then streamed with a known Content-Length. Meta requires the
 // messaging_product field and a file part whose Content-Type is the media
 // MIME type; CreateFormFile would label the part application/octet-stream.
-func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, data []byte, mime, filename string) (string, error) {
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
+func (c *Client) UploadMediaReader(ctx context.Context, token, phoneNumberID string, r io.Reader, mime, filename string) (string, error) {
+	tmp, err := os.CreateTemp("", "wamux-cloud-upload-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+
+	w := multipart.NewWriter(tmp)
 	header := make(textproto.MIMEHeader)
 	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, filename))
 	header.Set("Content-Type", mime)
@@ -177,7 +191,7 @@ func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, d
 	if err != nil {
 		return "", err
 	}
-	if _, err := fw.Write(data); err != nil {
+	if _, err := io.Copy(fw, r); err != nil {
 		return "", err
 	}
 	if err := w.WriteField("messaging_product", "whatsapp"); err != nil {
@@ -189,14 +203,65 @@ func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, d
 	if err := w.Close(); err != nil {
 		return "", err
 	}
+	info, err := tmp.Stat()
+	if err != nil {
+		return "", err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
 
 	var out struct {
 		ID string `json:"id"`
 	}
 	ctx, cancel := c.withTimeout(ctx, c.mediaTimeout)
 	defer cancel()
-	err = c.doRaw(ctx, token, http.MethodPost, phoneNumberID+"/media", w.FormDataContentType(), body.Bytes(), &out, false)
+	err = c.doRawReader(ctx, token, http.MethodPost, phoneNumberID+"/media", w.FormDataContentType(), tmp, info.Size(), &out)
 	return out.ID, err
+}
+
+// doRawReader is doRaw for a single-attempt streaming body (media
+// uploads are not idempotent, so no retries): same auth, headers,
+// observer and limiter reporting, one request.
+func (c *Client) doRawReader(ctx context.Context, token, method, path, contentType string, body io.Reader, size int64, out any) (retErr error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	start := time.Now()
+	defer func() {
+		if c.observer != nil {
+			c.observer.ObserveCloudGraph(graphOperation(path), time.Since(start), retErr)
+		}
+	}()
+	req, err := http.NewRequestWithContext(ctx, method, c.url(path), body)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = size
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	req.Header.Set("User-Agent", "WaMux")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	c.limiter.Observe(resp)
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if out != nil {
+			decErr := json.NewDecoder(io.LimitReader(resp.Body, 10<<20)).Decode(out)
+			// Empty bodies are valid for some Graph versions.
+			if decErr != nil && !errors.Is(decErr, io.EOF) {
+				return decErr
+			}
+		}
+		return nil
+	}
+	return graphErrorFromResponse(resp, method, req.URL.String())
 }
 
 // GetMedia resolves a media id to its short-lived download URL.

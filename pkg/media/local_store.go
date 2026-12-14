@@ -237,6 +237,11 @@ func SpoolDir() string {
 // temp directory, for media that is only passing through to an object store.
 func CreateTemp() (*os.File, error) {
 	if s := current(); s != nil {
+		// Recreate the root if it was removed externally (or by a test
+		// TempDir cleanup) instead of failing every spool with ENOENT.
+		if err := os.MkdirAll(s.root, 0o751); err != nil {
+			return nil, err
+		}
 		return os.CreateTemp(s.root, tempPattern)
 	}
 	return os.CreateTemp("", tempPattern)

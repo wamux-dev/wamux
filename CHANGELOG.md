@@ -89,6 +89,15 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Cloud media uploads and downloads stream instead of buffering.**
+  The Cloud channel uploads spool files to Meta via a new reader path
+  (multipart assembled in a temp file, declared-size caps enforced
+  before upload, local copy saved from the seeker); transcription
+  spools audio and its OpenAI multipart body to disk (single copy);
+  `/message/downloadmedia` serves the local store copy when present
+  and otherwise streams the WhatsApp download to a spool file under
+  `MAX_UPLOAD_BYTES` (declared length refused up front) instead of
+  buffering unbounded bytes for the data URL.
 - **Status media over 64 MiB now streams from disk instead of being
   rejected.** Multipart uploads the parser spooled and URL downloads
   past the in-memory limit go through a new `SendStatusMediaStream`

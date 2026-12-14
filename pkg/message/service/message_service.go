@@ -703,8 +703,44 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		}
 	}
 
-	mediaData, err = client.Download(context.Background(), job.media)
+	maxBytes := int64(config.DefaultMaxUploadBytes)
+	if m.config != nil && m.config.MaxUploadBytes > 0 {
+		maxBytes = m.config.MaxUploadBytes
+	}
+
+	// Stored copy first: when the instance already keeps this message's
+	// file, serve it (bounded by the same cap) instead of re-downloading
+	// from WhatsApp — whose direct path may also have expired.
+	if data.Id != "" {
+		if f, info, ferr := localmedia.Open(instance.Id, data.Id); ferr == nil && f != nil {
+			stored, rerr := io.ReadAll(io.LimitReader(f, maxBytes+1))
+			f.Close()
+			if rerr == nil && info.Size() <= maxBytes && int64(len(stored)) == info.Size() {
+				m.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Serving %s from the local media store", instance.Id, job.label)
+				return dataurl.New(stored, job.mime), ts.String(), nil
+			}
+		}
+	}
+
+	// Refuse oversize before fetching, then stream to a spool file: the
+	// download itself never holds the media in memory, only the capped
+	// read-back for the data URL does. Previously client.Download buffered
+	// the whole file (unbounded by any cap) before encoding.
+	declared := declaredMediaLength(job.media)
+	if declared > maxBytes {
+		return nil, "", fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
+	}
+	if err := localmedia.EnsureFreeSpace("", declared); err != nil {
+		return nil, "", fmt.Errorf("failed to download %s: %w", job.label, err)
+	}
+	tmpFile, err := localmedia.CreateTemp()
 	if err != nil {
+		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+	}
+	defer os.Remove(tmpFile.Name())
+	defer tmpFile.Close()
+
+	if err = client.DownloadToFile(context.Background(), job.media, tmpFile); err != nil {
 		m.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to download %s", instance.Id, job.label)
 		// An expired direct path (403/404/410) can be refreshed by asking the
 		// sender's phone to re-upload the media. This needs the message context
@@ -719,11 +755,47 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		}
 		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
 	}
+	info, err := tmpFile.Stat()
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+	}
+	if info.Size() > maxBytes {
+		return nil, "", fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
+	}
+	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
+		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+	}
+	mediaData, err = io.ReadAll(io.LimitReader(tmpFile, maxBytes+1))
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+	}
+	if int64(len(mediaData)) > maxBytes {
+		return nil, "", fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
+	}
 	mimetype = job.mime
 
 	dataURL := dataurl.New(mediaData, mimetype)
 
 	return dataURL, ts.String(), nil
+}
+
+// declaredMediaLength reads the sender-declared length off the media
+// proto (0 when undeclared). It only bounds work up front; the spool
+// size after download is authoritative.
+func declaredMediaLength(media whatsmeow.DownloadableMessage) int64 {
+	switch m := media.(type) {
+	case *waE2E.ImageMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.AudioMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.DocumentMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.VideoMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.StickerMessage:
+		return int64(m.GetFileLength())
+	}
+	return 0
 }
 
 // isMediaGoneError reports whether a download failed because the media expired.
