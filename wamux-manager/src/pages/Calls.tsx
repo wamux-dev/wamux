@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Alert, AlertTitle, Button, Input } from '@/components/ui';
 import useAuth from '@/hooks/useAuth';
 import useCallAudio from '@/hooks/useCallAudio';
+import useCallVideo from '@/hooks/useCallVideo';
 import useInstances from '@/hooks/useInstances';
 import { useI18n } from '@/i18n/I18nContext';
 import * as callsApi from '@/services/api/calls';
@@ -37,7 +38,12 @@ function Calls() {
   const { instances } = useInstances();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const audio = useCallAudio(apiUrl);
+  const videoRx = useCallVideo();
+  const audio = useCallAudio(apiUrl, { onVideoFrame: videoRx.feed });
+  const resetVideo = videoRx.reset;
+  useEffect(() => {
+    if (audio.state === 'idle') resetVideo();
+  }, [audio.state, resetVideo]);
 
   const connected = useMemo(() => instances.filter((i) => i.connected), [instances]);
   const requestedId = searchParams.get('instance') || '';
@@ -212,9 +218,15 @@ function Calls() {
                         <span className="text-green-600 dark:text-green-400">{t('calls.audioLive')}</span>
                       )}
                     </p>
-                    {joined && call.video && (
-                      <p className="mt-1 text-xs text-muted-foreground">{t('calls.videoNotShown')}</p>
-                    )}
+                    {joined && call.video &&
+                      (videoRx.supported ? (
+                        <canvas
+                          ref={videoRx.canvasRef}
+                          className="mt-2 block max-h-64 w-full max-w-sm rounded bg-black"
+                        />
+                      ) : (
+                        <p className="mt-1 text-xs text-muted-foreground">{t('calls.videoUnsupported')}</p>
+                      ))}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">

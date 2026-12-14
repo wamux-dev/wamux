@@ -89,6 +89,12 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Peer video now renders in the manager calls panel.** Inbound
+  Annex-B H.264 from the media bridge is converted to AVCC and decoded
+  with WebCodecs onto a canvas (SPS/PPS cached in-band, drop-deltas when
+  the decoder falls behind, synthetic 30fps clock since bridge frames
+  carry no timestamps). Browsers without `VideoDecoder` keep the
+  audio-only notice. Outbound camera from the browser is not included.
 - **Chatwoot now has a manager page.** Instance settings gain a Chatwoot
   section (enabled, base URL, account/inbox IDs, write-only agent token and
   webhook secret, public webhook URL with copy button, linked sessions

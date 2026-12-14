@@ -4,7 +4,9 @@ import * as callsApi from '@/services/api/calls';
 /**
  * Browser audio for a tracked call, over the server media bridge
  * (GET /call/media/{callId}): binary frames, first byte 0x01 = PCM s16le
- * mono 16 kHz audio in both directions (0x02 video is ignored here).
+ * mono 16 kHz audio in both directions. Video frames (0x02, Annex-B
+ * H.264) are routed to options.onVideoFrame when provided (the call
+ * page's WebCodecs receiver); without it they are ignored.
  *
  * The microphone is captured with a ScriptProcessorNode (widely supported;
  * the AudioWorklet successor needs a separate module file) and resampled
@@ -42,7 +44,15 @@ interface Session {
   muted: boolean;
 }
 
-export default function useCallAudio(apiUrl: string | null) {
+export interface CallAudioOptions {
+  onVideoFrame?: (au: ArrayBuffer) => void;
+}
+
+export default function useCallAudio(apiUrl: string | null, options?: CallAudioOptions) {
+  const onVideoFrameRef = useRef(options?.onVideoFrame);
+  useEffect(() => {
+    onVideoFrameRef.current = options?.onVideoFrame;
+  }, [options?.onVideoFrame]);
   const [state, setState] = useState<CallAudioState>('idle');
   const [callId, setCallId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -132,6 +142,11 @@ export default function useCallAudio(apiUrl: string | null) {
         ws.onmessage = (ev) => {
           const s = sessionRef.current;
           if (!s || ev.data instanceof Blob) return;
+          const videoBytes = new Uint8Array(ev.data as ArrayBuffer);
+          if (videoBytes.length > 0 && videoBytes[0] === 0x02) {
+            onVideoFrameRef.current?.(ev.data as ArrayBuffer);
+            return;
+          }
           const float = decodeAudioFrame(ev.data as ArrayBuffer);
           if (!float) return;
           const buffer = s.ctx.createBuffer(1, float.length, SAMPLE_RATE);
