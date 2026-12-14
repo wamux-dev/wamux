@@ -210,14 +210,17 @@ deps-reset: ## Limpa cache e reinstala dependências (força uso do código loca
 
 swagger: ## Gera documentação Swagger
 	@echo "$(GREEN)📚 Gerando documentação Swagger...$(NC)"
-	@if command -v swag > /dev/null; then \
-		swag init -g $(MAIN_PATH) -o ./docs --parseDependency; \
-		echo "$(GREEN)✅ Swagger gerado com sucesso$(NC)"; \
-	else \
+	@if ! command -v swag > /dev/null; then \
 		echo "$(RED)❌ Swag não instalado. Instale com: go install github.com/swaggo/swag/cmd/swag@v1.16.6$(NC)"; \
 		exit 1; \
 	fi
-
+	@swag --version | grep -q "1.16.6" || { echo "$(RED)❌ swag deve ser a v1.16.6 (pinada); detectada: $$(swag --version)$(NC)"; exit 1; }
+	swag init -g $(MAIN_PATH) -o ./docs --parseDependency
+	@sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$(VERSION)\"/" docs/swagger.json
+	@sed -i.bak "s/^  version: \"[^\"]*\"/  version: \"$(VERSION)\"/" docs/swagger.yaml
+	@sed -i.bak "s/Version: *\"[^\"]*\"/Version: \"$(VERSION)\"/" docs/docs.go
+	@rm -f docs/swagger.json.bak docs/swagger.yaml.bak docs/docs.go.bak
+	@echo "$(GREEN)✅ Swagger gerado (versão $(VERSION))$(NC)"
 docs: ## Abre a documentação local
 	@echo "$(GREEN)📖 Abrindo documentação...$(NC)"
 	@if [ -f "docs/wiki/README.md" ]; then \

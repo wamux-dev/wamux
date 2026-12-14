@@ -181,9 +181,16 @@ func (s *sendHandler) SendLink(ctx *gin.Context) {
 // @Description For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
 // @Description transcoded to a silent MP4 and sent as a looping animation without controls.
 // @Tags Send Message
-// @Accept json
+// @Accept json, multipart/form-data
 // @Produce json
-// @Param message body send_service.MediaStruct true "Message data"
+// @Param message body send_service.MediaStruct true "Message data (JSON calls)"
+// @Param file formData file false "Media file (for multipart upload)"
+// @Param number formData string false "Recipient JID or number (multipart)"
+// @Param type formData string false "Media type: image, video, gif, audio, document, ptv (multipart)"
+// @Param caption formData string false "Caption (multipart)"
+// @Param filename formData string false "File name (multipart)"
+// @Param id formData string false "Custom message ID (multipart; also JSON `id`)"
+// @Description Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
 // @Success 200 {object} docmodels.Envelope{data=docmodels.MessageSend} "success"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"

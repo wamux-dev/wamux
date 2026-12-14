@@ -10203,7 +10203,7 @@ info:
   contact: {}
   description: WaMux - whatsmeow
   title: WaMux
-  version: "1.0"
+  version: "1.4.0"
 paths:
   /:
     get:
@@ -17231,17 +17231,43 @@ paths:
     post:
       consumes:
       - application/json
+      - ' multipart/form-data'
       description: |-
         Send a media message. `type` is one of image, video, gif, audio, document, ptv.
         For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
         transcoded to a silent MP4 and sent as a looping animation without controls.
+        Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
       parameters:
-      - description: Message data
+      - description: Message data (JSON calls)
         in: body
         name: message
         required: true
         schema:
           $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct'
+      - description: Media file (for multipart upload)
+        in: formData
+        name: file
+        type: file
+      - description: Recipient JID or number (multipart)
+        in: formData
+        name: number
+        type: string
+      - description: 'Media type: image, video, gif, audio, document, ptv (multipart)'
+        in: formData
+        name: type
+        type: string
+      - description: Caption (multipart)
+        in: formData
+        name: caption
+        type: string
+      - description: File name (multipart)
+        in: formData
+        name: filename
+        type: string
+      - description: Custom message ID (multipart; also JSON `id`)
+        in: formData
+        name: id
+        type: string
       produces:
       - application/json
       responses:
@@ -18907,4 +18933,11 @@ paths:
       summary: Flow data exchange callback
       tags:
       - Cloud API Flows
+securityDefinitions:
+  "":
+    description: Global API key (admin-scoped routes) or instance token (instance-scoped
+      routes); the route group decides which one a route accepts.
+    in: header
+    name: apikey
+    type: apiKey
 swagger: "2.0"

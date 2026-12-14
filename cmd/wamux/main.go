@@ -730,6 +730,10 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 // @title WaMux
 // @version 1.0
 // @description WaMux - whatsmeow
+// @securityDefinitions.apikey
+// @in header
+// @name apikey
+// @description Global API key (admin-scoped routes) or instance token (instance-scoped routes); the route group decides which one a route accepts.
 func main() {
 	flag.Parse()
 	if *devMode {

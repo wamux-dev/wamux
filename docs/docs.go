@@ -10812,9 +10812,10 @@ const docTemplate = `{
         },
         "/send/media": {
             "post": {
-                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.",
+                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.\nMultipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.",
                 "consumes": [
-                    "application/json"
+                    "application/json",
+                    " multipart/form-data"
                 ],
                 "produces": [
                     "application/json"
@@ -10825,13 +10826,49 @@ const docTemplate = `{
                 "summary": "Send a media message",
                 "parameters": [
                     {
-                        "description": "Message data",
+                        "description": "Message data (JSON calls)",
                         "name": "message",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.MediaStruct"
                         }
+                    },
+                    {
+                        "type": "file",
+                        "description": "Media file (for multipart upload)",
+                        "name": "file",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Recipient JID or number (multipart)",
+                        "name": "number",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Media type: image, video, gif, audio, document, ptv (multipart)",
+                        "name": "type",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Caption (multipart)",
+                        "name": "caption",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "File name (multipart)",
+                        "name": "filename",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Custom message ID (multipart; also JSON ` + "`" + `id` + "`" + `)",
+                        "name": "id",
+                        "in": "formData"
                     }
                 ],
                 "responses": {
@@ -27873,12 +27910,20 @@ const docTemplate = `{
                 "ParticipantChangeDemote"
             ]
         }
+    },
+    "securityDefinitions": {
+        "": {
+            "description": "Global API key (admin-scoped routes) or instance token (instance-scoped routes); the route group decides which one a route accepts.",
+            "type": "apiKey",
+            "name": "apikey",
+            "in": "header"
+        }
     }
 }`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.0",
+	Version: "1.4.0",
 	Host:             "",
 	BasePath:         "",
 	Schemes:          []string{},
