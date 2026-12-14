@@ -920,6 +920,24 @@ func (s *sendHandler) SendStatusMedia(ctx *gin.Context) {
 			return
 		}
 		defer fileData.Close()
+		// Past the in-memory limit the parser already spooled the part to
+		// disk: stream it instead of rejecting (or buffering) the upload.
+		if osFile, ok := fileData.(*os.File); ok {
+			if info, err := osFile.Stat(); err == nil && info.Size() > send_service.MaxInMemoryMediaBytes {
+				data = &send_service.StatusMediaStruct{
+					Type:    mediaType,
+					Caption: caption,
+					Id:      id,
+				}
+				message, err := s.sendMessageService.SendStatusMediaStream(data, osFile, instance)
+				if err != nil {
+					writeSendError(ctx, err)
+					return
+				}
+				ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": message})
+				return
+			}
+		}
 		fileBytes, err := readUpload(fileData)
 		if err != nil {
 			writeMediaError(ctx, err)

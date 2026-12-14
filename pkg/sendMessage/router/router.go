@@ -383,6 +383,13 @@ func (r *Router) SendStatusMediaFile(data *send_service.StatusMediaStruct, fileD
 	return nil, unsupported("send/status/media")
 }
 
+func (r *Router) SendStatusMediaStream(data *send_service.StatusMediaStruct, file *os.File, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	if !isCloud(inst) {
+		return r.baileys.SendStatusMediaStream(data, file, inst)
+	}
+	return nil, unsupported("send/status/media")
+}
+
 func (r *Router) SendTemplate(data *send_service.TemplateStruct, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
 	if !isCloud(inst) {
 		if r.baileys != nil {

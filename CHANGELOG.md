@@ -89,6 +89,12 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Status media over 64 MiB now streams from disk instead of being
+  rejected.** Multipart uploads the parser spooled and URL downloads
+  past the in-memory limit go through a new `SendStatusMediaStream`
+  (file-based probe/thumbnail for video; streamed images carry no
+  thumbnail/dimensions and large WebP is rejected with a clear error).
+  The shared deliver tail guarantees both paths behave identically.
 - **Official TypeScript SDK (`@wamux/sdk`, in `sdk/typescript/`).**
   Zero-dependency client on global `fetch` covering the core surface:
   server health/stats, instance CRUD + connect/QR/pair, send
