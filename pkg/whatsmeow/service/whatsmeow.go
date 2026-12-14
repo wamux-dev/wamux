@@ -2950,16 +2950,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 
-			// Attachments with no declared length cannot take the streamable
-			// branch (nothing to compare against the limit) and must not be
-			// pulled into memory whole: fetch them to a temp file first. A
-			// real size within the limit is read back bounded and continues
-			// on the legacy path below via preloaded; over the limit it is
-			// stored like a streamed file.
+			// Everything the streamable branch did not claim downloads to a
+			// temp file first (declared lengths can lie or be absent): the
+			// real size decides. Within the limit the bytes are read back
+			// bounded and continue on the legacy path via preloaded; over
+			// the limit the file is stored like a streamed download.
 			var preloaded []byte
 			if isMedia {
-				if source := unknownSizeMedia(evt.Message); source != nil {
-					data, streamed, handled := mycli.downloadUnknownSize(evt.Info.ID, source, mycli.config.WebhookBase64MaxBytes)
+				if source := fileBackedMedia(evt.Message); source != nil {
+					data, streamed, handled := mycli.downloadToSpool(evt.Info.ID, source, mycli.config.WebhookBase64MaxBytes)
 					switch {
 					case !handled:
 						// Temp path failed; legacy download below retries.

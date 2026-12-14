@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -1278,6 +1279,98 @@ func (s *Service) downloadMedia(ctx context.Context, token, mediaID string) ([]b
 		}
 	}
 	return data, info, nil
+}
+
+// downloadMediaToFile streams a Graph media download to a spool file,
+// hashing as it copies and enforcing the same cap and SHA-256 check as
+// downloadMedia. The caller removes and closes the file.
+func (s *Service) downloadMediaToFile(ctx context.Context, token, mediaID string) (*os.File, MediaInfo, int64, error) {
+	info, err := s.client.GetMedia(ctx, token, mediaID)
+	if err != nil {
+		return nil, info, 0, err
+	}
+	max := int64(100 << 20)
+	if s.cfg != nil && s.cfg.CloudAPIMaxMediaBytes > 0 {
+		max = s.cfg.CloudAPIMaxMediaBytes
+	}
+	if err := localmedia.EnsureFreeSpace("", info.FileSize); err != nil {
+		return nil, info, 0, err
+	}
+	rc, _, err := s.client.DownloadMediaReader(ctx, token, info.URL)
+	if err != nil {
+		return nil, info, 0, err
+	}
+	defer rc.Close()
+	file, err := localmedia.CreateTemp()
+	if err != nil {
+		return nil, info, 0, err
+	}
+	cleanup := func(err error) (*os.File, MediaInfo, int64, error) {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, info, 0, err
+	}
+	hasher := sha256.New()
+	written, err := io.Copy(file, io.LimitReader(io.TeeReader(rc, hasher), max+1))
+	if err != nil {
+		return cleanup(err)
+	}
+	if written > max {
+		return cleanup(fmt.Errorf("media exceeds %d bytes", max))
+	}
+	if info.SHA256 != "" && !strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), info.SHA256) {
+		return cleanup(errors.New("cloud: media sha256 does not match"))
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return cleanup(err)
+	}
+	return file, info, written, nil
+}
+
+// storeInboundMediaFile is storeInboundMedia for an already-spooled file:
+// object storage streams from it, the local store adopts a copy without
+// replacing an existing file (inbound ids are sender-influenced).
+func (s *Service) storeInboundMediaFile(ctx context.Context, instance *instance_model.Instance, messageID string, file *os.File, size int64, mime, filename string) (string, error) {
+	if s.media != nil {
+		if storage, delivery := s.media.MediaStorageFor(instance); storage != nil && delivery != "base64" {
+			instanceID := ""
+			if instance != nil {
+				instanceID = instance.Id
+			}
+			if _, err := file.Seek(0, io.SeekStart); err != nil {
+				return "", err
+			}
+			url, err := storage.StoreReader(ctx, file, size, localmedia.ObjectName(instanceID, messageID, "_"+filename), mime)
+			if err == nil {
+				return url, nil
+			}
+		}
+	}
+	if s.cfg == nil || !s.cfg.MediaLocalStore {
+		return "", nil
+	}
+	if instance == nil {
+		return "", nil
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+	tmp, err := localmedia.CreateTemp()
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := io.Copy(tmp, file); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	if err := localmedia.AdoptNew(instance.Id, messageID, tmp.Name()); err != nil && !errors.Is(err, localmedia.ErrExists) {
+		return "", err
+	}
+	return localmedia.URLPath(messageID), nil
 }
 
 func (s *Service) storeInboundMedia(instance *instance_model.Instance, messageID string, data []byte, mime, filename string) (string, error) {

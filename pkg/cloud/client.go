@@ -273,16 +273,39 @@ func (c *Client) GetMedia(ctx context.Context, token, mediaID string) (MediaInfo
 
 // DownloadMedia fetches a Graph-provided media URL with the access token.
 func (c *Client) DownloadMedia(ctx context.Context, token, rawURL string, maxBytes int64) ([]byte, error) {
+	rc, _, err := c.DownloadMediaReader(ctx, token, rawURL)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	if maxBytes <= 0 {
+		maxBytes = 100 << 20
+	}
+	data, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("media exceeds %d bytes", maxBytes)
+	}
+	return data, nil
+}
+
+// DownloadMediaReader opens a Graph media URL for streamed download. The
+// caller owns and must close the body; contentLength is the response's
+// declared length (-1 when unknown). Same guards as DownloadMedia:
+// http(s) only, non-2xx becomes a Graph error.
+func (c *Client) DownloadMediaReader(ctx context.Context, token, rawURL string) (io.ReadCloser, int64, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("invalid media url: %w", err)
+		return nil, 0, fmt.Errorf("invalid media url: %w", err)
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
-		return nil, errors.New("media url must be http(s)")
+		return nil, 0, errors.New("media url must be http(s)")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	client := c.mediaClient
@@ -291,23 +314,13 @@ func (c *Client) DownloadMedia(ctx context.Context, token, rawURL string, maxByt
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, graphErrorFromResponse(resp, http.MethodGet, rawURL)
+		defer resp.Body.Close()
+		return nil, 0, graphErrorFromResponse(resp, http.MethodGet, rawURL)
 	}
-	if maxBytes <= 0 {
-		maxBytes = 100 << 20
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > maxBytes {
-		return nil, fmt.Errorf("media exceeds %d bytes", maxBytes)
-	}
-	return data, nil
+	return resp.Body, resp.ContentLength, nil
 }
 
 // VerifyPhone returns the display name, quality and registration status.

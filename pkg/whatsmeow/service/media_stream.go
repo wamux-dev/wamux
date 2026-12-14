@@ -50,41 +50,58 @@ func streamableMedia(msg *waE2E.Message, limit int64) *mediaSource {
 	return nil
 }
 
-// unknownSizeMedia returns the top-level attachment when it declares no
-// FileLength. The in-memory path would otherwise hold an arbitrarily large
-// file in RAM; these download to a temp file first and only enter memory
-// when the real size turns out to fit the base64 limit.
-func unknownSizeMedia(msg *waE2E.Message) *mediaSource {
-	if img := msg.GetImageMessage(); img != nil && img.FileLength == nil {
-		return &mediaSource{media: img, extension: ".jpg", mimeType: "image/jpeg"}
+// fileBackedMedia returns the message's first attachment (top-level or
+// associated child, stickers included) for the spool-first path. The
+// declared length decides nothing here: senders can omit or lie about
+// it, so every remaining media message downloads to a temp file and the
+// actual size on disk decides between a bounded read-back (<= limit,
+// legacy in-memory flows including sticker conversion) and streamed
+// storage (> limit). streamableMedia above already claimed the
+// declared-oversize cases; this covers everything else. Stickers join
+// the spool too: over the limit they store streamed without conversion
+// (a pathological size WhatsApp's own sticker caps keep theoretical).
+func fileBackedMedia(msg *waE2E.Message) *mediaSource {
+	if msg == nil {
+		return nil
 	}
-	if audio := msg.GetAudioMessage(); audio != nil && audio.FileLength == nil {
-		return &mediaSource{media: audio, extension: ".ogg", mimeType: "audio/ogg"}
-	}
-	if doc := msg.GetDocumentMessage(); doc != nil && doc.FileLength == nil {
-		return &mediaSource{media: doc, extension: getExtensionFromMimeType(doc.GetMimetype()), mimeType: doc.GetMimetype()}
-	}
-	if video := msg.GetVideoMessage(); video != nil && video.FileLength == nil {
-		return &mediaSource{media: video, extension: ".mp4", mimeType: "video/mp4"}
+	for _, m := range []*waE2E.Message{msg, msg.GetAssociatedChildMessage().GetMessage()} {
+		if m == nil {
+			continue
+		}
+		if img := m.GetImageMessage(); img != nil {
+			return &mediaSource{media: img, extension: ".jpg", mimeType: "image/jpeg", declaredSize: int64(img.GetFileLength())}
+		}
+		if audio := m.GetAudioMessage(); audio != nil {
+			return &mediaSource{media: audio, extension: ".ogg", mimeType: "audio/ogg", declaredSize: int64(audio.GetFileLength())}
+		}
+		if doc := m.GetDocumentMessage(); doc != nil {
+			return &mediaSource{media: doc, extension: getExtensionFromMimeType(doc.GetMimetype()), mimeType: doc.GetMimetype(), declaredSize: int64(doc.GetFileLength())}
+		}
+		if video := m.GetVideoMessage(); video != nil {
+			return &mediaSource{media: video, extension: ".mp4", mimeType: "video/mp4", declaredSize: int64(video.GetFileLength())}
+		}
+		if st := stickerMessageOf(m); st != nil {
+			return &mediaSource{media: st, extension: ".webp", mimeType: "image/webp", declaredSize: int64(st.GetFileLength())}
+		}
 	}
 	return nil
 }
 
-// downloadUnknownSize fetches a no-length attachment to a temp file and
+// downloadToSpool fetches an attachment to a temp file and
 // decides by its real size. Within limit the bytes are read back (bounded
 // by limit) and the caller continues on the legacy in-memory path; over
 // limit the file is stored like a streamed download. handled=false means
 // the temp path failed and the caller should use the legacy download.
-func (mycli *MyClient) downloadUnknownSize(messageID string, source *mediaSource, limit int64) (data []byte, streamed streamedMedia, handled bool) {
+func (mycli *MyClient) downloadToSpool(messageID string, source *mediaSource, limit int64) (data []byte, streamed streamedMedia, handled bool) {
 	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
 
 	if err := localmedia.EnsureFreeSpace("", 0); err != nil {
-		logger.LogError("[%s] Not downloading unknown-size media %s: %v", mycli.userID, messageID, err)
+		logger.LogError("[%s] Not downloading media %s: %v", mycli.userID, messageID, err)
 		return nil, streamedMedia{}, false
 	}
 	file, err := localmedia.CreateTemp()
 	if err != nil {
-		logger.LogError("[%s] Could not create a file for unknown-size media %s: %v", mycli.userID, messageID, err)
+		logger.LogError("[%s] Could not create a file for media %s: %v", mycli.userID, messageID, err)
 		return nil, streamedMedia{}, false
 	}
 	defer os.Remove(file.Name())
@@ -94,7 +111,7 @@ func (mycli *MyClient) downloadUnknownSize(messageID string, source *mediaSource
 	defer cancel()
 
 	if err := mycli.WAClient.DownloadToFile(ctx, source.media, file); err != nil {
-		logger.LogError("[%s] Failed to download unknown-size media %s: %v", mycli.userID, messageID, err)
+		logger.LogError("[%s] Failed to download media %s: %v", mycli.userID, messageID, err)
 		return nil, streamedMedia{}, false
 	}
 	info, err := file.Stat()

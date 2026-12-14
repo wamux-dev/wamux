@@ -89,6 +89,13 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Inbound media always lands on disk first.** WhatsApp Web
+  attachments (including stickers and associated-child media, with
+  lying or absent declared lengths) download to a spool file; the
+  real size decides between a bounded read-back for the in-memory
+  flows and streamed storage. Cloud inbound media jobs stream the
+  Graph download to a spool file (SHA-256 checked as it copies) and
+  store via reader/AdoptNew instead of buffering up to 100MiB.
 - **Cloud media uploads and downloads stream instead of buffering.**
   The Cloud channel uploads spool files to Meta via a new reader path
   (multipart assembled in a temp file, declared-size caps enforced

@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -992,5 +994,68 @@ func TestSendMediaReaderRefusesDeclaredOversizeBeforeUpload(t *testing.T) {
 	}
 	if calls := graph.find(http.MethodPost, "/phone-1/media"); len(calls) != 0 {
 		t.Fatal("media upload attempted for an oversize declaration")
+	}
+}
+
+func TestProcessMediaJobStreamsDownloadToLocalStore(t *testing.T) {
+	payload := bytes.Repeat([]byte("streamed-cloud-media-"), 700) // ~15KB
+	sum := sha256.Sum256(payload)
+	mediaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer mediaSrv.Close()
+
+	graph := &fakeGraph{answers: map[string]string{
+		"GET /media-123": fmt.Sprintf(
+			`{"id":"media-123","url":%q,"mime_type":"image/png","sha256":%q,"file_size":%d}`,
+			mediaSrv.URL+"/bytes", hex.EncodeToString(sum[:]), len(payload)),
+	}}
+	svc, inst, messages, _, cfg := newWABAService(t, graph)
+	// The Graph download client is SSRF-guarded by default; point it at
+	// the loopback test server explicitly.
+	svc.client.mediaClient = mediaSrv.Client()
+	cfg.MediaLocalStore = true
+	storeDir := t.TempDir()
+	if err := localmedia.Configure(filepath.Join(storeDir, "media")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := messages.InsertMessage(message_model.Message{
+		MessageID: "wamid.job1", InstanceId: inst.Id, ChatJid: "5511888888888@s.whatsapp.net",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job := &cloud_model.MediaJob{
+		InstanceID: inst.Id, MessageID: "wamid.job1", MediaID: "media-123",
+		MimeType: "image/png", Status: "downloading",
+	}
+	if err := svc.repo.CreateMediaJob(job); err != nil {
+		t.Fatal(err)
+	}
+	svc.processMediaJob(context.Background(), job)
+
+	if job.Status != "stored" {
+		t.Fatalf("job status = %q (last error %q), want stored", job.Status, job.LastError)
+	}
+	row, err := messages.GetMessageByIDForInstance(inst.Id, "wamid.job1")
+	if err != nil || row == nil {
+		t.Fatalf("row = %v, err = %v", row, err)
+	}
+	if row.FileSize != int64(len(payload)) {
+		t.Fatalf("row.FileSize = %d, want %d", row.FileSize, len(payload))
+	}
+	if row.MediaUrl == "" {
+		t.Fatal("row.MediaUrl empty after streaming store")
+	}
+	// The adopted local file holds exactly the downloaded bytes.
+	found := false
+	_ = filepath.Walk(filepath.Join(storeDir, "media"), func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && info.Size() == int64(len(payload)) && !strings.HasPrefix(info.Name(), ".incoming-") {
+			found = true
+		}
+		return nil
+	})
+	if !found {
+		t.Fatal("no stored media file with the payload size under the local store")
 	}
 }
