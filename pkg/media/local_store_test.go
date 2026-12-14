@@ -386,16 +386,24 @@ func TestMessageIDCannotNameCompanionFile(t *testing.T) {
 	}
 }
 
-func TestObjectNameIsScopedAndUnique(t *testing.T) {
-	a := ObjectName("inst-1", "ABC", ".jpg")
-	b := ObjectName("inst-1", "ABC", ".jpg")
-	if a == b {
-		t.Fatalf("names collide: %q", a)
+func TestObjectNameIsScopedAndStable(t *testing.T) {
+	a := ObjectName("inst-1", "chat|in|alice", "ABC", ".jpg")
+	if a != ObjectName("inst-1", "chat|in|alice", "ABC", ".jpg") {
+		t.Fatalf("the same message got two keys")
 	}
 	if !strings.HasPrefix(a, "inst-1_ABC_") || !strings.HasSuffix(a, ".jpg") {
 		t.Fatalf("unexpected name %q", a)
 	}
-	evil := ObjectName("inst", "../../x/y", "_../../etc/passwd")
+	for _, other := range []string{
+		ObjectName("inst-2", "chat|in|alice", "ABC", ".jpg"),
+		ObjectName("inst-1", "chat|in|mallory", "ABC", ".jpg"),
+		ObjectName("inst-1", "chat|out|alice", "ABC", ".jpg"),
+	} {
+		if other == a {
+			t.Fatalf("another tenant or author shares %q", a)
+		}
+	}
+	evil := ObjectName("inst", "x", "../../x/y", "_../../etc/passwd")
 	if strings.Contains(evil, "/") || strings.Contains(evil, "..") {
 		t.Fatalf("unsafe name %q", evil)
 	}

@@ -78,7 +78,7 @@ var videoSource = &mediaSource{media: &waE2E.VideoMessage{}, extension: ".mp4", 
 func TestStreamMediaToLocalStore(t *testing.T) {
 	mycli := streamingClient(t, true, fakeMediaService{delivery: "base64"})
 
-	got := mycli.streamMedia("msg", videoSource, writes("bytes"))
+	got := mycli.streamMedia("msg", "", videoSource, writes("bytes"))
 
 	if !got.local || got.url != localmedia.URLPath("msg") || got.objectURL != "" {
 		t.Fatalf("result = %+v", got)
@@ -98,7 +98,7 @@ func TestStreamMediaToBothStores(t *testing.T) {
 	object := &fakeObjectStore{}
 	mycli := streamingClient(t, true, fakeMediaService{storage: object, delivery: "both"})
 
-	got := mycli.streamMedia("msg", videoSource, writes("bytes"))
+	got := mycli.streamMedia("msg", "", videoSource, writes("bytes"))
 
 	if got.url != "https://cdn.example/file" || !got.local {
 		t.Fatalf("result = %+v", got)
@@ -116,7 +116,7 @@ func TestStreamMediaSkipsDownloadWithNoStore(t *testing.T) {
 	mycli := streamingClient(t, false, fakeMediaService{delivery: "base64"})
 
 	called := false
-	got := mycli.streamMedia("msg", videoSource, func(context.Context, *os.File) error {
+	got := mycli.streamMedia("msg", "", videoSource, func(context.Context, *os.File) error {
 		called = true
 		return nil
 	})
@@ -129,7 +129,7 @@ func TestStreamMediaSkipsDownloadWithNoStore(t *testing.T) {
 func TestStreamMediaFailedDownloadStoresNothing(t *testing.T) {
 	mycli := streamingClient(t, true, fakeMediaService{delivery: "base64"})
 
-	got := mycli.streamMedia("msg", videoSource, func(context.Context, *os.File) error {
+	got := mycli.streamMedia("msg", "", videoSource, func(context.Context, *os.File) error {
 		return errors.New("network")
 	})
 
@@ -143,7 +143,7 @@ func TestStreamMediaKeepsLocalCopyWhenObjectStoreFails(t *testing.T) {
 	object := &fakeObjectStore{err: errors.New("down")}
 	mycli := streamingClient(t, true, fakeMediaService{storage: object, delivery: "both"})
 
-	got := mycli.streamMedia("msg", videoSource, writes("bytes"))
+	got := mycli.streamMedia("msg", "", videoSource, writes("bytes"))
 
 	if got.objectURL != "" || !got.local || got.url != localmedia.URLPath("msg") {
 		t.Fatalf("result = %+v", got)

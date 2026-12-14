@@ -49,6 +49,19 @@ func (mycli *MyClient) firstDelivery(evt *events.Message) bool {
 	return mycli.processedMessages.Add(key, true, seenMessageTTL) == nil
 }
 
+// mediaAuthor names who wrote a message, for its object-store key: the same
+// message always gives the same value, whichever address form it arrived with,
+// and another sender reusing the id gives a different one. The account's own
+// messages are keyed by chat alone: a peer cannot send one as from-me.
+func (mycli *MyClient) mediaAuthor(evt *events.Message) string {
+	ctx := context.Background()
+	chat := CanonicalChatJID(ctx, mycli.WAClient, evt.Info.Chat).String()
+	if evt.Info.IsFromMe {
+		return chat + "|me"
+	}
+	return chat + "|" + CanonicalChatJID(ctx, mycli.WAClient, evt.Info.Sender).String()
+}
+
 // tombstoneRevoked applies a revoke to the stored original. revoke is the row of the
 // revoke itself, which supplies the fields when the original was never stored.
 func (mycli *MyClient) tombstoneRevoked(revoke message_model.Message, targetID string, evt *events.Message) {

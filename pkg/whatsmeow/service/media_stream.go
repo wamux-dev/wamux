@@ -92,7 +92,7 @@ func fileBackedMedia(msg *waE2E.Message) *mediaSource {
 // by limit) and the caller continues on the legacy in-memory path; over
 // limit the file is stored like a streamed download. handled=false means
 // the temp path failed and the caller should use the legacy download.
-func (mycli *MyClient) downloadToSpool(messageID string, source *mediaSource, limit int64) (data []byte, streamed streamedMedia, handled bool) {
+func (mycli *MyClient) downloadToSpool(messageID, author string, source *mediaSource, limit int64) (data []byte, streamed streamedMedia, handled bool) {
 	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
 
 	if err := localmedia.EnsureFreeSpace("", 0); err != nil {
@@ -121,7 +121,7 @@ func (mycli *MyClient) downloadToSpool(messageID string, source *mediaSource, li
 	}
 
 	if info.Size() > limit {
-		return nil, mycli.storeStreamedFile(ctx, messageID, source, file, info.Size()), true
+		return nil, mycli.storeStreamedFile(ctx, messageID, author, source, file, info.Size()), true
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		logger.LogError("[%s] Could not rewind unknown-size media %s: %v", mycli.userID, messageID, err)
@@ -157,7 +157,7 @@ type streamedMedia struct {
 // streamMedia downloads a large attachment to a file and hands it to whichever
 // stores want it. Memory use stays flat whatever the size. A file nothing would
 // keep is not downloaded at all.
-func (mycli *MyClient) streamMedia(messageID string, source *mediaSource, download func(context.Context, *os.File) error) streamedMedia {
+func (mycli *MyClient) streamMedia(messageID, author string, source *mediaSource, download func(context.Context, *os.File) error) streamedMedia {
 	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
 	var result streamedMedia
 
@@ -198,13 +198,13 @@ func (mycli *MyClient) streamMedia(messageID string, source *mediaSource, downlo
 	}
 	logger.LogInfo("[%s] Media streamed to disk - ID: %s, Size: %d bytes, Duration: %v", mycli.userID, messageID, info.Size(), time.Since(start))
 
-	return mycli.storeStreamedFile(ctx, messageID, source, file, info.Size())
+	return mycli.storeStreamedFile(ctx, messageID, author, source, file, info.Size())
 }
 
 // storeStreamedFile hands an already-downloaded temp file to whichever
 // stores want it. Shared by streamMedia and the unknown-size path, which
 // only learns the size after downloading to disk.
-func (mycli *MyClient) storeStreamedFile(ctx context.Context, messageID string, source *mediaSource, file *os.File, size int64) streamedMedia {
+func (mycli *MyClient) storeStreamedFile(ctx context.Context, messageID, author string, source *mediaSource, file *os.File, size int64) streamedMedia {
 	logger := mycli.loggerWrapper.GetLogger(mycli.userID)
 	var result streamedMedia
 
@@ -215,7 +215,7 @@ func (mycli *MyClient) storeStreamedFile(ctx context.Context, messageID string, 
 	if toObjectStore {
 		if _, err := file.Seek(0, 0); err != nil {
 			logger.LogError("[%s] Could not rewind media %s: %v", mycli.userID, messageID, err)
-		} else if url, err := storage.StoreReader(ctx, file, size, localmedia.ObjectName(mycli.userID, messageID, source.extension), source.mimeType); err != nil {
+		} else if url, err := storage.StoreReader(ctx, file, size, localmedia.ObjectName(mycli.userID, author, messageID, source.extension), source.mimeType); err != nil {
 			logger.LogError("[%s] Failed to store media %s in S3/Minio: %v", mycli.userID, messageID, err)
 		} else {
 			result.objectURL, result.url = url, url

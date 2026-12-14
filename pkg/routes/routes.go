@@ -134,12 +134,22 @@ func managerCSP(indexPath string) string {
 	return managerCSPValue
 }
 
-func (r *Routes) uploadGuard() gin.HandlerFunc {
-	limit := int64(config.DefaultMaxUploadBytes)
+func (r *Routes) uploadLimit() int64 {
 	if r.config != nil && r.config.MaxUploadBytes > 0 {
-		limit = r.config.MaxUploadBytes
+		return r.config.MaxUploadBytes
 	}
-	return uploadGuard(limit)
+	return int64(config.DefaultMaxUploadBytes)
+}
+
+func (r *Routes) uploadGuard() gin.HandlerFunc {
+	return uploadGuard(r.uploadLimit())
+}
+
+// transcribeGuard caps the audio like an upload but keeps the server's
+// timeouts: a voice note arrives in seconds, so a client that stalls
+// should not hold a connection for the hour an upload gets.
+func (r *Routes) transcribeGuard() gin.HandlerFunc {
+	return bodyGuard(r.uploadLimit(), 0)
 }
 
 type Routes struct {
@@ -496,7 +506,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			}
 			// Carries base64 audio, so it gets the upload cap rather than the
 			// default body cap.
-			routes.POST("/transcribe", r.uploadGuard(), r.sendHandler.TranscribeAudio)
+			routes.POST("/transcribe", r.transcribeGuard(), r.sendHandler.TranscribeAudio)
 		}
 	}
 	routes = eng.Group("/user")

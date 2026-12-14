@@ -8,7 +8,7 @@
 package media
 
 import (
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -481,14 +481,20 @@ func AdoptNew(instanceID, messageID, tempPath string) error {
 }
 
 // ObjectName is the object-store key for one message's media. The global bucket
-// is shared by every instance and message ids (and document file names) come
-// from the sender, so the name carries the instance and a random part: two
-// tenants, or a stranger replaying an id, can never land on the same object.
+// is shared by every instance, and message ids (and document file names) come
+// from the sender, so the key carries the instance and a hash of author: who
+// wrote the message (chat, direction and sender), as the caller knows it. Another
+// tenant, or a stranger reusing an id, gets a different key and can never
+// replace the object. The key is the same every time the same message is
+// stored, so a redelivery overwrites its own object instead of orphaning it.
 // Only [A-Za-z0-9._-] survive from the inputs, so a key never gains a folder.
-func ObjectName(instanceID, messageID, suffix string) string {
-	nonce := make([]byte, 6)
-	_, _ = rand.Read(nonce)
-	return objectSafe(instanceID) + "_" + objectSafe(messageID) + "_" + hex.EncodeToString(nonce) + objectSafe(suffix)
+func ObjectName(instanceID, author, messageID, suffix string) string {
+	name := objectSafe(instanceID) + "_" + objectSafe(messageID)
+	if author != "" {
+		sum := sha256.Sum256([]byte(author))
+		name += "_" + hex.EncodeToString(sum[:8])
+	}
+	return name + objectSafe(suffix)
 }
 
 func objectSafe(s string) string {

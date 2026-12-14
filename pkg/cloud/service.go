@@ -1318,7 +1318,7 @@ func (s *Service) storeInboundMediaFile(ctx context.Context, instance *instance_
 			if _, err := file.Seek(0, io.SeekStart); err != nil {
 				return "", err
 			}
-			url, err := storage.StoreReader(ctx, file, size, localmedia.ObjectName(instanceID, messageID, "_"+filename), mime)
+			url, err := storage.StoreReader(ctx, file, size, localmedia.ObjectName(instanceID, "", messageID, "_"+filename), mime)
 			if err == nil {
 				return url, nil
 			}
@@ -1356,11 +1356,13 @@ func (s *Service) storeInboundMedia(instance *instance_model.Instance, messageID
 		if storage, delivery := s.media.MediaStorageFor(instance); storage != nil && delivery != "base64" {
 			// The bucket is shared and filename is the sender's: key it per
 			// instance and message so nothing can overwrite another object.
+			// Meta assigns Cloud API message ids, so no author is needed, and a
+			// retried job writes the same key instead of a second object.
 			instanceID := ""
 			if instance != nil {
 				instanceID = instance.Id
 			}
-			url, err := storage.Store(context.Background(), data, localmedia.ObjectName(instanceID, messageID, "_"+filename), mime)
+			url, err := storage.Store(context.Background(), data, localmedia.ObjectName(instanceID, "", messageID, "_"+filename), mime)
 			if err == nil {
 				return url, nil
 			}

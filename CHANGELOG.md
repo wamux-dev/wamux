@@ -4,7 +4,7 @@
 
 ## 1.4.0 — security hardening, manager calls, and typing indicators
 
-Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per-instance random, and migration `0042` backfills phone-side reads.
+Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per instance and per author, and migration `0042` backfills phone-side reads.
 
 ### 🔒 Security
 - **A resent message id can no longer rewrite someone else's message.** The
@@ -13,11 +13,13 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   placeholder), inbound media never replaces a stored file (`SaveNew` /
   `AdoptNew`), and ids ending in `.audio` / `.preview.jpg` are refused so they
   cannot name another message's companion file.
-- **Object-store keys are per instance and unique.** Inbound media was stored
+- **Object-store keys are per instance and per author.** Inbound media was stored
   as `wamux-medias/<messageId><ext>` (Cloud: the sender's file name) in a
   bucket shared by every instance, so tenants and senders could overwrite each
-  other's objects. Keys are now `<instance>_<message>_<random><ext>`; existing
-  objects and their URLs are unchanged.
+  other's objects. Keys are now `<instance>_<message>_<author hash><ext>`
+  (Cloud API: `<instance>_<message>_<file name>`, Meta assigns those ids). A
+  redelivered message overwrites its own object instead of adding a copy;
+  existing objects and their URLs are unchanged.
 - **Chatwoot webhooks reject replays.** `X-Chatwoot-Timestamp` must be within
   5 minutes, and a message id is acted on once, so a captured delivery can no
   longer resend an agent reply.
@@ -36,6 +38,8 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
 - **Request bodies are capped everywhere.** 16 MiB on every route without files,
   public ones included; file routes and `/send/transcribe` keep
   `MAX_UPLOAD_BYTES`, now also enforced on chunked JSON bodies.
+  `/send/transcribe` keeps the server's read timeout: only file uploads get
+  the one-hour window.
 - **CORS wildcards keep their scheme.** `https://*.example.com` no longer admits
   `http://` origins.
 - **Startup warns when stored secrets are encrypted under the admin key.** Set

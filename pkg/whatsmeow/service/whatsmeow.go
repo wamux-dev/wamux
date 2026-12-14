@@ -2934,7 +2934,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			// and the event carries a pointer.
 			if isMedia {
 				if source := streamableMedia(evt.Message, mycli.config.WebhookBase64MaxBytes); source != nil {
-					stored := mycli.streamMedia(evt.Info.ID, source, mycli.downloadToFile(source))
+					stored := mycli.streamMedia(evt.Info.ID, mycli.mediaAuthor(evt), source, mycli.downloadToFile(source))
 					body := payload.media()
 					body.Base64Omitted = true
 					body.setMimetype(source.mimeType)
@@ -2958,7 +2958,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			var preloaded []byte
 			if isMedia {
 				if source := fileBackedMedia(evt.Message); source != nil {
-					data, streamed, handled := mycli.downloadToSpool(evt.Info.ID, source, mycli.config.WebhookBase64MaxBytes)
+					data, streamed, handled := mycli.downloadToSpool(evt.Info.ID, mycli.mediaAuthor(evt), source, mycli.config.WebhookBase64MaxBytes)
 					switch {
 					case !handled:
 						// Temp path failed; legacy download below retries.
@@ -3269,7 +3269,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					storage, delivery := mycli.service.MediaStorageFor(mycli.Instance)
 
 					if storage != nil && (delivery == "s3" || delivery == "both") {
-						fileName := localmedia.ObjectName(mycli.userID, evt.Info.ID, extension)
+						fileName := localmedia.ObjectName(mycli.userID, mycli.mediaAuthor(evt), evt.Info.ID, extension)
 						storageStart := time.Now()
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Uploading to S3/Minio - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, fileName, len(data))
