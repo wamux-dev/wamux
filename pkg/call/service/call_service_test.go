@@ -12,17 +12,18 @@ import (
 )
 
 type fakeHandle struct {
-	id       string
-	peer     types.JID
-	phase    meowcaller.CallPhase
-	video    bool
-	answered bool
-	rejected bool
-	hungup   bool
-	onState  func(meowcaller.CallPhase)
-	source   meowcaller.AudioSource
-	sink     meowcaller.AudioSink
-	videoSnk meowcaller.VideoSink
+	id          string
+	peer        types.JID
+	phase       meowcaller.CallPhase
+	video       bool
+	answered    bool
+	rejected    bool
+	hungup      bool
+	onState     func(meowcaller.CallPhase)
+	keyframeReq func()
+	source      meowcaller.AudioSource
+	sink        meowcaller.AudioSink
+	videoSnk    meowcaller.VideoSink
 }
 
 func (f *fakeHandle) ID() string                  { return f.id }
@@ -42,6 +43,7 @@ func (f *fakeHandle) Play(src meowcaller.AudioSource) *meowcaller.Player {
 }
 func (f *fakeHandle) Receive(sink meowcaller.AudioSink)      { f.sink = sink }
 func (f *fakeHandle) ReceiveVideo(sink meowcaller.VideoSink) { f.videoSnk = sink }
+func (f *fakeHandle) OnVideoKeyframeRequest(fn func())       { f.keyframeReq = fn }
 func (f *fakeHandle) setPhase(p meowcaller.CallPhase) {
 	f.phase = p
 	if f.onState != nil {
@@ -136,5 +138,15 @@ func TestAttachMediaAnswersAndPumpsPCM(t *testing.T) {
 	}
 	if got := int16(binary.LittleEndian.Uint16(sent[0].data[2:])); got != -16384 {
 		t.Fatalf("second sample = %d, want -16384", got)
+	}
+
+	// Peer PLI/FIR surfaces as a payload-less 0x03 control frame so the
+	// browser encoder can force an IDR.
+	if h.keyframeReq == nil {
+		t.Fatal("keyframe request callback not registered")
+	}
+	h.keyframeReq()
+	if len(sent) != 2 || sent[1].kind != 0x03 || len(sent[1].data) != 0 {
+		t.Fatalf("sent after keyframe request = %v", sent)
 	}
 }

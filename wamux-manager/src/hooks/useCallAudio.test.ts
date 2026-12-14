@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeAudioFrame } from './useCallAudio';
+import { decodeAudioFrame, prependFrameKind } from './useCallAudio';
 
 const frame = (samples: number[]) => {
   const bytes = new Uint8Array(1 + samples.length * 2);
@@ -29,5 +29,12 @@ describe('decodeAudioFrame', () => {
     expect(decodeAudioFrame(video)).toBeNull();
     expect(decodeAudioFrame(new Uint8Array([0x01, 0]).buffer)).toBeNull();
     expect(decodeAudioFrame(new ArrayBuffer(0))).toBeNull();
+  });
+});
+
+describe('prependFrameKind', () => {
+  it('prefixes the bridge kind byte without touching the payload', () => {
+    const framed = prependFrameKind(0x02, new Uint8Array([0, 0, 0, 1, 0x67]));
+    expect(Array.from(framed)).toEqual([0x02, 0, 0, 0, 1, 0x67]);
   });
 });

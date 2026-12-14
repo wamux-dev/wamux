@@ -210,3 +210,141 @@ describe('useCallVideo', () => {
     expect(StubDecoder.instances).toHaveLength(0);
   });
 });
+
+class StubEncoder {
+  static instances: StubEncoder[] = [];
+  state = 'unconfigured';
+  configuredWith: VideoEncoderConfig | null = null;
+  encodes: { keyFrame: boolean }[] = [];
+  closed = false;
+  private handlers: {
+    output: (chunk: { byteLength: number; copyTo: (dest: Uint8Array) => void }) => void;
+    error: (err: Error) => void;
+  };
+
+  constructor(handlers: StubEncoder['handlers']) {
+    this.handlers = handlers;
+    StubEncoder.instances.push(this);
+  }
+
+  configure(config: VideoEncoderConfig) {
+    this.configuredWith = config;
+    this.state = 'configured';
+  }
+
+  encode(_frame: unknown, options?: { keyFrame?: boolean }) {
+    this.encodes.push({ keyFrame: options?.keyFrame ?? false });
+  }
+
+  close() {
+    this.closed = true;
+    this.state = 'closed';
+  }
+
+  emitChunk(bytes: number[]) {
+    this.handlers.output({
+      byteLength: bytes.length,
+      copyTo: (dest: Uint8Array) => dest.set(bytes),
+    });
+  }
+}
+
+class StubVideoFrame {
+  static instances: StubVideoFrame[] = [];
+  closed = false;
+  constructor(
+    public source: unknown,
+    public init: { timestamp: number; duration?: number }
+  ) {
+    StubVideoFrame.instances.push(this);
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+describe('useCallVideo camera sender', () => {
+  let ui: MountedUI;
+  const api: { current: HookApi | null } = { current: null };
+  const track = { stop: vi.fn() };
+  const stream = { getTracks: () => [track] };
+
+  beforeEach(() => {
+    StubEncoder.instances = [];
+    StubVideoFrame.instances = [];
+    (globalThis as Record<string, unknown>).VideoDecoder = StubDecoder;
+    (globalThis as Record<string, unknown>).EncodedVideoChunk = StubChunk;
+    (globalThis as Record<string, unknown>).VideoEncoder = StubEncoder;
+    (globalThis as Record<string, unknown>).VideoFrame = StubVideoFrame;
+    vi.stubGlobal(
+      'navigator',
+      Object.assign(globalThis.navigator, {
+        mediaDevices: { getUserMedia: vi.fn(async () => stream) },
+      })
+    );
+    HTMLMediaElement.prototype.play = async () => undefined;
+    ui = mountUI();
+  });
+
+  afterEach(() => {
+    ui.unmount();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (globalThis as Record<string, unknown>).VideoDecoder;
+    delete (globalThis as Record<string, unknown>).EncodedVideoChunk;
+    delete (globalThis as Record<string, unknown>).VideoEncoder;
+    delete (globalThis as Record<string, unknown>).VideoFrame;
+    vi.clearAllMocks();
+  });
+
+  const render = async () => {
+    await act(async () => {
+      ui.render(<Probe apiRef={api} />);
+    });
+  };
+
+  it('encodes camera frames as annexb and ships access units to the bridge', async () => {
+    vi.useFakeTimers();
+    await render();
+    expect(api.current!.encoderSupported).toBe(true);
+
+    const sent: ArrayBuffer[] = [];
+    await act(async () => {
+      await api.current!.startCamera((au) => sent.push(au));
+    });
+    expect(api.current!.cameraOn).toBe(true);
+    expect(StubEncoder.instances).toHaveLength(1);
+    const enc = StubEncoder.instances[0];
+    expect(enc.configuredWith?.codec).toBe('avc1.640028');
+    expect(enc.configuredWith?.avc).toEqual({ format: 'annexb' });
+
+    // Interval fallback drives grabs in jsdom (no rVFC).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(enc.encodes.length).toBeGreaterThanOrEqual(2);
+    expect(enc.encodes[0].keyFrame).toBe(true);
+    expect(enc.encodes[1].keyFrame).toBe(false);
+    expect(StubVideoFrame.instances.every((f) => f.closed)).toBe(true);
+
+    enc.emitChunk([0, 0, 0, 1, 0x67, 9]);
+    expect(sent).toHaveLength(1);
+    expect(Array.from(new Uint8Array(sent[0]))).toEqual([0, 0, 0, 1, 0x67, 9]);
+
+    // A peer keyframe request forces the next encoded frame to be an IDR.
+    await act(async () => {
+      api.current!.requestKeyframe();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(40);
+    });
+    expect(enc.encodes[enc.encodes.length - 1].keyFrame).toBe(true);
+
+    await act(async () => {
+      api.current!.stopCamera();
+    });
+    expect(api.current!.cameraOn).toBe(false);
+    expect(enc.closed).toBe(true);
+    expect(track.stop).toHaveBeenCalled();
+  });
+});

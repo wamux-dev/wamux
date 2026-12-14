@@ -91,6 +91,7 @@ type callHandle interface {
 	Receive(sink meowcaller.AudioSink)
 	ReceiveVideo(sink meowcaller.VideoSink)
 	SendVideo(accessUnit []byte) error
+	OnVideoKeyframeRequest(fn func())
 	OnStateChange(fn func(meowcaller.CallPhase))
 }
 
@@ -310,6 +311,11 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 	ac.handle.ReceiveVideo(meowcaller.VideoSinkFunc(func(au []byte) {
 		_ = sendFrame(0x02, au)
 	}))
+	// Peer PLI/FIR: ask the browser encoder for an IDR on the next frame
+	// (frame kind 0x03 with no payload is the keyframe-request control).
+	ac.handle.OnVideoKeyframeRequest(func() {
+		_ = sendFrame(0x03, nil)
+	})
 
 	pushAudio = func(data []byte) error {
 		_, err := pipeW.Write(data)

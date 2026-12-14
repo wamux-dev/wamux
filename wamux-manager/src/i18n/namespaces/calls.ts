@@ -26,6 +26,9 @@ export const callsNs: Namespace = {
     'calls.mute': 'Silenciar',
     'calls.unmute': 'Reativar microfone',
     'calls.audioLive': 'Áudio ao vivo',
+    'calls.cameraStart': 'Compartilhar câmera',
+    'calls.cameraStop': 'Parar câmera',
+    'calls.cameraError': 'Não foi possível iniciar a câmera',
     'calls.audioError': 'Não foi possível abrir o microfone/áudio do navegador.',
     'calls.videoUnsupported':
       'O vídeo da outra parte requer WebCodecs, não suportado neste navegador; só o áudio.',
@@ -59,6 +62,9 @@ export const callsNs: Namespace = {
     'calls.mute': 'Mute',
     'calls.unmute': 'Unmute',
     'calls.audioLive': 'Live audio',
+    'calls.cameraStart': 'Share camera',
+    'calls.cameraStop': 'Stop camera',
+    'calls.cameraError': 'Could not start the camera',
     'calls.audioError': 'Could not open the browser microphone/audio.',
     'calls.videoUnsupported':
       'Peer video requires WebCodecs, unsupported in this browser; audio only.',

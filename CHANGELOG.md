@@ -89,6 +89,14 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Browser camera sends video in manager calls (Phase 2).** Joined
+  video calls gain a Share camera toggle: `getUserMedia` frames are
+  drawn to a 640x360 canvas and encoded as Annex-B H.264
+  (`avc1.640028`, ~700kbps, IDR every ~2s) into the media bridge.
+  Peer PLI/FIR now surfaces as a payload-less `0x03` control frame so
+  the encoder forces an IDR on demand. A small self-preview shows
+  while sharing. Camera access needs a secure context (HTTPS /
+  localhost), as with any `getUserMedia`.
 - **Albums and base64 media no longer buffer whole payloads.** Album
   items spool to temp files during preparation (URL fetch and streamed
   base64 decode) and are read back one at a time at send — or streamed
