@@ -1,6 +1,6 @@
 {
   "name": "@wamux/sdk",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "TypeScript client for the WaMux WhatsApp API (zero runtime dependencies, global fetch).",
   "type": "module",
   "main": "./dist/index.js",

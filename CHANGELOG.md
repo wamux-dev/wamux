@@ -2,95 +2,9 @@
 
 ## Unreleased
 
-## 1.4.0 — security hardening, manager calls, and typing indicators
+## 1.4.1 — file-backed media, SDK, and browser video
 
-Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per instance and per author, and migration `0042` backfills phone-side reads.
-
-### 🔒 Security
-- **A resent message id can no longer rewrite someone else's message.** The
-  sender picks a message id and every group member sees it. A content upsert
-  now only replaces a row written by the same author (or a receipt
-  placeholder), inbound media never replaces a stored file (`SaveNew` /
-  `AdoptNew`), and ids ending in `.audio` / `.preview.jpg` are refused so they
-  cannot name another message's companion file.
-- **Object-store keys are per instance and per author.** Inbound media was stored
-  as `wamux-medias/<messageId><ext>` (Cloud: the sender's file name) in a
-  bucket shared by every instance, so tenants and senders could overwrite each
-  other's objects. Keys are now `<instance>_<message>_<author hash><ext>`
-  (Cloud API: `<instance>_<message>_<file name>`, Meta assigns those ids). A
-  redelivered message overwrites its own object instead of adding a copy;
-  existing objects and their URLs are unchanged.
-- **Chatwoot webhooks reject replays.** `X-Chatwoot-Timestamp` must be within
-  5 minutes, and a message id is acted on once, so a captured delivery can no
-  longer resend an agent reply.
-- **`wamux-mcp` HTTP no longer runs open.** Without `WAMUX_MCP_HTTP_TOKEN` it
-  refuses to listen on anything but loopback, and requests carrying an
-  `Origin` header (a web page) are refused.
-- **Stored media can no longer run as a page.** A file's type comes from its
-  sender: anything but raster images, audio, video and PDF is now served as an
-  `application/octet-stream` attachment, always with `nosniff` and a sandbox
-  CSP. The manager also re-types such blobs before making `blob:` URLs, and its
-  page now sends a Content-Security-Policy (inline scripts allowed by hash).
-- **Embedded Signup state is single-use and per instance.** The public callback
-  accepts a state once, so a leaked state cannot swap in another account's
-  WABA, and `/cloud/embedded/assets` only answers the instance that started it.
-  A failed callback now needs a new signup.
-- **Request bodies are capped everywhere.** 16 MiB on every route without files,
-  public ones included; file routes and `/send/transcribe` keep
-  `MAX_UPLOAD_BYTES`, now also enforced on chunked JSON bodies.
-  `/send/transcribe` keeps the server's read timeout: only file uploads get
-  the one-hour window.
-- **CORS wildcards keep their scheme.** `https://*.example.com` no longer admits
-  `http://` origins.
-- **Startup warns when stored secrets are encrypted under the admin key.** Set
-  `WEBHOOK_HMAC_ENCRYPTION_KEY` (or `GLOBAL_ENCRYPTION_KEY`) so
-  `GLOBAL_API_KEY` can be rotated independently.
-
-### 🐛 Fixes
-- **Typing indicators now arrive from group members too.** Receiving side
-  subscribes the group JID when the first group message of a session
-  arrives (DMs unchanged); a live pair spike showed the baseline
-  delivering nothing and the group subscription delivering `composing`
-  with `Chat`=group and `Sender`=participant. Outbound group chatstate
-  needed no change — it already routed once delivery was unlocked.
-- **Media spool temps no longer leak or fill the disk silently.**
-  Multipart temp parts are removed after every upload request (the guard
-  now defers `RemoveAll`), crash-orphaned `.incoming-*` spool files are
-  swept after 24h even with retention disabled, and spooling paths
-  (outbound URL/media, inbound large/unknown-size downloads, multipart
-  intake) refuse up front with a clear error when the filesystem cannot
-  hold the declared size instead of dying mid-copy.
-- **Group avatars now show in the manager, and missing pictures are not
-  errors.** `ChatAvatar` never fetched group pictures (a wrong assumption
-  that the avatar endpoint cannot resolve group JIDs — it can), so groups
-  always showed the generic glyph. Groups now fetch through the same
-  endpoint (channels still show the glyph: newsletter avatars time out
-  there). The backend avatar service also maps not-set/hidden pictures
-  to `200 data:null` with a cached miss instead of propagating WhatsApp's
-  error text as a 500. Avatar rate-limit defaults raised (120/min, burst
-  20 — sized for a chat-list load) and the UI retries rate-limited
-  avatars with jittered backoff instead of caching the failure for the
-  session (transient 429s may still appear in DevTools on a cold load).
-- **Browser media-bridge clients can authenticate; outgoing calls survive
-  sibling dismissals.** The `/call/media` WebSocket sat behind the
-  header-auth group, so ticket-authenticated browser clients got a 401
-  before the handler's ticket logic ran — ticketed media requests now
-  pass through to the handler's own auth. The vendored meowcaller's
-  dismissal guard also honors peer acceptance on outgoing calls (they
-  stay in the Calling phase until first RTP), so the echo of our own
-  sibling dismissal no longer tears down a just-answered outgoing call.
-- **Typing indicators (`composing`) now reach recipients in LID-addressed
-  chats.** `POST /message/presence` sends the raw chatstate node, which
-  WhatsApp routes in the conversation's addressing mode: addressed to the
-  phone-number JID it was silently dropped (verified live both
-  directions, phone and companion recipients). The service now resolves
-  the recipient's LID when known and addresses chatstate there, and
-  subscribes to the recipient's presence first (the server only relays
-  chatstate between mutually subscribed devices; subscriptions reset on
-  reconnect). Receiving side: an instance now auto-subscribes to a 1:1
-  peer when their first message arrives (both addressing forms), the way
-  phones subscribe on chat activity. Receiving instances should still
-  run `alwaysOnline` — unavailable devices are skipped by the server.
+Read [the release notes](.github/release-notes/1.4.1.md) first: media handling streams through spool files end to end, object keys are redelivery-stable, and `/send/transcribe` keeps the server's normal timeouts.
 
 ### ✨ Features
 - **Peer video orientation is honored in the manager.** The bridge
@@ -167,7 +81,7 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   with WebCodecs onto a canvas (SPS/PPS cached in-band, drop-deltas when
   the decoder falls behind, synthetic 30fps clock since bridge frames
   carry no timestamps). Browsers without `VideoDecoder` keep the
-  audio-only notice. Outbound camera from the browser is not included.
+  audio-only notice.
 - **Chatwoot now has a manager page.** Instance settings gain a Chatwoot
   section (enabled, base URL, account/inbox IDs, write-only agent token and
   webhook secret, public webhook URL with copy button, linked sessions
@@ -182,9 +96,119 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   the limiter is charged once per unique uncached JID. Empty `url` with no
   `error` is a definitive no-picture (newsletters/broadcasts settle
   immediately instead of timing out); tagged per-item errors
-  (`rate_limited`, `timeout`, `invalid_jid`) mean "not fetched" and must
-  not be cached as missing. When every fetched entry is rate-limited the
+  (`rate_limited`, `timeout`, `error`) mean "not fetched" and must
+  not be cached as missing. Malformed numbers are rejected up front by
+  JID validation (400) like every /user route. When every fetched entry is rate-limited the
   endpoint answers `429 AVATAR_RATE_LIMITED` like the single-avatar one.
+
+### 🐛 Fixes
+- **Typing indicators now arrive from group members too.** Receiving side
+  subscribes the group JID when the first group message of a session
+  arrives (DMs unchanged); a live pair spike showed the baseline
+  delivering nothing and the group subscription delivering `composing`
+  with `Chat`=group and `Sender`=participant. Outbound group chatstate
+  needed no change — it already routed once delivery was unlocked.
+- **Media spool temps no longer leak or fill the disk silently.**
+  Multipart temp parts are removed after every upload request (the guard
+  now defers `RemoveAll`), crash-orphaned `.incoming-*` spool files are
+  swept after 24h even with retention disabled, and spooling paths
+  (outbound URL/media, inbound large/unknown-size downloads, multipart
+  intake) refuse up front with a clear error when the filesystem cannot
+  hold the declared size instead of dying mid-copy.
+- **Object-store keys are stable across redeliveries; transcribe keeps
+  normal timeouts.** Random per-upload keys orphaned a copy on every
+  redelivery (dedupe TTL expiry, restart, retried Cloud media job);
+  keys now derive from instance + message + an author hash, so a
+  redelivery overwrites its own object while another tenant or sender
+  still gets a different key (measured: 1000 redeliveries went from 1000
+  objects to 1). `/send/transcribe` keeps its size cap but no longer
+  extends read/write deadlines to an hour — stalled clients are dropped
+  at the server's `ReadTimeout` (5m) like any other route.
+- **Instance settings sections no longer reload in a loop.** The
+  mount-load hook keys on the load function's identity; inline closures
+  changed identity on every render the load itself triggered, re-running
+  the fetch endlessly (with instant responses this starves the event
+  loop outright). All settings sections now pass stable callbacks.
+
+
+## 1.4.0 — security hardening, manager calls, and typing indicators
+
+Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media serving changed (non-passive types are now attachments), object-store keys are per instance and per author, and migration `0042` backfills phone-side reads.
+
+### 🔒 Security
+- **A resent message id can no longer rewrite someone else's message.** The
+  sender picks a message id and every group member sees it. A content upsert
+  now only replaces a row written by the same author (or a receipt
+  placeholder), inbound media never replaces a stored file (`SaveNew` /
+  `AdoptNew`), and ids ending in `.audio` / `.preview.jpg` are refused so they
+  cannot name another message's companion file.
+- **Object-store keys are per instance and per author.** Inbound media was stored
+  as `wamux-medias/<messageId><ext>` (Cloud: the sender's file name) in a
+  bucket shared by every instance, so tenants and senders could overwrite each
+  other's objects. Keys are now `<instance>_<message>_<author hash><ext>`
+  (Cloud API: `<instance>_<message>_<file name>`, Meta assigns those ids). A
+  redelivered message overwrites its own object instead of adding a copy;
+  existing objects and their URLs are unchanged.
+- **Chatwoot webhooks reject replays.** `X-Chatwoot-Timestamp` must be within
+  5 minutes, and a message id is acted on once, so a captured delivery can no
+  longer resend an agent reply.
+- **`wamux-mcp` HTTP no longer runs open.** Without `WAMUX_MCP_HTTP_TOKEN` it
+  refuses to listen on anything but loopback, and requests carrying an
+  `Origin` header (a web page) are refused.
+- **Stored media can no longer run as a page.** A file's type comes from its
+  sender: anything but raster images, audio, video and PDF is now served as an
+  `application/octet-stream` attachment, always with `nosniff` and a sandbox
+  CSP. The manager also re-types such blobs before making `blob:` URLs, and its
+  page now sends a Content-Security-Policy (inline scripts allowed by hash).
+- **Embedded Signup state is single-use and per instance.** The public callback
+  accepts a state once, so a leaked state cannot swap in another account's
+  WABA, and `/cloud/embedded/assets` only answers the instance that started it.
+  A failed callback now needs a new signup.
+- **Request bodies are capped everywhere.** 16 MiB on every route without files,
+  public ones included; file routes and `/send/transcribe` keep
+  `MAX_UPLOAD_BYTES`, now also enforced on chunked JSON bodies.
+  `/send/transcribe` keeps the server's read timeout: only file uploads get
+  the one-hour window.
+- **CORS wildcards keep their scheme.** `https://*.example.com` no longer admits
+  `http://` origins.
+- **Startup warns when stored secrets are encrypted under the admin key.** Set
+  `WEBHOOK_HMAC_ENCRYPTION_KEY` (or `GLOBAL_ENCRYPTION_KEY`) so
+  `GLOBAL_API_KEY` can be rotated independently.
+
+### 🐛 Fixes
+- **Group avatars now show in the manager, and missing pictures are not
+  errors.** `ChatAvatar` never fetched group pictures (a wrong assumption
+  that the avatar endpoint cannot resolve group JIDs — it can), so groups
+  always showed the generic glyph. Groups now fetch through the same
+  endpoint (channels still show the glyph: newsletter avatars time out
+  there). The backend avatar service also maps not-set/hidden pictures
+  to `200 data:null` with a cached miss instead of propagating WhatsApp's
+  error text as a 500. Avatar rate-limit defaults raised (120/min, burst
+  20 — sized for a chat-list load) and the UI retries rate-limited
+  avatars with jittered backoff instead of caching the failure for the
+  session (transient 429s may still appear in DevTools on a cold load).
+- **Browser media-bridge clients can authenticate; outgoing calls survive
+  sibling dismissals.** The `/call/media` WebSocket sat behind the
+  header-auth group, so ticket-authenticated browser clients got a 401
+  before the handler's ticket logic ran — ticketed media requests now
+  pass through to the handler's own auth. The vendored meowcaller's
+  dismissal guard also honors peer acceptance on outgoing calls (they
+  stay in the Calling phase until first RTP), so the echo of our own
+  sibling dismissal no longer tears down a just-answered outgoing call.
+- **Typing indicators (`composing`) now reach recipients in LID-addressed
+  chats.** `POST /message/presence` sends the raw chatstate node, which
+  WhatsApp routes in the conversation's addressing mode: addressed to the
+  phone-number JID it was silently dropped (verified live both
+  directions, phone and companion recipients). The service now resolves
+  the recipient's LID when known and addresses chatstate there, and
+  subscribes to the recipient's presence first (the server only relays
+  chatstate between mutually subscribed devices; subscriptions reset on
+  reconnect). Receiving side: an instance now auto-subscribes to a 1:1
+  peer when their first message arrives (both addressing forms), the way
+  phones subscribe on chat activity. Receiving instances should still
+  run `alwaysOnline` — unavailable devices are skipped by the server.
+
+### ✨ Features
 - **Manager calls panel.** New Calls page lists an instance's active calls
   (2s polling), starts outgoing voice/video calls, and answers/rejects/ends
   them. "Join audio" opens the media bridge in the browser — microphone
