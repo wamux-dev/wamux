@@ -42,6 +42,7 @@ function Calls() {
   const audio = useCallAudio(apiUrl, {
     onVideoFrame: videoRx.feed,
     onKeyframeRequest: videoRx.requestKeyframe,
+    onOrientation: videoRx.feedOrientation,
   });
   const resetVideo = videoRx.reset;
   useEffect(() => {

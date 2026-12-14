@@ -29,6 +29,8 @@ export default function useCallVideo() {
   const converterRef = useRef(new AnnexBConverter());
   const startedRef = useRef(false);
   const timestampRef = useRef(0);
+  // Peer display orientation in clockwise quarter turns (bridge 0x04).
+  const orientationRef = useRef(0);
   const supported = typeof VideoDecoder !== 'undefined';
   const encoderSupported = typeof VideoEncoder !== 'undefined';
 
@@ -87,6 +89,7 @@ export default function useCallVideo() {
     closeDecoder();
     converterRef.current = new AnnexBConverter();
     timestampRef.current = 0;
+    orientationRef.current = 0;
   }, [closeDecoder, stopCamera]);
 
   const feed = useCallback(
@@ -102,13 +105,29 @@ export default function useCallVideo() {
             try {
               const canvas = canvasRef.current;
               if (!canvas) return;
-              if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
-                canvas.width = frame.displayWidth;
-                canvas.height = frame.displayHeight;
+              const turns = orientationRef.current;
+              const rotated = turns % 2 === 1;
+              const w = rotated ? frame.displayHeight : frame.displayWidth;
+              const h = rotated ? frame.displayWidth : frame.displayHeight;
+              if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
               }
-              canvas
-                .getContext('2d')
-                ?.drawImage(frame as unknown as CanvasImageSource, 0, 0);
+              const ctx = canvas.getContext('2d');
+              if (!ctx) return;
+              if (turns === 0) {
+                ctx.drawImage(frame as unknown as CanvasImageSource, 0, 0);
+              } else {
+                ctx.save();
+                ctx.translate(w / 2, h / 2);
+                ctx.rotate((turns * Math.PI) / 2);
+                ctx.drawImage(
+                  frame as unknown as CanvasImageSource,
+                  -frame.displayWidth / 2,
+                  -frame.displayHeight / 2
+                );
+                ctx.restore();
+              }
             } finally {
               frame.close();
             }
@@ -153,6 +172,11 @@ export default function useCallVideo() {
     [closeDecoder]
   );
 
+  /** Bridge 0x04: peer display orientation in clockwise quarter turns. */
+  const feedOrientation = useCallback((quarterTurns: number) => {
+    orientationRef.current = ((quarterTurns % 4) + 4) % 4;
+  }, []);
+
   /** Peer PLI/FIR arrived (bridge 0x03): force an IDR on the next frame. */
   const requestKeyframe = useCallback(() => {
     forceKeyRef.current = true;
@@ -182,10 +206,16 @@ export default function useCallVideo() {
       } catch {
         // rVFC/interval capture can still proceed once frames flow
       }
+      // Portrait cameras (phones held upright) get a portrait capture:
+      // the encoded stream itself is upright instead of a stretched
+      // landscape frame, and the peer needs no rotation metadata.
+      const portrait = el.videoHeight > el.videoWidth && el.videoWidth > 0;
+      const captureW = portrait ? 360 : 640;
+      const captureH = portrait ? 640 : 360;
       const canvas = captureCanvasRef.current ?? document.createElement('canvas');
       captureCanvasRef.current = canvas;
-      canvas.width = 640;
-      canvas.height = 360;
+      canvas.width = captureW;
+      canvas.height = captureH;
       const ctx2d = canvas.getContext('2d');
 
       const encoder = new VideoEncoder({
@@ -198,8 +228,8 @@ export default function useCallVideo() {
       });
       encoder.configure({
         codec: 'avc1.640028',
-        width: 640,
-        height: 360,
+        width: captureW,
+        height: captureH,
         bitrate: 700_000,
         framerate: 30,
         avc: { format: 'annexb' },
@@ -211,7 +241,13 @@ export default function useCallVideo() {
       const grab = () => {
         const enc = encoderRef.current;
         if (!enc || enc.state !== 'configured') return;
-        ctx2d?.drawImage(el, 0, 0, 640, 360);
+        // Cover-fit the camera frame into the capture canvas.
+        const vw = el.videoWidth || captureW;
+        const vh = el.videoHeight || captureH;
+        const scale = Math.max(captureW / vw, captureH / vh);
+        const dw = vw * scale;
+        const dh = vh * scale;
+        ctx2d?.drawImage(el, (captureW - dw) / 2, (captureH - dh) / 2, dw, dh);
         const frame = new VideoFrame(canvas, {
           timestamp: performance.now() * 1000,
           duration: 33333,
@@ -259,5 +295,6 @@ export default function useCallVideo() {
     startCamera,
     stopCamera,
     requestKeyframe,
+    feedOrientation,
   };
 }

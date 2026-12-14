@@ -150,3 +150,49 @@ func TestAttachMediaAnswersAndPumpsPCM(t *testing.T) {
 		t.Fatalf("sent after keyframe request = %v", sent)
 	}
 }
+
+func TestAttachMediaForwardsOrientation(t *testing.T) {
+	svc := newTestService()
+	h := &fakeHandle{id: "call-3", phase: meowcaller.CallPhaseActive}
+	svc.register(&activeCall{instanceID: "inst-1", handle: h, startedAt: time.Now()})
+
+	type sentFrame struct {
+		kind byte
+		data []byte
+	}
+	var sent []sentFrame
+	_, _, detach, err := svc.AttachMedia("inst-1", "call-3", func(kind byte, payload []byte) error {
+		sent = append(sent, sentFrame{kind, append([]byte(nil), payload...)})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer detach()
+
+	sink, ok := h.videoSnk.(meowcaller.VideoOrientationSink)
+	if !ok {
+		t.Fatal("bridge sink does not implement VideoOrientationSink")
+	}
+	sink.SetOrientation(1)
+	if len(sent) != 1 || sent[0].kind != 0x04 || len(sent[0].data) != 1 || sent[0].data[0] != 1 {
+		t.Fatalf("orientation frame = %v, want one 0x04 [1]", sent)
+	}
+	// Re-reporting the same value (the engine does this per frame) is deduped.
+	sink.SetOrientation(1)
+	if len(sent) != 1 {
+		t.Fatalf("duplicate orientation emitted: %v", sent)
+	}
+	// Rotation changes go out again, normalized into 0..3.
+	sink.SetOrientation(6)
+	if len(sent) != 2 || sent[1].kind != 0x04 || sent[1].data[0] != 2 {
+		t.Fatalf("normalized orientation frame = %v", sent)
+	}
+	// Access units still flow as 0x02 through the same sink.
+	if err := h.videoSnk.WriteVideo([]byte{0, 0, 0, 1, 0x67}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 3 || sent[2].kind != 0x02 {
+		t.Fatalf("video frame after orientation = %v", sent)
+	}
+}

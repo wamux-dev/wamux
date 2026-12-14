@@ -93,6 +93,12 @@ Read [the release notes](.github/release-notes/1.4.0.md) first: stored-media ser
   run `alwaysOnline` — unavailable devices are skipped by the server.
 
 ### ✨ Features
+- **Peer video orientation is honored in the manager.** The bridge
+  forwards the RTP display orientation as a `0x04` control frame
+  (deduplicated; clockwise quarter turns) and the calls page rotates
+  portrait frames upright on the canvas. Outbound camera capture is
+  portrait-aware: portrait cameras encode a portrait stream instead
+  of a stretched landscape frame.
 - **Typebot now has a manager page.** Instance settings gain a Typebot
   section (enabled, viewer URL, flow name, description, session expiry,
   finish keyword, unknown-message fallback, per-message delay,

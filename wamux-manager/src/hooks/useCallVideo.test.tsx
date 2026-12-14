@@ -200,6 +200,37 @@ describe('useCallVideo', () => {
     expect(dec.chunks.map((c) => c.type)).toEqual(['key']);
   });
 
+  it('rotates portrait peer frames upright from bridge orientation', async () => {
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      drawImage: vi.fn(),
+    };
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext =
+      (() => ctx) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    try {
+      await render();
+      await act(async () => {
+        api.current!.feed(keyAU());
+      });
+      await act(async () => {
+        api.current!.feedOrientation(1);
+      });
+      StubDecoder.instances[0].emitFrame(640, 480);
+      const canvas = ui.host.querySelector('canvas')!;
+      expect(canvas.width).toBe(480);
+      expect(canvas.height).toBe(640);
+      expect(ctx.rotate).toHaveBeenCalledWith(Math.PI / 2);
+      expect(ctx.drawImage).toHaveBeenCalled();
+      expect(ctx.restore).toHaveBeenCalled();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = original;
+    }
+  });
+
   it('reports unsupported when VideoDecoder is absent', async () => {
     delete (globalThis as Record<string, unknown>).VideoDecoder;
     await render();
@@ -346,5 +377,28 @@ describe('useCallVideo camera sender', () => {
     expect(api.current!.cameraOn).toBe(false);
     expect(enc.closed).toBe(true);
     expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('configures a portrait capture for portrait cameras', async () => {
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+      configurable: true,
+      get: () => 720,
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+      configurable: true,
+      get: () => 1280,
+    });
+    try {
+      await render();
+      await act(async () => {
+        await api.current!.startCamera(() => undefined);
+      });
+      const enc = StubEncoder.instances[0];
+      expect(enc.configuredWith?.width).toBe(360);
+      expect(enc.configuredWith?.height).toBe(640);
+    } finally {
+      Reflect.deleteProperty(HTMLVideoElement.prototype, 'videoWidth');
+      Reflect.deleteProperty(HTMLVideoElement.prototype, 'videoHeight');
+    }
   });
 });

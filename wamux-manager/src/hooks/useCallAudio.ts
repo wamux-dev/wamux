@@ -7,7 +7,9 @@ import * as callsApi from '@/services/api/calls';
  * mono 16 kHz audio in both directions. Video frames (0x02, Annex-B
  * H.264) are routed to options.onVideoFrame when provided (the call
  * page's WebCodecs receiver); without it they are ignored. Control
- * frame 0x03 (peer PLI/FIR) routes to options.onKeyframeRequest.
+ * frame 0x03 (peer PLI/FIR) routes to options.onKeyframeRequest;
+ * frame 0x04 carries peer display orientation (1 payload byte:
+ * clockwise quarter turns to rotate upright) to options.onOrientation.
  * Outbound video access units go out through sendVideo (0x02-framed).
  *
  * The microphone is captured with a ScriptProcessorNode (widely supported;
@@ -49,6 +51,7 @@ interface Session {
 export interface CallAudioOptions {
   onVideoFrame?: (au: ArrayBuffer) => void;
   onKeyframeRequest?: () => void;
+  onOrientation?: (quarterTurnsClockwise: number) => void;
 }
 
 /** Frames a payload with its 1-byte bridge kind prefix (0x02 = video). */
@@ -62,10 +65,12 @@ export function prependFrameKind(kind: number, payload: Uint8Array): Uint8Array 
 export default function useCallAudio(apiUrl: string | null, options?: CallAudioOptions) {
   const onVideoFrameRef = useRef(options?.onVideoFrame);
   const onKeyframeRequestRef = useRef(options?.onKeyframeRequest);
+  const onOrientationRef = useRef(options?.onOrientation);
   useEffect(() => {
     onVideoFrameRef.current = options?.onVideoFrame;
     onKeyframeRequestRef.current = options?.onKeyframeRequest;
-  }, [options?.onVideoFrame, options?.onKeyframeRequest]);
+    onOrientationRef.current = options?.onOrientation;
+  }, [options?.onVideoFrame, options?.onKeyframeRequest, options?.onOrientation]);
   const [state, setState] = useState<CallAudioState>('idle');
   const [callId, setCallId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -162,6 +167,10 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
           }
           if (videoBytes.length > 0 && videoBytes[0] === 0x03) {
             onKeyframeRequestRef.current?.();
+            return;
+          }
+          if (videoBytes.length > 1 && videoBytes[0] === 0x04) {
+            onOrientationRef.current?.(videoBytes[1]);
             return;
           }
           const float = decodeAudioFrame(ev.data as ArrayBuffer);
