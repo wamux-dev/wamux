@@ -55,6 +55,7 @@ type inventory struct {
 type InstanceHandler interface {
 	Create(ctx *gin.Context)
 	Connect(ctx *gin.Context)
+	UpdateSettings(ctx *gin.Context)
 	Reconnect(ctx *gin.Context)
 	Disconnect(ctx *gin.Context)
 	Logout(ctx *gin.Context)
@@ -230,6 +231,46 @@ func (i *instanceHandler) Connect(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": responseData})
+}
+
+// Update instance settings
+// @Summary Update instance settings
+// @Description Updates webhook URL, subscribed events and producer settings without starting or reconnecting the instance
+// @Tags Instance
+// @Accept json
+// @Produce json
+// @Param instance body instance_service.ConnectStruct true "Settings to update"
+// @Success 200 {object} docmodels.Envelope{data=docmodels.QRCode} "Settings updated successfully"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /instance/settings [put]
+func (i *instanceHandler) UpdateSettings(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+
+	data := &instance_service.ConnectStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	instance, eventString, err := i.instanceService.UpdateSettings(data, instance)
+	if err != nil {
+		writeInstanceError(ctx, err)
+		return
+	}
+
+	ctx.Set("instance", instance)
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "success",
+		"data": gin.H{
+			"jid":         instance.Jid,
+			"webhookUrl":  instance.Webhook,
+			"eventString": eventString,
+		},
+	})
 }
 
 // Reconnect to instance

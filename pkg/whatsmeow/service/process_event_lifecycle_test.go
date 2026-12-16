@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/wamux-dev/wamux/pkg/killswitch"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 func receipt(t *testing.T, kind types.ReceiptType, ids ...string) *events.Receipt {
@@ -50,6 +51,38 @@ func TestRepeatedReadReceiptIsStoredOnce(t *testing.T) {
 	h.one(t, receipt(t, types.ReceiptTypeRead, "A"))
 	if n := len(h.messages.stored()); n != 1 {
 		t.Errorf("stored %d times", n)
+	}
+}
+
+func TestReceiptIncludesOriginalMessageDirections(t *testing.T) {
+	h := newEventHarness(t)
+	h.messages.existing = map[string]message_model.Message{
+		"OUT": {
+			MessageID: "OUT", InstanceId: testInstanceID, MessageType: "text",
+			ChatJid: testContact, IsFromMe: true,
+		},
+		"IN": {
+			MessageID: "IN", InstanceId: testInstanceID, MessageType: "text",
+			ChatJid: testContact, IsFromMe: false,
+		},
+		"PLACEHOLDER": {
+			MessageID: "PLACEHOLDER", InstanceId: testInstanceID, Status: "Delivered",
+		},
+	}
+
+	got := h.one(t, receipt(t, types.ReceiptTypeRead, "OUT", "IN", "PLACEHOLDER", "UNKNOWN"))
+	wantField(t, got, true, "data", "MessageFromMe", "OUT")
+	wantField(t, got, false, "data", "MessageFromMe", "IN")
+
+	directions, ok := field(got, "data", "MessageFromMe").(map[string]interface{})
+	if !ok {
+		t.Fatalf("MessageFromMe = %#v", field(got, "data", "MessageFromMe"))
+	}
+	if _, ok := directions["PLACEHOLDER"]; ok {
+		t.Error("receipt-only placeholder row must not report a direction")
+	}
+	if _, ok := directions["UNKNOWN"]; ok {
+		t.Error("unknown message id must be omitted")
 	}
 }
 

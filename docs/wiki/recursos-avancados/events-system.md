@@ -118,6 +118,15 @@ curl -X POST http://localhost:8081/instance/connect \
 
 > **Nota**: A instância é identificada pelo token no header `apikey`, não por `instanceName` no body.
 
+Para atualizar o webhook ou os eventos de uma instância **sem** conectar,
+reiniciar ou reconectar o cliente, use `PUT /instance/settings` com o mesmo
+body (`webhookUrl`, `subscribe` etc.).
+
+Nos webhooks `Receipt`, quando a mensagem original está salva no histórico
+(`DATABASE_SAVE_MESSAGES=true`), o payload inclui `data.MessageFromMe`: um mapa
+de ID de mensagem para booleano indicando se a mensagem original saiu desta
+instância. IDs sem direção conhecida são omitidos.
+
 ### Funcionamento
 
 Quando um evento ocorre no WhatsApp:

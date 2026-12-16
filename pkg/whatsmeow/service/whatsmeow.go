@@ -3537,6 +3537,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Receipt received with ID: %s from %s with type %s", mycli.userID, evt.MessageIDs[0], evt.SourceString(), evt.Type)
 
 		if evt.Type == types.ReceiptTypeRead || evt.Type == types.ReceiptTypeReadSelf {
+			mycli.attachReceiptDirections(postMap, evt.MessageIDs)
 
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message was read by %s", mycli.userID, evt.SourceString())
 			if evt.Type == types.ReceiptTypeRead {
@@ -3608,6 +3609,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			if !fresh {
 				return
 			}
+			mycli.attachReceiptDirections(postMap, evt.MessageIDs)
 
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message played by %s", mycli.userID, evt.SourceString())
 		} else if evt.Type == types.ReceiptTypeDelivered {
@@ -3639,6 +3641,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			if !fresh {
 				return
 			}
+			mycli.attachReceiptDirections(postMap, evt.MessageIDs)
 
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message delivered to %s", mycli.userID, evt.SourceString())
 		} else {

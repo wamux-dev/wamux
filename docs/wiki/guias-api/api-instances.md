@@ -18,6 +18,7 @@ Uma **instância** representa uma conexão individual com o WhatsApp. Cada inst�
 
 ### Conexão (usa token da instância)
 - `POST /instance/connect` - Conectar via QR Code
+- `PUT /instance/settings` - Atualizar webhook, eventos e produtores sem conectar
 - `GET /instance/qr` - Obter QR Code
 - `POST /instance/pair` - Conectar via código de pareamento
 - `GET /instance/status` - Status da conexão
@@ -238,6 +239,49 @@ curl -X POST http://localhost:8081/instance/pair \
   -H "Content-Type: application/json" \
   -H "apikey: token-da-instancia-vendas" \
   -d '{"phone": "5511999999999"}'
+```
+
+---
+
+## Atualizar Configurações Sem Conectar
+
+Persiste `webhookUrl`, `subscribe`, produtores e delays de envio sem iniciar,
+reiniciar ou reconectar o cliente WhatsApp. Se a instância já estiver rodando,
+as configurações são aplicadas ao cliente em memória; caso contrário, ficam
+salvas para o próximo `POST /instance/connect`.
+
+### Endpoint
+```
+PUT /instance/settings
+```
+
+### Headers
+```
+Content-Type: application/json
+apikey: TOKEN-DA-INSTANCIA
+```
+
+### Body
+```json
+{
+  "webhookUrl": "https://seu-servidor.com/webhook",
+  "subscribe": ["MESSAGE", "READ_RECEIPT", "PRESENCE", "CONNECTION"]
+}
+```
+
+Campos omitidos preservam o valor atual; `webhookUrl: ""` limpa a URL e
+`webhookUrl: "disabled"` desativa a entrega. Enviar `subscribe` vazio mantém os
+eventos existentes (ou usa `MESSAGE` quando ainda não há nenhum configurado).
+
+### Exemplo cURL
+```bash
+curl -X PUT http://localhost:8081/instance/settings \
+  -H "Content-Type: application/json" \
+  -H "apikey: token-da-instancia-vendas" \
+  -d '{
+    "webhookUrl": "https://seu-servidor.com/webhook",
+    "subscribe": ["MESSAGE", "READ_RECEIPT", "PRESENCE", "CONNECTION"]
+  }'
 ```
 
 ---

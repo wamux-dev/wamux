@@ -57,6 +57,7 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 
 **Operações (instância):**
 - `POST /instance/connect` — Conectar e escolher eventos
+- `PUT /instance/settings` — Atualizar webhook, eventos e produtores sem conectar/reiniciar
 - `GET /instance/status` — Status, saúde e capacidades do canal
 - `GET /instance/qr` — QR Code (WA Web)
 - `POST /instance/pair` — Pareamento por código (WA Web)

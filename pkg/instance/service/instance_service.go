@@ -44,6 +44,9 @@ type InstanceService interface {
 	// plaintext (called once at startup after an upgrade).
 	EncryptExistingTokens()
 	Connect(data *ConnectStruct, instance *instance_model.Instance) (*instance_model.Instance, string, string, error)
+	// UpdateSettings persists webhook, subscription and producer settings
+	// without starting, restarting or reconnecting the client.
+	UpdateSettings(data *ConnectStruct, instance *instance_model.Instance) (*instance_model.Instance, string, error)
 	Reconnect(instance *instance_model.Instance) error
 	Disconnect(instance *instance_model.Instance) (*instance_model.Instance, error)
 	Logout(instance *instance_model.Instance) (*instance_model.Instance, error)
@@ -542,6 +545,43 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 	}
 
 	return instance, instance.Jid, eventString, nil
+}
+
+// UpdateSettings is the side-effect-free counterpart to Connect for webhook and
+// event configuration. It persists explicit settings, updates an already running
+// client in place, and never starts or restarts the WhatsApp client.
+func (i instances) UpdateSettings(data *ConnectStruct, instance *instance_model.Instance) (*instance_model.Instance, string, error) {
+	oldEvents := instance.Events
+	oldWebhook := instance.Webhook
+	oldRabbitmq := instance.RabbitmqEnable
+
+	updates := applyConnectSettings(instance, data)
+
+	if instance.Events != oldEvents {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] events changed: %q -> %q", instance.Id, oldEvents, instance.Events)
+	}
+	if instance.RabbitmqEnable != oldRabbitmq {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] rabbitmqEnable changed: %q -> %q", instance.Id, oldRabbitmq, instance.RabbitmqEnable)
+	}
+	if instance.Webhook != oldWebhook {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] webhook changed", instance.Id)
+	}
+
+	if len(updates) > 0 {
+		if err := i.instanceRepository.UpdateConnectSettings(instance.Id, updates); err != nil {
+			i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error updating settings: %s", instance.Id, err)
+			return nil, "", err
+		}
+		i.invalidateAuthCache()
+	}
+
+	if err := i.whatsmeowService.UpdateInstanceSettings(instance.Id); err != nil {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance not in runtime; settings saved for next connect", instance.Id)
+	} else {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance settings updated in runtime without restarting client", instance.Id)
+	}
+
+	return instance, instance.Events, nil
 }
 
 func (i instances) Reconnect(instance *instance_model.Instance) error {

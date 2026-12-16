@@ -329,6 +329,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		routes.Use(r.authMiddleware.Auth)
 		{
 			routes.POST("/connect", r.instanceHandler.Connect)
+			routes.PUT("/settings", r.instanceHandler.UpdateSettings)
 			routes.GET("/status", r.instanceHandler.Status)
 			routes.GET("/qr", r.instanceHandler.Qr)
 			routes.POST("/pair", r.jidValidationMiddleware.ValidateNumberField(), r.instanceHandler.Pair)

@@ -577,6 +577,56 @@ func (mycli *MyClient) addInstanceIdentity(postMap map[string]interface{}) {
 	postMap["instanceName"] = mycli.Instance.Name
 }
 
+// attachReceiptDirections adds data.MessageFromMe (keyed by message ID) to a
+// Receipt payload when the stored original message tells us its direction.
+// Consumers can then route delivered/read updates without an extra lookup;
+// ids with no known direction are omitted so they can still fall back.
+func (mycli *MyClient) attachReceiptDirections(postMap map[string]interface{}, ids []string) {
+	directions := mycli.receiptMessageDirections(ids)
+	if len(directions) == 0 {
+		return
+	}
+	if !mycli.normalizeEventData(postMap) {
+		return
+	}
+	data, ok := postMap["data"].(map[string]interface{})
+	if !ok {
+		return
+	}
+	data["MessageFromMe"] = directions
+	postMap["data"] = data
+}
+
+func (mycli *MyClient) receiptMessageDirections(ids []string) map[string]bool {
+	if mycli.config == nil || !mycli.config.DatabaseSaveMessages || mycli.messageRepository == nil {
+		return nil
+	}
+	directions := make(map[string]bool)
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		row, err := mycli.messageRepository.GetMessageByIDForInstance(mycli.userID, id)
+		if err != nil {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to look up message direction for receipt: %v", mycli.userID, err)
+			continue
+		}
+		if row == nil {
+			continue
+		}
+		// A receipt-only placeholder row can land before its original message.
+		// It has no direction yet; omit it instead of reporting inbound.
+		if !row.IsFromMe && row.MessageType == "" && row.ChatJid == "" {
+			continue
+		}
+		directions[id] = row.IsFromMe
+	}
+	if len(directions) == 0 {
+		return nil
+	}
+	return directions
+}
+
 // normalizeEventData turns postMap["data"], a typed whatsmeow event, into the plain map
 // handlers add fields to. It reports whether the event can still be delivered.
 func (mycli *MyClient) normalizeEventData(postMap map[string]interface{}) bool {

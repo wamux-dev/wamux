@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### ✨ Features
+- **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
+  accepts the same `webhookUrl`, `subscribe`, producer and send-delay fields as
+  `POST /instance/connect`, persists them, and updates a running client in place
+  without starting, restarting or reconnecting it. This removes the connect side
+  effect from webhook sync workflows.
+- **Receipt webhooks include original message direction.** When message history
+  is stored, `Receipt` payloads add `data.MessageFromMe` (a map of message ID to
+  boolean) derived from the stored message's `IsFromMe`. Ids with no known
+  direction are omitted so consumers can still fall back.
+
 ## 1.4.1 — file-backed media, SDK, and browser video
 
 Read [the release notes](.github/release-notes/1.4.1.md) first: media handling streams through spool files end to end, object keys are redelivery-stable, and `/send/transcribe` keeps the server's normal timeouts.

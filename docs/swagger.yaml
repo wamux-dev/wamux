@@ -15694,6 +15694,42 @@ paths:
       summary: Test per-instance S3 connection
       tags:
       - Instance
+  /instance/settings:
+    put:
+      consumes:
+      - application/json
+      description: Updates webhook URL, subscribed events and producer settings without
+        starting or reconnecting the instance
+      parameters:
+      - description: Settings to update
+        in: body
+        name: instance
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_instance_service.ConnectStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Settings updated successfully
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.QRCode'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Update instance settings
+      tags:
+      - Instance
   /instance/status:
     get:
       consumes:
