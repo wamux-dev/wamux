@@ -16,7 +16,8 @@
   queries slower than 2s; Chatwoot caches the active config (including negative
   results) per instance with write invalidation; the outbox throttles its
   `ResetStuck` sweep to once per 30s instead of every poll per worker; the Cloud
-  media worker does not start when `CLOUD_API_ENABLED=false`.
+  media worker does not start when `CLOUD_API_ENABLED=false`; `LatestWebhookAt`
+  handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
 - **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
