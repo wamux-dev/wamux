@@ -3,6 +3,7 @@ package config
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 
 	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
@@ -365,6 +367,24 @@ func extractDBNameAndAdminDSN(dsn string) (string, string, error) {
 	return dbName, strings.Join(adminParts, " "), nil
 }
 
+// gormLoggerConfig keeps SQL logging useful without the default logger's two
+// expensive failure modes: logging expected "record not found" lookups as
+// errors, and dumping full multi-thousand-row batch SQL values on slow syncs.
+// Parameterized queries also keep message/token values out of stdout logs.
+func gormLoggerConfig() gormlogger.Config {
+	return gormlogger.Config{
+		SlowThreshold:             2 * time.Second,
+		LogLevel:                  gormlogger.Warn,
+		IgnoreRecordNotFoundError: true,
+		ParameterizedQueries:      true,
+		Colorful:                  false,
+	}
+}
+
+func newGormLogger() gormlogger.Interface {
+	return gormlogger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), gormLoggerConfig())
+}
+
 func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	applog.Logger.LogDebug("Connecting to database on: %s", c.postgresUsersDB)
 
@@ -380,7 +400,7 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 
 	db, err := gorm.Open(
 		postgres.Open(dbDSN),
-		&gorm.Config{},
+		&gorm.Config{Logger: newGormLogger()},
 	)
 	if err != nil {
 		return nil, err

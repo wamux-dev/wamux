@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### 🐛 Fixes
+- **Large JSON media uploads no longer hit the 4 MiB JID-validation cap.**
+  `/send/media`, `/send/album` and `/send/async/media` JSON bodies with base64
+  media above the middleware's small-body limit are now passed through untouched
+  to the route's `MAX_UPLOAD_BYTES` guard (chunked bodies are restored without
+  fully buffering them), instead of returning `413 request body exceeds 4194304
+  bytes`.
+
+### ⚡ Performance
+- **Lower idle CPU, database and log overhead.** GORM no longer logs expected
+  `record not found` lookups and logs parameterized SQL only for errors or
+  queries slower than 2s; Chatwoot caches the active config (including negative
+  results) per instance with write invalidation; the outbox throttles its
+  `ResetStuck` sweep to once per 30s instead of every poll per worker; the Cloud
+  media worker does not start when `CLOUD_API_ENABLED=false`.
+
 ### ✨ Features
 - **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
   accepts the same `webhookUrl`, `subscribe`, producer and send-delay fields as

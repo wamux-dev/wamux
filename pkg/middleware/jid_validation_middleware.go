@@ -54,6 +54,49 @@ func abortError(c *gin.Context, status int, message string) {
 	c.Abort()
 }
 
+// restoreBody lets a middleware hand an already-read prefix back to the
+// downstream handler together with the unread remainder.
+type restoreBody struct {
+	io.Reader
+	io.Closer
+}
+
+// readBodyAllowLarge is the upload-route counterpart of readBody. JSON uploads
+// (base64 media in /send/media, /send/album, /send/async/media) can legitimately
+// exceed maxBodyBytes, but they are capped by uploadGuard at MAX_UPLOAD_BYTES.
+// When the body is larger than maxBodyBytes it is restored untouched and skip is
+// true so the handler can stream/decode it without this middleware buffering it.
+func readBodyAllowLarge(c *gin.Context) (body []byte, skip bool, ok bool) {
+	if c.Request.ContentLength > maxBodyBytes {
+		return nil, true, true
+	}
+
+	original := c.Request.Body
+	data, err := io.ReadAll(io.LimitReader(original, maxBodyBytes+1))
+	if err != nil {
+		if _, isMax := err.(*http.MaxBytesError); isMax {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": fmt.Sprintf("request body exceeds %d bytes", maxBodyBytes)})
+			c.Abort()
+			return nil, false, false
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to read request body"})
+		c.Abort()
+		return nil, false, false
+	}
+	if len(data) > maxBodyBytes {
+		// Replay the consumed prefix with the unread body. The outer
+		// MaxBytesReader still enforces the route's real upload limit.
+		c.Request.Body = &restoreBody{
+			Reader: io.MultiReader(bytes.NewReader(data), original),
+			Closer: original,
+		}
+		return nil, true, true
+	}
+
+	c.Request.Body = io.NopCloser(bytes.NewReader(data))
+	return data, false, true
+}
+
 // parseJSONRequest gates on content type, reads the bounded body and
 // unmarshals it. Non-JSON requests pass through with c.Next(); multipart
 // requests go to onMultipart when given. It returns ok=false when the handler
@@ -270,8 +313,25 @@ func (m *JIDValidationMiddleware) ValidateMultipleNumbers(fieldName string) gin.
 // When FormatJid is false, numbers are kept as received (raw format)
 func (m *JIDValidationMiddleware) ValidateNumberFieldWithFormatJid() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		data, ok := parseJSONRequest(c, nil)
+		if !strings.Contains(c.ContentType(), "application/json") {
+			c.Next()
+			return
+		}
+
+		body, skip, ok := readBodyAllowLarge(c)
 		if !ok {
+			return
+		}
+		if skip {
+			// Large JSON media uploads are validated by their handlers and
+			// capped by uploadGuard at MAX_UPLOAD_BYTES.
+			c.Next()
+			return
+		}
+
+		var data map[string]interface{}
+		if err := json.Unmarshal(body, &data); err != nil {
+			abortError(c, http.StatusBadRequest, "Invalid JSON format")
 			return
 		}
 

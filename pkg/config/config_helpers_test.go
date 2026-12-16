@@ -3,9 +3,23 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 
 	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 )
+
+func TestGormLoggerConfigSuppressesLookupNoiseAndValues(t *testing.T) {
+	cfg := gormLoggerConfig()
+	if !cfg.IgnoreRecordNotFoundError {
+		t.Fatal("expected record-not-found lookup errors to be ignored")
+	}
+	if !cfg.ParameterizedQueries {
+		t.Fatal("expected parameterized SQL logs so message/token values are not printed")
+	}
+	if cfg.SlowThreshold < time.Second {
+		t.Fatalf("SlowThreshold = %v, want at least 1s", cfg.SlowThreshold)
+	}
+}
 
 func TestExtractDBNameAndAdminDSNURL(t *testing.T) {
 	dbName, admin, err := extractDBNameAndAdminDSN("postgres://user:pass@host:5432/mydb?sslmode=disable")

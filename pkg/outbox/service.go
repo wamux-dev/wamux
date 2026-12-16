@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,6 +38,11 @@ type OwnershipChecker interface {
 // later poll requeues it (its worker died mid-send).
 const stuckAfter = 5 * time.Minute
 
+// stuckSweepInterval throttles ResetStuck across all workers. Running an UPDATE
+// on every 1s poll from every worker is pure idle write load; stuck recovery
+// only needs to happen periodically.
+const stuckSweepInterval = 30 * time.Second
+
 // Service enqueues async sends and runs the delivery workers.
 type Service struct {
 	store     Store
@@ -47,6 +53,8 @@ type Service struct {
 	workers   int
 	poll      time.Duration
 	logger    *logger_wrapper.LoggerManager
+
+	lastStuckSweep atomic.Int64
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -162,10 +170,21 @@ func (s *Service) GetJob(ctx context.Context, instanceID, jobID string) (*Job, e
 
 // processAvailable requeues stuck jobs, then claims and delivers due jobs
 // until none are left. It reports whether any job was claimed.
-func (s *Service) processAvailable(ctx context.Context) bool {
-	if _, err := s.store.ResetStuck(ctx, time.Now().Add(-stuckAfter)); err != nil && s.logger != nil {
+func (s *Service) sweepStuck(ctx context.Context, now time.Time) {
+	last := s.lastStuckSweep.Load()
+	if last != 0 && now.UnixNano()-last < int64(stuckSweepInterval) {
+		return
+	}
+	if !s.lastStuckSweep.CompareAndSwap(last, now.UnixNano()) {
+		return
+	}
+	if _, err := s.store.ResetStuck(ctx, now.Add(-stuckAfter)); err != nil && s.logger != nil {
 		s.logger.GetLogger("outbox").LogError("reset stuck jobs: %v", err)
 	}
+}
+
+func (s *Service) processAvailable(ctx context.Context) bool {
+	s.sweepStuck(ctx, time.Now())
 	claimed := false
 	for {
 		job, err := s.store.ClaimDue(ctx, s.serverID, time.Now())

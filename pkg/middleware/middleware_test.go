@@ -286,6 +286,49 @@ func TestValidateNumberField(t *testing.T) {
 	}
 }
 
+func TestValidateNumberFieldWithFormatJidPassesLargeJsonBodyThrough(t *testing.T) {
+	m := NewJIDValidationMiddleware()
+	bigBody := `{"number":"5511999999999","url":"` + strings.Repeat("A", maxBodyBytes+1024) + `"}`
+
+	for name, chunked := range map[string]bool{"known length": false, "chunked": true} {
+		t.Run(name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			r := gin.New()
+			var gotLen int
+			var gotNumber any
+			r.POST("/send/media", m.ValidateNumberFieldWithFormatJid(), func(c *gin.Context) {
+				body, err := io.ReadAll(c.Request.Body)
+				if err != nil {
+					t.Fatalf("read body: %v", err)
+				}
+				gotLen = len(body)
+				var payload map[string]any
+				_ = json.Unmarshal(body, &payload)
+				gotNumber = payload["number"]
+				c.Status(http.StatusOK)
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/send/media", strings.NewReader(bigBody))
+			req.Header.Set("Content-Type", "application/json")
+			if chunked {
+				req.ContentLength = -1
+			}
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
+			}
+			if gotLen != len(bigBody) {
+				t.Fatalf("handler body length = %d, want %d", gotLen, len(bigBody))
+			}
+			if gotNumber != "5511999999999" {
+				t.Fatalf("number = %v, want large payload passed through untouched", gotNumber)
+			}
+		})
+	}
+}
+
 func TestValidateNumberFieldWithFormatJidFalseSkipsNormalization(t *testing.T) {
 	m := NewJIDValidationMiddleware()
 	var seen map[string]any

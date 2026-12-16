@@ -16,8 +16,9 @@ import (
 
 // fakeStore mirrors the GormStore claim semantics in memory.
 type fakeStore struct {
-	mu   sync.Mutex
-	jobs map[string]*Job
+	mu         sync.Mutex
+	jobs       map[string]*Job
+	resetCalls int
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{jobs: map[string]*Job{}} }
@@ -123,6 +124,7 @@ func (f *fakeStore) ReleaseClaim(_ context.Context, id string) error {
 func (f *fakeStore) ResetStuck(_ context.Context, before time.Time) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.resetCalls++
 	var n int64
 	for _, j := range f.jobs {
 		if j.Status == StatusSending && j.UpdatedAt.Before(before) {
@@ -264,6 +266,30 @@ func TestProcessAvailableSkipsOtherNodeLease(t *testing.T) {
 	}
 	if sender.textCalls != 0 {
 		t.Fatal("sender must not be called for another node's instance")
+	}
+}
+
+func TestProcessAvailableThrottlesStuckSweep(t *testing.T) {
+	store := newFakeStore()
+	svc := newTestService(store, &fakeSender{}, nil)
+	ctx := context.Background()
+
+	svc.processAvailable(ctx)
+	svc.processAvailable(ctx)
+	store.mu.Lock()
+	calls := store.resetCalls
+	store.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("ResetStuck calls in one interval = %d, want 1", calls)
+	}
+
+	svc.lastStuckSweep.Store(time.Now().Add(-stuckSweepInterval - time.Second).UnixNano())
+	svc.processAvailable(ctx)
+	store.mu.Lock()
+	calls = store.resetCalls
+	store.mu.Unlock()
+	if calls != 2 {
+		t.Fatalf("ResetStuck calls after interval = %d, want 2", calls)
 	}
 }
 
