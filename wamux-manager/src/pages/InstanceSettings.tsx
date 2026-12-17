@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Save, Trash2, Power, Eye, EyeOff, Copy, Check, RefreshCw, Pencil, X, KeyRound } from "lucide-react";
+import { ArrowLeft, Save, Trash2, Power, Eye, EyeOff, Copy, Check, RefreshCw, Pencil, X, KeyRound, FileText } from "lucide-react";
 import { Button, ConfirmDialog, Switch } from "@/components/ui";
 import { InstanceSettingsSkeleton } from "@/components/base/PageSkeleton";
 import { CloudSettingsCard } from "@/components/instances";
+import InstanceLogs from "@/components/dashboard/InstanceLogs";
 import EventToggles from "@/components/instances/settings/EventToggles";
 import ProxySection from "@/components/instances/settings/ProxySection";
 import StorageSection from "@/components/instances/settings/StorageSection";
@@ -174,6 +175,7 @@ const SECTIONS = [
   { id: "ai", labelKey: "instanceSettings.nav.ai" },
   { id: "security", labelKey: "instanceSettings.nav.security" },
   { id: "behavior", labelKey: "instanceSettings.nav.behavior" },
+  { id: "logs", labelKey: "instanceSettings.nav.logs" },
   { id: "danger", labelKey: "instanceSettings.nav.danger" },
 ] as const;
 
@@ -1398,6 +1400,22 @@ export default function InstanceSettings() {
               </div>
             </section>
           </form>
+
+          {/* Instance Logs */}
+          <section id="logs" className={sectionClass(false)}>
+            <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-foreground">
+              <FileText className="h-5 w-5" />
+              {t("instanceSettings.logs.title")}
+            </h2>
+            <p className="mb-4 text-xs text-muted-foreground">
+              {t("instanceSettings.logs.description")}
+            </p>
+            <InstanceLogs
+              instanceId={instance.id}
+              instanceName={instance.instanceName}
+              embedded
+            />
+          </section>
 
           {/* Danger Zone Card */}
           <section id="danger" className="scroll-mt-4 rounded-lg border border-destructive/50 bg-destructive/10 p-6">

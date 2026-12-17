@@ -42,6 +42,7 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.nav.ai': 'IA / Bots',
     'instanceSettings.nav.security': 'Segurança',
     'instanceSettings.nav.behavior': 'Comportamento',
+    'instanceSettings.nav.logs': 'Logs',
     'instanceSettings.nav.danger': 'Perigo',
     'instanceSettings.unsaved': 'Não salvo',
 
@@ -57,6 +58,9 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.connection.title': 'Conexão',
     'instanceSettings.connection.description':
       'As configurações persistentes de conexão ficam nos cartões abaixo (webhook, eventos, produtores, avançadas e proxy). Use o pareamento por telefone para conectar sem escanear um QR Code.',
+    'instanceSettings.logs.title': 'Logs da instância',
+    'instanceSettings.logs.description':
+      'Logs detalhados desta instância (mais recentes primeiro), com filtro por nível, busca por texto, limite de linhas e atualização ao vivo. Linhas de log podem conter nomes de contatos e conteúdo de mensagens; trate-as como dados sensíveis.',
     'instanceSettings.connection.phone': 'Telefone para código de pareamento',
     'instanceSettings.connection.phonePlaceholder': '5511999999999',
     'instanceSettings.connection.phoneHelp':
@@ -490,6 +494,7 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.nav.ai': 'AI / Bots',
     'instanceSettings.nav.security': 'Security',
     'instanceSettings.nav.behavior': 'Behavior',
+    'instanceSettings.nav.logs': 'Logs',
     'instanceSettings.nav.danger': 'Danger',
     'instanceSettings.unsaved': 'Unsaved',
 
@@ -505,6 +510,9 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.connection.title': 'Connection',
     'instanceSettings.connection.description':
       'Persistent connection settings live in the cards below (webhook, events, producers, advanced and proxy). Use phone pairing to connect without scanning a QR Code.',
+    'instanceSettings.logs.title': 'Instance logs',
+    'instanceSettings.logs.description':
+      'Detailed logs for this instance (newest first), with level filters, text search, line limit and live refresh. Log lines can contain contact names and message content; treat them as sensitive data.',
     'instanceSettings.connection.phone': 'Phone for pairing code',
     'instanceSettings.connection.phonePlaceholder': '1555123456789',
     'instanceSettings.connection.phoneHelp':
@@ -932,6 +940,7 @@ export const instanceSettingsNs: Namespace = {
     "instanceSettings.nav.ai": "IA/bots",
     "instanceSettings.nav.security": "Seguridad",
     "instanceSettings.nav.behavior": "Comportamiento",
+    "instanceSettings.nav.logs": "Registros",
     "instanceSettings.nav.danger": "Peligro",
     "instanceSettings.unsaved": "No guardado",
     "instanceSettings.action.saveName": "Guardar nombre",
@@ -943,6 +952,8 @@ export const instanceSettingsNs: Namespace = {
     "instanceSettings.info.title": "Información de instancia",
     "instanceSettings.connection.title": "Conexión",
     "instanceSettings.connection.description": "La configuración de conexión persistente se encuentra en las tarjetas siguientes (webhook, eventos, productores, avanzado y proxy). Utilice el emparejamiento de teléfonos para conectarse sin escanear un código QR.",
+    "instanceSettings.logs.title": "Registros de la instancia",
+    "instanceSettings.logs.description": "Registros detallados de esta instancia (los más recientes primero), con filtro por nivel, búsqueda de texto, límite de líneas y actualización en vivo. Las líneas de registro pueden contener nombres de contactos y contenido de mensajes; trátelas como datos sensibles.",
     "instanceSettings.connection.phone": "Número de teléfono para código de emparejamiento",
     "instanceSettings.connection.phonePlaceholder": "5511999999999",
     "instanceSettings.connection.phoneHelp": "Ingrese el número con DDI y DDD. El código se mostrará aquí para que lo escriba en WhatsApp.",
@@ -1307,6 +1318,7 @@ export const instanceSettingsNs: Namespace = {
     "instanceSettings.nav.ai": "IA/bots",
     "instanceSettings.nav.security": "Sécurité",
     "instanceSettings.nav.behavior": "Comportement",
+    "instanceSettings.nav.logs": "Journaux",
     "instanceSettings.nav.danger": "Danger",
     "instanceSettings.unsaved": "Non enregistré",
     "instanceSettings.action.saveName": "Enregistrer le nom",
@@ -1318,6 +1330,8 @@ export const instanceSettingsNs: Namespace = {
     "instanceSettings.info.title": "Informations sur les instances",
     "instanceSettings.connection.title": "Connexion",
     "instanceSettings.connection.description": "Les paramètres de connexion persistante se trouvent dans les fiches ci-dessous (webhook, événements, producteurs, avancé et proxy). Utilisez le couplage téléphonique pour vous connecter sans scanner de code QR.",
+    "instanceSettings.logs.title": "Journaux de l’instance",
+    "instanceSettings.logs.description": "Journaux détaillés de cette instance (les plus récents en premier), avec filtre par niveau, recherche textuelle, limite de lignes et actualisation en direct. Les lignes de journal peuvent contenir des noms de contacts et du contenu de messages ; traitez-les comme des données sensibles.",
     "instanceSettings.connection.phone": "Numéro de téléphone pour le code d'appairage",
     "instanceSettings.connection.phonePlaceholder": "5511999999999",
     "instanceSettings.connection.phoneHelp": "Entrez le numéro avec DDI et DDD. Le code sera affiché ici pour que vous puissiez le saisir dans WhatsApp.",

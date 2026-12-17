@@ -18,6 +18,7 @@ vi.mock('@/services/api/instances', async (original) => ({
   ...(await original<typeof instancesApi>()),
   fetchInstance: vi.fn(),
   fetchInstanceOverview: vi.fn(),
+  fetchInstanceLogs: vi.fn(),
   getProxy: vi.fn(),
 }));
 
@@ -66,6 +67,7 @@ describe('Instance settings sections', () => {
       messagesCount: 0,
     });
     vi.mocked(instancesApi.getProxy).mockResolvedValue(null);
+    vi.mocked(instancesApi.fetchInstanceLogs).mockReset().mockResolvedValue([]);
     ui = mountUI();
   });
 
@@ -116,7 +118,7 @@ describe('Instance settings sections', () => {
       expect(document.querySelector('button[data-section="connection"]')).toBeTruthy();
     });
 
-    for (const id of ['connection', 'webhooks', 'events', 'proxy', 'behavior', 'danger']) {
+    for (const id of ['connection', 'webhooks', 'events', 'proxy', 'behavior', 'logs', 'danger']) {
       expect(section(id)?.textContent).toBeTruthy();
       expect(section(id)?.getAttribute('data-unsaved')).toBe('false');
     }
@@ -146,6 +148,42 @@ describe('Instance settings sections', () => {
     expect(section('events')?.getAttribute('data-unsaved')).toBe('true');
     expect(document.getElementById('events')?.textContent).toContain('Não salvo');
     expect(saveEvents.disabled).toBe(false);
+  });
+
+  it('shows detailed instance logs in the settings page', async () => {
+    vi.mocked(instancesApi.fetchInstanceLogs).mockResolvedValue([
+      {
+        timestamp: '2026-01-02T03:04:05Z',
+        level: 'ERROR',
+        instance_id: 'inst-1',
+        message: '[inst-1] GetProfilePictureInfo failed',
+      },
+      {
+        timestamp: '2026-01-02T03:04:06Z',
+        level: 'INFO',
+        instance_id: 'inst-1',
+        message: '[inst-1] Connected',
+      },
+    ]);
+
+    await render();
+    await vi.waitFor(() => {
+      expect(document.getElementById('logs')?.textContent).toContain('GetProfilePictureInfo failed');
+    });
+
+    const logsSection = document.getElementById('logs');
+    expect(logsSection?.textContent).toContain('Logs da instância');
+    expect(logsSection?.querySelector('[role="log"]')).toBeTruthy();
+    expect(logsSection?.textContent).toContain('Connected');
+    expect(instancesApi.fetchInstanceLogs).toHaveBeenCalledWith('inst-1', {
+      limit: 100,
+      level: undefined,
+    });
+    expect(
+      [...(logsSection?.querySelectorAll('button') ?? [])].some(
+        (button) => button.getAttribute('aria-label') === 'Fechar'
+      )
+    ).toBe(false);
   });
 
   it('shows kafka and pacing from the instance and saves them with the webhook form', async () => {

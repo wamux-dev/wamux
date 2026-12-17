@@ -894,6 +894,11 @@ func (v Values) Get(key string) string {
 	return v.m[key]
 }
 
+func (v Values) Set(key, value string) Values {
+	v.m[key] = value
+	return v
+}
+
 type UserCollection struct {
 	Users map[types.JID]types.UserInfo
 }
@@ -2594,17 +2599,39 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		}
 
 		myUserInfo, found := mycli.userInfoCache.Get(mycli.token)
+		if !found && mycli.Instance != nil {
+			// Connect -> StartClient seeds the runtime without going through
+			// startInstance, so the cache entry may not exist yet. Rebuild it from
+			// the live instance instead of warning on every first pairing.
+			token := mycli.token
+			if token == "" {
+				token = mycli.Instance.Token
+			}
+			if token != "" {
+				mycli.userInfoCache.Set(token, Values{map[string]string{
+					"Id":     mycli.Instance.Id,
+					"Jid":    evt.ID.String(),
+					"Token":  token,
+					"Events": mycli.Instance.Events,
+					"osName": mycli.Instance.OsName,
+					"Proxy":  mycli.Instance.Proxy,
+				}}, cache.NoExpiration)
+				mycli.token = token
+				myUserInfo, found = mycli.userInfoCache.Get(token)
+			}
+		}
 
-		if !found {
-			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] No user info cached on pairing?", mycli.userID)
-		} else {
-			txtid := myUserInfo.(Values).Get("Id")
-			token := myUserInfo.(Values).Get("Token")
+		if values, ok := myUserInfo.(Values); ok {
+			txtid := values.Get("Id")
+			token := values.Get("Token")
+			values = values.Set("Jid", evt.ID.String())
 
-			updatedUserInfo := utils.UpdateUserInfo(myUserInfo, "Jid", evt.ID.String())
-
-			mycli.userInfoCache.Set(token, updatedUserInfo, cache.NoExpiration)
+			if token != "" {
+				mycli.userInfoCache.Set(token, values, cache.NoExpiration)
+			}
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] User information set for user '%s'", mycli.userID, txtid)
+		} else {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogDebug("[%s] User info cache unavailable on pairing; continuing without cache update", mycli.userID)
 		}
 
 		if !mycli.normalizeEventData(postMap) {
@@ -4312,6 +4339,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		} else {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] ID is not 66 or 67 or view_once, skipping", mycli.userID)
 		}
+	case *events.BusinessName:
+		// hypermeow persists verified business names in the contact store and
+		// emits this notification when a cached value changes. There is no
+		// webhook payload for it; ignore it without an Unhandled-event warning.
+		return
 	default:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Unhandled event %T", mycli.userID, evt)
 		return
@@ -5752,10 +5784,12 @@ func (w whatsmeowService) UpdateInstanceSettings(instanceId string) error {
 		return err
 	}
 
-	// Verifica se o MyClient existe
+	// Verifica se o MyClient existe. A disconnected/unstarted instance has no
+	// runtime client yet; callers persist settings before starting it, so this
+	// expected state must not look like a warning in the instance log.
 	myClient, exists := w.myClientPointer.Lookup(instanceId)
 	if !exists {
-		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] MyClient not found in runtime, instance may not be connected", instanceId)
+		w.loggerWrapper.GetLogger(instanceId).LogDebug("[%s] Runtime client not active yet; settings apply on next connect", instanceId)
 		return fmt.Errorf("instance %s not found in runtime", instanceId)
 	}
 
@@ -5811,10 +5845,12 @@ func (w whatsmeowService) UpdateInstanceAdvancedSettings(instanceId string) erro
 		return err
 	}
 
-	// Verifica se o MyClient existe
+	// Verifica se o MyClient existe. A disconnected/unstarted instance has no
+	// runtime client yet; callers persist settings before starting it, so this
+	// expected state must not look like a warning in the instance log.
 	myClient, exists := w.myClientPointer.Lookup(instanceId)
 	if !exists {
-		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] MyClient not found in runtime, instance may not be connected", instanceId)
+		w.loggerWrapper.GetLogger(instanceId).LogDebug("[%s] Runtime client not active yet; settings apply on next connect", instanceId)
 		return fmt.Errorf("instance %s not found in runtime", instanceId)
 	}
 

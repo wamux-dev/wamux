@@ -118,10 +118,12 @@ function InstanceLogs({
   instanceId,
   instanceName,
   onClose,
+  embedded = false,
 }: {
   instanceId: string;
   instanceName: string;
-  onClose: () => void;
+  onClose?: () => void;
+  embedded?: boolean;
 }) {
   const { t, locale } = useI18n();
 
@@ -133,8 +135,10 @@ function InstanceLogs({
   const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-  }, [instanceId]);
+    if (!embedded) {
+      panel.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [instanceId, embedded]);
 
   const level = levelFilter(levels);
   const logs = useQuery({
@@ -175,12 +179,17 @@ function InstanceLogs({
     <section
       ref={panel}
       aria-label={t('dashboard.logsOf', { name: instanceName })}
-      className="mt-3 space-y-2 border-t border-sidebar-border pt-3"
+      className={cn(
+        'space-y-2',
+        !embedded && 'mt-3 border-t border-sidebar-border pt-3'
+      )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 truncate text-sm font-semibold text-foreground">
-          {t('dashboard.logsOf', { name: instanceName })}
-        </h3>
+        {!embedded && (
+          <h3 className="min-w-0 truncate text-sm font-semibold text-foreground">
+            {t('dashboard.logsOf', { name: instanceName })}
+          </h3>
+        )}
         <span className="flex-1" />
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
@@ -207,15 +216,17 @@ function InstanceLogs({
         >
           <RefreshCw className={logs.isFetching ? 'animate-spin' : ''} />
         </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={onClose}
-          title={t('common.close')}
-          aria-label={t('common.close')}
-        >
-          <X />
-        </Button>
+        {onClose && (
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={onClose}
+            title={t('common.close')}
+            aria-label={t('common.close')}
+          >
+            <X />
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -253,7 +264,10 @@ function InstanceLogs({
 
       <div
         role="log"
-        className="max-h-[32rem] overflow-y-auto rounded-md border border-sidebar-border bg-background"
+        className={cn(
+          'overflow-y-auto rounded-md border border-sidebar-border bg-background',
+          embedded ? 'max-h-[40rem]' : 'max-h-[32rem]'
+        )}
       >
         {visible.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">{empty}</p>

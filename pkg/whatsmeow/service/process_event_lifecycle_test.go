@@ -342,6 +342,20 @@ func TestPairSuccessRecordsTheDevice(t *testing.T) {
 	if h.cli.passkeyCeremony.HasActiveByInstance(testInstanceID) {
 		t.Error("passkey ceremony survived pairing")
 	}
+	// First pairing via Connect -> StartClient has no cache entry yet; PairSuccess
+	// must seed it from the live instance instead of warning on every pairing.
+	info, ok := h.cli.userInfoCache.Get(testToken)
+	if !ok {
+		t.Fatal("pairing did not seed the user info cache")
+	}
+	if got := info.(Values).Get("Jid"); got != testOwnJID {
+		t.Errorf("cached Jid = %q, want %q", got, testOwnJID)
+	}
+}
+
+func TestBusinessNameEventIsIgnoredWithoutWebhook(t *testing.T) {
+	h := newEventHarness(t)
+	h.none(t, &events.BusinessName{JID: mustJID(t, testContact), OldBusinessName: "Old", NewBusinessName: "New"})
 }
 
 func TestPairError(t *testing.T) {

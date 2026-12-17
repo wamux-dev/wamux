@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Instance log noise on onboarding and harmless events is gone.** Expected
+  settings sync before a runtime client exists no longer logs a `WARN`
+  (`MyClient not found in runtime`); first pairing seeds or reuses the user-info
+  cache instead of warning/erroring when `Connect -> StartClient` bypasses
+  `startInstance`; and hypermeow `BusinessName` notifications (persisted in the
+  contact store, no webhook payload) are consumed without an
+  `Unhandled event` warning.
+- **Single avatar lookups skip broadcasts, newsletters and placeholder JIDs.**
+  `/user/avatar` now settles `status@broadcast`, newsletter and
+  `0@s.whatsapp.net` targets immediately as "no picture" instead of timing out
+  in the profile-picture IQ and logging an ERROR; batch `/user/avatars` matches.
 - **Docs corrected for the current calls and media implementation.** `FORK_NOTES.md`, the fork history and the calls wiki no longer claim only `/call/reject` exists or that the manager has no calls UI: they document the six `/call/*` routes, the WebSocket media bridge including the `0x03` PLI/FIR and `0x04` orientation frames, and the Calls page. `alternativas.md` now reflects `1.4.1`, the branding conditions retained in `LICENSE`, and the file-backed media pipeline with its residual memory hot spots; the Cloud calling plan marks the 1:1 engine as implemented while WABA media remains control-plane only.
 - **Auth store upgrade has a deadline and releases its mutex on timeout.**
   The one-time whatsmeow sqlstore schema upgrade now runs under
@@ -74,6 +85,11 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Instance settings now include the detailed logs viewer.** Each instance's
+  settings page has a **Logs** section (also linked in the desktop/mobile
+  section navigation) with the same level filters (ERROR/WARN/INFO/DEBUG), text
+  search, line limit (100/500/1000), live refresh toggle and refresh button as
+  the Dashboard, without a dismiss button or auto-scroll on open.
 - **RBAC users and scoped API tokens.** New `rbac_users` / `rbac_tokens` tables (migration `0050_rbac`) and admin routes `/rbac/users` + `/rbac/tokens` manage named users with roles (`admin`, `operator`, `viewer`) and `wmx_...` tokens (SHA-256 hashed at rest, returned once, optional expiry and comma-separated `instanceIds` scope). The auth middleware resolves RBAC tokens: admin tokens work on admin routes like the global key, operator tokens on instance routes (with `X-Instance-Id`/`?instanceId=` when the scope is not a single instance), viewer tokens are read-only (GET/HEAD/OPTIONS); revoked/expired tokens are rejected with 401 and out-of-scope instances with 403. The manager gains an **Access** page (users, token creation showing the secret once, revoke, copy) in pt/en/es/fr.
 - **Group calls (WhatsApp Web).** New routes `POST /call/group/start` (group roster by JID or 2+ ad-hoc targets; optional video), `GET /call/group/state`, and `POST /call/group/add|ring|admit|deny|hand` expose the vendored meowcaller group-call control plane. The media bridge receives server-mixed group audio as `0x01` and per-participant group video as new `0x05` frames (`uint16` participant-id length + id + orientation byte + H.264 Annex-B). The Calls page can start a group call, shows a roster panel and raises/lowers the hand.
 - **Memory pipeline completion.** `readOrSpool` now always spools first regardless of declared `Content-Length` (chunked/unknown bodies no longer allocate a 64 MiB head); `POST /message/downloadmedia` streams files above 1 MiB directly via `http.ServeContent` (`DownloadedMedia`) while keeping the JSON data URL for small media; the legacy S3 `Store([]byte)` call sites now spool to a temp file and use `StoreReader`; webhook media base64 uses `EncodeBase64String` (single string allocation, ~1.3x vs ~2.7x). The media memory benchmark now measures the streaming path instead of the old read-back (flat PASS).
