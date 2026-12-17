@@ -36,6 +36,18 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Webhook deliveries now carry stable event identity and metadata-bound signatures.**
+  Every HTTP webhook attempt adds `X-Wamux-Event-Id` (a UUID fixed per logical
+  event across endpoints, retries and dead-letter replay), `X-Wamux-Timestamp`
+  (Unix seconds of the attempt), `X-Wamux-Attempt` (1, 2, ... on retries) and
+  `X-Wamux-Signature` (HMAC-SHA256 over
+  `timestamp + "." + eventId + "." + attempt + "." + rawBody` using the same
+  per-instance/global key). Retries preserve the event id, increment the attempt
+  and refresh the timestamp and signatures. The legacy `x-hmac-signature`
+  header (HMAC of the raw body only) and its unsigned fallback are unchanged, so
+  existing consumers keep working; the dead-letter envelope now also records
+  `eventId`, `attempt` and `timestamp`, and `wamux-replay-webhook` sends the same
+  headers and dual signatures.
 - **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
   accepts the same `webhookUrl`, `subscribe`, producer and send-delay fields as
   `POST /instance/connect`, persists them, and updates a running client in place

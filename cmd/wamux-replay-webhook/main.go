@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,11 @@ type envelope struct {
 	URL     string          `json:"url"`
 	UserID  string          `json:"userID"`
 	Payload json.RawMessage `json:"payload"`
+	// Additive metadata written by new producers. Older envelopes omit them;
+	// replay then derives a stable payload-based id and starts at attempt 1.
+	EventID   string `json:"eventId,omitempty"`
+	Attempt   int    `json:"attempt,omitempty"`
+	Timestamp int64  `json:"timestamp,omitempty"`
 }
 
 type planItem struct {
@@ -222,7 +228,8 @@ func main() {
 			signingKey, err = hmac.key(env.UserID)
 		}
 		if err == nil {
-			err = deliver(context.Background(), client, env.URL, payload, signingKey)
+			eventID, attempt := replayIdentity(env, payload)
+			err = deliverWithMetadata(context.Background(), client, env.URL, payload, signingKey, eventID, attempt)
 		}
 		if err != nil {
 			failed++
@@ -269,7 +276,39 @@ func parseEnvelope(body []byte) (envelope, []byte, error) {
 	return env, payload, nil
 }
 
+// replayIdentity resolves the logical event id and next attempt for a queued
+// dead-letter envelope. New envelopes carry eventId/attempt; old envelopes fall
+// back to a stable payload hash and attempt 1.
+func replayIdentity(env envelope, payload []byte) (string, int) {
+	eventID := strings.TrimSpace(env.EventID)
+	if eventID == "" {
+		eventID = legacyEventID(payload)
+	}
+	attempt := env.Attempt + 1
+	if attempt < 1 {
+		attempt = 1
+	}
+	return eventID, attempt
+}
+
+func legacyEventID(payload []byte) string {
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
 func deliver(ctx context.Context, client *http.Client, target string, payload []byte, hmacKey string) error {
+	return deliverWithMetadata(ctx, client, target, payload, hmacKey, legacyEventID(payload), 1)
+}
+
+func deliverWithMetadata(ctx context.Context, client *http.Client, target string, payload []byte, hmacKey, eventID string, attempt int) error {
+	if strings.TrimSpace(eventID) == "" {
+		eventID = legacyEventID(payload)
+	}
+	if attempt < 1 {
+		attempt = 1
+	}
+	timestamp := time.Now().Unix()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(payload))
 	if err != nil {
 		return err
@@ -277,8 +316,15 @@ func deliver(ctx context.Context, client *http.Client, target string, payload []
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "WaMux-Webhook-Replay/1.0")
+	req.Header.Set(webhooksign.EventIDHeader, eventID)
+	req.Header.Set(webhooksign.TimestampHeader, strconv.FormatInt(timestamp, 10))
+	req.Header.Set(webhooksign.AttemptHeader, strconv.Itoa(attempt))
 	if hmacKey != "" {
-		req.Header.Set(webhooksign.SignatureHeader, webhooksign.Sign([]byte(hmacKey), payload))
+		key := []byte(hmacKey)
+		// Legacy body-only signature and the metadata-bound signature use the
+		// same key, matching live webhook deliveries.
+		req.Header.Set(webhooksign.SignatureHeader, webhooksign.Sign(key, payload))
+		req.Header.Set(webhooksign.EventSignatureHeader, webhooksign.SignEvent(key, timestamp, eventID, attempt, payload))
 	}
 	resp, err := client.Do(req)
 	if err != nil {

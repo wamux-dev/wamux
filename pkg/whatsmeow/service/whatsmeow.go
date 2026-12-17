@@ -4484,7 +4484,16 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 	if instance.Webhook != "disabled" && (instance.Webhook != "" || w.config.WebhookUrl != "") {
 		key := w.webhookSigningKey(instance)
 		var err error
-		if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
+		if eventProducer, ok := w.webhookProducer.(producer_interfaces.EventProducer); ok {
+			// Generate the logical event id once here so every endpoint and
+			// retry of this event shares it. The producer falls back to its own
+			// id if generation fails or a caller uses the older methods.
+			eventID, idErr := webhooksign.NewEventID()
+			if idErr != nil {
+				w.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] could not generate webhook event id: %v", instance.Id, idErr)
+			}
+			err = eventProducer.ProduceSignedEvent(queueName, jsonData, instance.Webhook, instance.Id, key, eventID)
+		} else if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
 			err = signer.ProduceSigned(queueName, jsonData, instance.Webhook, instance.Id, key)
 		} else {
 			err = w.webhookProducer.Produce(queueName, jsonData, instance.Webhook, instance.Id)
