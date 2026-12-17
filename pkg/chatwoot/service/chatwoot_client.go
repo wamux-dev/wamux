@@ -219,7 +219,6 @@ func (c *chatwootClient) markConversationSeenByAgent(conversationID int64) error
 	return err
 }
 
-
 func (c *chatwootClient) createMessage(conversationID int64, content string) error {
 	payload := map[string]any{
 		"content":      content,

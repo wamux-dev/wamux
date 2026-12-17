@@ -98,7 +98,7 @@ func NewTestRouter(cfg *config.Config, authMiddleware auth_middleware.Middleware
 		aiHandler:       noopAIHandler{},
 		proxyPool:       noopProxyPoolHandler{},
 
-		sendGuard:       httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
+		sendGuard: httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
 	}
 
 	r.AssignRoutes(eng)
