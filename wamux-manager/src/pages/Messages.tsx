@@ -1117,8 +1117,12 @@ export default function Messages() {
           toast.info(t('messages.mediaRecoveryPending'));
           refreshThreadAndChats(true);
         }
-      } catch {
-        toast.error(t('messages.mediaRecoveryError'));
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'media_reference_unavailable') {
+          toast.info(t('messages.mediaRecoveryNeedsNewer'));
+        } else {
+          toast.error(t('messages.mediaRecoveryError'));
+        }
       }
     },
     [

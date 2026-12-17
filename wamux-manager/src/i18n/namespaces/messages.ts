@@ -22,6 +22,8 @@ export const messagesNs: Namespace = {
     'messages.mediaRecovered': 'Arquivo recuperado.',
     'messages.mediaRecoveryPending':
       'Recuperação solicitada. O arquivo pode levar alguns segundos para aparecer.',
+    'messages.mediaRecoveryNeedsNewer':
+      'O WhatsApp só reenvia mídia de mensagens anteriores à mais recente. Assim que houver uma mensagem mais nova nesta conversa, tente novamente.',
     'messages.mediaRecoveryError': 'Não foi possível recuperar o arquivo.',
 
     'messages.filterPlaceholder': 'Filtrar conversas…',
@@ -210,6 +212,8 @@ export const messagesNs: Namespace = {
     'messages.mediaRecovered': 'File recovered.',
     'messages.mediaRecoveryPending':
       'Recovery requested. The file may take a few seconds to appear.',
+    'messages.mediaRecoveryNeedsNewer':
+      'WhatsApp only resends media for messages older than the newest one. Try again once there is a newer message in this chat.',
     'messages.mediaRecoveryError': 'Could not recover the file.',
 
     'messages.filterPlaceholder': 'Filter conversations…',
@@ -393,6 +397,7 @@ export const messagesNs: Namespace = {
     "messages.mediaRecovering": "Recuperando…",
     "messages.mediaRecovered": "Archivo recuperado.",
     "messages.mediaRecoveryPending": "Recuperación solicitada. El archivo puede tardar unos segundos en aparecer.",
+    "messages.mediaRecoveryNeedsNewer": "WhatsApp solo reenvía medios de mensajes anteriores al más reciente. Inténtalo de nuevo cuando haya un mensaje más nuevo en esta conversación.",
     "messages.mediaRecoveryError": "No se pudo recuperar el archivo.",
     "messages.filterPlaceholder": "Filtrar conversaciones…",
     "messages.clearFilter": "Borrar búsqueda",
@@ -558,6 +563,7 @@ export const messagesNs: Namespace = {
     "messages.mediaRecovering": "Récupération…",
     "messages.mediaRecovered": "Fichier récupéré.",
     "messages.mediaRecoveryPending": "Récupération demandée. Le fichier peut mettre quelques secondes à apparaître.",
+    "messages.mediaRecoveryNeedsNewer": "WhatsApp ne renvoie que les médias des messages antérieurs au plus récent. Réessayez lorsqu'un message plus récent existe dans cette conversation.",
     "messages.mediaRecoveryError": "Impossible de récupérer le fichier.",
     "messages.filterPlaceholder": "Filtrer les conversations…",
     "messages.clearFilter": "Effacer la recherche",

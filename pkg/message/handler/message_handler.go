@@ -795,7 +795,10 @@ func (m *messageHandler) RecoverMedia(ctx *gin.Context) {
 		case errors.Is(err, message_service.ErrMediaNotFound):
 			ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		case errors.Is(err, message_service.ErrMediaNotRecoverable):
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			ctx.JSON(http.StatusBadRequest, gin.H{
+				"error": err.Error(),
+				"code":  "media_reference_unavailable",
+			})
 		case errors.Is(err, message_service.ErrMediaTooLarge):
 			ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
 		case errors.Is(err, message_service.ErrMediaStorageNotConfigured):

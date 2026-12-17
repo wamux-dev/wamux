@@ -100,6 +100,9 @@ func TestRecoverMediaMapsServiceErrors(t *testing.T) {
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d, body %s", w.Code, tc.want, w.Body.String())
 			}
+			if tc.err == message_service.ErrMediaNotRecoverable && !strings.Contains(w.Body.String(), `"code":"media_reference_unavailable"`) {
+				t.Fatalf("unrecoverable response lacks code: %s", w.Body.String())
+			}
 		})
 	}
 }
