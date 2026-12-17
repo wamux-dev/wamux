@@ -3,6 +3,36 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Auth store upgrade has a deadline and releases its mutex on timeout.**
+  The one-time whatsmeow sqlstore schema upgrade now runs under
+  `AUTH_STORE_UPGRADE_TIMEOUT_SECONDS` (default 60s) instead of
+  `context.Background()`, so a Postgres connection that stalls mid-upgrade
+  cannot block every `StartClient`/reconnect forever; the shared auth-store
+  mutex is released and the next attempt retries.
+- **WhatsApp Web version lookup keeps the last known-good revision and
+  negative-caches failures.** After one successful fetch, an expired cache or a
+  failed/429 `sw.js` lookup serves the last-good version instead of falling
+  back to an obsolete hardcoded revision; failures are negative-cached for 30s
+  so reconnects do not stampede the endpoint.
+- **Synchronous sends have a deadline, a bounded reconnect wait and no blind retries.**
+  `SEND_TIMEOUT_SECONDS` (default 60) bounds each delivery attempt — reconnect
+  wait, per-instance send queue and the engine response wait — and
+  `SEND_RECONNECT_WAIT_SECONDS` (default 45) bounds how long a send waits for a
+  disconnected/reconnecting instance to publish a connected client, refreshing
+  the client pointer after reconnection. Timeouts, cancellations and ambiguous
+  socket/response errors are never retried, so a message that may have been
+  delivered is not duplicated; only pre-send socket failures are retried, with
+  backoff bounded by the deadline. A context-aware per-instance send gate also
+  keeps a cancelled caller from entering hypermeow's unguarded
+  `messageSendLock` wait.
+- **hypermeow updated to `441faed86d3a` without startup failures on pre-existing schema columns.**
+  The engine bump brings typed sticker-with-sound fields and additive webhook
+  payload fields (existing keys unchanged); webhook goldens were regenerated.
+  Auth-store upgrades v19–v21 are now guarded by column checks in WaMux for
+  Postgres and SQLite, so databases that already have `wasa_root_secret_id`,
+  `is_hosted` or `group_status` (upstream issue #82) upgrade to v22 instead of
+  aborting with 42701 or a duplicate-column error. The vendored meowcaller
+  `go.mod` pin was aligned with the engine.
 - **Deleting large instances no longer pays the rollup trigger cost per message.**
   Instance deletion sets a transaction-local guard so the `message_counters_sync`
   trigger skips per-row counter updates, then removes that instance's rollup rows
@@ -27,6 +57,12 @@
   bytes`.
 
 ### ⚡ Performance
+- **Boot-time reconnects can be capped and jittered.** `STARTUP_CONNECT_CONCURRENCY`
+  limits how many paired instances are actually connecting at once during
+  `ConnectOnStartup` (`0` keeps the previous unlimited launch), and
+  `STARTUP_CONNECT_JITTER_MS` applies a per-instance random `0..N` ms delay. The
+  ownership lease is claimed only when the connection actually starts, never
+  while waiting on jitter or a concurrency slot.
 - **Lower idle CPU, database and log overhead.** GORM no longer logs expected
   `record not found` lookups and logs parameterized SQL only for errors or
   queries slower than 2s; Chatwoot caches the active config (including negative
@@ -37,6 +73,101 @@
 
 ### ✨ Features
 - **Manager navigation and About diagnostics.** The language picker is now a native-language dropdown in the sidebar (without a redundant heading) alongside the message-notification toggle, working in both expanded and collapsed sidebar states; Spanish and French join Portuguese and English (4 locales, matching Evolution Manager v2). The About page now shows the build version, commit hash and commit date stamped via `COMMIT_SHA`/`COMMIT_DATE` build args, plus an explicit server-side allowlist of non-sensitive runtime settings and their current values — built from typed `config.Config` fields only, never reading `os.Environ` or secret fields.
+- **Webhook deliveries now carry stable event identity and metadata-bound signatures.**
+  Every HTTP webhook attempt adds `X-Wamux-Event-Id` (a UUID fixed per logical
+  event across endpoints, retries and dead-letter replay), `X-Wamux-Timestamp`
+  (Unix seconds of the attempt), `X-Wamux-Attempt` (1, 2, ... on retries) and
+  `X-Wamux-Signature` (HMAC-SHA256 over
+  `timestamp + "." + eventId + "." + attempt + "." + rawBody` using the same
+  per-instance/global key). Retries preserve the event id, increment the attempt
+  and refresh the timestamp and signatures. The legacy `x-hmac-signature`
+  header (HMAC of the raw body only) and its unsigned fallback are unchanged, so
+  existing consumers keep working; the dead-letter envelope now also records
+  `eventId`, `attempt` and `timestamp`, and `wamux-replay-webhook` sends the same
+  headers and dual signatures.
+- **Idempotent multipart media sends and explicit ambiguous outcomes.**
+  `/send/media` and `/send/status/media` now accept `Idempotency-Key` on
+  multipart uploads: the upload guard runs first and the middleware hashes
+  form fields plus each file's filename/size/SHA-256 by streaming the spooled
+  part, replaying the first response without resending. Responses that may
+  have left the server (408, 5xx, request deadline) are recorded as
+  `ambiguous` instead of `failed`; `GET /send/operations` exposes and filters
+  that state, same-key retries return `409 IDEMPOTENCY_OPERATION_AMBIGUOUS`
+  without rerunning the handler, and reconciliation against the planned
+  message id still promotes a proven `pending`/`ambiguous` operation to `sent`.
+- **Admin proxy pool with sticky least-loaded assignment.** Migration
+  `0048_proxy_pool` adds the pool entries (`max_devices`, encrypted password)
+  and sticky instance assignments. `/instance/create` and `/instance/connect`
+  assign the least-loaded enabled proxy when the instance has no explicit
+  proxy, keeping explicit per-instance/global `PROXY_HOST` proxies untouched;
+  passwords are masked as `xxxxx` in responses and encrypted at rest (pool slot
+  assignments store only the ciphertext). Pool fallback is configurable with
+  `PROXY_POOL_FALLBACK=block` (default `503`) or `direct`, and admin routes
+  under `/instance/proxy-pool` list/create/update/delete entries and release an
+  instance's slot. Existing instance proxy routes and behavior are unchanged.
+- **S3/MinIO uploads reconcile lost responses instead of duplicating or
+  overwriting.** After an ambiguous `PutObject` failure the store checks the key
+  with `HEAD`, recovers committed uploads as success, refuses to overwrite a
+  conflicting object (`ErrObjectConflict`), and retries only when the key is
+  confirmed absent using a conditional `If-None-Match: *` write after rewinding
+  a seekable reader. Definitive 4xx errors are not retried and non-seekable
+  readers never blind-retry.
+- **Group member-share-history mode.** New
+  `GET /group/settings/security/member-share-history-mode?groupJid=...` and
+  `PUT /group/settings/security/member-share-history-mode`
+  (`membersCanShareHistory`) expose WhatsApp's group setting for whether all
+  members or admins only may share message history with new members, matching
+  WAHA's `member-share-history-mode` API via the MEX group property mutation.
+- **Group member tags.** New `GET /group/participants/tags?groupJid=...`
+  lists the member tags participants set for themselves in a group, and
+  `PUT /group/participants/tags/my` sets/clears this account's own tag (2–30
+  chars, sent as a `GROUP_MEMBER_LABEL_CHANGE` protocol message with the
+  WhatsApp `member_tag` meta node). Incoming tag changes are emitted as the
+  additive `GroupParticipantTag` event (delivered to `GROUP` subscribers) with
+  `groupJid`, `participant`, `participantAlt`, `tag` (`null` when removed),
+  `timestamp` and `messageId`, and are no longer treated as persistence chat
+  messages.
+- **Automatic private invite fallback when adding a group participant is
+  blocked.** `POST /group/participant` with `action: "add"` now inspects the
+  per-participant `AddRequest` codes returned by WhatsApp when a direct add is
+  refused and best-effort sends a private `GroupInviteMessage` to each blocked
+  participant, preserving the existing success/error response. Pass
+  `autoInvite: false` to disable the fallback.
+- **Polls support `hideVoters`/`endTime` and casting votes.** `POST /send/poll`
+  accepts optional `hideVoters` (WhatsApp `hideParticipantName`) and `endTime`
+  (Unix milliseconds) while keeping the existing payload unchanged by default.
+  New `POST /send/poll/vote` casts encrypted votes on an existing poll (for a
+  poll created by this instance, or with `pollFromMe:false` + `pollSender` for
+  another participant's poll).
+- **Group Status arrives as a normal group `Message` event.** Statuses posted
+  to a group (`groupStatusMessage` / `groupStatusMessageV2` wrappers or a
+  `contextInfo.isGroupStatus` marker) are unwrapped to their normal content
+  (text/image/video/etc.) and flagged with `data.isGroupStatus: true` in the
+  Message webhook payload, while ordinary messages keep their exact payload.
+- **Chatwoot marks conversations read on phone replies.** New config field
+  `markAsReadOnPhoneReply` (default `true`, accepted by `POST /chatwoot` and
+  `PUT /chatwoot/:id`, added by migration `0047`) marks the mapped Chatwoot
+  conversation as seen by the agent (`POST .../update_last_seen`) when a reply
+  is sent from the WhatsApp phone or another linked device, clearing its unread
+  count without mirroring the message. Set it to `false` to keep the old
+  behaviour.
+- **Labels expose `type` and `isActive`.** `GET /label/list` now returns the
+  WhatsApp label/list type (`type`: `5` CUSTOM, `4` PREDEFINED, `16` LEAD, `0`
+  NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, etc.) and whether a built-in
+  list is active (`isActive`); existing rows default to type `0` and active.
+  `POST /label/edit` accepts optional `type` (0–17, validated) and `isActive`
+  fields, which are forwarded in the label edit app-state action. Migration
+  `0047_labels_type_active_chatwoot_phone_reply` adds the columns.
+- **Outbound video transcoding to MP4 H.264/AAC.** `/send/media` now converts
+  non-MP4 videos (WebM, MOV/MKV, etc.) and MP4s carrying incompatible codecs
+  (e.g. VP9/HEVC/Opus) to WhatsApp-friendly MP4 (H.264 video, AAC audio when
+  present) automatically, both in memory and through the disk-spooled streaming
+  path for large files. Conversion is bounded by `WAMUX_MEDIA_CONCURRENCY` and
+  the media timeouts, respects `MAX_UPLOAD_BYTES` on the output, and can be
+  disabled with `convert: false` (JSON) or multipart `convert=false`, in which
+  case such videos are rejected with a clear error. Valid MP4s (H.264/AAC) are
+  still sent unchanged, and GIF-to-MP4 conversion now asks ffmpeg for H.264
+  explicitly.
 - **AI agent per instance (OpenAI-compatible, Dify and webhook/n8n).** New `/ai` routes and `ai_configs` / `ai_sessions` tables (migration `0046_ai_agent`) store one agent config per instance with encrypted API key, system prompt, context window, temperature/max tokens and timeout. OpenAI-compatible providers keep per-contact history, Dify stores `conversation_id`, and webhook/n8n receives a JSON payload and accepts plain text or common JSON reply fields. Manager gained the **IA / Bots** section with provider tabs and session cleanup; Baileys and Cloud inbound paths both dispatch text messages. See `docs/wiki/recursos-avancados/ai-agent.md`.
 - **Chatwoot parity options.** Added `signMessages` + `signDelimiter`, `conversationPending`, `reopenConversation` and `ignoreJids` to Chatwoot configs/API/Manager (migration `0045_chatwoot_options`). Pending conversations call `toggle_status`, resolved conversations are reopened before forwarding, ignored JIDs are skipped for text/media, and agent replies can be signed with the sender name.
 - **Per-instance Webhook Base64 and behavior toggles.** New `webhookBase64` override (null inherits global `WEBHOOK_FILES`) controls base64 embedding per instance while still allowing S3/local media processing when disabled; `readStatus` marks only Status broadcasts as read; `syncFullHistory` controls the full history request on device link (migration `0044_instance_webhook_base64_behavior`). All three are exposed in the Manager.

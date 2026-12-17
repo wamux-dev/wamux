@@ -316,7 +316,7 @@ func (p *rabbitMQProducer) CreateGlobalQueues() error {
 			"CONNECTION":    {"connected", "pairsuccess", "temporaryban", "loggedout", "connectfailure", "disconnected"},
 			"LABEL":         {"labeledit", "labelassociationchat", "labelassociationmessage"},
 			"CONTACT":       {"contact", "pushname"},
-			"GROUP":         {"groupinfo", "joinedgroup"},
+			"GROUP":         {"groupinfo", "joinedgroup", "groupparticipanttag"},
 			"NEWSLETTER":    {"newsletterjoin", "newsletterleave"},
 			"QRCODE":        {"qrcode", "qrtimeout", "qrsuccess"},
 		}

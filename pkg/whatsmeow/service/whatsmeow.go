@@ -37,6 +37,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
 	"github.com/polymorfa/hypermeow/types"
@@ -876,6 +877,10 @@ type ClientData struct {
 	IsProxy       bool
 	// QRCount carries the codes already shown across a restart.
 	QRCount int
+	// startupReady is invoked once the initial connection attempt finishes
+	// (connected or failed). ConnectOnStartup uses it to release a startup
+	// concurrency slot without holding it for the client's whole lifetime.
+	startupReady func()
 }
 
 type Values struct {
@@ -891,11 +896,12 @@ type UserCollection struct {
 }
 
 type ProxyConfig struct {
-	Protocol string `json:"protocol,omitempty"`
-	Host     string `json:"host"`
-	Password string `json:"password"`
-	Port     string `json:"port"`
-	Username string `json:"username"`
+	Protocol    string `json:"protocol,omitempty"`
+	Host        string `json:"host"`
+	Password    string `json:"password"`
+	Port        string `json:"port"`
+	Username    string `json:"username"`
+	PasswordEnc string `json:"password_enc,omitempty"`
 }
 
 func (w whatsmeowService) ReconnectClient(instanceId string) error {
@@ -1096,16 +1102,26 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	if w.config.WaDebug != "" {
 		dbLog = waLog.Stdout("Database", w.config.WaDebug, true)
 	}
-	ctx := context.Background()
+	upgradeTimeout := 60 * time.Second
+	if w.config != nil && w.config.AuthStoreUpgradeTimeout > 0 {
+		upgradeTimeout = w.config.AuthStoreUpgradeTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), upgradeTimeout)
+	defer cancel()
 	if w.config.PostgresAuthDB != "" {
 		if w.authDB == nil {
 			h.err = fmt.Errorf("postgres auth DB handle is nil")
 			return nil, h.err
 		}
-		container := sqlstore.NewWithDB(w.authDB, "postgres", dbLog)
+		container, err := newSQLStoreContainer(w.authDB, "postgres", dbLog)
+		if err != nil {
+			h.err = fmt.Errorf("failed to create auth container: %w", err)
+			return nil, h.err
+		}
 		if err := container.Upgrade(ctx); err != nil {
-			// Do not Close authDB — owned by main.
-			h.err = fmt.Errorf("failed to upgrade database: %w", err)
+			// Do not Close authDB — owned by main: the bigger pool and GORM
+			// layer share it, and the next StartClient retries the upgrade.
+			h.err = fmt.Errorf("failed to upgrade database within %s: %w", upgradeTimeout, err)
 			return nil, h.err
 		}
 		h.container = container
@@ -1132,10 +1148,15 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	db.SetMaxIdleConns(poolIdle)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	db.SetConnMaxIdleTime(1 * time.Minute)
-	container := sqlstore.NewWithDB(db, "sqlite", dbLog)
+	container, err := newSQLStoreContainer(db, "sqlite", dbLog)
+	if err != nil {
+		_ = db.Close()
+		h.err = fmt.Errorf("failed to create sqlite auth container: %w", err)
+		return nil, h.err
+	}
 	if err := container.Upgrade(ctx); err != nil {
 		_ = db.Close()
-		h.err = fmt.Errorf("failed to upgrade database: %w", err)
+		h.err = fmt.Errorf("failed to upgrade database within %s: %w", upgradeTimeout, err)
 		return nil, h.err
 	}
 	h.sqliteDB = db
@@ -1357,6 +1378,15 @@ func (w whatsmeowService) replaceKillSwitch(instanceID string) *killswitch.Switc
 }
 
 func (w whatsmeowService) StartClient(cd *ClientData) {
+	var readyOnce sync.Once
+	markReady := func() {
+		if cd != nil && cd.startupReady != nil {
+			readyOnce.Do(cd.startupReady)
+		}
+	}
+	// Covers early returns and errors: the caller waiting on startup progress
+	// must still be released.
+	defer markReady()
 	if cd != nil && cd.Instance != nil && channel.Normalize(cd.Instance.Integration) == channel.KindCloud {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Not starting a WhatsApp Web client for a Cloud API instance", cd.Instance.Id)
 		return
@@ -1590,7 +1620,20 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			proxyUsername = w.config.ProxyUsername
 		}
 
-		if proxyConfig.Password == "" {
+		if proxyConfig.Password == "" && proxyConfig.PasswordEnc != "" {
+			key := w.config.DataEncryptionKey
+			if len(key) == 0 && strings.TrimSpace(w.config.GlobalApiKey) != "" {
+				if derived, derr := webhooksign.DeriveWebhookHMACEncryptionKey("", w.config.GlobalApiKey); derr == nil {
+					key = derived
+				}
+			}
+			if plain, derr := webhooksign.Decrypt(key, proxyConfig.PasswordEnc); derr == nil {
+				proxyPassword = plain
+			} else {
+				w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Failed to decrypt stored proxy password: %v", cd.Instance.Id, derr)
+			}
+		}
+		if proxyConfig.Password == "" && proxyConfig.PasswordEnc == "" {
 			proxyPassword = w.config.ProxyPassword
 		}
 
@@ -1725,6 +1768,11 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		}
 
 	}
+
+	// The initial connection attempt is complete (connected or failed): let a
+	// startup coordinator release its concurrency slot before this client
+	// blocks for its whole lifetime on kill.Done().
+	markReady()
 
 	// Removed auto-reconnect logic to prevent infinite loops
 
@@ -2765,16 +2813,34 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			return
 		}
 
+		// A reply sent from the phone (IsFromMe) is not mirrored to Chatwoot,
+		// but it marks the mapped conversation as seen by the agent when
+		// configured. The event's Chat is our own JID for multi-device sends;
+		// the recipient is in DeviceSentMeta.DestinationJID.
+		if evt.Info.IsFromMe {
+			replyChat := evt.Info.Chat.String()
+			if !evt.Info.IsGroup && evt.Info.DeviceSentMeta != nil && evt.Info.DeviceSentMeta.DestinationJID != "" {
+				if dest, derr := types.ParseJID(evt.Info.DeviceSentMeta.DestinationJID); derr == nil && !dest.IsEmpty() {
+					replyChat = dest.String()
+				}
+			}
+			mycli.service.DispatchToChatwoot(mycli.Instance, replyChat, evt.Info.PushName, "", true)
+		}
+
 		// Typebot. Runs after the broadcast/group checks so it respects the same
 		// exclusions, and only handles text -- media does not open or advance a
 		// conversation.
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, false)
+			}
 			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, false)
+			}
 			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 		}
 
@@ -2786,6 +2852,31 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// Verifica advanced settings para ignorar status/broadcast
 		if (mycli.config.EventIgnoreStatus || mycli.Instance.IgnoreStatus) && isStatusUpdate {
 			return
+		}
+
+		// Group member tag changes travel as GROUP_MEMBER_LABEL_CHANGE protocol
+		// messages sent by the tagged member in the group. Surface them as their
+		// own event instead of treating the protocol message as a chat message.
+		if memberLabel, ok := groupMemberTagChange(evt.Message); ok {
+			tagValue := any(nil)
+			if memberLabel.GetLabel() != "" {
+				tagValue = memberLabel.GetLabel()
+			}
+			ts := memberLabel.GetLabelTimestamp()
+			if ts <= 0 {
+				ts = evt.Info.Timestamp.Unix()
+			}
+			postMap["event"] = "GroupParticipantTag"
+			postMap["data"] = map[string]interface{}{
+				"groupJid":       evt.Info.Chat.String(),
+				"participant":    evt.Info.Sender.String(),
+				"participantAlt": evt.Info.SenderAlt.String(),
+				"tag":            tagValue,
+				"timestamp":      ts,
+				"messageId":      evt.Info.ID,
+			}
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Group member tag updated in %s by %s", mycli.userID, evt.Info.Chat.String(), evt.Info.Sender.String())
+			break
 		}
 
 		// Poll vote decryption must run BEFORE the JID swap below mutates the
@@ -2923,6 +3014,16 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 		}
+		// Group statuses (WhatsApp's "post to group") arrive as regular group
+		// messages carrying a wrapper and/or ContextInfo.isGroupStatus. Unwrap
+		// to normal content and flag the payload additively.
+		isGroupStatus := false
+		if evt.Message != nil {
+			if inner, flagged := unwrapGroupStatusMessage(evt.Message); flagged {
+				evt.Message = inner
+				isGroupStatus = true
+			}
+		}
 
 		parsedMessageType := utils.GetMessageType(evt.Message)
 		if parsedMessageType == "ignore" || strings.HasPrefix(parsedMessageType, "unknown_protocol_") {
@@ -2937,6 +3038,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		// Typed, so the payload is encoded once (see message_payload.go).
 		payload := newMessagePayload(evt)
+		payload.IsGroupStatus = isGroupStatus
 
 		if validDestJID != nil {
 			payload.setDestination(validDestJID.String(), evt.Info.IsGroup)
@@ -3311,7 +3413,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 				// already in hand on this path; streamed files have none here).
 
-				if err == nil && len(data) > 0 {
+				if err == nil && len(data) > 0 && !evt.Info.IsFromMe {
 
 					caption := ""
 
@@ -3341,7 +3443,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 					}
 
-					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, evt.Info.IsFromMe)
+					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, false)
 
 				}
 
@@ -4118,12 +4220,22 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		postMap["event"] = "LabelEdit"
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Got label edit %s", mycli.userID, evt.LabelID)
 
+		labelType := int(waSyncAction.LabelEditAction_NONE)
+		if evt.Action.Type != nil {
+			labelType = int(evt.Action.GetType())
+		}
+		isActive := true
+		if evt.Action.IsActive != nil {
+			isActive = evt.Action.GetIsActive()
+		}
 		label := label_model.Label{
 			InstanceID:   mycli.userID,
 			LabelID:      evt.LabelID,
 			LabelName:    utils.GetStringValue(evt.Action.Name),
 			LabelColor:   fmt.Sprintf("%d", evt.Action.GetColor()),
 			PredefinedId: fmt.Sprintf("%d", evt.Action.GetPredefinedID()),
+			Type:         labelType,
+			IsActive:     isActive,
 		}
 
 		err := mycli.labelRepository.UpsertLabel(label)
@@ -4484,7 +4596,7 @@ func webhookWanted(subscriptions []string, eventType, dataChat, infoChat string)
 		return has("PICTURE")
 	case "UserAbout":
 		return has("USER_ABOUT")
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return has("GROUP")
 	case "NewsletterJoin", "NewsletterLeave", "NewsletterLiveUpdate", "NewsletterMuteChange":
 		return has("NEWSLETTER")
@@ -4716,7 +4828,16 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 		}
 		key := w.webhookSigningKey(instance)
 		var err error
-		if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
+		if eventProducer, ok := w.webhookProducer.(producer_interfaces.EventProducer); ok {
+			// Generate the logical event id once here so every endpoint and
+			// retry of this event shares it. The producer falls back to its own
+			// id if generation fails or a caller uses the older methods.
+			eventID, idErr := webhooksign.NewEventID()
+			if idErr != nil {
+				w.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] could not generate webhook event id: %v", instance.Id, idErr)
+			}
+			err = eventProducer.ProduceSignedEvent(queueName, jsonData, webhookURL, instance.Id, key, eventID)
+		} else if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
 			err = signer.ProduceSigned(queueName, jsonData, webhookURL, instance.Id, key)
 		} else {
 			err = w.webhookProducer.Produce(queueName, jsonData, webhookURL, instance.Id)
@@ -4957,6 +5078,14 @@ func (w *whatsmeowService) claimInstance(instanceID string) (ownership.Held, *ow
 }
 
 func (w whatsmeowService) StartInstance(instanceId string) error {
+	return w.startInstance(instanceId, nil)
+}
+
+// startInstance is StartInstance with a completion callback fired once the
+// initial connect attempt finishes (or the startup aborts before connecting).
+// Ownership is claimed only inside the goroutine that starts the connection,
+// so callers waiting on jitter or a startup concurrency slot never hold a lease.
+func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 	instance, err := w.instanceRepository.GetInstanceByID(instanceId)
 	if err != nil {
 		return err
@@ -5044,6 +5173,14 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 		}
 	}
 
+	var readyOnce sync.Once
+	notifyReady := func() {
+		if ready != nil {
+			readyOnce.Do(ready)
+		}
+	}
+	clientData.startupReady = notifyReady
+
 	// The single-writer claim and the connection both run in the background:
 	// StartInstance must return promptly (ConnectOnStartup starts many instances
 	// in a loop), and the ownership retry can block for a while when another node
@@ -5056,10 +5193,12 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 			held, holder, err := w.claimInstance(instance.Id)
 			if err != nil {
 				w.loggerWrapper.GetLogger(instanceId).LogError("[%s] Ownership check failed: %v", instanceId, err)
+				notifyReady()
 				return
 			}
 			if !held.Held {
 				w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Instance is owned by another node; not connecting", instanceId)
+				notifyReady()
 				return
 			}
 			w.ownershipHolders.Set(instance.Id, holder)
@@ -5095,15 +5234,35 @@ func (w whatsmeowService) ConnectOnStartup(clientName string) {
 	}
 
 	w.loggerWrapper.GetLogger(clientName).LogInfo("[%s] Found %d paired instances", clientName, len(instances))
+	if len(instances) == 0 {
+		return
+	}
 
-	for _, instance := range instances {
-		w.loggerWrapper.GetLogger(clientName).LogInfo("[%s] Starting client for user '%s'", clientName, instance.Id)
-
-		err := w.StartInstance(instance.Id)
-		if err != nil {
-			w.loggerWrapper.GetLogger(clientName).LogError("[%s] Error starting client: %s", clientName, err)
+	concurrency := 0
+	jitter := time.Duration(0)
+	if w.config != nil {
+		concurrency = w.config.StartupConnectConcurrency
+		if w.config.StartupConnectJitterMs > 0 {
+			jitter = time.Duration(w.config.StartupConnectJitterMs) * time.Millisecond
 		}
 	}
+	logger := w.loggerWrapper.GetLogger(clientName)
+	runner := startupConnectRunner{
+		concurrency: concurrency,
+		jitter:      jitter,
+		start: func(instanceID string, ready func()) error {
+			return w.startInstance(instanceID, ready)
+		},
+		sleep:     time.Sleep,
+		randFloat: rand.Float64,
+		logInfo: func(instanceID, message string) {
+			logger.LogInfo("[%s] %s", clientName, message)
+		},
+		logError: func(instanceID string, err error) {
+			logger.LogError("[%s] Error starting client %s: %s", clientName, instanceID, err)
+		},
+	}
+	runner.run(instances)
 }
 
 func getExtensionFromMimeType(mimeType string) string {
@@ -5171,7 +5330,7 @@ func globalEventTypeFor(eventType string) (string, bool) {
 		return "USER_ABOUT", true
 	case "ButtonClick":
 		return "BUTTON_CLICK", true
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return "GROUP", true
 	case "NewsletterJoin", "NewsletterLeave":
 		return "NEWSLETTER", true
@@ -5232,13 +5391,23 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 var (
 	cachedWebVersion   *clientVersion
 	cachedWebVersionAt time.Time
-	cachedWebVersionMu sync.Mutex
+	// lastGoodWebVersion survives cache expiry and fetch failures, so a
+	// transient WhatsApp sw.js/network/429 problem never drops reconnects back
+	// to an obsolete hardcoded revision.
+	lastGoodWebVersion *clientVersion
+	// webVersionNegativeUntil suppresses repeated outbound fetches after a
+	// failure for a short window (negative cache), avoiding stampedes.
+	webVersionNegativeUntil time.Time
+	webVersionLastErr       error
+	webVersionNow           = time.Now
+	cachedWebVersionMu      sync.Mutex
 
 	// webVersionFetchMu serialises the actual fetch. It is distinct from the
 	// cache lock so the HTTP request (and its 10s timeout) is never performed
 	// while holding cachedWebVersionMu, which would block every reader.
-	webVersionFetchMu  sync.Mutex
-	webVersionCacheTTL = 1 * time.Hour
+	webVersionFetchMu     sync.Mutex
+	webVersionCacheTTL    = 1 * time.Hour
+	webVersionNegativeTTL = 30 * time.Second
 )
 
 // whatsAppWebVersionClient bounds the WhatsApp Web version lookup.
@@ -5256,14 +5425,33 @@ var webVersionRevisionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`["']client_revision["'][\s]*:[\s]*(\d+)`), // Com aspas variadas
 }
 
+func cloneClientVersion(v *clientVersion) *clientVersion {
+	if v == nil {
+		return nil
+	}
+	out := *v
+	return &out
+}
+
 // getCachedWebVersion returns the cached version when it is still fresh.
 func getCachedWebVersion() *clientVersion {
 	cachedWebVersionMu.Lock()
 	defer cachedWebVersionMu.Unlock()
-	if cachedWebVersion != nil && time.Since(cachedWebVersionAt) < webVersionCacheTTL {
-		return cachedWebVersion
+	if cachedWebVersion != nil && webVersionNow().Sub(cachedWebVersionAt) < webVersionCacheTTL {
+		return cloneClientVersion(cachedWebVersion)
 	}
 	return nil
+}
+
+// getBestWebVersion returns the fresh cached version, otherwise the last
+// known-good version (even after the freshness TTL or a failed fetch).
+func getBestWebVersion() *clientVersion {
+	cachedWebVersionMu.Lock()
+	defer cachedWebVersionMu.Unlock()
+	if cachedWebVersion != nil && webVersionNow().Sub(cachedWebVersionAt) < webVersionCacheTTL {
+		return cloneClientVersion(cachedWebVersion)
+	}
+	return cloneClientVersion(lastGoodWebVersion)
 }
 
 func fetchWhatsAppWebVersion() (*clientVersion, error) {
@@ -5281,23 +5469,54 @@ func fetchWhatsAppWebVersion() (*clientVersion, error) {
 		return v, nil
 	}
 
+	now := webVersionNow()
+	cachedWebVersionMu.Lock()
+	lastGood := cloneClientVersion(lastGoodWebVersion)
+	negativeUntil := webVersionNegativeUntil
+	lastErr := webVersionLastErr
+	cachedWebVersionMu.Unlock()
+
+	// A recent failure suppresses outbound requests; serve last-good when one
+	// exists, otherwise return the cached failure without retrying immediately.
+	if !negativeUntil.IsZero() && now.Before(negativeUntil) {
+		if lastGood != nil {
+			return lastGood, nil
+		}
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, fmt.Errorf("WhatsApp Web version fetch is in negative cache until %s", negativeUntil.Format(time.RFC3339))
+	}
+
 	version, err := fetchWhatsAppWebVersionUncached()
 	if err != nil {
+		cachedWebVersionMu.Lock()
+		webVersionNegativeUntil = now.Add(webVersionNegativeTTL)
+		webVersionLastErr = err
+		lastGood = cloneClientVersion(lastGoodWebVersion)
+		cachedWebVersionMu.Unlock()
+		if lastGood != nil {
+			return lastGood, nil
+		}
 		return nil, err
 	}
 
 	cachedWebVersionMu.Lock()
-	cachedWebVersion = version
-	cachedWebVersionAt = time.Now()
+	cachedWebVersion = cloneClientVersion(version)
+	cachedWebVersionAt = now
+	lastGoodWebVersion = cloneClientVersion(version)
+	webVersionNegativeUntil = time.Time{}
+	webVersionLastErr = nil
 	cachedWebVersionMu.Unlock()
 
-	return version, nil
+	return cloneClientVersion(version), nil
 }
 
-// WhatsAppWebVersion returns the cached WhatsApp Web client version as a string
-// (e.g. "2.3000.1048977937"), or "" when it has never been fetched.
+// WhatsAppWebVersion returns the cached or last known-good WhatsApp Web client
+// version as a string (e.g. "2.3000.1048977937"), or "" when it has never been
+// fetched.
 func (w whatsmeowService) WhatsAppWebVersion() string {
-	v := getCachedWebVersion()
+	v := getBestWebVersion()
 	if v == nil {
 		return ""
 	}
@@ -5438,6 +5657,9 @@ func fetchWhatsAppWebVersionUncached() (*clientVersion, error) {
 		return nil, fmt.Errorf("failed to fetch WhatsApp Web version: %v", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch WhatsApp Web version: HTTP %d", resp.StatusCode)
+	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {

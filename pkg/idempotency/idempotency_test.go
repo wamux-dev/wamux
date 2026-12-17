@@ -1,8 +1,11 @@
 package idempotency
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,7 +36,7 @@ func (s *memStore) BeginSendOperation(_ context.Context, instanceId, key, hash s
 	}
 	op := &message_model.SendOperation{
 		Id: id, InstanceId: instanceId, IdempotencyKey: key, PayloadHash: hash,
-		State: "pending", PlannedMessageID: "planned-" + key,
+		State: StatePending, PlannedMessageID: "planned-" + key,
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
 	s.ops[id] = op
@@ -318,5 +321,329 @@ func TestOperationEndpoint(t *testing.T) {
 	}
 	if body.Data.State != "sent" || body.Data.MessageID != "msg-1" {
 		t.Fatalf("operation = %+v", body.Data)
+	}
+}
+
+func newMultipartRouter(store Store, calls *int, seenID *string, seenFile *string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("instance", &instance_model.Instance{Id: "inst-1"})
+	})
+	h := New(store, nil)
+	r.POST("/send/media", h.Middleware(), func(c *gin.Context) {
+		*calls++
+		id := c.PostForm("id")
+		file, err := c.FormFile("file")
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+			return
+		}
+		f, err := file.Open()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if seenID != nil {
+			*seenID = id
+		}
+		if seenFile != nil {
+			*seenFile = string(data)
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "success", "data": gin.H{"Info": gin.H{"ID": id}}})
+	})
+	return r
+}
+
+type formField struct {
+	name  string
+	value string
+}
+
+func postMultipart(t *testing.T, r *gin.Engine, key string, fields []formField, fileContent string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for _, f := range fields {
+		if err := w.WriteField(f.name, f.value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	part, err := w.CreateFormFile("file", "photo.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte(fileContent)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/send/media", &body)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	if key != "" {
+		req.Header.Set(KeyHeader, key)
+	}
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestMultipartReplaysSameKeyWithoutSendingAgain(t *testing.T) {
+	store := newMemStore()
+	var calls int
+	var seenID, seenFile string
+	r := newMultipartRouter(store, &calls, &seenID, &seenFile)
+
+	first := postMultipart(t, r, "mp-1", []formField{
+		{"number", "5511999999999"}, {"type", "image"}, {"caption", "hi"},
+	}, "fake-image-bytes")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first status = %d body=%s", first.Code, first.Body)
+	}
+	if seenID != "planned-mp-1" || seenFile != "fake-image-bytes" {
+		t.Fatalf("handler saw id=%q file=%q", seenID, seenFile)
+	}
+	// Different field order and multipart boundary must still hash the same.
+	seenFile = ""
+	second := postMultipart(t, r, "mp-1", []formField{
+		{"caption", "hi"}, {"type", "image"}, {"number", "5511999999999"},
+	}, "fake-image-bytes")
+	if second.Code != http.StatusOK {
+		t.Fatalf("second status = %d body=%s", second.Code, second.Body)
+	}
+	if calls != 1 {
+		t.Fatalf("handler ran %d times, want 1", calls)
+	}
+	if first.Body.String() != second.Body.String() {
+		t.Fatalf("replay body differs:\n%s\n%s", first.Body, second.Body)
+	}
+}
+
+func TestMultipartDifferentFileSameKeyConflicts(t *testing.T) {
+	store := newMemStore()
+	var calls int
+	r := newMultipartRouter(store, &calls, nil, nil)
+	fields := []formField{{"number", "5511999999999"}, {"type", "image"}}
+
+	if w := postMultipart(t, r, "mp-2", fields, "one"); w.Code != http.StatusOK {
+		t.Fatalf("first status = %d", w.Code)
+	}
+	w := postMultipart(t, r, "mp-2", fields, "two")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("second status = %d, want 409", w.Code)
+	}
+	if calls != 1 {
+		t.Fatalf("handler ran %d times, want 1", calls)
+	}
+}
+
+func TestMultipartDifferentFieldSameKeyConflicts(t *testing.T) {
+	store := newMemStore()
+	var calls int
+	r := newMultipartRouter(store, &calls, nil, nil)
+	if w := postMultipart(t, r, "mp-3", []formField{{"number", "5511999999999"}, {"type", "image"}}, "same"); w.Code != http.StatusOK {
+		t.Fatalf("first status = %d", w.Code)
+	}
+	w := postMultipart(t, r, "mp-3", []formField{{"number", "5511888888888"}, {"type", "image"}}, "same")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("second status = %d, want 409", w.Code)
+	}
+	if calls != 1 {
+		t.Fatalf("handler ran %d times, want 1", calls)
+	}
+}
+
+func TestAmbiguousOutcomeIsRecordedAndNotReplayedAsSuccess(t *testing.T) {
+	for _, status := range []int{http.StatusRequestTimeout, http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			key := "amb-" + strings.ReplaceAll(http.StatusText(status), " ", "-")
+			store := newMemStore()
+			var calls int
+			gin.SetMode(gin.TestMode)
+			r := gin.New()
+			r.Use(func(c *gin.Context) {
+				c.Set("instance", &instance_model.Instance{Id: "inst-1"})
+			})
+			h := New(store, nil)
+			r.POST("/send/text", h.Middleware(), func(c *gin.Context) {
+				calls++
+				c.JSON(status, gin.H{"error": "boom"})
+			})
+			r.GET("/send/operations", h.Operations)
+			r.GET("/send/operations/:operationId", h.Operation)
+
+			first := post(r, key, `{"text":"one"}`)
+			if first.Code != status {
+				t.Fatalf("first status = %d, want %d", first.Code, status)
+			}
+			op := store.ops["inst-1:"+key]
+			if op == nil || op.State != StateAmbiguous {
+				t.Fatalf("stored state = %+v, want ambiguous", op)
+			}
+
+			// A retry with the same key must not run the handler or look like success.
+			second := post(r, key, `{"text":"one"}`)
+			if second.Code != http.StatusConflict {
+				t.Fatalf("retry status = %d, want 409 body=%s", second.Code, second.Body)
+			}
+			if !strings.Contains(second.Body.String(), "IDEMPOTENCY_OPERATION_AMBIGUOUS") {
+				t.Fatalf("retry body = %s", second.Body)
+			}
+			if calls != 1 {
+				t.Fatalf("handler ran %d times, want 1", calls)
+			}
+
+			// The operation endpoint reports ambiguous, and the list can filter it.
+			req := httptest.NewRequest(http.MethodGet, "/send/operations/"+op.Id, nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"state":"ambiguous"`) {
+				t.Fatalf("operation status=%d body=%s", w.Code, w.Body)
+			}
+			req = httptest.NewRequest(http.MethodGet, "/send/operations?state=ambiguous", nil)
+			w = httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"state":"ambiguous"`) {
+				t.Fatalf("list status=%d body=%s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
+func TestClientErrorRemainsFailedAndReplaysError(t *testing.T) {
+	store := newMemStore()
+	var calls int
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("instance", &instance_model.Instance{Id: "inst-1"})
+	})
+	h := New(store, nil)
+	r.POST("/send/text", h.Middleware(), func(c *gin.Context) {
+		calls++
+		c.JSON(http.StatusBadRequest, gin.H{"error": "phone number is required"})
+	})
+
+	first := post(r, "bad", `{"text":"one"}`)
+	second := post(r, "bad", `{"text":"one"}`)
+	if first.Code != http.StatusBadRequest || second.Code != http.StatusBadRequest {
+		t.Fatalf("statuses = %d/%d, want 400/400", first.Code, second.Code)
+	}
+	if first.Body.String() != second.Body.String() {
+		t.Fatalf("replay body differs: %s / %s", first.Body, second.Body)
+	}
+	if calls != 1 {
+		t.Fatalf("handler ran %d times, want 1", calls)
+	}
+	if op := store.ops["inst-1:bad"]; op == nil || op.State != StateFailed {
+		t.Fatalf("stored state = %+v, want failed", op)
+	}
+}
+
+func TestRequestDeadlineIsAmbiguousEvenOnOKHandler(t *testing.T) {
+	store := newMemStore()
+	var calls int
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("instance", &instance_model.Instance{Id: "inst-1"})
+	})
+	h := New(store, nil)
+	r.POST("/send/text", h.Middleware(), func(c *gin.Context) {
+		calls++
+		c.JSON(http.StatusOK, gin.H{"message": "success"})
+	})
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	req := httptest.NewRequest(http.MethodPost, "/send/text", strings.NewReader(`{"text":"one"}`)).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(KeyHeader, "deadline")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("first status = %d", w.Code)
+	}
+	op := store.ops["inst-1:deadline"]
+	if op == nil || op.State != StateAmbiguous {
+		t.Fatalf("stored state = %+v, want ambiguous", op)
+	}
+	// A normal retry now sees the recorded ambiguous state, not the OK body.
+	second := post(r, "deadline", `{"text":"one"}`)
+	if second.Code != http.StatusConflict {
+		t.Fatalf("retry status = %d, want 409", second.Code)
+	}
+	if calls != 1 {
+		t.Fatalf("handler ran %d times, want 1", calls)
+	}
+}
+
+func TestAmbiguousOperationReconcilesWhenMessageExists(t *testing.T) {
+	base := newMemStore()
+	base.ops["inst-1:amb"] = &message_model.SendOperation{
+		Id: "amb", InstanceId: "inst-1", IdempotencyKey: "amb",
+		PayloadHash: payloadHash(http.MethodPost, "/send/text", []byte(`{"text":"one"}`)),
+		State:       StateAmbiguous, StatusCode: http.StatusGatewayTimeout,
+		PlannedMessageID: "planned-1",
+	}
+	store := &reconcilingStore{
+		memStore: base,
+		message:  &message_model.Message{MessageID: "planned-1", InstanceId: "inst-1"},
+	}
+	var calls int
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("instance", &instance_model.Instance{Id: "inst-1"})
+	})
+	h := New(store, nil)
+	r.POST("/send/text", h.Middleware(), func(c *gin.Context) {
+		calls++
+		c.JSON(http.StatusOK, gin.H{"message": "success", "data": gin.H{"Info": gin.H{"ID": "other"}}})
+	})
+	r.GET("/send/operations/:operationId", h.Operation)
+
+	// GET proves the planned message exists and turns ambiguous into sent.
+	req := httptest.NewRequest(http.MethodGet, "/send/operations/amb", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"state":"sent"`) {
+		t.Fatalf("operation status=%d body=%s", w.Code, w.Body)
+	}
+	// A retry now replays the reconciled success without running the handler.
+	second := post(r, "amb", `{"text":"one"}`)
+	if second.Code != http.StatusOK {
+		t.Fatalf("retry status = %d body=%s", second.Code, second.Body)
+	}
+	if calls != 0 {
+		t.Fatalf("handler ran %d times, want 0", calls)
+	}
+}
+
+func TestReconcileDoesNotOverwriteAmbiguousWithoutStoredMessage(t *testing.T) {
+	store := newMemStore()
+	store.ops["inst-1:amb"] = &message_model.SendOperation{
+		Id: "amb", InstanceId: "inst-1", IdempotencyKey: "amb",
+		State: StateAmbiguous, StatusCode: http.StatusGatewayTimeout, PlannedMessageID: "planned-x",
+	}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("instance", &instance_model.Instance{Id: "inst-1"})
+	})
+	h := New(store, nil)
+	r.GET("/send/operations/:operationId", h.Operation)
+	req := httptest.NewRequest(http.MethodGet, "/send/operations/amb", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"state":"ambiguous"`) {
+		t.Fatalf("operation status=%d body=%s", w.Code, w.Body)
 	}
 }

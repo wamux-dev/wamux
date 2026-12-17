@@ -1,6 +1,50 @@
 // GENERATED from docs/swagger.json by scripts/gen-types.mjs — do not edit by hand.
 // Regenerate with: npm run gen:types   (fails CI freshness when stale: npm run check:types)
 
+export interface AiagentModelAIConfigRequest {
+  apiKey?: string;
+  baseUrl?: string;
+  contextMessages?: number;
+  enabled?: boolean;
+  ignoreGroups?: boolean;
+  maxTokens?: number;
+  model?: string;
+  name?: string;
+  provider?: string;
+  systemPrompt?: string;
+  temperature?: number;
+  timeoutMs?: number;
+}
+
+export interface AiagentModelAIConfigResponse {
+  apiKeyConfigured?: boolean;
+  baseUrl?: string;
+  contextMessages?: number;
+  createdAt?: string;
+  enabled?: boolean;
+  id?: string;
+  ignoreGroups?: boolean;
+  instanceId?: string;
+  maxTokens?: number;
+  model?: string;
+  name?: string;
+  provider?: string;
+  systemPrompt?: string;
+  temperature?: number;
+  timeoutMs?: number;
+  updatedAt?: string;
+}
+
+export interface AiagentModelAISession {
+  conversationId?: string;
+  createdAt?: string;
+  history?: string;
+  id?: string;
+  instanceId?: string;
+  remoteJid?: string;
+  updatedAt?: string;
+}
+
 export interface AuditEntry {
   action?: string;
   actor?: string;
@@ -76,8 +120,14 @@ export interface ChatwootModelChatwootSession {
 export interface ChatwootModelConfigRequest {
   accountId?: number;
   baseUrl?: string;
+  conversationPending?: boolean;
   enabled?: boolean;
+  ignoreJids?: string;
   inboxId?: number;
+  markAsReadOnPhoneReply?: boolean;
+  reopenConversation?: boolean;
+  signDelimiter?: string;
+  signMessages?: boolean;
   token?: string;
   webhookSecret?: string;
 }
@@ -85,11 +135,17 @@ export interface ChatwootModelConfigRequest {
 export interface ChatwootModelConfigResponse {
   accountId?: number;
   baseUrl?: string;
+  conversationPending?: boolean;
   createdAt?: string;
   enabled?: boolean;
   id?: string;
+  ignoreJids?: string;
   inboxId?: number;
   instanceId?: string;
+  markAsReadOnPhoneReply?: boolean;
+  reopenConversation?: boolean;
+  signDelimiter?: string;
+  signMessages?: boolean;
   tokenConfigured?: boolean;
   updatedAt?: string;
   webhookSecretConfigured?: boolean;
@@ -423,8 +479,12 @@ export interface DocmodelsLabel {
   color?: number;
   deleted?: boolean;
   id?: string;
+  /** IsActive is false for built-in lists the user turned off. */
+  isActive?: boolean;
   name?: string;
   predefinedId?: string;
+  /** Type is WhatsApp's label/list type (5 CUSTOM, 4 PREDEFINED, 16 LEAD, 0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES...). */
+  type?: number;
 }
 
 export interface DocmodelsLimits {
@@ -721,6 +781,8 @@ export interface DocmodelsUserInfo {
 
 export interface GroupServiceAddParticipantStruct {
   action?: WhatsmeowParticipantChange;
+  /** AutoInvite, for action=add only, sends a private group invite to participants whose direct add was blocked and returned an invite code. Defaults to true; send false to keep only the failed add result. */
+  autoInvite?: boolean;
   groupJid?: TypesJID;
   participants?: Array<string>;
 }
@@ -743,6 +805,13 @@ export interface GroupServiceGetGroupRequestParticipantsStruct {
   groupJid?: string;
 }
 
+export interface GroupServiceGroupParticipantTag {
+  id?: string;
+  phoneNumber?: string;
+  tag?: string;
+  timestamp?: number;
+}
+
 export interface GroupServiceJoinGroupStruct {
   code?: string;
 }
@@ -751,9 +820,18 @@ export interface GroupServiceLeaveGroupStruct {
   groupJid?: TypesJID;
 }
 
+export interface GroupServiceMemberShareHistoryMode {
+  membersCanShareHistory?: boolean;
+}
+
 export interface GroupServiceSetGroupDescriptionStruct {
   description?: string;
   groupJid?: string;
+}
+
+export interface GroupServiceSetGroupMemberTagStruct {
+  groupJid?: string;
+  tag?: string;
 }
 
 export interface GroupServiceSetGroupNameStruct {
@@ -764,6 +842,11 @@ export interface GroupServiceSetGroupNameStruct {
 export interface GroupServiceSetGroupPhotoStruct {
   groupJid?: string;
   image?: string;
+}
+
+export interface GroupServiceSetMemberShareHistoryModeStruct {
+  groupJid?: string;
+  membersCanShareHistory?: boolean;
 }
 
 export interface GroupServiceUpdateGroupRequestParticipantsStruct {
@@ -785,22 +868,33 @@ export interface InstanceModelAdvancedSettings {
   ignoreStatus?: boolean;
   msgRejectCall?: string;
   readMessages?: boolean;
+  readStatus?: boolean;
   rejectCall?: boolean;
+  syncFullHistory?: boolean;
 }
 
 export interface InstanceServiceConnectStruct {
   immediate?: boolean;
   kafkaEnable?: string;
+  kafkaEvents?: Array<string>;
   natsEnable?: string;
+  natsEvents?: Array<string>;
   phone?: string;
   rabbitmqEnable?: string;
+  rabbitmqEvents?: Array<string>;
   sendDelayMs?: number;
   sendJitterMs?: number;
   sqsEnable?: string;
+  sqsEvents?: Array<string>;
   subscribe?: Array<string>;
+  webhookBase64?: boolean;
+  webhookByEvents?: boolean;
+  webhookEnabled?: boolean;
   /** WebhookUrl is a pointer so an explicit "" clears the webhook while an omitted field leaves the current value untouched. "disabled" also disables delivery (see the dispatch check in the whatsmeow servi */
   webhookUrl?: string;
   websocketEnable?: string;
+  /** Per-channel event lists. Pointer so omitted leaves the stored channel list untouched, while an explicit [] clears it (stored as NONE). */
+  websocketEvents?: Array<string>;
 }
 
 export interface InstanceServiceCreateStruct {
@@ -838,6 +932,8 @@ export interface InstanceServicePairStruct {
 export interface InstanceServiceProxyConfig {
   host?: string;
   password?: string;
+  /** PasswordEnc is the encrypted password form used by pool-assigned instances so the pool credential is not persisted in plaintext. It is decrypted into Password before the proxy is used. */
+  password_enc?: string;
   port?: string;
   protocol?: string;
   username?: string;
@@ -890,8 +986,12 @@ export interface LabelServiceChatLabelStruct {
 export interface LabelServiceEditLabelStruct {
   color?: number;
   deleted?: boolean;
+  /** IsActive optionally enables/disables a built-in list. */
+  isActive?: boolean;
   labelId?: string;
   name?: string;
+  /** Type optionally sets the WhatsApp list/label type (0..17, e.g. 5 CUSTOM). */
+  type?: number;
 }
 
 export interface LabelServiceMessageLabelStruct {
@@ -1020,6 +1120,42 @@ export interface PollModelVoterInfo {
   phone?: string;
   selectedOptions?: Array<string>;
   votedAt?: string;
+}
+
+export interface ProxypoolServiceCreateInput {
+  enabled?: boolean;
+  host?: string;
+  label?: string;
+  max_devices?: number;
+  password?: string;
+  port?: string;
+  protocol?: string;
+  proxy_url?: string;
+  username?: string;
+}
+
+export interface ProxypoolServiceEntryView {
+  assigned_count?: number;
+  created_at?: string;
+  enabled?: boolean;
+  has_password?: boolean;
+  id?: string;
+  label?: string;
+  max_devices?: number;
+  proxy_url?: string;
+  updated_at?: string;
+}
+
+export interface ProxypoolServiceUpdateInput {
+  enabled?: boolean;
+  host?: string;
+  label?: string;
+  max_devices?: number;
+  password?: string;
+  port?: string;
+  protocol?: string;
+  proxy_url?: string;
+  username?: string;
 }
 
 export interface SendMessageServiceAddressMessageStruct {
@@ -1346,6 +1482,8 @@ export interface SendMessageServiceLocationStruct {
 
 export interface SendMessageServiceMediaStruct {
   caption?: string;
+  /** Convert controls automatic media conversion for videos/GIFs. Defaults to true. When false, non-MP4 videos and incompatible codecs are rejected instead of being transcoded to H.264/AAC MP4. */
+  convert?: boolean;
   delay?: number;
   filename?: string;
   formatJid?: boolean;
@@ -1378,7 +1516,11 @@ export interface SendMessageServiceMessageSendStruct {
 
 export interface SendMessageServicePollStruct {
   delay?: number;
+  /** EndTime closes the poll at this Unix timestamp in milliseconds. */
+  endTime?: number;
   formatJid?: boolean;
+  /** HideVoters hides the names of voters in the poll (WhatsApp's hideParticipantName / "hide voter names" option). */
+  hideVoters?: boolean;
   id?: string;
   maxAnswer?: number;
   mentionAll?: boolean;
@@ -1387,6 +1529,17 @@ export interface SendMessageServicePollStruct {
   options?: Array<string>;
   question?: string;
   quoted?: SendMessageServiceQuotedStruct;
+}
+
+export interface SendMessageServicePollVoteStruct {
+  delay?: number;
+  formatJid?: boolean;
+  id?: string;
+  number?: string;
+  pollFromMe?: boolean;
+  pollMessageId?: string;
+  pollSender?: string;
+  votes?: Array<string>;
 }
 
 export interface SendMessageServiceProductListSection {
@@ -1690,11 +1843,21 @@ export interface PkgInstanceHandlerInventoryItem {
 
 export type TypesAddressingMode = "pn" | "lid";
 
-export type TypesBotEditType = "first" | "inner" | "last";
+export type TypesBotEditType = "first" | "inner" | "last" | "full";
 
 export interface TypesBroadcastRecipient {
   lid?: TypesJID;
   pn?: TypesJID;
+}
+
+export type TypesBusinessActualActors = 1 | 2 | 3;
+
+export type TypesBusinessHostStorage = 1 | 2;
+
+export interface TypesBusinessPrivacyMode {
+  actualActors?: TypesBusinessActualActors;
+  hostStorage?: TypesBusinessHostStorage;
+  timestamp?: string;
 }
 
 export interface TypesDeviceSentMeta {
@@ -1716,6 +1879,8 @@ export interface TypesJID {
 export interface TypesMessageInfo {
   /** The addressing mode of the message (phone number or LID) */
   addressingMode?: TypesAddressingMode;
+  /** BizPrivacyMode is the privacy mode from <biz actual_actors host_storage privacy_mode_ts/> on a message from a business. It is nil when the node or any attribute is missing, an enum value is unknown, o */
+  bizPrivacyMode?: TypesBusinessPrivacyMode;
   /** When sending a read receipt to a broadcast list message, the Chat is the broadcast list and Sender is you, so this field contains the recipient of the read receipt. */
   broadcastListOwner?: TypesJID;
   broadcastRecipients?: Array<TypesBroadcastRecipient>;
@@ -1730,7 +1895,10 @@ export interface TypesMessageInfo {
   isFromMe?: boolean;
   /** Whether the chat is a group chat or broadcast list. */
   isGroup?: boolean;
+  isGroupStatus?: boolean;
   isNewsletterStatus?: boolean;
+  /** The original transport tag was status, not message. */
+  isStatusStanza?: boolean;
   mediaType?: string;
   msgBotInfo?: TypesMsgBotInfo;
   msgMetaInfo?: TypesMsgMetaInfo;
@@ -1749,6 +1917,8 @@ export interface TypesMessageInfo {
 }
 
 export interface TypesMsgBotInfo {
+  /** For messages sent to bots */
+  clientThreadID?: string;
   editSenderTimestampMS?: string;
   editTargetID?: string;
   editType?: TypesBotEditType;
@@ -1756,6 +1926,8 @@ export interface TypesMsgBotInfo {
 
 export interface TypesMsgMetaInfo {
   deprecatedLIDSession?: boolean;
+  /** Explicit meta session_scope, when present. */
+  sessionScope?: string;
   targetChat?: TypesJID;
   /** Bot things */
   targetID?: string;
@@ -1771,10 +1943,19 @@ export interface TypesVerifiedName {
   certificate?: WaVnameCertVerifiedNameCertificate;
   details?: WaVnameCertVerifiedNameCertificate_Details;
   hostStorage?: number;
+  /** Issuer is the certificate issuer: smb:wa for the Business app or ent:wa for the API. */
+  issuer?: TypesVerifiedNameIssuer;
+  /** PrivacyMode is set only when actual_actors, host_storage and privacy_mode_ts are all present with known values, as in WhatsApp Web. */
+  privacyMode?: TypesBusinessPrivacyMode;
   privacyModeTS?: string;
+  /** Serial is the verified_name serial attribute, or the certificate serial when the attribute is absent. */
+  serial?: string;
+  /** One of the VerifiedLevel* constants, or empty when not reported. */
   verifiedLevel?: string;
   version?: number;
 }
+
+export type TypesVerifiedNameIssuer = "smb:wa" | "ent:wa";
 
 export interface TypesWebAuthnResponse {
   id?: string;
@@ -1802,6 +1983,7 @@ export interface WaAICommonAIMediaCollectionMetadata {
 }
 
 export interface WaAICommonAIMetadataOperation {
+  bizAiMetadataSync?: WaAICommonBizAIMetadataSync;
   hatchMetadataSync?: WaAICommonHatchMetadataSync;
 }
 
@@ -1840,10 +2022,15 @@ export interface WaAICommonAIThreadInfo_AIThreadClientInfo {
   type?: WaAICommonAIThreadInfo_AIThreadClientInfo_AIThreadType;
 }
 
-export type WaAICommonAIThreadInfo_AIThreadClientInfo_AIThreadType = 0 | 1 | 2 | 3;
+export type WaAICommonAIThreadInfo_AIThreadClientInfo_AIThreadType = 0 | 1 | 2 | 3 | 4;
 
 export interface WaAICommonAIThreadInfo_AIThreadServerInfo {
   title?: string;
+}
+
+export interface WaAICommonBizAIMetadataSync {
+  /** Types that are valid to be assigned to Operation: *BizAIMetadataSync_ServerEvent_ */
+  operation?: unknown;
 }
 
 export interface WaAICommonBotAgeCollectionMetadata {
@@ -1867,7 +2054,7 @@ export interface WaAICommonBotCapabilityMetadata {
   capabilities?: Array<WaAICommonBotCapabilityMetadata_BotCapabilityType>;
 }
 
-export type WaAICommonBotCapabilityMetadata_BotCapabilityType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 67 | 68 | 69;
+export type WaAICommonBotCapabilityMetadata_BotCapabilityType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66 | 67 | 68 | 69 | 70 | 71 | 72 | 73 | 74 | 75 | 76 | 77 | 78 | 79 | 80 | 81 | 82;
 
 export interface WaAICommonBotCommandMetadata {
   commandDescription?: string;
@@ -2019,7 +2206,7 @@ export interface WaAICommonBotMessageOriginMetadata {
   origins?: Array<WaAICommonBotMessageOrigin>;
 }
 
-export type WaAICommonBotMessageOrigin_BotMessageOriginType = 0;
+export type WaAICommonBotMessageOrigin_BotMessageOriginType = 0 | 1;
 
 export interface WaAICommonBotMessageSharingInfo {
   botEntryPointOrigin?: WaAICommonBotMetricsEntryPoint;
@@ -2062,6 +2249,7 @@ export interface WaAICommonBotMetadata {
   reminderMetadata?: WaAICommonBotReminderMetadata;
   renderingMetadata?: WaAICommonBotRenderingMetadata;
   resolvedToolCallMetadata?: WaAICommonBotResolvedToolCallMetadata;
+  responseStoppedByUser?: boolean;
   richResponseSourcesMetadata?: WaAICommonBotSourcesMetadata;
   sessionMetadata?: WaAICommonBotSessionMetadata;
   sessionTransparencyMetadata?: WaAICommonSessionTransparencyMetadata;
@@ -2072,7 +2260,7 @@ export interface WaAICommonBotMetadata {
   verificationMetadata?: WaAICommonBotSignatureVerificationMetadata;
 }
 
-export type WaAICommonBotMetricsEntryPoint = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 45 | 46 | 47 | 54 | 55 | 56 | 57;
+export type WaAICommonBotMetricsEntryPoint = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 45 | 46 | 47 | 54 | 55 | 56 | 57 | 58 | 59;
 
 export interface WaAICommonBotMetricsMetadata {
   destinationEntryPoint?: WaAICommonBotMetricsEntryPoint;
@@ -2467,6 +2655,13 @@ export interface WaAeaNonE2EEAttestation {
 
 export type WaAeaNonE2EEAttestation_AccountType = 0 | 1 | 2;
 
+export interface WaCommonACP2Setting {
+  enabled?: boolean;
+  initiatedByMe?: boolean;
+  settingTimestamp?: number;
+  trigger?: WaCommonLimitSharing_Trigger;
+}
+
 export interface WaCommonLimitSharing {
   initiatedByMe?: boolean;
   limitSharingSettingTimestamp?: number;
@@ -2519,6 +2714,7 @@ export interface WaE2EAIQueryFanout {
 export interface WaE2EAIRichResponseMessage {
   contextInfo?: WaE2EContextInfo;
   messageType?: WaAICommonDeprecatedAIRichResponseMessageType;
+  originalRecipientMetadata?: WaAICommonAIRichResponseUnifiedResponse;
   submessages?: Array<WaAICommonDeprecatedAIRichResponseSubMessage>;
   unifiedResponse?: WaAICommonAIRichResponseUnifiedResponse;
 }
@@ -2687,7 +2883,7 @@ export interface WaE2EChatThemeSetting {
   clearTheme?: boolean;
   colorSchemeID?: string;
   settingTimestampMS?: number;
-  /** Types that are valid to be assigned to Wallpaper: *ChatThemeSetting_DefaultWallpaper *ChatThemeSetting_SolidColor *ChatThemeSetting_StockImage *ChatThemeSetting_CustomImage */
+  /** Types that are valid to be assigned to Wallpaper: *ChatThemeSetting_DefaultWallpaper *ChatThemeSetting_SolidColor *ChatThemeSetting_StockImage *ChatThemeSetting_CustomImage *ChatThemeSetting_AnimatedW */
   wallpaper?: unknown;
 }
 
@@ -2705,6 +2901,11 @@ export type WaE2ECloudAPIThreadControlNotification_CloudAPIThreadControl = 0 | 1
 export interface WaE2ECloudAPIThreadControlNotification_CloudAPIThreadControlNotificationContent {
   extraJSON?: string;
   handoffNotificationText?: string;
+}
+
+export interface WaE2ECoexConnectionDescriptor {
+  product?: string;
+  providerID?: number;
 }
 
 export interface WaE2ECommentMessage {
@@ -2757,6 +2958,7 @@ export interface WaE2EContextInfo {
   entryPointConversionSource?: string;
   ephemeralSettingTimestamp?: number;
   ephemeralSharedSecret?: Array<number>;
+  experienceIDs?: Array<number>;
   expiration?: number;
   externalAdReply?: WaE2EContextInfo_ExternalAdReplyInfo;
   featureEligibilities?: WaE2EContextInfo_FeatureEligibilities;
@@ -2780,6 +2982,7 @@ export interface WaE2EContextInfo {
   parentGroupJID?: string;
   partiallySelectedContent?: WaE2EContextInfo_PartiallySelectedContent;
   participant?: string;
+  partnerDeepLinkToken?: string;
   placeholderKey?: WaCommonMessageKey;
   posterStatusID?: string;
   questionReplyQuotedMessage?: WaE2EContextInfo_QuestionReplyQuotedMessage;
@@ -2869,14 +3072,23 @@ export interface WaE2EContextInfo_ExternalAdReplyInfo {
   body?: string;
   clickToWhatsappCall?: boolean;
   containsAutoReply?: boolean;
+  containsCtwaFlowsAutoLabel?: boolean;
   containsCtwaFlowsAutoReply?: boolean;
+  containsCtwaPromo?: boolean;
   ctaPayload?: string;
   ctwaClid?: string;
+  ctwaPromoAdEntryID?: string;
+  ctwaPromoAdgroupID?: string;
+  ctwaPromoOfferID?: string;
+  ctwaPromoResponseExpiresAtSeconds?: number;
+  ctwaPromoResponseID?: string;
+  ctwaPromoSchemaVersion?: number;
   disableNudge?: boolean;
   greetingMessageBody?: string;
   mediaType?: WaE2EContextInfo_ExternalAdReplyInfo_MediaType;
   mediaURL?: string;
   originalImageURL?: string;
+  productID?: string;
   ref?: string;
   renderLargerThumbnail?: boolean;
   showAdAttribution?: boolean;
@@ -2920,7 +3132,7 @@ export interface WaE2EContextInfo_InstagramThreadLink {
   URL?: string;
 }
 
-export type WaE2EContextInfo_PairedMediaType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type WaE2EContextInfo_PairedMediaType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
 export interface WaE2EContextInfo_PartiallySelectedContent {
   text?: string;
@@ -3052,12 +3264,18 @@ export interface WaE2EEventInviteMessage {
   callLink?: string;
   caption?: string;
   contextInfo?: WaE2EContextInfo;
+  coverImageHandle?: string;
   endTime?: number;
   eventID?: string;
   eventTitle?: string;
   isCanceled?: boolean;
+  lastUpdatedTSUsec?: number;
+  locationName?: string;
   startTime?: number;
+  status?: WaE2EEventInviteMessage_EventStatus;
 }
+
+export type WaE2EEventInviteMessage_EventStatus = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface WaE2EEventMessage {
   contextInfo?: WaE2EContextInfo;
@@ -3122,6 +3340,7 @@ export interface WaE2EFullHistorySyncOnDemandConfig {
 
 export interface WaE2EFullHistorySyncOnDemandRequestMetadata {
   businessProduct?: string;
+  connection?: WaE2ECoexConnectionDescriptor;
   opaqueClientData?: Array<number>;
   requestID?: string;
 }
@@ -3479,11 +3698,14 @@ export interface WaE2EMemberLabel {
 }
 
 export interface WaE2EMessage {
+  acp2SettingMessage?: WaE2EFutureProofMessage;
   albumMessage?: WaE2EAlbumMessage;
   associatedChildMessage?: WaE2EFutureProofMessage;
   audioMessage?: WaE2EAudioMessage;
+  audioStickerMessage?: WaE2EFutureProofMessage;
   bcallMessage?: WaE2EBCallMessage;
   botForwardedMessage?: WaE2EFutureProofMessage;
+  botGroupParticipantMessage?: WaE2EFutureProofMessage;
   botInvokeMessage?: WaE2EFutureProofMessage;
   botPlatformRegistrationSuccessMessage?: WaE2EFutureProofMessage;
   botTaskMessage?: WaE2EFutureProofMessage;
@@ -3520,6 +3742,7 @@ export interface WaE2EMessage {
   groupStatusMessageV2?: WaE2EFutureProofMessage;
   highlyStructuredMessage?: WaE2EHighlyStructuredMessage;
   imageMessage?: WaE2EImageMessage;
+  instantImageMessage?: WaE2EImageMessage;
   interactiveMessage?: WaE2EInteractiveMessage;
   interactiveResponseMessage?: WaE2EInteractiveResponseMessage;
   invoiceMessage?: WaE2EInvoiceMessage;
@@ -3536,9 +3759,9 @@ export interface WaE2EMessage {
   musicMessage?: WaE2EMusicMessage;
   newsletterAdminInviteMessage?: WaE2ENewsletterAdminInviteMessage;
   newsletterAdminProfileMessage?: WaE2EFutureProofMessage;
-  newsletterAdminProfileMessageV2?: WaE2EFutureProofMessage;
   newsletterAdminProfileStatusMessage?: WaE2EFutureProofMessage;
   newsletterFollowerInviteMessageV2?: WaE2ENewsletterFollowerInviteMessage;
+  newsletterScheduledMessage?: WaE2EFutureProofMessage;
   orderMessage?: WaE2EOrderMessage;
   paymentInviteMessage?: WaE2EPaymentInviteMessage;
   paymentReminderMessage?: WaE2EPaymentReminderMessage;
@@ -3562,6 +3785,8 @@ export interface WaE2EMessage {
   questionReplyMessage?: WaE2EFutureProofMessage;
   questionResponseMessage?: WaE2EQuestionResponseMessage;
   reactionMessage?: WaE2EReactionMessage;
+  requestLocationMessage?: WaE2ERequestLocationMessage;
+  requestLocationUpdateMessage?: WaE2ERequestLocationUpdateMessage;
   requestPaymentMessage?: WaE2ERequestPaymentMessage;
   requestPhoneNumberMessage?: WaE2ERequestPhoneNumberMessage;
   richResponseMessage?: WaE2EAIRichResponseMessage;
@@ -3598,10 +3823,11 @@ export interface WaE2EMessageAssociation {
   parentMessageKey?: WaCommonMessageKey;
 }
 
-export type WaE2EMessageAssociation_AssociationType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
+export type WaE2EMessageAssociation_AssociationType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22;
 
 export interface WaE2EMessageContextInfo {
   accountEncryptionAttestation?: WaAeaNonE2EEAttestation;
+  acp2Setting?: WaCommonACP2Setting;
   associatedPrimaryIdentityKey?: Array<number>;
   botMessageSecret?: Array<number>;
   botMetadata?: WaAICommonBotMetadata;
@@ -3618,6 +3844,7 @@ export interface WaE2EMessageContextInfo {
   reportingTokenVersion?: number;
   supportPayload?: string;
   teeBotMetadata?: Array<number>;
+  teeContextAnchorMessageID?: string;
   threadID?: Array<WaE2EThreadID>;
   weblinkRenderConfig?: WaE2EWebLinkRenderConfig;
 }
@@ -3637,6 +3864,7 @@ export interface WaE2EMessageHistoryBundle {
 
 export interface WaE2EMessageHistoryMetadata {
   historyReceivers?: Array<string>;
+  includesChatTheme?: boolean;
   messageCount?: number;
   nonHistoryReceivers?: Array<string>;
   oldestMessageTimestampInBundle?: number;
@@ -4105,6 +4333,8 @@ export interface WaE2EProductMessage_ProductSnapshot {
 }
 
 export interface WaE2EProtocolMessage {
+  acp2Setting?: WaCommonACP2Setting;
+  additionalPromptIDs?: Array<string>;
   afterReadDuration?: number;
   aiMediaCollectionMessage?: WaAICommonAIMediaCollectionMessage;
   aiMetadataOperation?: WaAICommonAIMetadataOperation;
@@ -4133,11 +4363,13 @@ export interface WaE2EProtocolMessage {
   peerDataOperationRequestMessage?: WaE2EPeerDataOperationRequestMessage;
   peerDataOperationRequestResponseMessage?: WaE2EPeerDataOperationRequestResponseMessage;
   requestWelcomeMessageMetadata?: WaE2ERequestWelcomeMessageMetadata;
+  sharedDeviceContactHashKeyRequest?: WaE2ESharedDeviceContactHashKeyRequest;
+  sharedDeviceContactHashKeyShare?: WaE2ESharedDeviceContactHashKeyShare;
   timestampMS?: number;
   type?: WaE2EProtocolMessage_Type;
 }
 
-export type WaE2EProtocolMessage_Type = 0 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 14 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 34 | 35 | 36 | 37;
+export type WaE2EProtocolMessage_Type = 0 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 14 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 34 | 35 | 36 | 37 | 39 | 40 | 41;
 
 export interface WaE2EQuestionResponseMessage {
   key?: WaCommonMessageKey;
@@ -4150,6 +4382,18 @@ export interface WaE2EReactionMessage {
   senderTimestampMS?: number;
   text?: string;
 }
+
+export interface WaE2ERequestLocationMessage {
+  contextInfo?: WaE2EContextInfo;
+}
+
+export interface WaE2ERequestLocationUpdateMessage {
+  key?: WaCommonMessageKey;
+  senderTimestampMS?: number;
+  updateType?: WaE2ERequestLocationUpdateMessage_UpdateType;
+}
+
+export type WaE2ERequestLocationUpdateMessage_UpdateType = 0 | 1;
 
 export interface WaE2ERequestPaymentMessage {
   amount?: WaE2EMoney;
@@ -4216,6 +4460,22 @@ export interface WaE2ESenderKeyDistributionMessage {
   groupID?: string;
 }
 
+export interface WaE2ESharedDeviceContactHashKey {
+  epoch?: number;
+  keyData?: Array<number>;
+  kind?: WaE2ESharedDeviceContactHashKey_Kind;
+}
+
+export interface WaE2ESharedDeviceContactHashKeyRequest {
+  knownEpoch?: number;
+}
+
+export interface WaE2ESharedDeviceContactHashKeyShare {
+  keys?: Array<WaE2ESharedDeviceContactHashKey>;
+}
+
+export type WaE2ESharedDeviceContactHashKey_Kind = 0 | 1 | 2;
+
 export interface WaE2ESplitPaymentMessage {
   contextInfo?: WaE2EContextInfo;
   createdAtMS?: number;
@@ -4278,6 +4538,8 @@ export type WaE2EStatusStickerInteractionMessage_StatusStickerType = 0 | 1;
 export interface WaE2EStickerMessage {
   URL?: string;
   accessibilityLabel?: string;
+  /** Types that are valid to be assigned to Audio: *StickerMessage_AudioMessage */
+  audio?: unknown;
   contextInfo?: WaE2EContextInfo;
   directPath?: string;
   emojis?: string;
@@ -4405,6 +4667,7 @@ export interface WaE2EVideoMessage {
   annotations?: Array<WaE2EInteractiveAnnotation>;
   caption?: string;
   contextInfo?: WaE2EContextInfo;
+  dashManifestURL?: string;
   directPath?: string;
   externalShareFullVideoDurationInSeconds?: number;
   fileEncSHA256?: Array<number>;
@@ -4421,6 +4684,7 @@ export interface WaE2EVideoMessage {
   motionPhotoPresentationOffsetMS?: number;
   processedVideos?: Array<WaE2EProcessedVideo>;
   seconds?: number;
+  smartThumbnailTS?: number;
   staticURL?: string;
   streamingSidecar?: Array<number>;
   thumbnailDirectPath?: string;

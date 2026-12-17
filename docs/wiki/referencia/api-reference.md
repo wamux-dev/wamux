@@ -54,6 +54,9 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `GET|POST|DELETE /instance/proxy/:instanceId` — Proxy da instância
 - `POST /instance/proxy/:instanceId/test` — Testar o proxy
 - `POST /instance/proxy/:instanceId/reconnect` — Reconectar pelo proxy
+- `GET|POST /instance/proxy-pool` — Listar/adicionar proxies do pool (admin)
+- `PUT|DELETE /instance/proxy-pool/:id` — Editar/remover proxy do pool (admin)
+- `POST /instance/proxy-pool/release/:instanceId` — Liberar o slot do pool de uma instância
 
 **Operações (instância):**
 - `POST /instance/connect` — Conectar e escolher eventos
@@ -76,6 +79,9 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `POST /send/text` — Texto
 - `POST /send/link` — Link com preview
 - `POST /send/media` — Imagem, vídeo, áudio ou documento (JSON com URL ou multipart)
+- `POST /send/poll`, `POST /send/poll/vote` — Criar enquete (`hideVoters`/`endTime`) e votar
+- `GET /group/participants/tags`, `PUT /group/participants/tags/my` — Member tags de participantes do grupo
+- `GET|PUT /group/settings/security/member-share-history-mode` — Quem pode compartilhar histórico do grupo com novos membros
 - `POST /send/album` — Álbum de mídias (WA Web)
 - `POST /send/sticker` — Sticker
 - `POST /send/location` — Localização
@@ -95,7 +101,7 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `POST /send/template` — Template aprovado (Cloud; `marketingMessages` usa a Marketing Messages API)
 - `POST /send/status/text` — Status em texto (WA Web)
 - `POST /send/status/media` — Status com mídia (WA Web)
-- `GET /send/operations` e `GET /send/operations/:operationId` — Envios com `Idempotency-Key` (quando habilitado)
+- `GET /send/operations` e `GET /send/operations/:operationId` — Envios com `Idempotency-Key` (quando habilitado; estados `pending`, `sent`, `failed` e `ambiguous`)
 
 [API de Mensagens](../guias-api/api-messages.md) ·
 [Mensagens Interativas](../guias-api/api-interactive.md)

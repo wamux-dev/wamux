@@ -5584,6 +5584,111 @@ const docTemplate = `{
                 }
             }
         },
+        "/group/participants/tags": {
+            "get": {
+                "description": "Returns the member tags participants set for themselves in the group. Only participants with a tag are listed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "List group member tags",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Group JID",
+                        "name": "groupJid",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/group/participants/tags/my": {
+            "put": {
+                "description": "Sets this account's own member tag in a group (2-30 chars). Send an empty or null tag to remove it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Set my group member tag",
+                "parameters": [
+                    {
+                        "description": "Group member tag",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/group/photo": {
             "post": {
                 "description": "Set group photo",
@@ -5709,6 +5814,106 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupSettingsStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/group/settings/security/member-share-history-mode": {
+            "get": {
+                "description": "Returns whether all members or only admins can share recent message history with newly added members.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Get who can share group message history with new members",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Group JID",
+                        "name": "groupJid",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Updates whether all members or only admins can share recent message history with newly added members.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Update who can share group message history with new members",
+                "parameters": [
+                    {
+                        "description": "Group setting",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct"
                         }
                     }
                 ],
@@ -8047,6 +8252,275 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/instance/proxy-pool": {
+            "get": {
+                "description": "Lists registered pool proxies with max_devices, enabled and assigned_count. Passwords are masked as xxxxx.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "List the proxy pool",
+                "responses": {
+                    "200": {
+                        "description": "proxy pool entries",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Adds an enabled proxy entry. proxy_url must be http://, https:// or socks5:// with host and port; max_devices defaults to 1. The password is encrypted at rest and never returned.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Add a proxy to the pool",
+                "parameters": [
+                    {
+                        "description": "Proxy pool entry",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.CreateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "created entry",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/instance/proxy-pool/release/{instanceId}": {
+            "post": {
+                "description": "Frees the pool slot held by an instance and clears its saved proxy. The next connect assigns a pool proxy again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Release an instance's pool proxy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Instance id",
+                        "name": "instanceId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "released",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No pool assignment for this instance",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/instance/proxy-pool/{id}": {
+            "put": {
+                "description": "Updates the entry; omitted fields are preserved. Disabling stops new assignments but keeps existing ones. max_devices cannot be lowered below assigned_count. Changing the proxy address updates every assigned instance.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Edit a proxy in the pool",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Proxy pool entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to update",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.UpdateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "updated entry",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Capacity below assigned count",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Removes an entry. Returns 409 while instances are still assigned to it; release them first.",
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Delete a proxy from the pool",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Proxy pool entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "deleted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Entry still has assignments",
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
@@ -11090,7 +11564,7 @@ const docTemplate = `{
         },
         "/send/media": {
             "post": {
-                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.\nMultipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.",
+                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.\nVideos that are not MP4 or whose codecs are not H.264/AAC are transcoded to MP4\n(H.264 video, AAC audio) automatically; send ` + "`" + `convert: false` + "`" + ` (JSON) or the\nmultipart field ` + "`" + `convert=false` + "`" + ` to reject them instead.\nMultipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant, convert.",
                 "consumes": [
                     "application/json",
                     " multipart/form-data"
@@ -11147,6 +11621,18 @@ const docTemplate = `{
                         "description": "Custom message ID (multipart; also JSON ` + "`" + `id` + "`" + `)",
                         "name": "id",
                         "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Set false to disable automatic video/GIF transcoding (multipart; also JSON ` + "`" + `convert` + "`" + `)",
+                        "name": "convert",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key; multipart uploads are hashed while streaming and replayed without resending (same key with a different file/field returns 409)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -11196,7 +11682,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "pending, sent or failed",
+                        "description": "pending, sent, failed or ambiguous",
                         "name": "state",
                         "in": "query"
                     },
@@ -11219,7 +11705,7 @@ const docTemplate = `{
         },
         "/send/operations/{operationId}": {
             "get": {
-                "description": "Returns the state and result of a send made with an Idempotency-Key.",
+                "description": "Returns the state and result of a send made with an Idempotency-Key. state is pending, sent, failed or ambiguous; ambiguous means the request may have reached WhatsApp and must be reconciled before a new key is used.",
                 "produces": [
                     "application/json"
                 ],
@@ -11273,6 +11759,64 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/send/poll/vote": {
+            "post": {
+                "description": "Cast one or more votes on an existing poll. By default targets a poll created by this instance in the chat; for a poll authored by someone else set pollFromMe=false (and pollSender in groups).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Vote on a poll message",
+                "parameters": [
+                    {
+                        "description": "Poll vote data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct"
                         }
                     }
                 ],
@@ -11529,6 +12073,12 @@ const docTemplate = `{
                         "description": "Custom message ID",
                         "name": "id",
                         "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key; multipart uploads are hashed while streaming and replayed without resending (same key with a different file/field returns 409)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -14099,6 +14649,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 5
                 },
+                "markAsReadOnPhoneReply": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "reopenConversation": {
                     "type": "boolean"
                 },
@@ -14145,6 +14699,9 @@ const docTemplate = `{
                 },
                 "instanceId": {
                     "type": "string"
+                },
+                "markAsReadOnPhoneReply": {
+                    "type": "boolean"
                 },
                 "reopenConversation": {
                     "type": "boolean"
@@ -15181,6 +15738,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "1"
                 },
+                "isActive": {
+                    "description": "IsActive is false for built-in lists the user turned off.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "name": {
                     "type": "string",
                     "example": "Cliente VIP"
@@ -15188,6 +15750,11 @@ const docTemplate = `{
                 "predefinedId": {
                     "type": "string",
                     "example": ""
+                },
+                "type": {
+                    "description": "Type is WhatsApp's label/list type (5 CUSTOM, 4 PREDEFINED, 16 LEAD,\n0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES...).",
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },
@@ -16056,6 +16623,11 @@ const docTemplate = `{
                     ],
                     "example": "add"
                 },
+                "autoInvite": {
+                    "description": "AutoInvite, for action=add only, sends a private group invite to\nparticipants whose direct add was blocked and returned an invite code.\nDefaults to true; send false to keep only the failed add result.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "groupJid": {
                     "$ref": "#/definitions/types.JID"
                 },
@@ -16119,6 +16691,27 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "1234567890@lid"
+                },
+                "phoneNumber": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Manager"
+                },
+                "timestamp": {
+                    "type": "integer",
+                    "example": 1767225600
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_group_service.JoinGroupStruct": {
             "type": "object",
             "properties": {
@@ -16136,6 +16729,15 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode": {
+            "type": "object",
+            "properties": {
+                "membersCanShareHistory": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_group_service.SetGroupDescriptionStruct": {
             "type": "object",
             "properties": {
@@ -16146,6 +16748,19 @@ const docTemplate = `{
                 "groupJid": {
                     "type": "string",
                     "example": "120363000000000000@g.us"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct": {
+            "type": "object",
+            "properties": {
+                "groupJid": {
+                    "type": "string",
+                    "example": "120363000000000000@g.us"
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Manager"
                 }
             }
         },
@@ -16172,6 +16787,19 @@ const docTemplate = `{
                 "image": {
                     "type": "string",
                     "example": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ..."
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct": {
+            "type": "object",
+            "properties": {
+                "groupJid": {
+                    "type": "string",
+                    "example": "120363000000000000@g.us"
+                },
+                "membersCanShareHistory": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -16412,6 +17040,10 @@ const docTemplate = `{
                 "password": {
                     "type": "string"
                 },
+                "password_enc": {
+                    "description": "PasswordEnc is the encrypted password form used by pool-assigned\ninstances so the pool credential is not persisted in plaintext. It is\ndecrypted into Password before the proxy is used.",
+                    "type": "string"
+                },
                 "port": {
                     "type": "string"
                 },
@@ -16561,6 +17193,11 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
+                "isActive": {
+                    "description": "IsActive optionally enables/disables a built-in list.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "labelId": {
                     "type": "string",
                     "example": "1"
@@ -16568,6 +17205,11 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Cliente VIP"
+                },
+                "type": {
+                    "description": "Type optionally sets the WhatsApp list/label type (0..17, e.g. 5 CUSTOM).",
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },
@@ -16964,6 +17606,120 @@ const docTemplate = `{
                 "votedAt": {
                     "type": "string",
                     "example": "2026-01-15T10:30:00Z"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_proxypool_service.CreateInput": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "host": {
+                    "type": "string",
+                    "example": "203.0.113.10"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "residential-1"
+                },
+                "max_devices": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "password": {
+                    "type": "string",
+                    "example": "secret"
+                },
+                "port": {
+                    "type": "string",
+                    "example": "1080"
+                },
+                "protocol": {
+                    "type": "string",
+                    "example": "socks5"
+                },
+                "proxy_url": {
+                    "type": "string",
+                    "example": "socks5://user:pass@203.0.113.10:1080"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "user"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView": {
+            "type": "object",
+            "properties": {
+                "assigned_count": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00Z"
+                },
+                "enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "has_password": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "id": {
+                    "type": "string",
+                    "example": "8b117183-7e30-35ec-be79-3409fb58baf2"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "residential-1"
+                },
+                "max_devices": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "proxy_url": {
+                    "type": "string",
+                    "example": "socks5://user:xxxxx@203.0.113.10:1080"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00Z"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_proxypool_service.UpdateInput": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "max_devices": {
+                    "type": "integer"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "proxy_url": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         },
@@ -17968,6 +18724,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Veja esta foto"
                 },
+                "convert": {
+                    "description": "Convert controls automatic media conversion for videos/GIFs. Defaults to\ntrue. When false, non-MP4 videos and incompatible codecs are rejected\ninstead of being transcoded to H.264/AAC MP4.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "delay": {
                     "type": "integer",
                     "example": 1200
@@ -18073,9 +18834,19 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1200
                 },
+                "endTime": {
+                    "description": "EndTime closes the poll at this Unix timestamp in milliseconds.",
+                    "type": "integer",
+                    "example": 1767225600000
+                },
                 "formatJid": {
                     "type": "boolean",
                     "example": true
+                },
+                "hideVoters": {
+                    "description": "HideVoters hides the names of voters in the poll (WhatsApp's\nhideParticipantName / \"hide voter names\" option).",
+                    "type": "boolean",
+                    "example": false
                 },
                 "id": {
                     "type": "string",
@@ -18119,6 +18890,48 @@ const docTemplate = `{
                 },
                 "quoted": {
                     "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct": {
+            "type": "object",
+            "properties": {
+                "delay": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "formatJid": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "id": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "5511999999999"
+                },
+                "pollFromMe": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "pollMessageId": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                },
+                "pollSender": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "votes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Sim"
+                    ]
                 }
             }
         },
@@ -19051,12 +19864,14 @@ const docTemplate = `{
             "enum": [
                 "first",
                 "inner",
-                "last"
+                "last",
+                "full"
             ],
             "x-enum-varnames": [
                 "EditTypeFirst",
                 "EditTypeInner",
-                "EditTypeLast"
+                "EditTypeLast",
+                "EditTypeFull"
             ]
         },
         "types.BroadcastRecipient": {
@@ -19067,6 +19882,54 @@ const docTemplate = `{
                 },
                 "pn": {
                     "$ref": "#/definitions/types.JID"
+                }
+            }
+        },
+        "types.BusinessActualActors": {
+            "type": "integer",
+            "enum": [
+                1,
+                2,
+                3
+            ],
+            "x-enum-comments": {
+                "BusinessActualActorsBSP": "A business solution provider.",
+                "BusinessActualActorsCAPI": "Meta's Cloud API.",
+                "BusinessActualActorsSelf": "The business itself."
+            },
+            "x-enum-descriptions": [
+                "The business itself.",
+                "A business solution provider.",
+                "Meta's Cloud API."
+            ],
+            "x-enum-varnames": [
+                "BusinessActualActorsSelf",
+                "BusinessActualActorsBSP",
+                "BusinessActualActorsCAPI"
+            ]
+        },
+        "types.BusinessHostStorage": {
+            "type": "integer",
+            "enum": [
+                1,
+                2
+            ],
+            "x-enum-varnames": [
+                "BusinessHostStorageOnPremise",
+                "BusinessHostStorageFacebook"
+            ]
+        },
+        "types.BusinessPrivacyMode": {
+            "type": "object",
+            "properties": {
+                "actualActors": {
+                    "$ref": "#/definitions/types.BusinessActualActors"
+                },
+                "hostStorage": {
+                    "$ref": "#/definitions/types.BusinessHostStorage"
+                },
+                "timestamp": {
+                    "type": "string"
                 }
             }
         },
@@ -19146,6 +20009,14 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "bizPrivacyMode": {
+                    "description": "BizPrivacyMode is the privacy mode from \u003cbiz actual_actors host_storage\nprivacy_mode_ts/\u003e on a message from a business. It is nil when the node or\nany attribute is missing, an enum value is unknown, or the sender is a bot.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/types.BusinessPrivacyMode"
+                        }
+                    ]
+                },
                 "broadcastListOwner": {
                     "description": "When sending a read receipt to a broadcast list message, the Chat is the broadcast list\nand Sender is you, so this field contains the recipient of the read receipt.",
                     "allOf": [
@@ -19193,7 +20064,14 @@ const docTemplate = `{
                     "description": "Whether the chat is a group chat or broadcast list.",
                     "type": "boolean"
                 },
+                "isGroupStatus": {
+                    "type": "boolean"
+                },
                 "isNewsletterStatus": {
+                    "type": "boolean"
+                },
+                "isStatusStanza": {
+                    "description": "The original transport tag was status, not message.",
                     "type": "boolean"
                 },
                 "mediaType": {
@@ -19252,6 +20130,10 @@ const docTemplate = `{
         "types.MsgBotInfo": {
             "type": "object",
             "properties": {
+                "clientThreadID": {
+                    "description": "For messages sent to bots",
+                    "type": "string"
+                },
                 "editSenderTimestampMS": {
                     "type": "string"
                 },
@@ -19268,6 +20150,10 @@ const docTemplate = `{
             "properties": {
                 "deprecatedLIDSession": {
                     "type": "boolean"
+                },
+                "sessionScope": {
+                    "description": "Explicit meta session_scope, when present.",
+                    "type": "string"
                 },
                 "targetChat": {
                     "$ref": "#/definitions/types.JID"
@@ -19329,16 +20215,56 @@ const docTemplate = `{
                 "hostStorage": {
                     "type": "integer"
                 },
+                "issuer": {
+                    "description": "Issuer is the certificate issuer: smb:wa for the Business app or ent:wa for the API.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/types.VerifiedNameIssuer"
+                        }
+                    ]
+                },
+                "privacyMode": {
+                    "description": "PrivacyMode is set only when actual_actors, host_storage and\nprivacy_mode_ts are all present with known values, as in WhatsApp Web.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/types.BusinessPrivacyMode"
+                        }
+                    ]
+                },
                 "privacyModeTS": {
                     "type": "string"
                 },
+                "serial": {
+                    "description": "Serial is the verified_name serial attribute, or the certificate serial when the attribute is absent.",
+                    "type": "string"
+                },
                 "verifiedLevel": {
+                    "description": "One of the VerifiedLevel* constants, or empty when not reported.",
                     "type": "string"
                 },
                 "version": {
                     "type": "integer"
                 }
             }
+        },
+        "types.VerifiedNameIssuer": {
+            "type": "string",
+            "enum": [
+                "smb:wa",
+                "ent:wa"
+            ],
+            "x-enum-comments": {
+                "VerifiedNameIssuerAPI": "WhatsApp Business API",
+                "VerifiedNameIssuerBusinessApp": "WhatsApp Business app"
+            },
+            "x-enum-descriptions": [
+                "WhatsApp Business app",
+                "WhatsApp Business API"
+            ],
+            "x-enum-varnames": [
+                "VerifiedNameIssuerBusinessApp",
+                "VerifiedNameIssuerAPI"
+            ]
         },
         "types.WebAuthnResponse": {
             "type": "object",
@@ -19417,6 +20343,9 @@ const docTemplate = `{
         "waAICommon.AIMetadataOperation": {
             "type": "object",
             "properties": {
+                "bizAiMetadataSync": {
+                    "$ref": "#/definitions/waAICommon.BizAIMetadataSync"
+                },
                 "hatchMetadataSync": {
                     "$ref": "#/definitions/waAICommon.HatchMetadataSync"
                 }
@@ -19519,13 +20448,15 @@ const docTemplate = `{
                 0,
                 1,
                 2,
-                3
+                3,
+                4
             ],
             "x-enum-varnames": [
                 "AIThreadInfo_AIThreadClientInfo_UNKNOWN",
                 "AIThreadInfo_AIThreadClientInfo_DEFAULT",
                 "AIThreadInfo_AIThreadClientInfo_INCOGNITO",
-                "AIThreadInfo_AIThreadClientInfo_SIDE_CHAT"
+                "AIThreadInfo_AIThreadClientInfo_SIDE_CHAT",
+                "AIThreadInfo_AIThreadClientInfo_PRIVATE_SEARCH_CHAT"
             ]
         },
         "waAICommon.AIThreadInfo_AIThreadServerInfo": {
@@ -19533,6 +20464,14 @@ const docTemplate = `{
             "properties": {
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "waAICommon.BizAIMetadataSync": {
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "description": "Types that are valid to be assigned to Operation:\n\n\t*BizAIMetadataSync_ServerEvent_"
                 }
             }
         },
@@ -19668,7 +20607,20 @@ const docTemplate = `{
                 66,
                 67,
                 68,
-                69
+                69,
+                70,
+                71,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                79,
+                80,
+                81,
+                82
             ],
             "x-enum-varnames": [
                 "BotCapabilityMetadata_UNKNOWN",
@@ -19740,7 +20692,20 @@ const docTemplate = `{
                 "BotCapabilityMetadata_RICH_RESPONSE_SPORTS_WIDGET_ENABLED",
                 "BotCapabilityMetadata_AI_RICH_RESPONSE_ARTIFACTS_ENABLED",
                 "BotCapabilityMetadata_AI_RICH_RESPONSE_EMAIL_CALENDAR_ENABLED",
-                "BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED"
+                "BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED",
+                "BotCapabilityMetadata_AI_STOP_GENERATION_ENABLED",
+                "BotCapabilityMetadata_AI_RICH_RESPONSE_3P_LINKING_CARD_ENABLED",
+                "BotCapabilityMetadata_HATCH_NOTIFICATION_METADATA_EVENT_ENABLED",
+                "BotCapabilityMetadata_AI_SUGGESTED_REPLIES_ENABLED",
+                "BotCapabilityMetadata_RICH_RESPONSE_IN_APP_SURVEY_BLOKS",
+                "BotCapabilityMetadata_RICH_RESPONSE_IMAGE_SOURCE_ATTRIBUTION",
+                "BotCapabilityMetadata_HATCH_CONNECTOR_ACTION_CARD_ENABLED",
+                "BotCapabilityMetadata_HATCH_SECURE_CREDENTIAL_CARD_ENABLED",
+                "BotCapabilityMetadata_HATCH_BROWSER_TASK_CARD_ENABLED",
+                "BotCapabilityMetadata_HATCH_ARTIFACT_CARD_ENABLED",
+                "BotCapabilityMetadata_AI_STUDY_CENTER_ENABLED",
+                "BotCapabilityMetadata_AI_MUSE_JARVIS_SCHEMA_ENABLED",
+                "BotCapabilityMetadata_AI_STUDY_QUIZ_ENABLED"
             ]
         },
         "waAICommon.BotCommandMetadata": {
@@ -20203,10 +21168,12 @@ const docTemplate = `{
             "type": "integer",
             "format": "int32",
             "enum": [
-                0
+                0,
+                1
             ],
             "x-enum-varnames": [
-                "BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED"
+                "BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED",
+                "BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_META_AI_THREAD_WELCOME"
             ]
         },
         "waAICommon.BotMessageSharingInfo": {
@@ -20334,6 +21301,9 @@ const docTemplate = `{
                 "resolvedToolCallMetadata": {
                     "$ref": "#/definitions/waAICommon.BotResolvedToolCallMetadata"
                 },
+                "responseStoppedByUser": {
+                    "type": "boolean"
+                },
                 "richResponseSourcesMetadata": {
                     "$ref": "#/definitions/waAICommon.BotSourcesMetadata"
                 },
@@ -20412,7 +21382,9 @@ const docTemplate = `{
                 54,
                 55,
                 56,
-                57
+                57,
+                58,
+                59
             ],
             "x-enum-varnames": [
                 "BotMetricsEntryPoint_UNDEFINED_ENTRY_POINT",
@@ -20463,7 +21435,9 @@ const docTemplate = `{
                 "BotMetricsEntryPoint_GROUP_MEMBER",
                 "BotMetricsEntryPoint_CHATLIST_SEARCH",
                 "BotMetricsEntryPoint_NEW_CHAT_LIST",
-                "BotMetricsEntryPoint_CONTACTS_TAB"
+                "BotMetricsEntryPoint_CONTACTS_TAB",
+                "BotMetricsEntryPoint_NEW_3P_AGENT_CREATION",
+                "BotMetricsEntryPoint_SHARE"
             ]
         },
         "waAICommon.BotMetricsMetadata": {
@@ -21767,6 +22741,23 @@ const docTemplate = `{
                 "NonE2EEAttestation_NON_E2EE"
             ]
         },
+        "waCommon.ACP2Setting": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "initiatedByMe": {
+                    "type": "boolean"
+                },
+                "settingTimestamp": {
+                    "type": "integer"
+                },
+                "trigger": {
+                    "$ref": "#/definitions/waCommon.LimitSharing_Trigger"
+                }
+            }
+        },
         "waCommon.LimitSharing": {
             "type": "object",
             "properties": {
@@ -21919,6 +22910,9 @@ const docTemplate = `{
                 },
                 "messageType": {
                     "$ref": "#/definitions/waAICommonDeprecated.AIRichResponseMessageType"
+                },
+                "originalRecipientMetadata": {
+                    "$ref": "#/definitions/waAICommon.AIRichResponseUnifiedResponse"
                 },
                 "submessages": {
                     "type": "array",
@@ -22448,7 +23442,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "wallpaper": {
-                    "description": "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage"
+                    "description": "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage\n\t*ChatThemeSetting_AnimatedWallpaper"
                 }
             }
         },
@@ -22499,6 +23493,17 @@ const docTemplate = `{
                 },
                 "handoffNotificationText": {
                     "type": "string"
+                }
+            }
+        },
+        "waE2E.CoexConnectionDescriptor": {
+            "type": "object",
+            "properties": {
+                "product": {
+                    "type": "string"
+                },
+                "providerID": {
+                    "type": "integer"
                 }
             }
         },
@@ -22660,6 +23665,12 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
+                "experienceIDs": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "expiration": {
                     "type": "integer"
                 },
@@ -22733,6 +23744,9 @@ const docTemplate = `{
                     "$ref": "#/definitions/waE2E.ContextInfo_PartiallySelectedContent"
                 },
                 "participant": {
+                    "type": "string"
+                },
+                "partnerDeepLinkToken": {
                     "type": "string"
                 },
                 "placeholderKey": {
@@ -23043,7 +24057,13 @@ const docTemplate = `{
                 "containsAutoReply": {
                     "type": "boolean"
                 },
+                "containsCtwaFlowsAutoLabel": {
+                    "type": "boolean"
+                },
                 "containsCtwaFlowsAutoReply": {
+                    "type": "boolean"
+                },
+                "containsCtwaPromo": {
                     "type": "boolean"
                 },
                 "ctaPayload": {
@@ -23051,6 +24071,24 @@ const docTemplate = `{
                 },
                 "ctwaClid": {
                     "type": "string"
+                },
+                "ctwaPromoAdEntryID": {
+                    "type": "string"
+                },
+                "ctwaPromoAdgroupID": {
+                    "type": "string"
+                },
+                "ctwaPromoOfferID": {
+                    "type": "string"
+                },
+                "ctwaPromoResponseExpiresAtSeconds": {
+                    "type": "integer"
+                },
+                "ctwaPromoResponseID": {
+                    "type": "string"
+                },
+                "ctwaPromoSchemaVersion": {
+                    "type": "integer"
                 },
                 "disableNudge": {
                     "type": "boolean"
@@ -23065,6 +24103,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "originalImageURL": {
+                    "type": "string"
+                },
+                "productID": {
                     "type": "string"
                 },
                 "ref": {
@@ -23231,7 +24272,11 @@ const docTemplate = `{
                 5,
                 6,
                 7,
-                8
+                8,
+                9,
+                10,
+                11,
+                12
             ],
             "x-enum-varnames": [
                 "ContextInfo_NOT_PAIRED_MEDIA",
@@ -23242,7 +24287,11 @@ const docTemplate = `{
                 "ContextInfo_MOTION_PHOTO_PARENT",
                 "ContextInfo_MOTION_PHOTO_CHILD",
                 "ContextInfo_HEVC_VIDEO_PARENT",
-                "ContextInfo_HEVC_VIDEO_CHILD"
+                "ContextInfo_HEVC_VIDEO_CHILD",
+                "ContextInfo_AV1_VIDEO_PARENT",
+                "ContextInfo_AV1_VIDEO_CHILD",
+                "ContextInfo_STREAMED_VIDEO_PARENT",
+                "ContextInfo_STREAMED_VIDEO_CHILD"
             ]
         },
         "waE2E.ContextInfo_PartiallySelectedContent": {
@@ -23701,6 +24750,9 @@ const docTemplate = `{
                 "contextInfo": {
                     "$ref": "#/definitions/waE2E.ContextInfo"
                 },
+                "coverImageHandle": {
+                    "type": "string"
+                },
                 "endTime": {
                     "type": "integer"
                 },
@@ -23713,10 +24765,41 @@ const docTemplate = `{
                 "isCanceled": {
                     "type": "boolean"
                 },
+                "lastUpdatedTSUsec": {
+                    "type": "integer"
+                },
+                "locationName": {
+                    "type": "string"
+                },
                 "startTime": {
                     "type": "integer"
+                },
+                "status": {
+                    "$ref": "#/definitions/waE2E.EventInviteMessage_EventStatus"
                 }
             }
+        },
+        "waE2E.EventInviteMessage_EventStatus": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+            ],
+            "x-enum-varnames": [
+                "EventInviteMessage_UNKNOWN",
+                "EventInviteMessage_ACTIVE",
+                "EventInviteMessage_CANCELED",
+                "EventInviteMessage_SUSPENDED",
+                "EventInviteMessage_DELETED",
+                "EventInviteMessage_LEFT_EVENT",
+                "EventInviteMessage_REMOVED_FROM_INVITE_LIST"
+            ]
         },
         "waE2E.EventMessage": {
             "type": "object",
@@ -23954,6 +25037,9 @@ const docTemplate = `{
             "properties": {
                 "businessProduct": {
                     "type": "string"
+                },
+                "connection": {
+                    "$ref": "#/definitions/waE2E.CoexConnectionDescriptor"
                 },
                 "opaqueClientData": {
                     "type": "array",
@@ -25078,6 +26164,9 @@ const docTemplate = `{
         "waE2E.Message": {
             "type": "object",
             "properties": {
+                "acp2SettingMessage": {
+                    "$ref": "#/definitions/waE2E.FutureProofMessage"
+                },
                 "albumMessage": {
                     "$ref": "#/definitions/waE2E.AlbumMessage"
                 },
@@ -25087,10 +26176,16 @@ const docTemplate = `{
                 "audioMessage": {
                     "$ref": "#/definitions/waE2E.AudioMessage"
                 },
+                "audioStickerMessage": {
+                    "$ref": "#/definitions/waE2E.FutureProofMessage"
+                },
                 "bcallMessage": {
                     "$ref": "#/definitions/waE2E.BCallMessage"
                 },
                 "botForwardedMessage": {
+                    "$ref": "#/definitions/waE2E.FutureProofMessage"
+                },
+                "botGroupParticipantMessage": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
                 "botInvokeMessage": {
@@ -25201,6 +26296,9 @@ const docTemplate = `{
                 "imageMessage": {
                     "$ref": "#/definitions/waE2E.ImageMessage"
                 },
+                "instantImageMessage": {
+                    "$ref": "#/definitions/waE2E.ImageMessage"
+                },
                 "interactiveMessage": {
                     "$ref": "#/definitions/waE2E.InteractiveMessage"
                 },
@@ -25249,14 +26347,14 @@ const docTemplate = `{
                 "newsletterAdminProfileMessage": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
-                "newsletterAdminProfileMessageV2": {
-                    "$ref": "#/definitions/waE2E.FutureProofMessage"
-                },
                 "newsletterAdminProfileStatusMessage": {
                     "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
                 "newsletterFollowerInviteMessageV2": {
                     "$ref": "#/definitions/waE2E.NewsletterFollowerInviteMessage"
+                },
+                "newsletterScheduledMessage": {
+                    "$ref": "#/definitions/waE2E.FutureProofMessage"
                 },
                 "orderMessage": {
                     "$ref": "#/definitions/waE2E.OrderMessage"
@@ -25326,6 +26424,12 @@ const docTemplate = `{
                 },
                 "reactionMessage": {
                     "$ref": "#/definitions/waE2E.ReactionMessage"
+                },
+                "requestLocationMessage": {
+                    "$ref": "#/definitions/waE2E.RequestLocationMessage"
+                },
+                "requestLocationUpdateMessage": {
+                    "$ref": "#/definitions/waE2E.RequestLocationUpdateMessage"
                 },
                 "requestPaymentMessage": {
                     "$ref": "#/definitions/waE2E.RequestPaymentMessage"
@@ -25451,7 +26555,9 @@ const docTemplate = `{
                 17,
                 18,
                 19,
-                20
+                20,
+                21,
+                22
             ],
             "x-enum-varnames": [
                 "MessageAssociation_UNKNOWN",
@@ -25474,7 +26580,9 @@ const docTemplate = `{
                 "MessageAssociation_STATUS_ADD_YOURS_DIWALI",
                 "MessageAssociation_STATUS_REACTION",
                 "MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD",
-                "MessageAssociation_POLL_ADD_OPTION"
+                "MessageAssociation_POLL_ADD_OPTION",
+                "MessageAssociation_AV1_VIDEO_DUAL_UPLOAD",
+                "MessageAssociation_STREAMED_HD_VIDEO_DUAL_UPLOAD"
             ]
         },
         "waE2E.MessageContextInfo": {
@@ -25482,6 +26590,9 @@ const docTemplate = `{
             "properties": {
                 "accountEncryptionAttestation": {
                     "$ref": "#/definitions/waAea.NonE2EEAttestation"
+                },
+                "acp2Setting": {
+                    "$ref": "#/definitions/waCommon.ACP2Setting"
                 },
                 "associatedPrimaryIdentityKey": {
                     "type": "array",
@@ -25545,6 +26656,9 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                },
+                "teeContextAnchorMessageID": {
+                    "type": "string"
                 },
                 "threadID": {
                     "type": "array",
@@ -25615,6 +26729,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "includesChatTheme": {
+                    "type": "boolean"
                 },
                 "messageCount": {
                     "type": "integer"
@@ -27042,6 +28159,15 @@ const docTemplate = `{
         "waE2E.ProtocolMessage": {
             "type": "object",
             "properties": {
+                "acp2Setting": {
+                    "$ref": "#/definitions/waCommon.ACP2Setting"
+                },
+                "additionalPromptIDs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "afterReadDuration": {
                     "type": "integer"
                 },
@@ -27129,6 +28255,12 @@ const docTemplate = `{
                 "requestWelcomeMessageMetadata": {
                     "$ref": "#/definitions/waE2E.RequestWelcomeMessageMetadata"
                 },
+                "sharedDeviceContactHashKeyRequest": {
+                    "$ref": "#/definitions/waE2E.SharedDeviceContactHashKeyRequest"
+                },
+                "sharedDeviceContactHashKeyShare": {
+                    "$ref": "#/definitions/waE2E.SharedDeviceContactHashKeyShare"
+                },
                 "timestampMS": {
                     "type": "integer"
                 },
@@ -27172,7 +28304,10 @@ const docTemplate = `{
                 34,
                 35,
                 36,
-                37
+                37,
+                39,
+                40,
+                41
             ],
             "x-enum-varnames": [
                 "ProtocolMessage_REVOKE",
@@ -27206,7 +28341,10 @@ const docTemplate = `{
                 "ProtocolMessage_CHAT_THEME_SETTING",
                 "ProtocolMessage_AI_METADATA_OPERATION",
                 "ProtocolMessage_MARK_AS_VERIFIED_ACTION",
-                "ProtocolMessage_COEX_STATE_SYNC"
+                "ProtocolMessage_COEX_STATE_SYNC",
+                "ProtocolMessage_ACP2_SETTING",
+                "ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_SHARE",
+                "ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST"
             ]
         },
         "waE2E.QuestionResponseMessage": {
@@ -27236,6 +28374,40 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "waE2E.RequestLocationMessage": {
+            "type": "object",
+            "properties": {
+                "contextInfo": {
+                    "$ref": "#/definitions/waE2E.ContextInfo"
+                }
+            }
+        },
+        "waE2E.RequestLocationUpdateMessage": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "$ref": "#/definitions/waCommon.MessageKey"
+                },
+                "senderTimestampMS": {
+                    "type": "integer"
+                },
+                "updateType": {
+                    "$ref": "#/definitions/waE2E.RequestLocationUpdateMessage_UpdateType"
+                }
+            }
+        },
+        "waE2E.RequestLocationUpdateMessage_UpdateType": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+                0,
+                1
+            ],
+            "x-enum-varnames": [
+                "RequestLocationUpdateMessage_UNKNOWN",
+                "RequestLocationUpdateMessage_CANCEL"
+            ]
         },
         "waE2E.RequestPaymentMessage": {
             "type": "object",
@@ -27445,6 +28617,56 @@ const docTemplate = `{
                 }
             }
         },
+        "waE2E.SharedDeviceContactHashKey": {
+            "type": "object",
+            "properties": {
+                "epoch": {
+                    "type": "integer"
+                },
+                "keyData": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "kind": {
+                    "$ref": "#/definitions/waE2E.SharedDeviceContactHashKey_Kind"
+                }
+            }
+        },
+        "waE2E.SharedDeviceContactHashKeyRequest": {
+            "type": "object",
+            "properties": {
+                "knownEpoch": {
+                    "type": "integer"
+                }
+            }
+        },
+        "waE2E.SharedDeviceContactHashKeyShare": {
+            "type": "object",
+            "properties": {
+                "keys": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/waE2E.SharedDeviceContactHashKey"
+                    }
+                }
+            }
+        },
+        "waE2E.SharedDeviceContactHashKey_Kind": {
+            "type": "integer",
+            "format": "int32",
+            "enum": [
+                0,
+                1,
+                2
+            ],
+            "x-enum-varnames": [
+                "SharedDeviceContactHashKey_UNKNOWN",
+                "SharedDeviceContactHashKey_LID",
+                "SharedDeviceContactHashKey_PHONE_NUMBER"
+            ]
+        },
         "waE2E.SplitPaymentMessage": {
             "type": "object",
             "properties": {
@@ -27642,6 +28864,9 @@ const docTemplate = `{
                 },
                 "accessibilityLabel": {
                     "type": "string"
+                },
+                "audio": {
+                    "description": "Types that are valid to be assigned to Audio:\n\n\t*StickerMessage_AudioMessage"
                 },
                 "contextInfo": {
                     "$ref": "#/definitions/waE2E.ContextInfo"
@@ -28037,6 +29262,9 @@ const docTemplate = `{
                 "contextInfo": {
                     "$ref": "#/definitions/waE2E.ContextInfo"
                 },
+                "dashManifestURL": {
+                    "type": "string"
+                },
                 "directPath": {
                     "type": "string"
                 },
@@ -28098,6 +29326,9 @@ const docTemplate = `{
                     }
                 },
                 "seconds": {
+                    "type": "integer"
+                },
+                "smartThumbnailTS": {
                     "type": "integer"
                 },
                 "staticURL": {
@@ -28399,7 +29630,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version: "1.4.1",
+	Version:          "1.0",
 	Host:             "",
 	BasePath:         "",
 	Schemes:          []string{},

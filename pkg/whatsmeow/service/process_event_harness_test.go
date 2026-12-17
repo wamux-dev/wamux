@@ -79,18 +79,24 @@ type typebotCall struct {
 
 // fakeService records what processEvent asks of the service. The embedded
 // interface is nil, so an unexpected call panics instead of passing silently.
+type chatwootCall struct {
+	jid, pushName, content string
+	fromMe                 bool
+}
+
 type fakeService struct {
 	WhatsmeowService
-	webhooks     chan delivery
-	globals      chan string
-	reconnects   chan string
-	stops        chan string
-	mediaRetries chan *events.MediaRetry
-	mu           sync.Mutex
-	typebot      []typebotCall
-	chatwoot     int
-	storage      storage_interfaces.MediaStorage
-	deliveryMode string
+	webhooks      chan delivery
+	globals       chan string
+	reconnects    chan string
+	stops         chan string
+	mediaRetries  chan *events.MediaRetry
+	mu            sync.Mutex
+	typebot       []typebotCall
+	chatwoot      int
+	chatwootCalls []chatwootCall
+	storage       storage_interfaces.MediaStorage
+	deliveryMode  string
 }
 
 func (f *fakeService) CallWebhook(_ *instance_model.Instance, queue string, payload []byte) {
@@ -114,12 +120,19 @@ func (f *fakeService) DispatchToTypebot(_ *instance_model.Instance, jid, pushNam
 	f.typebot = append(f.typebot, typebotCall{jid, pushName, text, fromMe})
 }
 
-func (f *fakeService) DispatchToChatwoot(_ *instance_model.Instance, _, _, _ string, _ bool) {
+func (f *fakeService) DispatchToChatwoot(_ *instance_model.Instance, jid, pushName, content string, fromMe bool) {
 	// Recorded separately from Typebot calls so existing Typebot
 	// assertions keep their meaning.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.chatwoot++
+	f.chatwootCalls = append(f.chatwootCalls, chatwootCall{jid: jid, pushName: pushName, content: content, fromMe: fromMe})
+}
+
+func (f *fakeService) recordedChatwootCalls() []chatwootCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]chatwootCall(nil), f.chatwootCalls...)
 }
 
 func (f *fakeService) DispatchToChatwootMedia(_ *instance_model.Instance, _, _, _, _, _ string, _ []byte, _ bool) {

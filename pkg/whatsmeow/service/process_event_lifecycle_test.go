@@ -603,6 +603,29 @@ func TestLabelEditIsStored(t *testing.T) {
 	if l.InstanceID != testInstanceID || l.LabelID != "7" || l.LabelName != "VIP" || l.LabelColor != "3" || l.PredefinedId != "2" {
 		t.Errorf("label = %+v", l)
 	}
+	if l.Type != 0 || !l.IsActive {
+		t.Errorf("defaults: type=%d active=%v, want type=0 active=true", l.Type, l.IsActive)
+	}
+}
+
+func TestLabelEditStoresTypeAndActive(t *testing.T) {
+	h := newEventHarness(t)
+	h.one(t, &events.LabelEdit{
+		LabelID: "8",
+		Action: &waSyncAction.LabelEditAction{
+			Name:     proto.String("Favoritos"),
+			Color:    proto.Int32(1),
+			Type:     waSyncAction.LabelEditAction_FAVORITES.Enum(),
+			IsActive: proto.Bool(false),
+		},
+	})
+	if len(h.labels.labels) != 1 {
+		t.Fatalf("labels = %+v", h.labels.labels)
+	}
+	l := h.labels.labels[0]
+	if l.Type != int(waSyncAction.LabelEditAction_FAVORITES) || l.IsActive {
+		t.Errorf("label = %+v, want FAVORITES(3) inactive", l)
+	}
 }
 
 func TestArchiveCarriesTheChat(t *testing.T) {

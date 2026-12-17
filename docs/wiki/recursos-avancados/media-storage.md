@@ -88,6 +88,28 @@ A mídia nunca precisa caber inteira na RAM:
 Figurinhas são a exceção deliberada: são pequenas por protocolo e passam
 por conversão PNG/WebP em memória.
 
+## Reconciliação de upload S3/MinIO
+
+Quando um `PutObject` falha de forma ambígua (timeout, perda de conexão, 408,
+429 ou 5xx), o `MinioMediaStorage` verifica a chave com `HEAD`/`StatObject` antes
+de decidir:
+
+- se o objeto já existe com tamanho e `Content-Type` compatíveis, o upload é
+  tratado como **bem-sucedido** (recupera o sucesso cuja resposta se perdeu) e a
+  URL é gerada normalmente;
+- se a chave já existe com metadados diferentes, retorna `ErrObjectConflict` e
+  **não sobrescreve** o objeto;
+- se a chave está confirmada ausente e o leitor é reposicionável (arquivo,
+  `bytes.Reader`), a mídia é rebobinada e reenviada com `If-None-Match: *`
+  (escrita condicional), evitando sobrescrever quem escreveu na corrida; depois
+  do retry há novo `HEAD` para recuperar/identificar conflito;
+- erros definitivos (ex.: `403 AccessDenied`) não são repetidos;
+- leitores não posicionáveis ainda recuperam por `HEAD` se o objeto tiver sido
+  gravado, mas não fazem retry cego quando a chave está ausente.
+
+O `HEAD` de reconciliação usa um contexto desacoplado e limitado (10s) para
+funcionar mesmo depois de o timeout da requisição original ter expirado.
+
 ## Configuração
 
 ### Variáveis de Ambiente

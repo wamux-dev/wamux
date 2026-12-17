@@ -69,3 +69,37 @@ O campo da instância (> 0) vence o padrão global; `0` na instância significa
 - O atraso por requisição (`delay` no corpo do envio, com presença de
   digitação) é ortogonal: pacing espaça entre envios; `delay` adia um envio
   específico e é limitado a 10 s.
+
+## Timeout, reconexão e retries
+
+O envio síncrono (`/send/*`) tem duas janelas configuráveis:
+
+```env
+SEND_TIMEOUT_SECONDS=60
+SEND_RECONNECT_WAIT_SECONDS=45
+```
+
+- `SEND_TIMEOUT_SECONDS` (padrão 60): deadline de uma tentativa de entrega —
+  inclui esperar o cliente reconectar, a fila de envio por instância e a
+  resposta do `SendMessage` do hypermeow.
+- `SEND_RECONNECT_WAIT_SECONDS` (padrão 45): quando a instância está
+  desconectada ou reconectando, o envio espera até essa janela (limitada
+  também pelo deadline do envio) por um cliente conectado, relendo o ponteiro
+  do client a cada verificação, e usa o cliente novo depois da reconexão.
+  Se a janela vencer sem reconexão, a requisição falha.
+
+### Retries seguros (sem duplicar)
+
+- Só são repetidas falhas de socket que comprovadamente aconteceram **antes**
+  do envio (por exemplo `websocket not connected` ou cliente desconectado
+  antes de entrar no envio). O backoff é curto e respeita o deadline.
+- Timeout, cancelamento de contexto, `timed out waiting for message send
+  response` e erros de resposta/servidor **não** são repetidos: a mensagem pode
+  ter sido entregue mesmo sem confirmação. A resposta é erro para o chamador;
+  use `Idempotency-Key` (`/send/operations`) para decidir uma nova tentativa
+  com segurança.
+- O WaMux serializa as entregas por instância com uma fila que respeita o
+  contexto antes de chamar o hypermeow. Limitação do engine atual: o
+  `messageSendLock` interno do hypermeow não verifica o contexto depois de
+  adquirido; chamadas diretas fora do `sendService` (presença/calls) ainda
+  podem disputar esse lock por breves instantes.

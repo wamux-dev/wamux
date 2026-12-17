@@ -85,6 +85,10 @@ import (
 	"github.com/wamux-dev/wamux/pkg/ownership"
 	passkey_handler "github.com/wamux-dev/wamux/pkg/passkey/handler"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
+	proxy_pool_model "github.com/wamux-dev/wamux/pkg/proxypool/model"
+	proxy_pool_repository "github.com/wamux-dev/wamux/pkg/proxypool/repository"
+	proxy_pool_service "github.com/wamux-dev/wamux/pkg/proxypool/service"
 	routes "github.com/wamux-dev/wamux/pkg/routes"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	send_router "github.com/wamux-dev/wamux/pkg/sendMessage/router"
@@ -266,6 +270,8 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 
 	instanceRepository := instance_repository.NewInstanceRepository(db, instanceTokenCodec)
+	proxyPoolRepository := proxy_pool_repository.NewProxyPoolRepository(db)
+	proxyPoolService := proxy_pool_service.NewService(proxyPoolRepository, instanceRepository, config)
 	labelRepository := label_repository.NewLabelRepository(db)
 	typebotRepository := typebot_repository.NewTypebotRepository(db)
 	chatwootRepository := chatwoot_repository.NewChatwootRepository(db)
@@ -323,6 +329,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		config,
 		loggerWrapper,
 	)
+	instanceService.SetProxyPool(proxyPoolService)
 
 	// One-time upgrade: encrypt any instance token still stored in plaintext.
 	instanceService.EncryptExistingTokens()
@@ -551,6 +558,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
 	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))
+	router.SetProxyPool(proxy_pool_handler.NewHandler(proxyPoolService))
 	router.AssignRoutes(r)
 
 	go whatsmeowService.BackfillLIDMessages()
@@ -690,6 +698,9 @@ func migrate(db *gorm.DB) {
 		&chatwoot_model.ChatwootSession{},
 		&aiagent_model.AIConfig{},
 		&aiagent_model.AISession{},
+		&proxy_pool_model.ProxyPoolEntry{},
+		&proxy_pool_model.ProxyPoolAssignment{},
+
 	)
 
 	if err != nil {

@@ -85,6 +85,12 @@ func unwrap(msg *waE2E.Message) *waE2E.Message {
 	if inner := msg.GetViewOnceMessageV2Extension().GetMessage(); inner != nil {
 		return inner
 	}
+	if inner := msg.GetGroupStatusMessageV2().GetMessage(); inner != nil {
+		return unwrap(inner)
+	}
+	if inner := msg.GetGroupStatusMessage().GetMessage(); inner != nil {
+		return unwrap(inner)
+	}
 	return msg
 }
 

@@ -2,11 +2,15 @@
 // payloads and the AES-256-GCM encryption used to keep per-instance signing
 // keys at rest.
 //
-// The design mirrors what most webhook consumers expect (and what WuzAPI
-// ships): every HTTP webhook delivery carries an "x-hmac-signature" header
+// The legacy contract mirrors what most webhook consumers expect (and what
+// WuzAPI ships): every HTTP webhook delivery carries an "x-hmac-signature" header
 // holding the lowercase hex HMAC-SHA256 of the raw request body under a key
 // that is private to the instance (or a process-global fallback). Consumers
 // recompute the digest and compare it constant-time before trusting the body.
+//
+// Additively, deliveries also carry X-Wamux-Event-Id, X-Wamux-Timestamp and
+// X-Wamux-Attempt and sign "<timestamp>.<eventId>.<attempt>.<rawBody>" with the
+// same key in X-Wamux-Signature, binding the metadata to the exact body.
 //
 // The package is intentionally dependency-free so it can be unit-tested
 // without a database or a running server.
@@ -23,13 +27,35 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
 // SignatureHeader is the request header carrying the hex HMAC-SHA256 of the
 // body. HTTP header names are case-insensitive; this spelling matches the
 // documented contract.
+//
+// It is the legacy signature kept unchanged for existing consumers. New
+// consumers should verify EventSignatureHeader, which binds the event metadata
+// headers to the exact request body.
 const SignatureHeader = "x-hmac-signature"
+
+// Event metadata and signature headers. Every delivery attempt carries the
+// identity, timestamp and attempt; when a signing key is configured it also
+// carries EventSignatureHeader over that metadata and the raw body.
+const (
+	// EventIDHeader identifies one logical event across all endpoints and
+	// retries of that event. It is generated once per event, never per attempt.
+	EventIDHeader = "X-Wamux-Event-Id"
+	// TimestampHeader is the Unix timestamp in seconds of the current attempt.
+	TimestampHeader = "X-Wamux-Timestamp"
+	// AttemptHeader is the 1-based delivery attempt: 1 on the first send and
+	// incremented for every retry.
+	AttemptHeader = "X-Wamux-Attempt"
+	// EventSignatureHeader is the lowercase hex HMAC-SHA256 of
+	// "<timestamp>.<eventId>.<attempt>.<rawBody>" (see SignEvent).
+	EventSignatureHeader = "X-Wamux-Signature"
+)
 
 // MinKeyLength is the shortest HMAC key the API accepts. 32 bytes (256 bits)
 // matches the HMAC-SHA256 output size and gives a comfortable security margin.
@@ -73,6 +99,20 @@ func DeriveEncryptionKey(secret string) ([]byte, error) {
 	return sum[:], nil
 }
 
+// NewEventID returns a random RFC 4122 version 4 UUID suitable as the stable
+// identity of one logical event. Callers generate it once when the event is
+// dispatched and keep it across endpoints, retries and dead-letter replay; it
+// must never be regenerated per attempt.
+func NewEventID() (string, error) {
+	var b [16]byte
+	if _, err := io.ReadFull(rand.Reader, b[:]); err != nil {
+		return "", fmt.Errorf("webhooksign: generate event id: %w", err)
+	}
+	b[6] = (b[6] & 0x0f) | 0x40 // version 4
+	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
+
 // GenerateKey returns a new random key suitable for signing, rendered as a
 // 64-character lowercase hex string (32 random bytes). It is what the API
 // returns to an operator who asks the server to make one.
@@ -102,6 +142,36 @@ func Verify(key, payload []byte, signature string) bool {
 	mac := hmac.New(sha256.New, key)
 	mac.Write(payload)
 	return hmac.Equal(mac.Sum(nil), provided)
+}
+
+// EventSigningInput builds the exact byte string EventSignatureHeader signs:
+// the decimal Unix timestamp, event id and decimal attempt joined by ".", then
+// ".", followed by the raw request body verbatim:
+//
+//	<timestamp>.<eventId>.<attempt>.<rawBody>
+//
+// The body bytes are appended unchanged so consumers can verify against the
+// request body they received.
+func EventSigningInput(timestamp int64, eventID string, attempt int, body []byte) []byte {
+	prefix := strconv.FormatInt(timestamp, 10) + "." + eventID + "." + strconv.Itoa(attempt) + "."
+	out := make([]byte, 0, len(prefix)+len(body))
+	out = append(out, prefix...)
+	out = append(out, body...)
+	return out
+}
+
+// SignEvent signs the metadata-bound event payload: HMAC-SHA256, lowercase hex,
+// under key over EventSigningInput(timestamp, eventID, attempt, body). The
+// metadata values must be the exact strings sent in EventIDHeader,
+// TimestampHeader and AttemptHeader, and body the exact request body.
+func SignEvent(key []byte, timestamp int64, eventID string, attempt int, body []byte) string {
+	return Sign(key, EventSigningInput(timestamp, eventID, attempt, body))
+}
+
+// VerifyEvent reports whether signature is the valid EventSignatureHeader value
+// for these metadata values and body under key. Comparison is constant-time.
+func VerifyEvent(key []byte, timestamp int64, eventID string, attempt int, body []byte, signature string) bool {
+	return Verify(key, EventSigningInput(timestamp, eventID, attempt, body), signature)
 }
 
 // Encrypt seals plaintext with AES-256-GCM and returns base64(nonce||ciphertext),

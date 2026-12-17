@@ -1236,6 +1236,71 @@ var steps = []migration{
 			`CREATE INDEX IF NOT EXISTS idx_ai_sessions_instance ON ai_sessions (instance_id)`,
 		},
 	},
+	{
+		// Labels gain WhatsApp's list type and active flag (matching the
+		// LabelEditAction proto/Waha model), and Chatwoot config gains the
+		// per-instance phone-reply read toggle (default on). SQLite gets the
+		// columns from AutoMigrate.
+		Name: "0047_labels_type_active_chatwoot_phone_reply",
+		Postgres: []string{
+			`ALTER TABLE labels ADD COLUMN IF NOT EXISTS type INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE labels ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`,
+			`UPDATE labels SET is_active = TRUE WHERE is_active IS NULL`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS mark_as_read_on_phone_reply BOOLEAN NOT NULL DEFAULT TRUE`,
+		},
+	},
+	{
+		// Admin-managed proxy pool. A pool entry has a per-entry max_devices
+		// capacity and an encrypted password; proxy_pool_assignments stores the
+		// sticky instance -> proxy mapping used to balance load and count slots.
+		Name: "0048_proxy_pool",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS proxy_pool (
+				id TEXT PRIMARY KEY,
+				label TEXT NOT NULL DEFAULT '',
+				protocol TEXT NOT NULL DEFAULT 'http',
+				host TEXT NOT NULL,
+				port TEXT NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				password_enc TEXT NOT NULL DEFAULT '',
+				max_devices INTEGER NOT NULL DEFAULT 1,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool (enabled)`,
+			`CREATE TABLE IF NOT EXISTS proxy_pool_assignments (
+				instance_id TEXT PRIMARY KEY,
+				proxy_id TEXT NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS proxy_pool (
+				id TEXT PRIMARY KEY,
+				label TEXT NOT NULL DEFAULT '',
+				protocol TEXT NOT NULL DEFAULT 'http',
+				host TEXT NOT NULL,
+				port TEXT NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				password_enc TEXT NOT NULL DEFAULT '',
+				max_devices INTEGER NOT NULL DEFAULT 1,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool (enabled)`,
+			`CREATE TABLE IF NOT EXISTS proxy_pool_assignments (
+				instance_id TEXT PRIMARY KEY,
+				proxy_id TEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
+		},
+	},
 }
 
 const createMigrationsTable = `

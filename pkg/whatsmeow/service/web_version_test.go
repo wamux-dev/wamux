@@ -108,3 +108,119 @@ func TestFetchWhatsAppWebVersionUsesCache(t *testing.T) {
 		t.Fatalf("expected no HTTP request for a fresh cache, got %d", got)
 	}
 }
+
+// After one successful lookup, a later expiry/failure must serve the last-good
+// version and suppress outbound retries during the negative-cache window.
+func TestFetchWhatsAppWebVersionKeepsLastGoodAndNegativeCachesFailure(t *testing.T) {
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		http.Error(w, "rate limited", http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	cachedWebVersionMu.Lock()
+	oldURL, oldClient := whatsAppWebVersionURL, whatsAppWebVersionClient
+	oldVer, oldAt := cachedWebVersion, cachedWebVersionAt
+	oldLastGood, oldNegUntil, oldLastErr := lastGoodWebVersion, webVersionNegativeUntil, webVersionLastErr
+	oldTTL, oldNegTTL := webVersionCacheTTL, webVersionNegativeTTL
+	whatsAppWebVersionURL = srv.URL
+	whatsAppWebVersionClient = srv.Client()
+	cachedWebVersion = nil
+	cachedWebVersionAt = time.Time{}
+	lastGoodWebVersion = &clientVersion{Major: 2, Minor: 3000, Patch: 424242}
+	webVersionNegativeUntil = time.Time{}
+	webVersionLastErr = nil
+	webVersionCacheTTL = time.Hour
+	webVersionNegativeTTL = time.Minute
+	cachedWebVersionMu.Unlock()
+
+	defer func() {
+		cachedWebVersionMu.Lock()
+		whatsAppWebVersionURL, whatsAppWebVersionClient = oldURL, oldClient
+		cachedWebVersion, cachedWebVersionAt = oldVer, oldAt
+		lastGoodWebVersion, webVersionNegativeUntil, webVersionLastErr = oldLastGood, oldNegUntil, oldLastErr
+		webVersionCacheTTL, webVersionNegativeTTL = oldTTL, oldNegTTL
+		cachedWebVersionMu.Unlock()
+	}()
+
+	first, err := fetchWhatsAppWebVersion()
+	if err != nil || first == nil || first.Patch != 424242 {
+		t.Fatalf("first fetch = %+v, err=%v; want last-good 424242", first, err)
+	}
+	second, err := fetchWhatsAppWebVersion()
+	if err != nil || second == nil || second.Patch != 424242 {
+		t.Fatalf("second fetch = %+v, err=%v; want last-good 424242", second, err)
+	}
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("expected one upstream request during negative cache, got %d", got)
+	}
+	if got := (whatsmeowService{}).WhatsAppWebVersion(); got != "2.3000.424242" {
+		t.Fatalf("WhatsAppWebVersion() = %q, want last-good", got)
+	}
+}
+
+// With no last-good version, a failure is still negative-cached so callers
+// do not hammer WhatsApp, and recovery happens after the negative TTL.
+func TestFetchWhatsAppWebVersionNegativeCachesWithoutLastGood(t *testing.T) {
+	var hits int32
+	var failing atomic.Bool
+	failing.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		if failing.Load() {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, `{"client_revision":777}`)
+	}))
+	defer srv.Close()
+
+	cachedWebVersionMu.Lock()
+	oldURL, oldClient := whatsAppWebVersionURL, whatsAppWebVersionClient
+	oldVer, oldAt := cachedWebVersion, cachedWebVersionAt
+	oldLastGood, oldNegUntil, oldLastErr := lastGoodWebVersion, webVersionNegativeUntil, webVersionLastErr
+	oldTTL, oldNegTTL := webVersionCacheTTL, webVersionNegativeTTL
+	whatsAppWebVersionURL = srv.URL
+	whatsAppWebVersionClient = srv.Client()
+	cachedWebVersion = nil
+	cachedWebVersionAt = time.Time{}
+	lastGoodWebVersion = nil
+	webVersionNegativeUntil = time.Time{}
+	webVersionLastErr = nil
+	webVersionCacheTTL = time.Hour
+	webVersionNegativeTTL = time.Minute
+	cachedWebVersionMu.Unlock()
+
+	defer func() {
+		cachedWebVersionMu.Lock()
+		whatsAppWebVersionURL, whatsAppWebVersionClient = oldURL, oldClient
+		cachedWebVersion, cachedWebVersionAt = oldVer, oldAt
+		lastGoodWebVersion, webVersionNegativeUntil, webVersionLastErr = oldLastGood, oldNegUntil, oldLastErr
+		webVersionCacheTTL, webVersionNegativeTTL = oldTTL, oldNegTTL
+		cachedWebVersionMu.Unlock()
+	}()
+
+	if _, err := fetchWhatsAppWebVersion(); err == nil {
+		t.Fatal("first fetch should fail")
+	}
+	if _, err := fetchWhatsAppWebVersion(); err == nil {
+		t.Fatal("second cached fetch should fail")
+	}
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("expected one upstream request during negative cache, got %d", got)
+	}
+
+	failing.Store(false)
+	cachedWebVersionMu.Lock()
+	webVersionNegativeUntil = time.Now().Add(-time.Second)
+	cachedWebVersionMu.Unlock()
+
+	recovered, err := fetchWhatsAppWebVersion()
+	if err != nil || recovered == nil || recovered.Patch != 777 {
+		t.Fatalf("recovered fetch = %+v, err=%v; want 777", recovered, err)
+	}
+	if got := atomic.LoadInt32(&hits); got != 2 {
+		t.Fatalf("expected a new upstream request after negative TTL, got %d", got)
+	}
+}

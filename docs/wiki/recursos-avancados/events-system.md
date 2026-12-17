@@ -144,6 +144,46 @@ Quando um evento ocorre no WhatsApp:
 POST /webhook HTTP/1.1
 Host: meu-servidor.com
 Content-Type: application/json
+Accept: application/json
+X-Wamux-Event-Id: 5c1f0d6a-3e2b-4c1d-9a8f-7b6e5d4c3b2a
+X-Wamux-Timestamp: 1763121600
+X-Wamux-Attempt: 1
+X-Wamux-Signature: <hmac-sha256 hexadecimal minúsculo>
+x-hmac-signature: <hmac-sha256 hexadecimal minúsculo do corpo>
+```
+
+| Header | Significado |
+|--------|-------------|
+| `X-Wamux-Event-Id` | Identidade estável do evento lógico (UUID). É igual em todos os endpoints e retries do mesmo evento e também no replay da DLQ. |
+| `X-Wamux-Timestamp` | Timestamp Unix em segundos da tentativa atual (atualizado a cada retry). |
+| `X-Wamux-Attempt` | Número da tentativa, começando em `1` e incrementando a cada retry. |
+| `X-Wamux-Signature` | HMAC-SHA256 em hexadecimal minúsculo, com a mesma chave da instância (ou global), sobre `timestamp + "." + eventId + "." + attempt + "." + corpoCru`. |
+| `x-hmac-signature` | Assinatura legada, mantida sem mudanças: HMAC-SHA256 em hexadecimal minúsculo apenas do corpo cru, com a mesma chave. |
+
+Os três headers de metadados (`Event-Id`, `Timestamp`, `Attempt`) são enviados
+sempre, mesmo sem chave configurada; as duas assinaturas só são enviadas quando
+há chave HMAC da instância ou global. Em retries o `Event-Id` é preservado, o
+`Attempt` incrementa e o `Timestamp` é renovado; as duas assinaturas são
+recalculadas para os bytes exatos daquela tentativa. Consumidores antigos que só
+verificam `x-hmac-signature` continuam funcionando; os novos devem verificar
+`X-Wamux-Signature` para vincular metadados e corpo.
+
+Exemplo de verificação (Node.js, corpo cru antes do `JSON.parse`):
+```javascript
+const crypto = require('crypto');
+
+function verifyWebhook(rawBody, headers, key) {
+  const timestamp = headers['x-wamux-timestamp'];
+  const eventId = headers['x-wamux-event-id'];
+  const attempt = headers['x-wamux-attempt'];
+  const expected = crypto
+    .createHmac('sha256', key)
+    .update(`${timestamp}.${eventId}.${attempt}.${rawBody}`)
+    .digest();
+  const received = Buffer.from(headers['x-wamux-signature'] || '', 'hex');
+  return received.length === expected.length &&
+    crypto.timingSafeEqual(received, expected);
+}
 ```
 
 **Body**:
@@ -755,6 +795,9 @@ O WaMux usa dois níveis de classificação de eventos:
 **Categoria**: `MESSAGE` e `SEND_MESSAGE`
 
 - `Message` - Mensagem recebida
+  - Status postado em grupo (`Group Status`) chega como um `Message` normal do
+    grupo, com o conteúdo desembrulhado (texto/imagem/vídeo etc.) e o campo
+    adicional `data.isGroupStatus: true`. Mensagens comuns não carregam esse campo.
 - `SendMessage` - Mensagem enviada
 - `Receipt` - Confirmação de leitura (`READ_RECEIPT`)
 - Reações, edições, deleções de mensagens
@@ -765,6 +808,7 @@ O WaMux usa dois níveis de classificação de eventos:
 
 - `GroupInfo` - Informações do grupo atualizadas (nome, descrição, participantes)
 - `JoinedGroup` - Bot adicionado a um grupo
+- `GroupParticipantTag` - Um participante alterou/removeu sua member tag no grupo (`data.groupJid`, `data.participant`, `data.participantAlt`, `data.tag`, `data.timestamp`, `data.messageId`)
 
 ### Eventos de Chamadas
 

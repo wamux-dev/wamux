@@ -1,6 +1,7 @@
 package webhooksign
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -92,6 +93,111 @@ func TestVerifyRejectsWrongKeyTamperingAndGarbage(t *testing.T) {
 	// The header is trimmed before decoding, so surrounding whitespace is OK.
 	if !Verify(key, payload, "  "+sig+"\n") {
 		t.Fatal("signature with surrounding whitespace was rejected")
+	}
+}
+
+// SignEvent must sign the documented dot-joined metadata prefix plus the exact
+// raw body, and keep the legacy body-only signature unchanged.
+func TestEventSignatureMatchesDocumentedConcatenation(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	const timestamp int64 = 1760000000
+	const eventID = "evt-123"
+	const attempt = 2
+	payload := []byte("{\"event\":\"Message\",\"data\":{\"conversation\":\"olá\"}}")
+
+	input := EventSigningInput(timestamp, eventID, attempt, payload)
+	wantInput := append([]byte("1760000000.evt-123.2."), payload...)
+	if string(input) != string(wantInput) {
+		t.Fatalf("EventSigningInput = %q, want %q", input, wantInput)
+	}
+
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("1760000000.evt-123.2."))
+	mac.Write(payload)
+	want := hex.EncodeToString(mac.Sum(nil))
+
+	got := SignEvent(key, timestamp, eventID, attempt, payload)
+	if got != want {
+		t.Fatalf("SignEvent = %s, want %s", got, want)
+	}
+	if got != strings.ToLower(got) || len(got) != 64 {
+		t.Fatalf("signature %q is not 64 lowercase hex characters", got)
+	}
+	if !VerifyEvent(key, timestamp, eventID, attempt, payload, got) {
+		t.Fatal("VerifyEvent rejected its own signature")
+	}
+	// Whitespace around the header value is tolerated like the legacy verifier.
+	if !VerifyEvent(key, timestamp, eventID, attempt, payload, "  "+got+"\n") {
+		t.Fatal("VerifyEvent rejected a whitespace-padded signature")
+	}
+
+	// Every bound input matters: metadata tampering and body tampering fail.
+	if VerifyEvent(key, timestamp+1, eventID, attempt, payload, got) {
+		t.Fatal("signature verified under a different timestamp")
+	}
+	if VerifyEvent(key, timestamp, eventID+"x", attempt, payload, got) {
+		t.Fatal("signature verified under a different event id")
+	}
+	if VerifyEvent(key, timestamp, eventID, attempt+1, payload, got) {
+		t.Fatal("signature verified under a different attempt")
+	}
+	if VerifyEvent(key, timestamp, eventID, attempt, append(payload, ' '), got) {
+		t.Fatal("signature verified over a different body")
+	}
+	if VerifyEvent([]byte("different-key-different-key-000"), timestamp, eventID, attempt, payload, got) {
+		t.Fatal("signature verified under a different key")
+	}
+	if VerifyEvent(key, timestamp, eventID, attempt, payload, "not-hex") {
+		t.Fatal("malformed signature was accepted")
+	}
+
+	// The legacy signature is still the HMAC of the body alone.
+	legacy := Sign(key, payload)
+	if legacy == got {
+		t.Fatal("event signature unexpectedly matched the body-only signature")
+	}
+	if !Verify(key, payload, legacy) {
+		t.Fatal("legacy body-only signature no longer verifies")
+	}
+}
+
+func TestEventSigningInputPreservesRawBodyBytes(t *testing.T) {
+	body := []byte("line1\r\n.\x00\xffbody")
+	input := EventSigningInput(42, "id.with.dots", 7, body)
+	if len(input) != len("42.id.with.dots.7.")+len(body) {
+		t.Fatalf("input length changed: %d", len(input))
+	}
+	if !bytes.HasSuffix(input, body) {
+		t.Fatalf("raw body bytes were altered: %q", input)
+	}
+	if string(input[:len(input)-len(body)]) != "42.id.with.dots.7." {
+		t.Fatalf("prefix = %q", input[:len(input)-len(body)])
+	}
+}
+
+func TestNewEventIDIsUUIDv4AndUnique(t *testing.T) {
+	seen := make(map[string]bool)
+	for i := 0; i < 32; i++ {
+		id, err := NewEventID()
+		if err != nil {
+			t.Fatalf("NewEventID: %v", err)
+		}
+		if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' {
+			t.Fatalf("event id %q is not a UUID", id)
+		}
+		if id[14] != '4' {
+			t.Fatalf("event id %q is not version 4", id)
+		}
+		if !strings.ContainsRune("89ab", rune(id[19])) {
+			t.Fatalf("event id %q has invalid variant", id)
+		}
+		if _, err := hex.DecodeString(strings.ReplaceAll(id, "-", "")); err != nil {
+			t.Fatalf("event id %q is not hex: %v", id, err)
+		}
+		if seen[id] {
+			t.Fatalf("duplicate event id %q", id)
+		}
+		seen[id] = true
 	}
 }
 

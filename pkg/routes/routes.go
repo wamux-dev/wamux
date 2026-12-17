@@ -33,6 +33,7 @@ import (
 	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
 	"github.com/wamux-dev/wamux/pkg/outbox"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
@@ -175,6 +176,7 @@ type Routes struct {
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
 	outbox                  *outbox.Handler
+	proxyPool               proxy_pool_handler.Handler
 	cloudHandler            *cloud_handler.Handler
 }
 
@@ -190,6 +192,12 @@ func (r *Routes) SetOutbox(h *outbox.Handler) {
 	r.outbox = h
 }
 
+// SetProxyPool registers the admin proxy-pool handler; nil keeps the pool
+// routes unregistered (existing per-instance proxy routes are unaffected).
+func (r *Routes) SetProxyPool(h proxy_pool_handler.Handler) {
+	r.proxyPool = h
+}
+
 // withIdempotency runs the Idempotency-Key middleware in front of a JSON send.
 // Without a configured handler the route behaves as before.
 func (r *Routes) withIdempotency(handlers ...gin.HandlerFunc) []gin.HandlerFunc {
@@ -198,6 +206,19 @@ func (r *Routes) withIdempotency(handlers ...gin.HandlerFunc) []gin.HandlerFunc 
 	}
 	out := make([]gin.HandlerFunc, 0, len(handlers)+1)
 	out = append(out, r.idempotency.Middleware())
+	return append(out, handlers...)
+}
+
+// withUploadIdempotency puts the upload guard before the Idempotency-Key
+// middleware. The guard enforces MAX_UPLOAD_BYTES and parses/spools the
+// multipart form once; the middleware then hashes fields and files from the
+// parsed form without buffering a large file in memory.
+func (r *Routes) withUploadIdempotency(upload gin.HandlerFunc, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
+	if r.idempotency == nil {
+		return append([]gin.HandlerFunc{upload}, handlers...)
+	}
+	out := make([]gin.HandlerFunc, 0, len(handlers)+2)
+	out = append(out, upload, r.idempotency.Middleware())
 	return append(out, handlers...)
 }
 
@@ -318,6 +339,15 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/proxy/:instanceId/test", r.instanceHandler.TestProxy)
 			routes.POST("/proxy/:instanceId/reconnect", r.instanceHandler.ReconnectProxy)
 			routes.DELETE("/proxy/:instanceId", r.instanceHandler.DeleteProxy)
+			if r.proxyPool != nil {
+				// Admin proxy pool: sticky least-loaded assignment for instances
+				// without an explicit proxy.
+				routes.GET("/proxy-pool", r.proxyPool.List)
+				routes.POST("/proxy-pool", r.proxyPool.Create)
+				routes.PUT("/proxy-pool/:id", r.proxyPool.Update)
+				routes.DELETE("/proxy-pool/:id", r.proxyPool.Delete)
+				routes.POST("/proxy-pool/release/:instanceId", r.proxyPool.Release)
+			}
 			routes.GET("/limits/:instanceId", r.instanceHandler.Limits)
 			routes.POST("/forcereconnect/:instanceId", r.instanceHandler.ForceReconnect)
 			routes.GET("/logs/:instanceId", r.instanceHandler.GetLogs)
@@ -476,15 +506,17 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.Use(r.sendGuard.Middleware())
 		}
 		{
-			// Every JSON send replays a repeated Idempotency-Key. An album is the
-			// exception: it is several WhatsApp messages, and the handler rejects
-			// the header. Multipart uploads are rejected by the middleware itself.
+			// Every JSON send replays a repeated Idempotency-Key. Multipart media
+			// uploads are guarded first and hashed from the spooled form. An album
+			// is the exception: it is several WhatsApp messages, and the handler
+			// rejects the header.
 			routes.POST("/text", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendText)...)
 			routes.POST("/link", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLink)...)
 			routes.POST("/template", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberField(), r.sendHandler.SendTemplate)...)
-			routes.POST("/media", r.withIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
+			routes.POST("/media", r.withUploadIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
 			routes.POST("/album", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAlbum)
 			routes.POST("/poll", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPoll)...)
+			routes.POST("/poll/vote", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPollVote)...)
 			routes.POST("/sticker", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendSticker)...)
 			routes.POST("/location", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLocation)...)
 			routes.POST("/contact", r.withIdempotency(r.jidValidationMiddleware.ValidateContactFields(), r.sendHandler.SendContact)...)
@@ -501,7 +533,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/call-button", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendCallButton)...)
 			routes.POST("/address", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAddress)...)
 			routes.POST("/status/text", r.withIdempotency(r.sendHandler.SendStatusText)...)
-			routes.POST("/status/media", r.withIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
+			routes.POST("/status/media", r.withUploadIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
 			if r.outbox != nil {
 				routes.POST("/async/text", r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateText)
 				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)
@@ -602,6 +634,12 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			// Join-request management (requires join-approval mode + admin).
 			routes.POST("/requestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.groupHandler.GetGroupRequestParticipants)
 			routes.POST("/updaterequestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.jidValidationMiddleware.ValidateMultipleNumbers("participants"), r.groupHandler.UpdateGroupRequestParticipants)
+			// Member tags (participants set their own tag; handled as protocol messages).
+			routes.GET("/participants/tags", r.groupHandler.GetGroupParticipantTags)
+			routes.PUT("/participants/tags/my", r.groupHandler.SetGroupMemberTag)
+			// Group message-history sharing permission (WAHA member-share-history-mode).
+			routes.GET("/settings/security/member-share-history-mode", r.groupHandler.GetMemberShareHistoryMode)
+			routes.PUT("/settings/security/member-share-history-mode", r.groupHandler.SetMemberShareHistoryMode)
 		}
 	}
 	routes = eng.Group("/call")

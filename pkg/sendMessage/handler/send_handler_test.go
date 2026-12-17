@@ -77,6 +77,9 @@ func (f *fakeSender) SendMediaFile(d *send_service.MediaStruct, file []byte, _ *
 func (f *fakeSender) SendPoll(*send_service.PollStruct, *inst) (*send_service.MessageSendStruct, error) {
 	return f.done()
 }
+func (f *fakeSender) SendPollVote(*send_service.PollVoteStruct, *inst) (*send_service.MessageSendStruct, error) {
+	return f.done()
+}
 func (f *fakeSender) SendSticker(*send_service.StickerStruct, *inst) (*send_service.MessageSendStruct, error) {
 	return f.done()
 }
@@ -118,6 +121,7 @@ func router(f *fakeSender) *gin.Engine {
 	r.POST("/link", h.SendLink)
 	r.POST("/media", h.SendMedia)
 	r.POST("/poll", h.SendPoll)
+	r.POST("/poll/vote", h.SendPollVote)
 	r.POST("/sticker", h.SendSticker)
 	r.POST("/location", h.SendLocation)
 	r.POST("/contact", h.SendContact)
@@ -151,6 +155,7 @@ var routes = []struct {
 	{"/link", m{"number": "1", "text": "hi"}, []string{"number", "text"}},
 	{"/media", m{"number": "1", "url": "https://x.example/a.jpg", "type": "image"}, []string{"number", "url", "type"}},
 	{"/poll", m{"number": "1", "question": "q", "options": []string{"a", "b"}}, []string{"number", "question", "options"}},
+	{"/poll/vote", m{"number": "1", "pollMessageId": "POLL1", "votes": []string{"a"}}, []string{"number", "pollMessageId", "votes"}},
 	{"/sticker", m{"number": "1", "sticker": "s"}, []string{"number", "sticker"}},
 	{"/location", m{"number": "1", "latitude": 1.5, "longitude": 2.5, "address": "a", "name": "n"}, []string{"number", "latitude", "longitude", "address", "name"}},
 	{"/contact", m{"number": "1", "vcard": m{"phone": "1", "fullName": "n"}}, []string{"number", "vcard"}},
@@ -228,6 +233,32 @@ func TestUnusableBodiesAreRefused(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSendMediaConvertOptionJSONAndMultipart(t *testing.T) {
+	f := &fakeSender{}
+	w := post(router(f), "/media", `{"number":"1","url":"https://x.example/a.webm","type":"video","convert":false}`)
+	if w.Code != http.StatusOK || f.media == nil || f.media.Convert == nil || *f.media.Convert {
+		t.Fatalf("json convert=false: status %d, media %+v, body %s", w.Code, f.media, w.Body)
+	}
+
+	f = &fakeSender{}
+	w = httptest.NewRecorder()
+	router(f).ServeHTTP(w, multipartRequest(t, map[string]string{
+		"number": "1", "type": "video", "convert": "false",
+	}, []byte("x")))
+	if w.Code != http.StatusOK || f.media == nil || f.media.Convert == nil || *f.media.Convert {
+		t.Fatalf("multipart convert=false: status %d, media %+v, body %s", w.Code, f.media, w.Body)
+	}
+
+	f = &fakeSender{}
+	w = httptest.NewRecorder()
+	router(f).ServeHTTP(w, multipartRequest(t, map[string]string{
+		"number": "1", "type": "video", "convert": "maybe",
+	}, []byte("x")))
+	if w.Code != http.StatusBadRequest || f.calls != 0 {
+		t.Fatalf("invalid convert: status %d, calls %d, body %s", w.Code, f.calls, w.Body)
 	}
 }
 

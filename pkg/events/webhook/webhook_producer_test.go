@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -68,6 +70,90 @@ func waitFor(t *testing.T, cond func() bool, msg string) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	t.Fatal(msg)
+}
+
+type capturedRequest struct {
+	body    []byte
+	headers http.Header
+}
+
+// newCaptureServer records every request and decides its status from the
+// 1-based hit number. Responses are written immediately so retries proceed.
+func newCaptureServer(t *testing.T, statusForHit func(hit int) int) (*httptest.Server, <-chan capturedRequest) {
+	t.Helper()
+	got := make(chan capturedRequest, 16)
+	var hits int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got <- capturedRequest{body: body, headers: r.Header.Clone()}
+		hit := int(atomic.AddInt64(&hits, 1))
+		status := http.StatusOK
+		if statusForHit != nil {
+			status = statusForHit(hit)
+		}
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, got
+}
+
+func nextRequest(t *testing.T, got <-chan capturedRequest) capturedRequest {
+	t.Helper()
+	select {
+	case req := <-got:
+		return req
+	case <-time.After(3 * time.Second):
+		t.Fatal("webhook request was never delivered")
+		return capturedRequest{}
+	}
+}
+
+func headerTimestamp(t *testing.T, h http.Header) int64 {
+	t.Helper()
+	raw := h.Get(webhooksign.TimestampHeader)
+	ts, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		t.Fatalf("X-Wamux-Timestamp = %q, not Unix seconds: %v", raw, err)
+	}
+	return ts
+}
+
+func headerAttempt(t *testing.T, h http.Header) int {
+	t.Helper()
+	raw := h.Get(webhooksign.AttemptHeader)
+	attempt, err := strconv.Atoi(raw)
+	if err != nil {
+		t.Fatalf("X-Wamux-Attempt = %q, not an integer: %v", raw, err)
+	}
+	return attempt
+}
+
+func assertDualSignatures(t *testing.T, key, body []byte, h http.Header, eventID string, attempt int, timestamp int64) {
+	t.Helper()
+	legacy := h.Get(webhooksign.SignatureHeader)
+	if legacy == "" {
+		t.Fatal("missing legacy " + webhooksign.SignatureHeader)
+	}
+	if want := webhooksign.Sign(key, body); legacy != want {
+		t.Fatalf("legacy signature = %q, want body-only HMAC %q", legacy, want)
+	}
+	if !webhooksign.Verify(key, body, legacy) {
+		t.Fatal("legacy signature does not verify over the delivered body")
+	}
+
+	eventSig := h.Get(webhooksign.EventSignatureHeader)
+	if eventSig == "" {
+		t.Fatal("missing " + webhooksign.EventSignatureHeader)
+	}
+	if len(eventSig) != 64 || eventSig != strings.ToLower(eventSig) {
+		t.Fatalf("event signature %q is not 64 lowercase hex characters", eventSig)
+	}
+	if !webhooksign.VerifyEvent(key, timestamp, eventID, attempt, body, eventSig) {
+		t.Fatal("event signature does not verify over timestamp/eventId/attempt/body")
+	}
+	if eventSig == legacy {
+		t.Fatal("event signature unexpectedly equals the legacy body-only signature")
+	}
 }
 
 func TestSplitWebhookURLs(t *testing.T) {
@@ -162,32 +248,158 @@ func TestProduceSignedAddsVerifiableSignature(t *testing.T) {
 	}
 }
 
-// An empty key must behave exactly like the unsigned Produce.
-func TestProduceSignedWithEmptyKeyIsUnsigned(t *testing.T) {
-	var hasHeader atomic.Bool
-	var hits int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(webhooksign.SignatureHeader) != "" {
-			hasHeader.Store(true)
+func TestSignedDeliveryCarriesMetadataAndDualSignatures(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	payload := []byte(`{"event":"Message","data":{"id":"abc"}}`)
+	server, got := newCaptureServer(t, nil)
+
+	before := time.Now().Unix()
+	p := newTestProducer(t, "")
+	if err := p.ProduceSigned("inst.message", payload, server.URL, "i1", key); err != nil {
+		t.Fatalf("ProduceSigned: %v", err)
+	}
+	req := nextRequest(t, got)
+	after := time.Now().Unix()
+
+	if !bytes.Equal(req.body, payload) {
+		t.Fatalf("body = %q, want %q", req.body, payload)
+	}
+	eventID := req.headers.Get(webhooksign.EventIDHeader)
+	if eventID == "" {
+		t.Fatal("missing " + webhooksign.EventIDHeader)
+	}
+	ts := headerTimestamp(t, req.headers)
+	if ts < before || ts > after {
+		t.Fatalf("timestamp = %d, want between %d and %d", ts, before, after)
+	}
+	if attempt := headerAttempt(t, req.headers); attempt != 1 {
+		t.Fatalf("attempt = %d, want 1", attempt)
+	}
+	assertDualSignatures(t, key, req.body, req.headers, eventID, 1, ts)
+}
+
+// Retries keep the event id, increment the attempt and refresh the timestamp,
+// while re-signing the exact same body with both schemes.
+func TestRetriesPreserveEventIDIncrementAttemptAndRefreshTimestamp(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	payload := []byte(`{"event":"Message","data":{"id":"retry"}}`)
+	server, got := newCaptureServer(t, func(hit int) int {
+		if hit < 3 {
+			return http.StatusInternalServerError
 		}
-		atomic.AddInt64(&hits, 1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
+		return http.StatusOK
+	})
+
+	p := newTestProducer(t, "")
+	p.maxAttempts = 3
+	ticks := []time.Time{
+		time.Unix(1760000100, 0),
+		time.Unix(1760000200, 0),
+		time.Unix(1760000300, 0),
+	}
+	var clockMu sync.Mutex
+	tickIndex := 0
+	p.now = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		i := tickIndex
+		if tickIndex < len(ticks)-1 {
+			tickIndex++
+		}
+		return ticks[i]
+	}
+
+	if err := p.ProduceSigned("inst.message", payload, server.URL, "i1", key); err != nil {
+		t.Fatalf("ProduceSigned: %v", err)
+	}
+
+	var eventID, legacy string
+	for i := 0; i < 3; i++ {
+		req := nextRequest(t, got)
+		if !bytes.Equal(req.body, payload) {
+			t.Fatalf("attempt %d body = %q, want %q", i+1, req.body, payload)
+		}
+		if gotID := req.headers.Get(webhooksign.EventIDHeader); gotID == "" {
+			t.Fatalf("attempt %d missing event id", i+1)
+		} else if eventID == "" {
+			eventID = gotID
+		} else if gotID != eventID {
+			t.Fatalf("attempt %d event id = %q, want stable %q", i+1, gotID, eventID)
+		}
+
+		if wantAttempt := i + 1; headerAttempt(t, req.headers) != wantAttempt {
+			t.Fatalf("attempt header = %d, want %d", headerAttempt(t, req.headers), wantAttempt)
+		}
+		ts := headerTimestamp(t, req.headers)
+		if wantTs := ticks[i].Unix(); ts != wantTs {
+			t.Fatalf("attempt %d timestamp = %d, want %d", i+1, ts, wantTs)
+		}
+
+		assertDualSignatures(t, key, req.body, req.headers, eventID, i+1, ts)
+		gotLegacy := req.headers.Get(webhooksign.SignatureHeader)
+		if legacy == "" {
+			legacy = gotLegacy
+		} else if gotLegacy != legacy {
+			t.Fatalf("attempt %d legacy signature changed across retries", i+1)
+		}
+	}
+}
+
+// A caller-supplied event id is shared by the global and the instance endpoint.
+func TestEventIDIsSharedAcrossEndpoints(t *testing.T) {
+	globalServer, globalGot := newCaptureServer(t, nil)
+	instanceServer, instanceGot := newCaptureServer(t, nil)
+
+	p := newTestProducer(t, globalServer.URL)
+	if err := p.ProduceSignedEvent("inst.message", []byte(`{"event":"Message"}`), instanceServer.URL, "i1", nil, "evt-shared"); err != nil {
+		t.Fatalf("ProduceSignedEvent: %v", err)
+	}
+	for name, got := range map[string]<-chan capturedRequest{
+		"global": globalGot, "instance": instanceGot,
+	} {
+		req := nextRequest(t, got)
+		if id := req.headers.Get(webhooksign.EventIDHeader); id != "evt-shared" {
+			t.Fatalf("%s endpoint event id = %q, want evt-shared", name, id)
+		}
+		if attempt := headerAttempt(t, req.headers); attempt != 1 {
+			t.Fatalf("%s endpoint attempt = %d, want 1", name, attempt)
+		}
+	}
+}
+
+// An empty key must keep signatures absent; metadata headers are still sent.
+func TestProduceSignedWithEmptyKeyIsUnsigned(t *testing.T) {
+	server, got := newCaptureServer(t, nil)
 
 	p := newTestProducer(t, "")
 	_ = p.ProduceSigned("inst.message", []byte(`{}`), server.URL, "i1", nil)
-	waitFor(t, func() bool { return atomic.LoadInt64(&hits) == 1 }, "webhook was never delivered")
+	req := nextRequest(t, got)
 
-	if hasHeader.Load() {
-		t.Fatal("unsigned producer sent a signature header")
+	if req.headers.Get(webhooksign.SignatureHeader) != "" {
+		t.Fatal("unsigned producer sent the legacy signature header")
+	}
+	if req.headers.Get(webhooksign.EventSignatureHeader) != "" {
+		t.Fatal("unsigned producer sent the event signature header")
+	}
+	if req.headers.Get(webhooksign.EventIDHeader) == "" {
+		t.Fatal("unsigned producer omitted the event id header")
+	}
+	if headerTimestamp(t, req.headers) == 0 {
+		t.Fatal("unsigned producer omitted the timestamp header")
+	}
+	if headerAttempt(t, req.headers) != 1 {
+		t.Fatal("unsigned producer omitted the attempt header")
 	}
 }
 
 // The producer must satisfy the interface the whatsmeow service type-asserts.
 func TestProducerImplementsSignedProducer(t *testing.T) {
-	if _, ok := NewWebhookProducer("", nil).(producer_interfaces.SignedProducer); !ok {
+	producer := NewWebhookProducer("", nil)
+	if _, ok := producer.(producer_interfaces.SignedProducer); !ok {
 		t.Fatal("webhookProducer does not implement producer_interfaces.SignedProducer")
+	}
+	if _, ok := producer.(producer_interfaces.EventProducer); !ok {
+		t.Fatal("webhookProducer does not implement producer_interfaces.EventProducer")
 	}
 }
 
@@ -341,7 +553,7 @@ func TestSlowEndpointTimesOutInsteadOfHanging(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		p.sendWebhookWithRetry(server.URL, []byte(`{}`), "i1", nil)
+		p.sendWebhookWithRetry(server.URL, []byte(`{}`), "i1", nil, "evt-timeout")
 		close(done)
 	}()
 
@@ -360,7 +572,7 @@ func TestUnreachableHostIsRetried(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		// Port 0 is never listening, so every attempt fails fast.
-		p.sendWebhookWithRetry("http://127.0.0.1:0/hook", []byte(`{}`), "i1", nil)
+		p.sendWebhookWithRetry("http://127.0.0.1:0/hook", []byte(`{}`), "i1", nil, "evt-unreachable")
 		close(done)
 	}()
 
@@ -447,22 +659,31 @@ func (f *fakeProducer) last() (string, []byte) {
 var _ producer_interfaces.Producer = (*fakeProducer)(nil)
 
 // A webhook that exhausts its retries must be published to the dead-letter
-// queue with enough context to inspect or replay it.
+// queue with enough context to inspect or replay it, including the event id,
+// final attempt and timestamp needed to reproduce the signed contract.
 func TestExhaustedWebhookGoesToDeadLetter(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer server.Close()
+	server, got := newCaptureServer(t, func(int) int { return http.StatusInternalServerError })
 
 	fake := &fakeProducer{}
 	p := newTestProducer(t, "")
 	p.maxAttempts = 2
 	p.deadLetter = fake
 	p.errorQueue = "webhook_errors"
+	p.now = func() time.Time { return time.Unix(1760000500, 0) }
 
 	_ = p.Produce("inst.message", []byte(`{"event":"Message","data":{"id":"abc"}}`), server.URL, "i1")
 
 	waitFor(t, func() bool { return fake.count() == 1 }, "exhausted webhook was not dead-lettered")
+
+	req1 := nextRequest(t, got)
+	req2 := nextRequest(t, got)
+	eventID := req2.headers.Get(webhooksign.EventIDHeader)
+	if eventID == "" || req1.headers.Get(webhooksign.EventIDHeader) != eventID {
+		t.Fatalf("retries did not share event id: %q vs %q", req1.headers.Get(webhooksign.EventIDHeader), eventID)
+	}
+	if headerAttempt(t, req2.headers) != 2 {
+		t.Fatalf("last attempt = %d, want 2", headerAttempt(t, req2.headers))
+	}
 
 	queue, payload := fake.last()
 	if queue != "webhook_errors" {
@@ -484,6 +705,15 @@ func TestExhaustedWebhookGoesToDeadLetter(t *testing.T) {
 	}
 	if envelope["error"] == "" || envelope["error"] == nil {
 		t.Fatal("envelope should carry the failure reason")
+	}
+	if envelope["eventId"] != eventID {
+		t.Fatalf("envelope eventId = %v, want %q", envelope["eventId"], eventID)
+	}
+	if gotAttempt, _ := envelope["attempt"].(float64); int(gotAttempt) != 2 {
+		t.Fatalf("envelope attempt = %v, want 2", envelope["attempt"])
+	}
+	if gotTs, _ := envelope["timestamp"].(float64); int64(gotTs) != 1760000500 {
+		t.Fatalf("envelope timestamp = %v, want 1760000500", envelope["timestamp"])
 	}
 }
 

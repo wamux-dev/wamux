@@ -134,6 +134,8 @@ Todos os dados da **sua aplicação**:
 - **instance_id**: De qual instância
 - **label_name**: Nome da etiqueta (ex: "Cliente VIP")
 - **label_color**: Cor da etiqueta (0-19)
+- **type**: Tipo/lista da etiqueta no WhatsApp (0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES, 4 PREDEFINED, 5 CUSTOM, 16 LEAD, …)
+- **is_active**: Se a lista incorporada está ativa (padrão true)
 
 ---
 

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -22,6 +23,35 @@ func TestParseEnvelopeObjectAndStringPayloads(t *testing.T) {
 	_, payload, err = parseEnvelope([]byte(`{"url":"https://example/hook","payload":"plain text"}`))
 	if err != nil || string(payload) != "plain text" {
 		t.Fatalf("string: %q %v", payload, err)
+	}
+}
+
+func TestParseEnvelopePreservesEventMetadata(t *testing.T) {
+	env, payload, err := parseEnvelope([]byte(`{"url":"https://example/hook","userID":"i","payload":{"a":1},"eventId":"evt-9","attempt":2,"timestamp":1760000000}`))
+	if err != nil {
+		t.Fatalf("parseEnvelope: %v", err)
+	}
+	if env.EventID != "evt-9" || env.Attempt != 2 || env.Timestamp != 1760000000 {
+		t.Fatalf("metadata not parsed: %+v", env)
+	}
+	id, attempt := replayIdentity(env, payload)
+	if id != "evt-9" || attempt != 3 {
+		t.Fatalf("replayIdentity = %q, %d; want evt-9, 3", id, attempt)
+	}
+}
+
+func TestReplayIdentityFallsBackForLegacyEnvelope(t *testing.T) {
+	env, payload, err := parseEnvelope([]byte(`{"url":"https://example/hook","payload":{"a":1}}`))
+	if err != nil {
+		t.Fatalf("parseEnvelope: %v", err)
+	}
+	id1, attempt1 := replayIdentity(env, payload)
+	id2, attempt2 := replayIdentity(env, payload)
+	if id1 == "" || id1 != id2 {
+		t.Fatalf("legacy event id not stable: %q vs %q", id1, id2)
+	}
+	if attempt1 != 1 || attempt2 != 1 {
+		t.Fatalf("legacy replay attempts = %d, %d; want 1", attempt1, attempt2)
 	}
 }
 
@@ -110,6 +140,43 @@ func TestHMACSourceFailsClosedForEncryptedKeyWithoutSecret(t *testing.T) {
 	s := &hmacSource{db: db, cache: map[string]string{}}
 	if _, err := s.key("inst-1"); err == nil {
 		t.Fatal("encrypted key without an encryption secret was accepted")
+	}
+}
+
+func TestDeliverWithMetadataSendsHeadersAndDualSignatures(t *testing.T) {
+	const key = "0123456789abcdef0123456789abcdef"
+	var body []byte
+	var eventID, timestamp, attempt, legacy, eventSig string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		eventID = r.Header.Get(webhooksign.EventIDHeader)
+		timestamp = r.Header.Get(webhooksign.TimestampHeader)
+		attempt = r.Header.Get(webhooksign.AttemptHeader)
+		legacy = r.Header.Get(webhooksign.SignatureHeader)
+		eventSig = r.Header.Get(webhooksign.EventSignatureHeader)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	payload := []byte(`{"x":1}`)
+	if err := deliverWithMetadata(context.Background(), &http.Client{Timeout: time.Second}, server.URL, payload, key, "evt-replay", 3); err != nil {
+		t.Fatalf("deliverWithMetadata: %v", err)
+	}
+	if string(body) != string(payload) {
+		t.Fatalf("body = %q, want %q", body, payload)
+	}
+	if eventID != "evt-replay" || attempt != "3" {
+		t.Fatalf("metadata headers = id %q attempt %q", eventID, attempt)
+	}
+	ts, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil {
+		t.Fatalf("timestamp %q is not Unix seconds: %v", timestamp, err)
+	}
+	if !webhooksign.Verify([]byte(key), body, legacy) {
+		t.Fatal("legacy signature does not verify over replay body")
+	}
+	if !webhooksign.VerifyEvent([]byte(key), ts, eventID, 3, body, eventSig) {
+		t.Fatal("event signature does not verify over replay metadata/body")
 	}
 }
 

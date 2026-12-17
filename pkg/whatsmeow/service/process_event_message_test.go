@@ -238,6 +238,92 @@ func TestLIDChatWithoutSenderAltUsesCanonicalPhoneFromStore(t *testing.T) {
 	}
 }
 
+func TestGroupMemberTagChangeEmitsEvent(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inGroup(t, inbound(t, "TAG1", ""))
+	evt.Message = &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type: waE2E.ProtocolMessage_GROUP_MEMBER_LABEL_CHANGE.Enum(),
+		MemberLabel: &waE2E.MemberLabel{
+			Label:          proto.String("Manager"),
+			LabelTimestamp: proto.Int64(testTime.Unix()),
+		},
+	}}
+	got := h.one(t, evt)
+	wantField(t, got, "GroupParticipantTag", "event")
+	wantField(t, got, testGroup, "data", "groupJid")
+	wantField(t, got, testContact, "data", "participant")
+	wantField(t, got, "Manager", "data", "tag")
+	wantField(t, got, float64(testTime.Unix()), "data", "timestamp")
+	if len(h.messages.stored()) != 0 {
+		t.Fatalf("tag protocol message was persisted as chat message: %+v", h.messages.stored())
+	}
+
+	// Empty/absent label removes the tag and is null in the payload.
+	h2 := newEventHarness(t)
+	evt2 := inGroup(t, inbound(t, "TAG2", ""))
+	evt2.Message = &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type:        waE2E.ProtocolMessage_GROUP_MEMBER_LABEL_CHANGE.Enum(),
+		MemberLabel: &waE2E.MemberLabel{LabelTimestamp: proto.Int64(testTime.Unix())},
+	}}
+	got2 := h2.one(t, evt2)
+	wantField(t, got2, "GroupParticipantTag", "event")
+	if field(got2, "data", "tag") != nil {
+		t.Fatalf("removed tag = %v, want null", field(got2, "data", "tag"))
+	}
+}
+
+func TestGroupStatusArrivesAsNormalGroupMessageWithFlag(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inGroup(t, inbound(t, "STATUS1", ""))
+	evt.Message = &waE2E.Message{GroupStatusMessageV2: &waE2E.FutureProofMessage{
+		Message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("grupo em destaque")}},
+	}}
+	got := h.one(t, evt)
+	wantField(t, got, testGroup, "data", "Info", "Chat")
+	wantField(t, got, "grupo em destaque", "data", "Message", "extendedTextMessage", "text")
+	wantField(t, got, true, "data", "isGroupStatus")
+	stored := h.messages.stored()
+	if len(stored) != 1 || stored[0].TextContent != "grupo em destaque" || stored[0].MessageType != "text" {
+		t.Fatalf("stored = %+v", stored)
+	}
+
+	// Ordinary group messages do not gain the flag.
+	h2 := newEventHarness(t)
+	normal := h2.one(t, inGroup(t, inbound(t, "MSG2", "oi")))
+	if field(normal, "data", "isGroupStatus") != nil {
+		t.Fatalf("ordinary group message has isGroupStatus: %v", normal)
+	}
+}
+
+func TestGroupStatusFlagFromContextInfo(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inGroup(t, inbound(t, "STATUS2", ""))
+	evt.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Caption:     proto.String("story"),
+		ContextInfo: &waE2E.ContextInfo{IsGroupStatus: proto.Bool(true)},
+	}}
+	got := h.one(t, evt)
+	wantField(t, got, true, "data", "isGroupStatus")
+	wantField(t, got, "story", "data", "Message", "imageMessage", "caption")
+}
+
+func TestPhoneReplyMarksChatwootReadOnTheRecipientChat(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inbound(t, "MSG1", "answered from the phone")
+	own := mustJID(t, "5511999990000@s.whatsapp.net")
+	evt.Info.Chat, evt.Info.Sender, evt.Info.IsFromMe = own, own, true
+	evt.Info.DeviceSentMeta = &types.DeviceSentMeta{DestinationJID: testContact}
+
+	h.one(t, evt)
+	calls := h.svc.recordedChatwootCalls()
+	if len(calls) != 1 {
+		t.Fatalf("chatwoot calls = %+v, want 1", calls)
+	}
+	if calls[0].jid != testContact || !calls[0].fromMe || calls[0].content != "" {
+		t.Fatalf("chatwoot phone reply = %+v, want recipient %s fromMe with empty content", calls[0], testContact)
+	}
+}
+
 func TestMessageSentToGroupFromPhoneStaysInTheGroup(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inGroup(t, inbound(t, "MSG1", "hi"))

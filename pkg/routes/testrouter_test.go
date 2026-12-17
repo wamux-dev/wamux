@@ -17,6 +17,7 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
@@ -47,9 +48,10 @@ type (
 	noopNewsletterHandler struct {
 		newsletter_handler.NewsletterHandler
 	}
-	noopServerHandler   struct{ server_handler.ServerHandler }
-	noopTypebotHandler  struct{ typebot_handler.TypebotHandler }
-	noopChatwootHandler struct {
+	noopServerHandler    struct{ server_handler.ServerHandler }
+	noopTypebotHandler   struct{ typebot_handler.TypebotHandler }
+	noopProxyPoolHandler struct{ proxy_pool_handler.Handler }
+	noopChatwootHandler  struct {
 		chatwoot_handler.ChatwootHandler
 	}
 	noopAIHandler struct {
@@ -94,6 +96,8 @@ func NewTestRouter(cfg *config.Config, authMiddleware auth_middleware.Middleware
 		cloudHandler:    cloud_handler.New(nil, cfg),
 		chatwootHandler: noopChatwootHandler{},
 		aiHandler:       noopAIHandler{},
+		proxyPool:       noopProxyPoolHandler{},
+
 		sendGuard:       httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
 	}
 

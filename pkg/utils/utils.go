@@ -416,6 +416,16 @@ func GetMessageType(waMsg *waE2E.Message) string {
 		return "group invite"
 	case waMsg.GroupMentionedMessage != nil:
 		return "group mention"
+	case waMsg.GroupStatusMessage != nil:
+		if inner := waMsg.GetGroupStatusMessage().GetMessage(); inner != nil {
+			return GetMessageType(inner)
+		}
+		return "group status"
+	case waMsg.GroupStatusMessageV2 != nil:
+		if inner := waMsg.GetGroupStatusMessageV2().GetMessage(); inner != nil {
+			return GetMessageType(inner)
+		}
+		return "group status"
 	case waMsg.ScheduledCallCreationMessage != nil:
 		return "scheduled call create"
 	case waMsg.ScheduledCallEditMessage != nil:
