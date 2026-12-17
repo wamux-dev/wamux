@@ -1,5 +1,18 @@
 # WaMux - Changelog
 
+## 1.5.1 — build metadata in images
+
+Read [the release notes](.github/release-notes/1.5.1.md) first: image-only patch
+with no API or schema changes.
+
+### 🐛 Fixes
+- **Published images now report their real commit and commit date.** The final
+  Docker stage declares `COMMIT_SHA`/`COMMIT_DATE` (removing BuildKit's
+  `UndefinedVar` warning and empty OCI labels), and the `Dev image (develop)` and
+  `Release (main)` workflows compute and pass the checked-out commit SHA and
+  author date as build args, so `/` and the manager's About page show the actual
+  build provenance instead of `unknown`.
+
 ## 1.5.0 — RBAC, realtime calls, telemetry, and safer delivery
 
 Read [the release notes](.github/release-notes/1.5.0.md) first: this cycle adds RBAC users and scoped tokens, group calls and recording downloads, OpenTelemetry/metrics/readiness, stable signed webhook headers, idempotent multipart sends, and a much faster manager.
