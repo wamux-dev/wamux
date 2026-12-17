@@ -128,6 +128,8 @@ Edita nome, cor ou deleta uma label existente.
 | `name` | string | ✅ Sim | Novo nome da label |
 | `color` | int | ❌ Não | Código de cor (0-19) |
 | `deleted` | bool | ❌ Não | Se true, marca label como deletada |
+| `type` | int | ❌ Não | Tipo/lista da label no WhatsApp (`0` NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, `4` PREDEFINED, `5` CUSTOM, `16` LEAD, …; faixa 0–17) |
+| `isActive` | bool | ❌ Não | Se false, desativa uma lista incorporada |
 
 **Cores Disponíveis** (0-19):
 
@@ -305,6 +307,10 @@ apikey: SUA-CHAVE-API
 - `Deleted`: Se foi deletada
 - `PredefinedID`: ID de label pré-definida (0 se customizada)
 - `InstanceID`: ID da instância
+- `type`: Tipo/lista da label no WhatsApp (`0` NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, `4` PREDEFINED, `5` CUSTOM, `16` LEAD, etc.; padrão `0` para linhas antigas)
+- `isActive`: `false` para listas incorporadas que o usuário desativou (padrão `true`)
+
+> Listas incorporadas (ex.: `UNREAD`, `GROUPS`, `FAVORITES`) aparecem junto com as labels do WhatsApp Business no mesmo catálogo; `type` e `isActive` permitem distingui-las.
 
 **Exemplo cURL**:
 ```bash

@@ -5364,6 +5364,111 @@ const docTemplate = `{
                 }
             }
         },
+        "/group/participants/tags": {
+            "get": {
+                "description": "Returns the member tags participants set for themselves in the group. Only participants with a tag are listed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "List group member tags",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Group JID",
+                        "name": "groupJid",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/group/participants/tags/my": {
+            "put": {
+                "description": "Sets this account's own member tag in a group (2-30 chars). Send an empty or null tag to remove it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Set my group member tag",
+                "parameters": [
+                    {
+                        "description": "Group member tag",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/group/photo": {
             "post": {
                 "description": "Set group photo",
@@ -5489,6 +5594,106 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupSettingsStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/group/settings/security/member-share-history-mode": {
+            "get": {
+                "description": "Returns whether all members or only admins can share recent message history with newly added members.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Get who can share group message history with new members",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Group JID",
+                        "name": "groupJid",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Updates whether all members or only admins can share recent message history with newly added members.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Update who can share group message history with new members",
+                "parameters": [
+                    {
+                        "description": "Group setting",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct"
                         }
                     }
                 ],
@@ -10870,7 +11075,7 @@ const docTemplate = `{
         },
         "/send/media": {
             "post": {
-                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.\nMultipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.",
+                "description": "Send a media message. ` + "`" + `type` + "`" + ` is one of image, video, gif, audio, document, ptv.\nFor ` + "`" + `type: \"gif\"` + "`" + ` (or a GIF URL with ` + "`" + `gifPlayback: true` + "`" + `) the animated GIF is\ntranscoded to a silent MP4 and sent as a looping animation without controls.\nVideos that are not MP4 or whose codecs are not H.264/AAC are transcoded to MP4\n(H.264 video, AAC audio) automatically; send ` + "`" + `convert: false` + "`" + ` (JSON) or the\nmultipart field ` + "`" + `convert=false` + "`" + ` to reject them instead.\nMultipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant, convert.",
                 "consumes": [
                     "application/json",
                     " multipart/form-data"
@@ -10926,6 +11131,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Custom message ID (multipart; also JSON ` + "`" + `id` + "`" + `)",
                         "name": "id",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Set false to disable automatic video/GIF transcoding (multipart; also JSON ` + "`" + `convert` + "`" + `)",
+                        "name": "convert",
                         "in": "formData"
                     }
                 ],
@@ -11053,6 +11264,64 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/send/poll/vote": {
+            "post": {
+                "description": "Cast one or more votes on an existing poll. By default targets a poll created by this instance in the chat; for a poll authored by someone else set pollFromMe=false (and pollSender in groups).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Send Message"
+                ],
+                "summary": "Vote on a poll message",
+                "parameters": [
+                    {
+                        "description": "Poll vote data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct"
                         }
                     }
                 ],
@@ -13753,6 +14022,10 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 5
                 },
+                "markAsReadOnPhoneReply": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "token": {
                     "type": "string"
                 },
@@ -13784,6 +14057,9 @@ const docTemplate = `{
                 },
                 "instanceId": {
                     "type": "string"
+                },
+                "markAsReadOnPhoneReply": {
+                    "type": "boolean"
                 },
                 "tokenConfigured": {
                     "type": "boolean"
@@ -14811,6 +15087,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "1"
                 },
+                "isActive": {
+                    "description": "IsActive is false for built-in lists the user turned off.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "name": {
                     "type": "string",
                     "example": "Cliente VIP"
@@ -14818,6 +15099,11 @@ const docTemplate = `{
                 "predefinedId": {
                     "type": "string",
                     "example": ""
+                },
+                "type": {
+                    "description": "Type is WhatsApp's label/list type (5 CUSTOM, 4 PREDEFINED, 16 LEAD,\n0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES...).",
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },
@@ -15686,6 +15972,11 @@ const docTemplate = `{
                     ],
                     "example": "add"
                 },
+                "autoInvite": {
+                    "description": "AutoInvite, for action=add only, sends a private group invite to\nparticipants whose direct add was blocked and returned an invite code.\nDefaults to true; send false to keep only the failed add result.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "groupJid": {
                     "$ref": "#/definitions/types.JID"
                 },
@@ -15749,6 +16040,27 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "1234567890@lid"
+                },
+                "phoneNumber": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Manager"
+                },
+                "timestamp": {
+                    "type": "integer",
+                    "example": 1767225600
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_group_service.JoinGroupStruct": {
             "type": "object",
             "properties": {
@@ -15766,6 +16078,15 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode": {
+            "type": "object",
+            "properties": {
+                "membersCanShareHistory": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_group_service.SetGroupDescriptionStruct": {
             "type": "object",
             "properties": {
@@ -15776,6 +16097,19 @@ const docTemplate = `{
                 "groupJid": {
                     "type": "string",
                     "example": "120363000000000000@g.us"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct": {
+            "type": "object",
+            "properties": {
+                "groupJid": {
+                    "type": "string",
+                    "example": "120363000000000000@g.us"
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Manager"
                 }
             }
         },
@@ -15802,6 +16136,19 @@ const docTemplate = `{
                 "image": {
                     "type": "string",
                     "example": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ..."
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct": {
+            "type": "object",
+            "properties": {
+                "groupJid": {
+                    "type": "string",
+                    "example": "120363000000000000@g.us"
+                },
+                "membersCanShareHistory": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -16143,6 +16490,11 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
+                "isActive": {
+                    "description": "IsActive optionally enables/disables a built-in list.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "labelId": {
                     "type": "string",
                     "example": "1"
@@ -16150,6 +16502,11 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Cliente VIP"
+                },
+                "type": {
+                    "description": "Type optionally sets the WhatsApp list/label type (0..17, e.g. 5 CUSTOM).",
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },
@@ -17550,6 +17907,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Veja esta foto"
                 },
+                "convert": {
+                    "description": "Convert controls automatic media conversion for videos/GIFs. Defaults to\ntrue. When false, non-MP4 videos and incompatible codecs are rejected\ninstead of being transcoded to H.264/AAC MP4.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "delay": {
                     "type": "integer",
                     "example": 1200
@@ -17655,9 +18017,19 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1200
                 },
+                "endTime": {
+                    "description": "EndTime closes the poll at this Unix timestamp in milliseconds.",
+                    "type": "integer",
+                    "example": 1767225600000
+                },
                 "formatJid": {
                     "type": "boolean",
                     "example": true
+                },
+                "hideVoters": {
+                    "description": "HideVoters hides the names of voters in the poll (WhatsApp's\nhideParticipantName / \"hide voter names\" option).",
+                    "type": "boolean",
+                    "example": false
                 },
                 "id": {
                     "type": "string",
@@ -17701,6 +18073,48 @@ const docTemplate = `{
                 },
                 "quoted": {
                     "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct": {
+            "type": "object",
+            "properties": {
+                "delay": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "formatJid": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "id": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "5511999999999"
+                },
+                "pollFromMe": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "pollMessageId": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                },
+                "pollSender": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "votes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Sim"
+                    ]
                 }
             }
         },

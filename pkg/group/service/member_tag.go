@@ -72,8 +72,8 @@ func parseGroupParticipantTags(groupNode *waBinary.Node) []GroupParticipantTag {
 			continue
 		}
 		entry := GroupParticipantTag{
-			ID:    jid.String(),
-			Tag:   label,
+			ID:          jid.String(),
+			Tag:         label,
 			PhoneNumber: ag.OptionalJIDOrEmpty("phone_number").String(),
 		}
 		if exp := ag.OptionalUnixTime("participant_label_mtime"); !exp.IsZero() {

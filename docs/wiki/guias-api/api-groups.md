@@ -405,6 +405,43 @@ Retorna apenas participantes que possuem tag.
 
 A mensagem é enviada ao grupo como `ProtocolMessage` (`GROUP_MEMBER_LABEL_CHANGE`) com os nós `meta` esperados pelo WhatsApp. Quando qualquer participante altera/remove sua tag, o WaMux emite o evento `GroupParticipantTag` (categoria `GROUP`) com `groupJid`, `participant`, `participantAlt`, `tag` (ou `null` ao remover), `timestamp` e `messageId`.
 
+## Compartilhamento de Histórico com Novos Membros
+
+Controla quem pode compartilhar o histórico recente de mensagens do grupo com membros recém-adicionados: todos os membros (`true`) ou apenas administradores (`false`).
+
+### Consultar configuração
+
+**Endpoint**: `GET /group/settings/security/member-share-history-mode?groupJid=120363XXXXXXXXXX@g.us`
+
+**Resposta de Sucesso (200)**:
+```json
+{
+  "message": "success",
+  "data": {
+    "membersCanShareHistory": true
+  }
+}
+```
+
+### Atualizar configuração
+
+**Endpoint**: `PUT /group/settings/security/member-share-history-mode`
+
+**Body**:
+```json
+{
+  "groupJid": "120363XXXXXXXXXX@g.us",
+  "membersCanShareHistory": true
+}
+```
+
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `groupJid` | string | ✅ Sim | JID do grupo (`@g.us`) |
+| `membersCanShareHistory` | bool | ✅ Sim | `true` = todos os membros podem compartilhar histórico; `false` = apenas administradores |
+
+Requer que a conta seja administradora do grupo. Internamente usa a mutação MEX `WAWebMexUpdateGroupPropertyJobMutation` do WhatsApp Web (`member_share_group_history_mode`: `ALL_MEMBER_SHARE`/`ADMIN_SHARE`).
+
 ---
 
 ## Configurações do Grupo

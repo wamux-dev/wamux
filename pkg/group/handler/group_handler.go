@@ -30,6 +30,8 @@ type GroupHandler interface {
 	UpdateGroupRequestParticipants(ctx *gin.Context)
 	GetGroupParticipantTags(ctx *gin.Context)
 	SetGroupMemberTag(ctx *gin.Context)
+	GetMemberShareHistoryMode(ctx *gin.Context)
+	SetMemberShareHistoryMode(ctx *gin.Context)
 }
 
 type groupHandler struct {
@@ -639,6 +641,67 @@ func (g *groupHandler) SetGroupMemberTag(ctx *gin.Context) {
 		return
 	}
 	if err := g.groupService.SetGroupMemberTag(data, instance); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// Get group member share history mode
+// @Summary Get who can share group message history with new members
+// @Description Returns whether all members or only admins can share recent message history with newly added members.
+// @Tags Group
+// @Accept json
+// @Produce json
+// @Param groupJid query string true "Group JID"
+// @Success 200 {object} docmodels.Envelope{data=group_service.MemberShareHistoryMode} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /group/settings/security/member-share-history-mode [get]
+func (g *groupHandler) GetMemberShareHistoryMode(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	groupJid := ctx.Query("groupJid")
+	if groupJid == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "groupJid is required"})
+		return
+	}
+	mode, err := g.groupService.GetMemberShareHistoryMode(&group_service.GetMemberShareHistoryModeStruct{GroupJID: groupJid}, instance)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": mode})
+}
+
+// Set group member share history mode
+// @Summary Update who can share group message history with new members
+// @Description Updates whether all members or only admins can share recent message history with newly added members.
+// @Tags Group
+// @Accept json
+// @Produce json
+// @Param message body group_service.SetMemberShareHistoryModeStruct true "Group setting"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /group/settings/security/member-share-history-mode [put]
+func (g *groupHandler) SetMemberShareHistoryMode(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &group_service.SetMemberShareHistoryModeStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.GroupJID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "groupJid is required"})
+		return
+	}
+	if err := g.groupService.SetMemberShareHistoryMode(data, instance); err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

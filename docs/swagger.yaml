@@ -154,6 +154,9 @@ definitions:
       inboxId:
         example: 5
         type: integer
+      markAsReadOnPhoneReply:
+        example: true
+        type: boolean
       token:
         type: string
       webhookSecret:
@@ -175,6 +178,8 @@ definitions:
         type: integer
       instanceId:
         type: string
+      markAsReadOnPhoneReply:
+        type: boolean
       tokenConfigured:
         type: boolean
       updatedAt:
@@ -904,12 +909,22 @@ definitions:
       id:
         example: "1"
         type: string
+      isActive:
+        description: IsActive is false for built-in lists the user turned off.
+        example: true
+        type: boolean
       name:
         example: Cliente VIP
         type: string
       predefinedId:
         example: ""
         type: string
+      type:
+        description: |-
+          Type is WhatsApp's label/list type (5 CUSTOM, 4 PREDEFINED, 16 LEAD,
+          0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES...).
+        example: 5
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_docmodels.Limits:
     properties:
@@ -1520,6 +1535,13 @@ definitions:
         allOf:
         - $ref: '#/definitions/whatsmeow.ParticipantChange'
         example: add
+      autoInvite:
+        description: |-
+          AutoInvite, for action=add only, sends a private group invite to
+          participants whose direct add was blocked and returned an invite code.
+          Defaults to true; send false to keep only the failed add result.
+        example: true
+        type: boolean
       groupJid:
         $ref: '#/definitions/types.JID'
       participants:
@@ -1562,6 +1584,21 @@ definitions:
       groupJid:
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag:
+    properties:
+      id:
+        example: 1234567890@lid
+        type: string
+      phoneNumber:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      tag:
+        example: Manager
+        type: string
+      timestamp:
+        example: 1767225600
+        type: integer
+    type: object
   github_com_wamux-dev_wamux_pkg_group_service.JoinGroupStruct:
     properties:
       code:
@@ -1573,6 +1610,12 @@ definitions:
       groupJid:
         $ref: '#/definitions/types.JID'
     type: object
+  github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode:
+    properties:
+      membersCanShareHistory:
+        example: true
+        type: boolean
+    type: object
   github_com_wamux-dev_wamux_pkg_group_service.SetGroupDescriptionStruct:
     properties:
       description:
@@ -1580,6 +1623,15 @@ definitions:
         type: string
       groupJid:
         example: 120363000000000000@g.us
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct:
+    properties:
+      groupJid:
+        example: 120363000000000000@g.us
+        type: string
+      tag:
+        example: Manager
         type: string
     type: object
   github_com_wamux-dev_wamux_pkg_group_service.SetGroupNameStruct:
@@ -1599,6 +1651,15 @@ definitions:
       image:
         example: data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ...
         type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct:
+    properties:
+      groupJid:
+        example: 120363000000000000@g.us
+        type: string
+      membersCanShareHistory:
+        example: true
+        type: boolean
     type: object
   github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupRequestParticipantsStruct:
     properties:
@@ -1845,12 +1906,21 @@ definitions:
       deleted:
         example: false
         type: boolean
+      isActive:
+        description: IsActive optionally enables/disables a built-in list.
+        example: true
+        type: boolean
       labelId:
         example: "1"
         type: string
       name:
         example: Cliente VIP
         type: string
+      type:
+        description: Type optionally sets the WhatsApp list/label type (0..17, e.g.
+          5 CUSTOM).
+        example: 5
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_label_service.MessageLabelStruct:
     properties:
@@ -2890,6 +2960,13 @@ definitions:
       caption:
         example: Veja esta foto
         type: string
+      convert:
+        description: |-
+          Convert controls automatic media conversion for videos/GIFs. Defaults to
+          true. When false, non-MP4 videos and incompatible codecs are rejected
+          instead of being transcoded to H.264/AAC MP4.
+        example: true
+        type: boolean
       delay:
         example: 1200
         type: integer
@@ -2970,8 +3047,18 @@ definitions:
       delay:
         example: 1200
         type: integer
+      endTime:
+        description: EndTime closes the poll at this Unix timestamp in milliseconds.
+        example: 1767225600000
+        type: integer
       formatJid:
         example: true
+        type: boolean
+      hideVoters:
+        description: |-
+          HideVoters hides the names of voters in the poll (WhatsApp's
+          hideParticipantName / "hide voter names" option).
+        example: false
         type: boolean
       id:
         example: 3EB0A1B2C3D4E5F6A7B8C9
@@ -3004,6 +3091,36 @@ definitions:
         type: string
       quoted:
         $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct'
+    type: object
+  github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct:
+    properties:
+      delay:
+        example: 0
+        type: integer
+      formatJid:
+        example: true
+        type: boolean
+      id:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+      number:
+        example: "5511999999999"
+        type: string
+      pollFromMe:
+        example: true
+        type: boolean
+      pollMessageId:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+      pollSender:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      votes:
+        example:
+        - Sim
+        items:
+          type: string
+        type: array
     type: object
   github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductListSection:
     properties:
@@ -13702,6 +13819,74 @@ paths:
       summary: Update participant
       tags:
       - Group
+  /group/participants/tags:
+    get:
+      consumes:
+      - application/json
+      description: Returns the member tags participants set for themselves in the
+        group. Only participants with a tag are listed.
+      parameters:
+      - description: Group JID
+        in: query
+        name: groupJid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag'
+                  type: array
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: List group member tags
+      tags:
+      - Group
+  /group/participants/tags/my:
+    put:
+      consumes:
+      - application/json
+      description: Sets this account's own member tag in a group (2-30 chars). Send
+        an empty or null tag to remove it.
+      parameters:
+      - description: Group member tag
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Set my group member tag
+      tags:
+      - Group
   /group/photo:
     post:
       consumes:
@@ -13797,6 +13982,71 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Update group settings
+      tags:
+      - Group
+  /group/settings/security/member-share-history-mode:
+    get:
+      consumes:
+      - application/json
+      description: Returns whether all members or only admins can share recent message
+        history with newly added members.
+      parameters:
+      - description: Group JID
+        in: query
+        name: groupJid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get who can share group message history with new members
+      tags:
+      - Group
+    put:
+      consumes:
+      - application/json
+      description: Updates whether all members or only admins can share recent message
+        history with newly added members.
+      parameters:
+      - description: Group setting
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Update who can share group message history with new members
       tags:
       - Group
   /group/updaterequestparticipants:
@@ -17272,7 +17522,10 @@ paths:
         Send a media message. `type` is one of image, video, gif, audio, document, ptv.
         For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
         transcoded to a silent MP4 and sent as a looping animation without controls.
-        Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
+        Videos that are not MP4 or whose codecs are not H.264/AAC are transcoded to MP4
+        (H.264 video, AAC audio) automatically; send `convert: false` (JSON) or the
+        multipart field `convert=false` to reject them instead.
+        Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant, convert.
       parameters:
       - description: Message data (JSON calls)
         in: body
@@ -17303,6 +17556,11 @@ paths:
       - description: Custom message ID (multipart; also JSON `id`)
         in: formData
         name: id
+        type: string
+      - description: Set false to disable automatic video/GIF transcoding (multipart;
+          also JSON `convert`)
+        in: formData
+        name: convert
         type: string
       produces:
       - application/json
@@ -17405,6 +17663,43 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Send a poll message
+      tags:
+      - Send Message
+  /send/poll/vote:
+    post:
+      consumes:
+      - application/json
+      description: Cast one or more votes on an existing poll. By default targets
+        a poll created by this instance in the chat; for a poll authored by someone
+        else set pollFromMe=false (and pollSender in groups).
+      parameters:
+      - description: Poll vote data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Vote on a poll message
       tags:
       - Send Message
   /send/product:

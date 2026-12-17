@@ -14,8 +14,8 @@ func TestBlockedParticipantInvitesSelectsOnlyAddRequests(t *testing.T) {
 	exp := time.Unix(1893456000, 0)
 	results := []types.GroupParticipant{
 		{JID: types.NewJID("5511900000001", types.DefaultUserServer), Error: 403, AddRequest: &types.GroupParticipantAddRequest{Code: "CODE1", Expiration: exp}},
-		{JID: types.NewJID("5511900000002", types.DefaultUserServer), Error: 409}, // already member
-		{JID: types.NewJID("5511900000003", types.DefaultUserServer), Error: 404, AddRequest: &types.GroupParticipantAddRequest{Code: "CODE3"}}, // no code? actually code present but error 404; included by design if AddRequest
+		{JID: types.NewJID("5511900000002", types.DefaultUserServer), Error: 409},                                                               // already member
+		{JID: types.NewJID("5511900000003", types.DefaultUserServer), Error: 404, AddRequest: &types.GroupParticipantAddRequest{Code: "CODE3"}}, // server-provided invite code is still actionable
 		{JID: types.NewJID("5511900000004", types.DefaultUserServer), Error: 0},
 		{PhoneNumber: types.NewJID("5511900000005", types.DefaultUserServer), Error: 403, AddRequest: &types.GroupParticipantAddRequest{Code: "CODE5"}},
 		{Error: 403, AddRequest: &types.GroupParticipantAddRequest{Code: "NOJID"}},

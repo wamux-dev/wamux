@@ -36,6 +36,12 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Group member-share-history mode.** New
+  `GET /group/settings/security/member-share-history-mode?groupJid=...` and
+  `PUT /group/settings/security/member-share-history-mode`
+  (`membersCanShareHistory`) expose WhatsApp's group setting for whether all
+  members or admins only may share message history with new members, matching
+  WAHA's `member-share-history-mode` API via the MEX group property mutation.
 - **Group member tags.** New `GET /group/participants/tags?groupJid=...`
   lists the member tags participants set for themselves in a group, and
   `PUT /group/participants/tags/my` sets/clears this account's own tag (2–30

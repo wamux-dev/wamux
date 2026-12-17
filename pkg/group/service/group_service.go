@@ -47,6 +47,8 @@ type GroupService interface {
 	LeaveGroup(data *LeaveGroupStruct, instance *instance_model.Instance) error
 	GetGroupParticipantTags(data *GetGroupParticipantTagsStruct, instance *instance_model.Instance) ([]GroupParticipantTag, error)
 	SetGroupMemberTag(data *SetGroupMemberTagStruct, instance *instance_model.Instance) error
+	GetMemberShareHistoryMode(data *GetMemberShareHistoryModeStruct, instance *instance_model.Instance) (*MemberShareHistoryMode, error)
+	SetMemberShareHistoryMode(data *SetMemberShareHistoryModeStruct, instance *instance_model.Instance) error
 }
 
 type groupService struct {

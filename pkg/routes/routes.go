@@ -604,6 +604,9 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			// Member tags (participants set their own tag; handled as protocol messages).
 			routes.GET("/participants/tags", r.groupHandler.GetGroupParticipantTags)
 			routes.PUT("/participants/tags/my", r.groupHandler.SetGroupMemberTag)
+			// Group message-history sharing permission (WAHA member-share-history-mode).
+			routes.GET("/settings/security/member-share-history-mode", r.groupHandler.GetMemberShareHistoryMode)
+			routes.PUT("/settings/security/member-share-history-mode", r.groupHandler.SetMemberShareHistoryMode)
 		}
 	}
 	routes = eng.Group("/call")

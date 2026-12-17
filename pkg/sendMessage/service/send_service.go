@@ -377,14 +377,14 @@ type PollStruct struct {
 // given chat; for a poll authored by someone else set pollFromMe=false and (in
 // groups) pollSender to the author's participant JID.
 type PollVoteStruct struct {
-	Id            string  `json:"id,omitempty" example:"3EB0A1B2C3D4E5F6A7B8C9"`
-	Number        string  `json:"number" example:"5511999999999"`
-	PollMessageID string  `json:"pollMessageId" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Id            string   `json:"id,omitempty" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Number        string   `json:"number" example:"5511999999999"`
+	PollMessageID string   `json:"pollMessageId" example:"3EB0A1B2C3D4E5F6A7B8C9"`
 	Votes         []string `json:"votes" example:"Sim"`
-	PollFromMe    *bool   `json:"pollFromMe,omitempty" example:"true"`
-	PollSender    string  `json:"pollSender,omitempty" example:"5511999999999@s.whatsapp.net"`
-	Delay         int32   `json:"delay,omitempty" example:"0"`
-	FormatJid     *bool   `json:"formatJid,omitempty" example:"true"`
+	PollFromMe    *bool    `json:"pollFromMe,omitempty" example:"true"`
+	PollSender    string   `json:"pollSender,omitempty" example:"5511999999999@s.whatsapp.net"`
+	Delay         int32    `json:"delay,omitempty" example:"0"`
+	FormatJid     *bool    `json:"formatJid,omitempty" example:"true"`
 }
 
 type StickerStruct struct {

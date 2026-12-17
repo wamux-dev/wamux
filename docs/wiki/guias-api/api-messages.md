@@ -9,6 +9,7 @@ Documentação completa dos endpoints para enviar e gerenciar mensagens WhatsApp
 - [Enviar Link com Preview](#enviar-link-com-preview)
 - [Enviar Mídia](#enviar-mídia)
 - [Enviar Enquete (Poll)](#enviar-enquete)
+- [Votar em Enquete](#votar-em-enquete)
 - [Enviar Sticker](#enviar-sticker)
 - [Enviar Localização](#enviar-localização)
 - [Enviar Contato](#enviar-contato)
@@ -311,7 +312,9 @@ Cria uma enquete (poll) com múltiplas opções.
     "Manhã (8h-12h)",
     "Tarde (13h-18h)",
     "Noite (19h-22h)"
-  ]
+  ],
+  "hideVoters": false,
+  "endTime": 1893456000000
 }
 ```
 
@@ -323,6 +326,8 @@ Cria uma enquete (poll) com múltiplas opções.
 | `question` | string | ✅ Sim | Pergunta da enquete |
 | `options` | array | ✅ Sim | Opções (mínimo 2) |
 | `maxAnswer` | int | ❌ Não | Número máximo de respostas permitidas |
+| `hideVoters` | bool | ❌ Não | Oculta os nomes dos votantes (`hideParticipantName`); padrão `false` |
+| `endTime` | int64 | ❌ Não | Data de encerramento da enquete em **Unix milissegundos** (`endTime`); deve ser positiva |
 
 **Resposta de Sucesso (200)**:
 ```json
@@ -354,6 +359,50 @@ curl -X POST http://localhost:8081/send/poll \
     "question": "Qual plano você prefere?",
     "maxAnswer": 1,
     "options": ["Básico", "Intermediário", "Premium"]
+  }'
+```
+
+---
+
+### Votar em Enquete
+
+Registra um ou mais votos em uma enquete existente.
+
+**Endpoint**: `POST /send/poll/vote`
+
+**Body**:
+```json
+{
+  "number": "5511999999999",
+  "pollMessageId": "3EB0A1B2C3D4E5F6A7B8C9",
+  "votes": ["Sim"]
+}
+```
+
+**Parâmetros**:
+
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `number` | string | ✅ Sim | Número/JID do chat onde a enquete está (destinatário no 1:1 ou JID do grupo) |
+| `pollMessageId` | string | ✅ Sim | ID da mensagem da enquete (`Info.ID` retornado em `/send/poll` ou recebido no webhook) |
+| `votes` | array | ✅ Sim | Nomes exatos das opções votadas |
+| `pollFromMe` | bool | ❌ Não | Se a enquete foi criada por esta instância; padrão `true`. Use `false` para votar em enquete de outro participante |
+| `pollSender` | string | ❌ Não | JID de quem criou a enquete quando `pollFromMe=false` (obrigatório em grupos; em 1:1 assume o contato do chat) |
+| `id` | string | ❌ Não | ID customizado da mensagem de voto |
+| `delay` | int32 | ❌ Não | Delay em milissegundos antes de enviar |
+| `formatJid` | bool | ❌ Não | Formatar número automaticamente (padrão: `true`) |
+
+**Observação**: o voto é cifrado com o segredo da enquete; a instância precisa ter o segredo salvo (enquetes enviadas por ela ou recebidas pelo WaMux). Enquetes em canais (`@newsletter`) não aceitam voto.
+
+**Exemplo cURL**:
+```bash
+curl -X POST http://localhost:8081/send/poll/vote \
+  -H "Content-Type: application/json" \
+  -H "apikey: SUA-CHAVE-API" \
+  -d '{
+    "number": "5511999999999",
+    "pollMessageId": "3EB0A1B2C3D4E5F6A7B8C9",
+    "votes": ["Sim"]
   }'
 ```
 
