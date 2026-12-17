@@ -128,7 +128,9 @@ const messageKeys = {
     ['message-thread', instanceId, chat] as const,
   senders: (instanceId: string, chat: string) =>
     ['message-senders', instanceId, chat] as const,
-  flags: ['server-flags'] as const,
+  // Share the sidebar's server-stats query rather than issuing a duplicate
+  // /server/stats request under a second key.
+  flags: ['server-stats'] as const,
 };
 
 // Larger files stream through the server, which only works for these two kinds.
@@ -140,7 +142,6 @@ export default function Messages() {
   const {
     instances,
     isLoading: instancesLoading,
-    fetchInstances,
   } = useInstances();
   const connected = useMemo(
     () => instances.filter((i) => i.connected),
@@ -316,11 +317,6 @@ export default function Messages() {
     []
   );
 
-  // Populate the instance list when this page is opened directly.
-  useEffect(() => {
-    void fetchInstances();
-  }, [fetchInstances]);
-
   // Fetch only the newest page and fold it into the loaded thread. Invalidating
   // would refetch every loaded page in turn: one request per page for each
   // message, receipt and poll. See utils/threadMerge.ts.
@@ -399,6 +395,26 @@ export default function Messages() {
   });
   const chats = useMemo(() => chatsQuery.data ?? [], [chatsQuery.data]);
   const chatsLoading = chatsQuery.isLoading;
+
+  // Group subjects are resolved asynchronously after the fast list response.
+  // If the first page contained an unnamed group, follow up once shortly so
+  // its name appears without waiting for the regular poll/event refresh.
+  const nameRefreshRef = useRef<{ key: string; attempts: number }>({ key: '', attempts: 0 });
+  useEffect(() => {
+    const data = chatsQuery.data;
+    if (!data || !instanceId) return;
+    if (nameRefreshRef.current.key !== instanceId) {
+      nameRefreshRef.current = { key: instanceId, attempts: 0 };
+    }
+    const state = nameRefreshRef.current;
+    if (state.attempts >= 1) return;
+    if (!data.some((c) => c.chat_jid.endsWith('@g.us') && !c.name)) return;
+    const timer = window.setTimeout(() => {
+      state.attempts += 1;
+      void queryClient.refetchQueries({ queryKey: messageKeys.chats(instanceId) });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [chatsQuery.data, instanceId, queryClient]);
 
   const threadQuery = useInfiniteQuery({
     queryKey: messageKeys.thread(instanceId, selectedChat),

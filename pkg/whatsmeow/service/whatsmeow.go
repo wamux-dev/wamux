@@ -308,6 +308,7 @@ type whatsmeowService struct {
 	killChannel        *safemap.Map[*killswitch.Switch]
 	userInfoCache      *cache.Cache
 	chatNameCache      *cache.Cache
+	joinedGroupsCache  *cache.Cache
 	groupInfoCache     *cache.Cache
 	clientPointer      *safemap.Map[*whatsmeow.Client]
 	myClientPointer    *safemap.Map[*MyClient]
@@ -392,6 +393,8 @@ type MyClient struct {
 	// so a signal can never reach a replacement client by mistake.
 	kill              *killswitch.Switch
 	userInfoCache     *cache.Cache
+	chatNameCache     *cache.Cache
+	joinedGroupsCache *cache.Cache
 	config            *config.Config
 	groupInfoCache    *cache.Cache
 	historySyncID     int32
@@ -1681,6 +1684,8 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		labelRepository:    w.labelRepository,
 		pollService:        w.pollService, // NOVO: Serviço de enquetes
 		userInfoCache:      w.userInfoCache,
+		chatNameCache:      w.chatNameCache,
+		joinedGroupsCache:  w.joinedGroupsCache,
 		groupInfoCache:     w.groupInfoCache,
 		clientPointer:      w.clientPointer,
 		myClientPointer:    w.myClientPointer,
@@ -2502,6 +2507,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// timelock) in the background so /instance/limits does not have to pay
 		// the slow MEX query per request.
 		mycli.logAccountLimits()
+		// Warm the group-name cache in the background so the first Messages or
+		// New Chat request has subjects without waiting on WhatsApp.
+		if mycli.bgPool != nil {
+			mycli.bgPool.Go(func() {
+				prefetchJoinedGroups(mycli.userID, mycli.WAClient, mycli.chatNameCache, mycli.joinedGroupsCache)
+			})
+		} else {
+			prefetchJoinedGroups(mycli.userID, mycli.WAClient, mycli.chatNameCache, mycli.joinedGroupsCache)
+		}
 		// Backfill the NCT salt for instances paired before v0.7.2, otherwise
 		// cold 1:1 sends keep failing with error 463 (issue #124). No-op when a
 		// salt is already stored; rate-limited per instance internally.
@@ -5923,6 +5937,9 @@ func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) er
 
 	// Limpar userInfoCache
 	w.userInfoCache.Delete(token)
+	if w.joinedGroupsCache != nil {
+		w.joinedGroupsCache.Delete(instanceId)
+	}
 
 	// Limpar myClientPointer se existir
 	if _, exists := w.myClientPointer.Lookup(instanceId); exists {
@@ -5993,6 +6010,7 @@ func NewWhatsmeowService(
 		ownershipStore:     ownershipStore,
 		userInfoCache:      cache.New(5*time.Minute, 10*time.Minute),
 		chatNameCache:      cache.New(10*time.Minute, 15*time.Minute),
+		joinedGroupsCache:  cache.New(chatJoinedGroupsTTL, 2*chatJoinedGroupsTTL),
 		groupInfoCache:     cache.New(5*time.Minute, 10*time.Minute),
 		clientPointer:      clientPointer,
 		myClientPointer:    safemap.New[*MyClient](),
@@ -6200,12 +6218,7 @@ func (w *whatsmeowService) GetInstanceOverview(instanceId string) (*InstanceOver
 
 	overview.ProfileName = client.Store.PushName
 	if client.Store.ID != nil {
-		jid := client.Store.ID.ToNonAD()
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		if pic, err := client.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true}); err == nil && pic != nil {
-			overview.ProfilePicURL = pic.URL
-		}
-		cancel()
+		overview.ProfilePicURL = ownProfilePictureURL(instanceId, client, client.Store.ID.ToNonAD())
 	}
 	if client.Store.Contacts != nil {
 		if contacts, err := client.Store.Contacts.GetAllContacts(context.Background()); err == nil {
@@ -6238,35 +6251,31 @@ func (w *whatsmeowService) ResolveChats(users []string) map[string]ChatIdentity 
 		return map[string]ChatIdentity{}
 	}
 
-	clients := make([]*whatsmeow.Client, 0, w.clientPointer.Len())
-	for _, c := range w.clientPointer.Snapshot() {
+	groups := make([]chatGroupClient, 0, w.clientPointer.Len())
+	for instanceID, c := range w.clientPointer.Snapshot() {
 		if c != nil && c.Store != nil && c.IsConnected() {
-			clients = append(clients, c)
+			groups = append(groups, chatGroupClient{instanceID: instanceID, client: c})
 		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	return w.resolveChats(ctx, clients, users)
+	return w.resolveChats(ctx, groups, users)
 }
 
-// resolveChats is the shared cache-or-resolve loop behind ResolveChats and the
-// per-instance resolvers.
-func (w *whatsmeowService) resolveChats(ctx context.Context, clients []*whatsmeow.Client, users []string) map[string]ChatIdentity {
-	out := make(map[string]ChatIdentity, len(users))
-	if len(users) == 0 {
-		return out
-	}
-
-	for _, user := range users {
-		if w.chatNameCache != nil {
-			if id, ok := w.chatNameCache.Get(user); ok {
-				out[user] = id.(ChatIdentity)
-				continue
-			}
+// resolveChats is the shared cache-or-resolve path behind ResolveChats and the
+// per-instance resolvers. Local contact/LID lookups stay inline; group subjects
+// are fetched in bulk (see resolveSources).
+func (w *whatsmeowService) resolveChats(ctx context.Context, groups []chatGroupClient, users []string) map[string]ChatIdentity {
+	clients := make([]*whatsmeow.Client, 0, len(groups))
+	for _, group := range groups {
+		if group.client != nil {
+			clients = append(clients, group.client)
 		}
-		id := resolveChatIdentity(ctx, clients, user)
+	}
+	return w.resolveSources(ctx, users, func(ctx context.Context, user string) ChatIdentity {
+		id := resolveChatLocalIdentity(ctx, clients, user)
 		// Connected clients are not always available (the dashboard is global
 		// and may show conversations from offline instances). Fall back to the
 		// shared auth/contact stores so a LID still resolves to its phone and
@@ -6274,63 +6283,17 @@ func (w *whatsmeowService) resolveChats(ctx context.Context, clients []*whatsmeo
 		if id.Name == "" && id.Phone == "" {
 			id = w.resolveChatFromSharedStores(ctx, user)
 		}
-		if w.chatNameCache != nil {
-			w.chatNameCache.Set(user, id, cache.DefaultExpiration)
-		}
-		out[user] = id
-	}
-	return out
+		return id
+	}, groups)
 }
 
-// resolveChatIdentity resolves a single bare source string. Order matters: a
-// phone number that is a saved contact wins, then a LID mapped back to its phone
-// number (contact or just the number), then a group subject. An unresolved source
-// yields an empty identity and the caller falls back to the raw key.
+// resolveChatIdentity resolves a single bare source string. It is retained for
+// direct callers/tests; batch callers go through resolveSources.
 func resolveChatIdentity(ctx context.Context, clients []*whatsmeow.Client, user string) ChatIdentity {
-	if user == "" {
-		return ChatIdentity{}
+	if needsGroupLookup(user) {
+		return resolveGroupIdentity(ctx, clients, user)
 	}
-	switch user {
-	case "status", "0":
-		return ChatIdentity{Name: "Status"}
-	}
-	if strings.Contains(user, "broadcast") {
-		return ChatIdentity{Name: "Transmissão"}
-	}
-
-	var lidPhone string
-	for _, cli := range clients {
-		// 1) The source is a phone number.
-		if name := contactDisplayName(ctx, cli.Store.Contacts, types.NewJID(user, types.DefaultUserServer)); name != "" {
-			return ChatIdentity{Name: name, Phone: user}
-		}
-		// 2) The source is a LID: map it back to the phone number.
-		if cli.Store.LIDs != nil {
-			if pn, err := cli.Store.LIDs.GetPNForLID(ctx, types.NewJID(user, types.HiddenUserServer)); err == nil && !pn.IsEmpty() {
-				lidPhone = pn.User
-				if name := contactDisplayName(ctx, cli.Store.Contacts, pn.ToNonAD()); name != "" {
-					return ChatIdentity{Name: name, Phone: pn.User}
-				}
-			}
-		}
-	}
-	// A LID that mapped to a phone but has no saved contact: the phone alone is
-	// enough to both label and merge it.
-	if lidPhone != "" {
-		return ChatIdentity{Phone: lidPhone}
-	}
-
-	// 3) The source is a group id (groups store the group's user part).
-	for _, cli := range clients {
-		gctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		info, err := cli.GetGroupInfo(gctx, types.NewJID(user, types.GroupServer))
-		cancel()
-		if err == nil && info != nil && info.Name != "" {
-			return ChatIdentity{Name: info.Name}
-		}
-	}
-
-	return ChatIdentity{}
+	return resolveChatLocalIdentity(ctx, clients, user)
 }
 
 // resolveChatFromSharedStores resolves a source when no connected client can.
@@ -6380,11 +6343,6 @@ func (w *whatsmeowService) contactNameFromDevices(ctx context.Context, container
 	return ""
 }
 
-// chatResolutionTimeout bounds a whole per-instance name-resolution pass. Each
-// group lookup is a network round trip; without a shared deadline a busy
-// instance could hold the request open for seconds per group.
-const chatResolutionTimeout = 6 * time.Second
-
 // liveClient returns the connected whatsmeow client for one instance, if any.
 func (w *whatsmeowService) liveClient(instanceId string) *whatsmeow.Client {
 	c, ok := w.clientPointer.Lookup(instanceId)
@@ -6402,9 +6360,7 @@ func (w *whatsmeowService) ResolveContacts(instanceId string, jids []string) map
 	if cli == nil || len(jids) == 0 {
 		return map[string]ChatIdentity{}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), chatResolutionTimeout)
-	defer cancel()
-	return w.resolveInstanceChats(ctx, cli, jids)
+	return w.resolveInstanceChats(instanceId, context.Background(), cli, jids)
 }
 
 // ResolveSenders resolves the authors of one conversation to display names, so a
@@ -6414,73 +6370,28 @@ func (w *whatsmeowService) ResolveSenders(instanceId, chatJid string, senders []
 	if cli == nil || len(senders) == 0 {
 		return map[string]ChatIdentity{}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), chatResolutionTimeout)
-	defer cancel()
-	return w.resolveInstanceChats(ctx, cli, senders)
+	return w.resolveInstanceChats(instanceId, context.Background(), cli, senders)
 }
 
-// resolveInstanceChats is the shared, cross-request-cached resolution loop. The
+// resolveInstanceChats is the shared, cross-request-cached resolution path. The
 // chatNameCache is keyed by the full source string, which is unambiguous (a LID
 // and a phone number with the same user bytes do not collide), so unlike the
 // dashboard's bare-source path nothing here needs to avoid the shared cache.
-func (w *whatsmeowService) resolveInstanceChats(ctx context.Context, cli *whatsmeow.Client, sources []string) map[string]ChatIdentity {
-	out := make(map[string]ChatIdentity, len(sources))
-	for _, source := range sources {
-		if source == "" {
-			continue
-		}
-		if id, ok := w.chatNameCache.Get(source); ok {
-			out[source] = id.(ChatIdentity)
-			continue
-		}
-		id := resolveInstanceChatIdentity(ctx, cli, source)
-		w.chatNameCache.Set(source, id, cache.DefaultExpiration)
-		out[source] = id
-	}
-	return out
+func (w *whatsmeowService) resolveInstanceChats(instanceId string, ctx context.Context, cli *whatsmeow.Client, sources []string) map[string]ChatIdentity {
+	groups := []chatGroupClient{{instanceID: instanceId, client: cli}}
+	return w.resolveSources(ctx, sources, func(ctx context.Context, source string) ChatIdentity {
+		return resolveInstanceChatLocalIdentity(ctx, cli, source)
+	}, groups)
 }
 
 // resolveInstanceChatIdentity resolves one stored JID against a single instance's
-// client. The server part of the JID decides the lookup: a group JID asks for the
-// group subject; anything else is a phone number or LID resolved to a saved
-// contact (and, for a LID, the phone behind it). A bare all-digit source — as
-// persisted in messages.source for a group — is treated as a group id.
+// client. Batch callers use resolveInstanceChats; this single-source helper is
+// kept for direct callers/tests.
 func resolveInstanceChatIdentity(ctx context.Context, cli *whatsmeow.Client, source string) ChatIdentity {
-	user, server := splitSource(source)
-	if user == "" {
-		return ChatIdentity{}
+	if needsGroupLookup(source) {
+		return resolveGroupIdentity(ctx, []*whatsmeow.Client{cli}, source)
 	}
-	switch user {
-	case "status", "0":
-		return ChatIdentity{Name: "Status"}
-	}
-	if strings.Contains(source, "broadcast") {
-		return ChatIdentity{Name: "Transmissão"}
-	}
-
-	if server == types.GroupServer || (server == "" && isAllDigits(user)) {
-		if info, err := cli.GetGroupInfo(ctx, types.NewJID(user, types.GroupServer)); err == nil && info != nil && info.Name != "" {
-			return ChatIdentity{Name: info.Name}
-		}
-		return ChatIdentity{}
-	}
-
-	jid := types.NewJID(user, types.DefaultUserServer)
-	if server != "" && server != types.DefaultUserServer {
-		jid = types.NewJID(user, server)
-	}
-	if name := contactDisplayName(ctx, cli.Store.Contacts, jid.ToNonAD()); name != "" {
-		return ChatIdentity{Name: name, Phone: user}
-	}
-
-	// A LID with no saved contact: map it back to the phone number so the row is
-	// still labelled with something human-readable.
-	if jid.Server == types.HiddenUserServer && cli.Store.LIDs != nil {
-		if pn, err := cli.Store.LIDs.GetPNForLID(ctx, jid.ToNonAD()); err == nil && !pn.IsEmpty() {
-			return ChatIdentity{Phone: pn.User, Name: contactDisplayName(ctx, cli.Store.Contacts, pn.ToNonAD())}
-		}
-	}
-	return ChatIdentity{}
+	return resolveInstanceChatLocalIdentity(ctx, cli, source)
 }
 
 // splitSource splits a stored source/JID into its user part and server, dropping

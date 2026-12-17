@@ -186,7 +186,7 @@ type ExecResult = {
 function ApiTester() {
   const { t } = useI18n();
   const { apiUrl, apiKey: globalApiKey } = useAuth();
-  const { instances, fetchInstances } = useInstances();
+  const { instances } = useInstances();
 
   const [spec, setSpec] = useState<OpenApiSpec | null>(null);
   const [loadingSpec, setLoadingSpec] = useState(true);
@@ -276,10 +276,6 @@ function ApiTester() {
   }, [apiUrl, t]);
 
   useMountLoad(loadSpec);
-
-  useEffect(() => {
-    fetchInstances();
-  }, [fetchInstances]);
 
   // Build flat endpoint list
   const endpoints: EndpointEntry[] = useMemo(() => {

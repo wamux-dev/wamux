@@ -72,6 +72,7 @@ func serveManager() gin.HandlerFunc {
 			c.File("./manager/dist/manifest.webmanifest")
 			return
 		case strings.HasPrefix(rest, "icons/") && !strings.Contains(rest, ".."):
+			c.Header("Cache-Control", "public, max-age=86400")
 			c.File("./manager/dist/" + rest)
 			return
 		}
@@ -271,8 +272,16 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		c.Status(http.StatusNoContent)
 	})
 
-	// Rotas para o gerenciador React (sem autenticação)
-	eng.Static("/assets", "./manager/dist/assets")
+	// Rotas para o gerenciador React (sem autenticação). Vite fingerprints
+	// every file in /assets, so the URL changes whenever the content does:
+	// serve them immutable so revisits and the PWA worker skip revalidation.
+	assetsFS := gin.Dir("./manager/dist/assets", false)
+	serveAsset := func(c *gin.Context) {
+		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		c.FileFromFS(c.Param("filepath"), assetsFS)
+	}
+	eng.GET("/assets/*filepath", serveAsset)
+	eng.HEAD("/assets/*filepath", serveAsset)
 
 	// Ajuste nas rotas do manager para suportar client-side routing do React
 	eng.GET("/manager/*any", serveManager())

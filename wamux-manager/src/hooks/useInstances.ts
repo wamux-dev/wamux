@@ -10,16 +10,31 @@ export const instanceKeys = {
   overview: (id: string) => ['instance-overview', id] as const,
 };
 
+export interface UseInstancesOptions {
+  /**
+   * Fetch the per-instance overviews (profile picture, contact and message
+   * counts, health summary). They are one request per connected instance, so
+   * only pages that actually render them should opt in; other pages poll the
+   * list without triggering that N+1 fan-out.
+   */
+  withOverviews?: boolean;
+}
+
 // Instances change often (connect/disconnect, pairing) — poll centrally here so
 // no page needs its own interval.
 const POLL_MS = 30_000;
 const EMPTY: Instance[] = [];
+const EMPTY_OVERVIEWS: Record<string, InstanceOverview> = {};
 
 /**
- * The instances list and each connected instance's overview, from the shared query
- * cache. Pass `pollMs` to change how often the list refreshes, or 0 to stop.
+ * The instances list, and optionally each connected instance's overview, from
+ * the shared query cache. Pass `pollMs` to change how often the list refreshes,
+ * or 0 to stop.
  */
-export function useInstances(pollMs = POLL_MS) {
+export function useInstances(
+  pollMs = POLL_MS,
+  { withOverviews = false }: UseInstancesOptions = {}
+) {
   const qc = useQueryClient();
 
   const list = useQuery<Instance[], Error>({
@@ -35,22 +50,25 @@ export function useInstances(pollMs = POLL_MS) {
   );
 
   const overviewResults = useQueries({
-    queries: connected.map((i) => ({
-      queryKey: instanceKeys.overview(i.id),
-      queryFn: () => instancesApi.fetchInstanceOverview(i.id),
-      staleTime: 60_000,
-      retry: 0,
-    })),
+    queries: withOverviews
+      ? connected.map((i) => ({
+          queryKey: instanceKeys.overview(i.id),
+          queryFn: () => instancesApi.fetchInstanceOverview(i.id),
+          staleTime: 60_000,
+          retry: 0,
+        }))
+      : [],
   });
 
   const overviews = useMemo(() => {
+    if (!withOverviews) return EMPTY_OVERVIEWS;
     const out: Record<string, InstanceOverview> = {};
     connected.forEach((instance, index) => {
       const data = overviewResults[index]?.data;
       if (data) out[instance.id] = data;
     });
     return out;
-  }, [connected, overviewResults]);
+  }, [withOverviews, connected, overviewResults]);
 
   const fetchInstances = useCallback(
     async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { useMemo, useState, useCallback, useRef } from 'react';
 import {
   Button,
   ConfirmDialog,
@@ -58,7 +58,7 @@ export default function Instances() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { instances, isLoading, fetchInstances, refreshInstances, isRefreshing, removeInstance, updateInstance, overviews } =
-    useInstances();
+    useInstances(undefined, { withOverviews: true });
   const [query, setQuery] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [qrcodeModal, setQrcodeModal] = useState<{
@@ -110,20 +110,6 @@ export default function Instances() {
   });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkConfirm, setBulkConfirm] = useState<'disconnect' | 'delete' | null>(null);
-
-  // Ref to track if initial fetch was done
-  const initialFetchDone = useRef(false);
-
-  useEffect(() => {
-    // Only fetch once on mount
-    if (!initialFetchDone.current) {
-      fetchInstances();
-      initialFetchDone.current = true;
-    }
-
-    // Polling is handled centrally by the useInstances query (refetchInterval),
-    // so the page no longer needs its own interval.
-  }, [fetchInstances]);
 
   const filteredInstances = useMemo(() => {
     if (!query) return instances;
