@@ -7832,6 +7832,275 @@
                 }
             }
         },
+        "/instance/proxy-pool": {
+            "get": {
+                "description": "Lists registered pool proxies with max_devices, enabled and assigned_count. Passwords are masked as xxxxx.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "List the proxy pool",
+                "responses": {
+                    "200": {
+                        "description": "proxy pool entries",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Adds an enabled proxy entry. proxy_url must be http://, https:// or socks5:// with host and port; max_devices defaults to 1. The password is encrypted at rest and never returned.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Add a proxy to the pool",
+                "parameters": [
+                    {
+                        "description": "Proxy pool entry",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.CreateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "created entry",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/instance/proxy-pool/release/{instanceId}": {
+            "post": {
+                "description": "Frees the pool slot held by an instance and clears its saved proxy. The next connect assigns a pool proxy again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Release an instance's pool proxy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Instance id",
+                        "name": "instanceId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "released",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "No pool assignment for this instance",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/instance/proxy-pool/{id}": {
+            "put": {
+                "description": "Updates the entry; omitted fields are preserved. Disabling stops new assignments but keeps existing ones. max_devices cannot be lowered below assigned_count. Changing the proxy address updates every assigned instance.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Edit a proxy in the pool",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Proxy pool entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to update",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.UpdateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "updated entry",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Capacity below assigned count",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Removes an entry. Returns 409 while instances are still assigned to it; release them first.",
+                "tags": [
+                    "Proxy Pool"
+                ],
+                "summary": "Delete a proxy from the pool",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Proxy pool entry id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "deleted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Entry still has assignments",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/instance/proxy/{instanceId}": {
             "get": {
                 "description": "Returns the proxy configuration saved for an instance, or null when none is set",
@@ -10919,6 +11188,12 @@
                         "description": "Custom message ID (multipart; also JSON `id`)",
                         "name": "id",
                         "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key; multipart uploads are hashed while streaming and replayed without resending (same key with a different file/field returns 409)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -10968,7 +11243,7 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "pending, sent or failed",
+                        "description": "pending, sent, failed or ambiguous",
                         "name": "state",
                         "in": "query"
                     },
@@ -10991,7 +11266,7 @@
         },
         "/send/operations/{operationId}": {
             "get": {
-                "description": "Returns the state and result of a send made with an Idempotency-Key.",
+                "description": "Returns the state and result of a send made with an Idempotency-Key. state is pending, sent, failed or ambiguous; ambiguous means the request may have reached WhatsApp and must be reconciled before a new key is used.",
                 "produces": [
                     "application/json"
                 ],
@@ -11301,6 +11576,12 @@
                         "description": "Custom message ID",
                         "name": "id",
                         "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key; multipart uploads are hashed while streaming and replayed without resending (same key with a different file/field returns 409)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -15986,6 +16267,10 @@
                 "password": {
                     "type": "string"
                 },
+                "password_enc": {
+                    "description": "PasswordEnc is the encrypted password form used by pool-assigned\ninstances so the pool credential is not persisted in plaintext. It is\ndecrypted into Password before the proxy is used.",
+                    "type": "string"
+                },
                 "port": {
                     "type": "string"
                 },
@@ -16538,6 +16823,120 @@
                 "votedAt": {
                     "type": "string",
                     "example": "2026-01-15T10:30:00Z"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_proxypool_service.CreateInput": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "host": {
+                    "type": "string",
+                    "example": "203.0.113.10"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "residential-1"
+                },
+                "max_devices": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "password": {
+                    "type": "string",
+                    "example": "secret"
+                },
+                "port": {
+                    "type": "string",
+                    "example": "1080"
+                },
+                "protocol": {
+                    "type": "string",
+                    "example": "socks5"
+                },
+                "proxy_url": {
+                    "type": "string",
+                    "example": "socks5://user:pass@203.0.113.10:1080"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "user"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_proxypool_service.EntryView": {
+            "type": "object",
+            "properties": {
+                "assigned_count": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00Z"
+                },
+                "enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "has_password": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "id": {
+                    "type": "string",
+                    "example": "8b117183-7e30-35ec-be79-3409fb58baf2"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "residential-1"
+                },
+                "max_devices": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "proxy_url": {
+                    "type": "string",
+                    "example": "socks5://user:xxxxx@203.0.113.10:1080"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-01-15T10:30:00Z"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_proxypool_service.UpdateInput": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "max_devices": {
+                    "type": "integer"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "proxy_url": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         },
