@@ -121,54 +121,60 @@ export function SidebarNav({
 
   return (
     <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
-      {/* Logo Header — links back to the Dashboard; collapse control sits to the
-          right of the product name while expanded, and beside the "W" while
-          collapsed. */}
+      {/* Logo Header. Expanded: brand on the left, collapse control on the
+          right. Collapsed: only the centered expand control so the narrow rail
+          never squeezes a brand and an icon into the same row. */}
       <div
         className={cn(
           'flex h-16 shrink-0 items-center border-b border-sidebar-border',
-          collapsed ? 'justify-center gap-1 px-1.5' : 'justify-between px-4'
+          collapsed ? 'justify-center px-2' : 'justify-between px-4'
         )}
       >
-        <NavLink
-          to="/manager"
-          end
-          onClick={onNavigate}
-          onMouseEnter={() => prefetchRoute('/manager')}
-          onFocus={() => prefetchRoute('/manager')}
-          title={t('sidebar.homeTitle')}
-          className="flex min-w-0 items-center"
-        >
-          <h2
-            className={cn(
-              'font-bold leading-tight text-primary',
-              collapsed ? 'text-base' : 'text-lg'
+        {collapsed ? (
+          onToggleCollapsed && (
+            <button
+              type="button"
+              onClick={() => {
+                hideTip();
+                onToggleCollapsed();
+              }}
+              aria-expanded={false}
+              aria-label={t('sidebar.expand')}
+              title={t('sidebar.expand')}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <PanelLeftOpen className="h-5 w-5" />
+            </button>
+          )
+        ) : (
+          <>
+            <NavLink
+              to="/manager"
+              end
+              onClick={onNavigate}
+              onMouseEnter={() => prefetchRoute('/manager')}
+              onFocus={() => prefetchRoute('/manager')}
+              title={t('sidebar.homeTitle')}
+              className="flex min-w-0 items-center"
+            >
+              <h2 className="text-lg font-bold leading-tight text-primary">{PRODUCT_NAME}</h2>
+            </NavLink>
+            {onToggleCollapsed && (
+              <button
+                type="button"
+                onClick={() => {
+                  hideTip();
+                  onToggleCollapsed();
+                }}
+                aria-expanded
+                aria-label={t('sidebar.collapse')}
+                title={t('sidebar.collapse')}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
             )}
-          >
-            {collapsed ? PRODUCT_NAME.charAt(0) : PRODUCT_NAME}
-          </h2>
-        </NavLink>
-        {onToggleCollapsed && (
-          <button
-            type="button"
-            onClick={() => {
-              hideTip();
-              onToggleCollapsed();
-            }}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            className={cn(
-              'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground',
-              collapsed ? 'h-7 w-7' : 'h-8 w-8'
-            )}
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4" />
-            )}
-          </button>
+          </>
         )}
       </div>
 
