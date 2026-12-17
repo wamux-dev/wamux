@@ -28,6 +28,7 @@ type SendHandler interface {
 	SendMedia(ctx *gin.Context)
 	SendAlbum(ctx *gin.Context)
 	SendPoll(ctx *gin.Context)
+	SendPollVote(ctx *gin.Context)
 	SendSticker(ctx *gin.Context)
 	SendLocation(ctx *gin.Context)
 	SendContact(ctx *gin.Context)
@@ -488,7 +489,63 @@ func (s *sendHandler) SendPoll(ctx *gin.Context) {
 		return
 	}
 
+	if data.EndTime < 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "endTime must be a Unix timestamp in milliseconds"})
+		return
+	}
+
 	message, err := s.sendMessageService.SendPoll(data, instance)
+	if err != nil {
+		writeSendError(ctx, err)
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": message})
+}
+
+// Vote on a poll message
+// @Summary Vote on a poll message
+// @Description Cast one or more votes on an existing poll. By default targets a poll created by this instance in the chat; for a poll authored by someone else set pollFromMe=false (and pollSender in groups).
+// @Tags Send Message
+// @Accept json
+// @Produce json
+// @Param message body send_service.PollVoteStruct true "Poll vote data"
+// @Success 200 {object} docmodels.Envelope{data=docmodels.MessageSend} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /send/poll/vote [post]
+func (s *sendHandler) SendPollVote(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+
+	data := &send_service.PollVoteStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if data.Number == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "phone number is required"})
+		return
+	}
+	if data.PollMessageID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "pollMessageId is required"})
+		return
+	}
+	if len(data.Votes) == 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "votes is required"})
+		return
+	}
+	for _, vote := range data.Votes {
+		if strings.TrimSpace(vote) == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "votes must not contain empty options"})
+			return
+		}
+	}
+
+	message, err := s.sendMessageService.SendPollVote(data, instance)
 	if err != nil {
 		writeSendError(ctx, err)
 		return

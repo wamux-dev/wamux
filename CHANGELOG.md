@@ -36,6 +36,12 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Polls support `hideVoters`/`endTime` and casting votes.** `POST /send/poll`
+  accepts optional `hideVoters` (WhatsApp `hideParticipantName`) and `endTime`
+  (Unix milliseconds) while keeping the existing payload unchanged by default.
+  New `POST /send/poll/vote` casts encrypted votes on an existing poll (for a
+  poll created by this instance, or with `pollFromMe:false` + `pollSender` for
+  another participant's poll).
 - **Group Status arrives as a normal group `Message` event.** Statuses posted
   to a group (`groupStatusMessage` / `groupStatusMessageV2` wrappers or a
   `contextInfo.isGroupStatus` marker) are unwrapped to their normal content

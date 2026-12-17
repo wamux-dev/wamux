@@ -59,6 +59,7 @@ type SendService interface {
 	SendMediaBase64(data *MediaStruct, encoded string, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendAlbum(data *AlbumStruct, instance *instance_model.Instance) (*AlbumSendResult, error)
 	SendPoll(data *PollStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
+	SendPollVote(data *PollVoteStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendSticker(data *StickerStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendLocation(data *LocationStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendContact(data *ContactStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
@@ -364,6 +365,26 @@ type PollStruct struct {
 	MentionAll   bool         `json:"mentionAll" example:"false"`
 	FormatJid    *bool        `json:"formatJid,omitempty" example:"true"`
 	Quoted       QuotedStruct `json:"quoted"`
+	// HideVoters hides the names of voters in the poll (WhatsApp's
+	// hideParticipantName / "hide voter names" option).
+	HideVoters bool `json:"hideVoters,omitempty" example:"false"`
+	// EndTime closes the poll at this Unix timestamp in milliseconds.
+	EndTime int64 `json:"endTime,omitempty" example:"1767225600000"`
+}
+
+// PollVoteStruct is the body of POST /send/poll/vote: it casts a vote on an
+// existing poll. By default it targets a poll created by this account in the
+// given chat; for a poll authored by someone else set pollFromMe=false and (in
+// groups) pollSender to the author's participant JID.
+type PollVoteStruct struct {
+	Id            string  `json:"id,omitempty" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Number        string  `json:"number" example:"5511999999999"`
+	PollMessageID string  `json:"pollMessageId" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Votes         []string `json:"votes" example:"Sim"`
+	PollFromMe    *bool   `json:"pollFromMe,omitempty" example:"true"`
+	PollSender    string  `json:"pollSender,omitempty" example:"5511999999999@s.whatsapp.net"`
+	Delay         int32   `json:"delay,omitempty" example:"0"`
+	FormatJid     *bool   `json:"formatJid,omitempty" example:"true"`
 }
 
 type StickerStruct struct {
@@ -1420,6 +1441,14 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 		}
 
 		msg := client.BuildPollCreation(data.Question, data.Options, data.MaxAnswer)
+		if poll := msg.GetPollCreationMessage(); poll != nil {
+			if data.HideVoters {
+				poll.HideParticipantName = proto.Bool(true)
+			}
+			if data.EndTime > 0 {
+				poll.EndTime = proto.Int64(data.EndTime)
+			}
+		}
 
 		message, err := s.SendMessage(instance, msg, "PollCreationMessage", &SendDataStruct{
 			Id:           data.Id,
@@ -1450,6 +1479,69 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 	}
 
 	return nil, fmt.Errorf("failed to send poll after %d attempts", maxRetries)
+}
+
+// SendPollVote casts one or more votes on an existing poll.
+func (s *sendService) SendPollVote(data *PollVoteStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
+	if data == nil {
+		return nil, errors.New("poll vote data is required")
+	}
+	if strings.Contains(data.Number, "@newsletter") {
+		return nil, errors.New("poll votes are not supported on WhatsApp channels")
+	}
+	client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+	if err != nil {
+		return nil, err
+	}
+	if client.Store == nil || client.Store.ID == nil {
+		return nil, errors.New("instance is not logged in")
+	}
+	recipient, err := s.validateAndCheckUserExists(data.Number, data.FormatJid, nil, nil, instance)
+	if err != nil {
+		return nil, err
+	}
+	recipient.User = strings.ReplaceAll(recipient.User, "+", "")
+	isGroup := recipient.Server == types.GroupServer
+	fromMe := true
+	if data.PollFromMe != nil {
+		fromMe = *data.PollFromMe
+	}
+
+	var pollSender types.JID
+	switch {
+	case strings.TrimSpace(data.PollSender) != "":
+		parsed, ok := utils.ParseJID(data.PollSender)
+		if !ok {
+			return nil, errors.New("invalid pollSender")
+		}
+		pollSender = utils.CanonicalJID(parsed).ToNonAD()
+	case fromMe:
+		pollSender = client.Store.ID.ToNonAD()
+	case isGroup:
+		return nil, errors.New("pollSender is required for a group poll authored by another participant")
+	default:
+		pollSender = recipient
+	}
+
+	pollInfo := &types.MessageInfo{
+		MessageSource: types.MessageSource{
+			Chat:     recipient,
+			Sender:   pollSender,
+			IsFromMe: fromMe,
+			IsGroup:  isGroup,
+		},
+		ID: data.PollMessageID,
+	}
+	msg, err := client.BuildPollVote(context.Background(), pollInfo, data.Votes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build poll vote: %w", err)
+	}
+	return s.SendMessage(instance, msg, "PollUpdateMessage", &SendDataStruct{
+		Id:        data.Id,
+		Number:    data.Number,
+		Delay:     data.Delay,
+		FormatJid: data.FormatJid,
+	})
 }
 
 // convertBytesToWebP re-encodes a STATIC image (jpeg/png/...) already in memory
@@ -2903,6 +2995,10 @@ func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.Conte
 		if m := msg.GetPollCreationMessage(); m != nil {
 			return &m.ContextInfo, true
 		}
+	case "PollUpdateMessage":
+		// Poll votes have no ContextInfo field of their own; the message type
+		// is still valid for SendMessage without a quote/mention slot.
+		return nil, true
 	case "StickerMessage":
 		if m := msg.GetStickerMessage(); m != nil {
 			return &m.ContextInfo, true

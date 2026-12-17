@@ -153,6 +153,13 @@ func (r *Router) SendPoll(data *send_service.PollStruct, inst *instance_model.In
 	return nil, unsupported("send/poll")
 }
 
+func (r *Router) SendPollVote(data *send_service.PollVoteStruct, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
+	if !isCloud(inst) {
+		return r.baileys.SendPollVote(data, inst)
+	}
+	return nil, unsupported("send/poll/vote")
+}
+
 func (r *Router) SendSticker(data *send_service.StickerStruct, inst *instance_model.Instance) (*send_service.MessageSendStruct, error) {
 	if !isCloud(inst) {
 		return r.baileys.SendSticker(data, inst)
