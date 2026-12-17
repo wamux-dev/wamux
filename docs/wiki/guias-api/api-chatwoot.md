@@ -33,6 +33,14 @@ humano em vez de um fluxo de bot.
   nova já nasce pendente), `reopenConversation` (reabre conversa `resolved`
   antes da próxima mensagem) e `ignoreJids` (números/JIDs separados por
   vírgula/espaço que não são espelhados).
+- `markAsReadOnPhoneReply`: padrão `true`. Quando você responde pelo
+  WhatsApp no celular (ou outro dispositivo conectado) numa conversa 1:1
+  já mapeada, o WaMux marca a conversa correspondente como lida/vista pelo
+  agente no Chatwoot, limpando o contador de não lidas. Envie `false` no
+  `POST /chatwoot` ou `PUT /chatwoot/:id` para desligar. Mensagens de
+  celular continuam não sendo espelhadas no Chatwoot (só a leitura é
+  atualizada).
+
 - Destinos em rede privada (Chatwoot self-hosted no mesmo Docker)
   exigem `INTEGRATIONS_ALLOW_PRIVATE=true`, igual ao Typebot.
 
@@ -75,6 +83,7 @@ para manter o valor salvo.
 
 - Apenas conversas **1:1**: grupos, canais e status são ignorados.
 - Mensagens **enviadas pelo próprio número** (painel do WhatsApp) não
-  são espelhadas (`fromMe` é ignorado) — o agente atende só pelo
-  Chatwoot.
-- Sem sincronização de ticks/leituras.
+  são espelhadas (`fromMe` não é espelhado) — o agente atende só pelo
+  Chatwoot. Elas são usadas apenas para marcar a conversa como lida quando
+  `markAsReadOnPhoneReply` está habilitado.
+- Sem sincronização de ticks/leituras de volta ao WhatsApp.

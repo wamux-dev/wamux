@@ -3,16 +3,19 @@ package label_service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/appstate"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	label_model "github.com/wamux-dev/wamux/pkg/label/model"
 	label_repository "github.com/wamux-dev/wamux/pkg/label/repository"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
+	"google.golang.org/protobuf/proto"
 )
 
 type LabelService interface {
@@ -47,6 +50,35 @@ type EditLabelStruct struct {
 	Name    string `json:"name" example:"Cliente VIP"`
 	Color   int    `json:"color" example:"1"`
 	Deleted bool   `json:"deleted" example:"false"`
+	// Type optionally sets the WhatsApp list/label type (0..17, e.g. 5 CUSTOM).
+	Type *int `json:"type,omitempty" example:"5"`
+	// IsActive optionally enables/disables a built-in list.
+	IsActive *bool `json:"isActive,omitempty" example:"true"`
+}
+
+// labelListTypeMax is the highest LabelEditAction.ListType known to the
+// pinned whatsmeow proto (MENTIONS_AND_REPLIES = 17).
+const labelListTypeMax = int(waSyncAction.LabelEditAction_MENTIONS_AND_REPLIES)
+
+// buildLabelEditPatch creates the app-state patch for an edit, optionally
+// carrying the newer label type/isActive fields without breaking callers that
+// only send name/color/deleted.
+func buildLabelEditPatch(data *EditLabelStruct) (appstate.PatchInfo, error) {
+	if data.Type != nil && (*data.Type < 0 || *data.Type > labelListTypeMax) {
+		return appstate.PatchInfo{}, fmt.Errorf("invalid type %d: use a WhatsApp label list type between 0 and %d", *data.Type, labelListTypeMax)
+	}
+	patch := appstate.BuildLabelEdit(data.LabelID, data.Name, int32(data.Color), data.Deleted)
+	if data.Type != nil || data.IsActive != nil {
+		act := patch.Mutations[0].Value.LabelEditAction
+		if data.Type != nil {
+			t := waSyncAction.LabelEditAction_ListType(*data.Type)
+			act.Type = t.Enum()
+		}
+		if data.IsActive != nil {
+			act.IsActive = proto.Bool(*data.IsActive)
+		}
+	}
+	return patch, nil
 }
 
 func (l *labelService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
@@ -110,12 +142,11 @@ func (l *labelService) EditLabel(data *EditLabelStruct, instance *instance_model
 		return err
 	}
 
-	err = client.SendAppState(context.Background(), appstate.BuildLabelEdit(
-		data.LabelID,
-		data.Name,
-		int32(data.Color),
-		data.Deleted,
-	))
+	patch, err := buildLabelEditPatch(data)
+	if err != nil {
+		return err
+	}
+	err = client.SendAppState(context.Background(), patch)
 	if err != nil {
 		l.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error label message: %v", instance.Id, err)
 		return err

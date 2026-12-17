@@ -36,6 +36,63 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+
+- **Group member-share-history mode.** New
+  `GET /group/settings/security/member-share-history-mode?groupJid=...` and
+  `PUT /group/settings/security/member-share-history-mode`
+  (`membersCanShareHistory`) expose WhatsApp's group setting for whether all
+  members or admins only may share message history with new members, matching
+  WAHA's `member-share-history-mode` API via the MEX group property mutation.
+- **Group member tags.** New `GET /group/participants/tags?groupJid=...`
+  lists the member tags participants set for themselves in a group, and
+  `PUT /group/participants/tags/my` sets/clears this account's own tag (2–30
+  chars, sent as a `GROUP_MEMBER_LABEL_CHANGE` protocol message with the
+  WhatsApp `member_tag` meta node). Incoming tag changes are emitted as the
+  additive `GroupParticipantTag` event (delivered to `GROUP` subscribers) with
+  `groupJid`, `participant`, `participantAlt`, `tag` (`null` when removed),
+  `timestamp` and `messageId`, and are no longer treated as persistence chat
+  messages.
+- **Automatic private invite fallback when adding a group participant is
+  blocked.** `POST /group/participant` with `action: "add"` now inspects the
+  per-participant `AddRequest` codes returned by WhatsApp when a direct add is
+  refused and best-effort sends a private `GroupInviteMessage` to each blocked
+  participant, preserving the existing success/error response. Pass
+  `autoInvite: false` to disable the fallback.
+- **Polls support `hideVoters`/`endTime` and casting votes.** `POST /send/poll`
+  accepts optional `hideVoters` (WhatsApp `hideParticipantName`) and `endTime`
+  (Unix milliseconds) while keeping the existing payload unchanged by default.
+  New `POST /send/poll/vote` casts encrypted votes on an existing poll (for a
+  poll created by this instance, or with `pollFromMe:false` + `pollSender` for
+  another participant's poll).
+- **Group Status arrives as a normal group `Message` event.** Statuses posted
+  to a group (`groupStatusMessage` / `groupStatusMessageV2` wrappers or a
+  `contextInfo.isGroupStatus` marker) are unwrapped to their normal content
+  (text/image/video/etc.) and flagged with `data.isGroupStatus: true` in the
+  Message webhook payload, while ordinary messages keep their exact payload.
+- **Chatwoot marks conversations read on phone replies.** New config field
+  `markAsReadOnPhoneReply` (default `true`, accepted by `POST /chatwoot` and
+  `PUT /chatwoot/:id`, added by migration `0047`) marks the mapped Chatwoot
+  conversation as seen by the agent (`POST .../update_last_seen`) when a reply
+  is sent from the WhatsApp phone or another linked device, clearing its unread
+  count without mirroring the message. Set it to `false` to keep the old
+  behaviour.
+- **Labels expose `type` and `isActive`.** `GET /label/list` now returns the
+  WhatsApp label/list type (`type`: `5` CUSTOM, `4` PREDEFINED, `16` LEAD, `0`
+  NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, etc.) and whether a built-in
+  list is active (`isActive`); existing rows default to type `0` and active.
+  `POST /label/edit` accepts optional `type` (0–17, validated) and `isActive`
+  fields, which are forwarded in the label edit app-state action. Migration
+  `0047_labels_type_active_chatwoot_phone_reply` adds the columns.
+- **Outbound video transcoding to MP4 H.264/AAC.** `/send/media` now converts
+  non-MP4 videos (WebM, MOV/MKV, etc.) and MP4s carrying incompatible codecs
+  (e.g. VP9/HEVC/Opus) to WhatsApp-friendly MP4 (H.264 video, AAC audio when
+  present) automatically, both in memory and through the disk-spooled streaming
+  path for large files. Conversion is bounded by `WAMUX_MEDIA_CONCURRENCY` and
+  the media timeouts, respects `MAX_UPLOAD_BYTES` on the output, and can be
+  disabled with `convert: false` (JSON) or multipart `convert=false`, in which
+  case such videos are rejected with a clear error. Valid MP4s (H.264/AAC) are
+  still sent unchanged, and GIF-to-MP4 conversion now asks ffmpeg for H.264
+  explicitly.
 - **AI agent per instance (OpenAI-compatible, Dify and webhook/n8n).** New `/ai` routes and `ai_configs` / `ai_sessions` tables (migration `0046_ai_agent`) store one agent config per instance with encrypted API key, system prompt, context window, temperature/max tokens and timeout. OpenAI-compatible providers keep per-contact history, Dify stores `conversation_id`, and webhook/n8n receives a JSON payload and accepts plain text or common JSON reply fields. Manager gained the **IA / Bots** section with provider tabs and session cleanup; Baileys and Cloud inbound paths both dispatch text messages. See `docs/wiki/recursos-avancados/ai-agent.md`.
 - **Chatwoot parity options.** Added `signMessages` + `signDelimiter`, `conversationPending`, `reopenConversation` and `ignoreJids` to Chatwoot configs/API/Manager (migration `0045_chatwoot_options`). Pending conversations call `toggle_status`, resolved conversations are reopened before forwarding, ignored JIDs are skipped for text/media, and agent replies can be signed with the sender name.
 - **Per-instance Webhook Base64 and behavior toggles.** New `webhookBase64` override (null inherits global `WEBHOOK_FILES`) controls base64 embedding per instance while still allowing S3/local media processing when disabled; `readStatus` marks only Status broadcasts as read; `syncFullHistory` controls the full history request on device link (migration `0044_instance_webhook_base64_behavior`). All three are exposed in the Manager.

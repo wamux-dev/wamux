@@ -22,6 +22,9 @@ type ChatwootConfig struct {
 	// conversations are created in.
 	AccountID int64 `json:"accountId" gorm:"not null" example:"1"`
 	InboxID   int64 `json:"inboxId" gorm:"default:0" example:"5"`
+	// MarkAsReadOnPhoneReply marks the Chatwoot conversation as seen by the
+	// agent when a reply is sent from the WhatsApp phone/linked device.
+	MarkAsReadOnPhoneReply bool `json:"markAsReadOnPhoneReply" gorm:"not null;default:true" example:"true"`
 
 	// Token is the Chatwoot user API token (encrypted at rest).
 	Token string `json:"-" gorm:"column:token;type:text"`
@@ -104,17 +107,18 @@ func (m *ChatwootSession) BeforeCreate(tx *gorm.DB) (err error) {
 // "leave unchanged"; Token/WebhookSecret empty on update keep the stored
 // secret (rotation = send a new value).
 type ConfigRequest struct {
-	Enabled             *bool   `json:"enabled"`
-	BaseURL             string  `json:"baseUrl" example:"https://app.chatwoot.com"`
-	AccountID           int64   `json:"accountId" example:"1"`
-	InboxID             int64   `json:"inboxId" example:"5"`
-	Token               string  `json:"token"`
-	WebhookSecret       string  `json:"webhookSecret"`
-	SignMessages        *bool   `json:"signMessages"`
-	SignDelimiter       *string `json:"signDelimiter"`
-	ConversationPending *bool   `json:"conversationPending"`
-	ReopenConversation  *bool   `json:"reopenConversation"`
-	IgnoreJids          *string `json:"ignoreJids"`
+	Enabled                *bool   `json:"enabled"`
+	BaseURL                string  `json:"baseUrl" example:"https://app.chatwoot.com"`
+	AccountID              int64   `json:"accountId" example:"1"`
+	InboxID                int64   `json:"inboxId" example:"5"`
+	Token                  string  `json:"token"`
+	WebhookSecret          string  `json:"webhookSecret"`
+	MarkAsReadOnPhoneReply *bool   `json:"markAsReadOnPhoneReply,omitempty" example:"true"`
+	SignMessages           *bool   `json:"signMessages"`
+	SignDelimiter          *string `json:"signDelimiter"`
+	ConversationPending    *bool   `json:"conversationPending"`
+	ReopenConversation     *bool   `json:"reopenConversation"`
+	IgnoreJids             *string `json:"ignoreJids"`
 }
 
 // ConfigResponse is what the API returns: secrets are reported as
@@ -126,6 +130,7 @@ type ConfigResponse struct {
 	BaseURL                 string    `json:"baseUrl"`
 	AccountID               int64     `json:"accountId"`
 	InboxID                 int64     `json:"inboxId"`
+	MarkAsReadOnPhoneReply  bool      `json:"markAsReadOnPhoneReply"`
 	TokenConfigured         bool      `json:"tokenConfigured"`
 	WebhookSecretConfigured bool      `json:"webhookSecretConfigured"`
 	SignMessages            bool      `json:"signMessages"`
@@ -148,6 +153,7 @@ func ToResponse(c *ChatwootConfig) *ConfigResponse {
 		BaseURL:                 c.BaseURL,
 		AccountID:               c.AccountID,
 		InboxID:                 c.InboxID,
+		MarkAsReadOnPhoneReply:  c.MarkAsReadOnPhoneReply,
 		TokenConfigured:         c.Token != "",
 		WebhookSecretConfigured: c.WebhookSecret != "",
 		SignMessages:            c.SignMessages,

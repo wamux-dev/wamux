@@ -14,6 +14,7 @@ interface ChatwootFormValues {
   baseUrl: string;
   accountId: number;
   inboxId: number;
+  markAsReadOnPhoneReply: boolean;
   token: string;
   webhookSecret: string;
   signMessages: boolean;
@@ -28,6 +29,7 @@ const EMPTY_FORM: ChatwootFormValues = {
   baseUrl: "",
   accountId: 0,
   inboxId: 0,
+  markAsReadOnPhoneReply: true,
   token: "",
   webhookSecret: "",
   signMessages: false,
@@ -43,6 +45,7 @@ function toForm(config: chatwootApi.ChatwootConfigResponse): ChatwootFormValues 
     baseUrl: config.baseUrl,
     accountId: config.accountId,
     inboxId: config.inboxId,
+    markAsReadOnPhoneReply: config.markAsReadOnPhoneReply ?? true,
     // Secrets are write-only: fields start empty ("keep stored" on save).
     token: "",
     webhookSecret: "",
@@ -120,6 +123,7 @@ export default function ChatwootSection({
       baseUrl: form.baseUrl.trim(),
       accountId,
       inboxId,
+      markAsReadOnPhoneReply: form.markAsReadOnPhoneReply,
       // Empty means "keep the stored secret" on the backend.
       token: form.token || undefined,
       webhookSecret: form.webhookSecret || undefined,
@@ -198,6 +202,10 @@ export default function ChatwootSection({
           <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
             {t("instanceSettings.chatwoot.enabled")}
             <Switch {...register("enabled")} />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" {...register("markAsReadOnPhoneReply")} />
+            {t("instanceSettings.chatwoot.markAsReadOnPhoneReply")}
           </label>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">

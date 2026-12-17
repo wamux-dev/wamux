@@ -485,6 +485,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/media", r.withIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
 			routes.POST("/album", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAlbum)
 			routes.POST("/poll", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPoll)...)
+			routes.POST("/poll/vote", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPollVote)...)
 			routes.POST("/sticker", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendSticker)...)
 			routes.POST("/location", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLocation)...)
 			routes.POST("/contact", r.withIdempotency(r.jidValidationMiddleware.ValidateContactFields(), r.sendHandler.SendContact)...)
@@ -602,6 +603,12 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			// Join-request management (requires join-approval mode + admin).
 			routes.POST("/requestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.groupHandler.GetGroupRequestParticipants)
 			routes.POST("/updaterequestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.jidValidationMiddleware.ValidateMultipleNumbers("participants"), r.groupHandler.UpdateGroupRequestParticipants)
+			// Member tags (participants set their own tag; handled as protocol messages).
+			routes.GET("/participants/tags", r.groupHandler.GetGroupParticipantTags)
+			routes.PUT("/participants/tags/my", r.groupHandler.SetGroupMemberTag)
+			// Group message-history sharing permission (WAHA member-share-history-mode).
+			routes.GET("/settings/security/member-share-history-mode", r.groupHandler.GetMemberShareHistoryMode)
+			routes.PUT("/settings/security/member-share-history-mode", r.groupHandler.SetMemberShareHistoryMode)
 		}
 	}
 	routes = eng.Group("/call")

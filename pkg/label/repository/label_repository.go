@@ -31,6 +31,8 @@ func (l *labelRepository) UpsertLabel(label label_model.Label) error {
 		LabelName:    label.LabelName,
 		LabelColor:   label.LabelColor,
 		PredefinedId: label.PredefinedId,
+		Type:         label.Type,
+		IsActive:     label.IsActive,
 	}).FirstOrCreate(&label).Error
 }
 

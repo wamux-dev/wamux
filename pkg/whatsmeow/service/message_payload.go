@@ -37,6 +37,9 @@ type messagePayload struct {
 	// ViewOnce is true when the message was unwrapped from ViewOnceMessage /
 	// ViewOnceMessageV2 / ViewOnceMessageV2Extension and is readable.
 	ViewOnce bool `json:"viewOnce,omitempty"`
+	// IsGroupStatus is true for a status posted to a group (delivered as a
+	// normal group message).
+	IsGroupStatus bool `json:"isGroupStatus,omitempty"`
 	// The destination of a message sent from another of the account's devices,
 	// in both spellings integrations already read.
 	RecipientLower string `json:"recipient,omitempty"`
@@ -133,6 +136,62 @@ func unwrapViewOnceMessage(msg *waE2E.Message) (inner *waE2E.Message, isV2, isV2
 		return inner, true, true
 	}
 	return nil, false, false
+}
+
+// groupMemberTagChange reports whether msg is a group member tag change
+// protocol message and returns its MemberLabel payload.
+func groupMemberTagChange(msg *waE2E.Message) (*waE2E.MemberLabel, bool) {
+	if msg == nil {
+		return nil, false
+	}
+	pm := msg.GetProtocolMessage()
+	if pm == nil || pm.GetType() != waE2E.ProtocolMessage_GROUP_MEMBER_LABEL_CHANGE {
+		return nil, false
+	}
+	label := pm.GetMemberLabel()
+	if label == nil {
+		return nil, false
+	}
+	return label, true
+}
+
+// unwrapGroupStatusMessage detects statuses posted to a group. WhatsApp wraps
+// them in GroupStatusMessage/GroupStatusMessageV2 (FutureProofMessage) and/or
+// marks the content's ContextInfo.isGroupStatus. We unwrap the wrapper so the
+// group message event carries normal content, and flag isGroupStatus.
+func unwrapGroupStatusMessage(msg *waE2E.Message) (inner *waE2E.Message, isGroupStatus bool) {
+	if msg == nil {
+		return nil, false
+	}
+	if inner = msg.GetGroupStatusMessageV2().GetMessage(); inner != nil {
+		return inner, true
+	}
+	if inner = msg.GetGroupStatusMessage().GetMessage(); inner != nil {
+		return inner, true
+	}
+	return msg, messageContextIsGroupStatus(msg)
+}
+
+func messageContextIsGroupStatus(msg *waE2E.Message) bool {
+	for _, ctx := range []*waE2E.ContextInfo{
+		msg.GetExtendedTextMessage().GetContextInfo(),
+		msg.GetImageMessage().GetContextInfo(),
+		msg.GetVideoMessage().GetContextInfo(),
+		msg.GetPtvMessage().GetContextInfo(),
+		msg.GetAudioMessage().GetContextInfo(),
+		msg.GetDocumentMessage().GetContextInfo(),
+		msg.GetStickerMessage().GetContextInfo(),
+		msg.GetLocationMessage().GetContextInfo(),
+		msg.GetContactMessage().GetContextInfo(),
+		msg.GetContactsArrayMessage().GetContextInfo(),
+		msg.GetPollCreationMessage().GetContextInfo(),
+		msg.GetEventMessage().GetContextInfo(),
+	} {
+		if ctx != nil && ctx.GetIsGroupStatus() {
+			return true
+		}
+	}
+	return false
 }
 
 // setDestination records where a message from another own device went. A 1:1

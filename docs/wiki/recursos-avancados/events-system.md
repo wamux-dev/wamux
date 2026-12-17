@@ -755,6 +755,9 @@ O WaMux usa dois níveis de classificação de eventos:
 **Categoria**: `MESSAGE` e `SEND_MESSAGE`
 
 - `Message` - Mensagem recebida
+  - Status postado em grupo (`Group Status`) chega como um `Message` normal do
+    grupo, com o conteúdo desembrulhado (texto/imagem/vídeo etc.) e o campo
+    adicional `data.isGroupStatus: true`. Mensagens comuns não carregam esse campo.
 - `SendMessage` - Mensagem enviada
 - `Receipt` - Confirmação de leitura (`READ_RECEIPT`)
 - Reações, edições, deleções de mensagens
@@ -765,6 +768,7 @@ O WaMux usa dois níveis de classificação de eventos:
 
 - `GroupInfo` - Informações do grupo atualizadas (nome, descrição, participantes)
 - `JoinedGroup` - Bot adicionado a um grupo
+- `GroupParticipantTag` - Um participante alterou/removeu sua member tag no grupo (`data.groupJid`, `data.participant`, `data.participantAlt`, `data.tag`, `data.timestamp`, `data.messageId`)
 
 ### Eventos de Chamadas
 

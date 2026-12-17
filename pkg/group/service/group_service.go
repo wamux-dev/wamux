@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/polymorfa/hypermeow"
 	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/vincent-petithory/dataurl"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
@@ -44,6 +45,10 @@ type GroupService interface {
 	GetMyGroups(instance *instance_model.Instance) ([]types.GroupInfo, error)
 	JoinGroupLink(data *JoinGroupStruct, instance *instance_model.Instance) error
 	LeaveGroup(data *LeaveGroupStruct, instance *instance_model.Instance) error
+	GetGroupParticipantTags(data *GetGroupParticipantTagsStruct, instance *instance_model.Instance) ([]GroupParticipantTag, error)
+	SetGroupMemberTag(data *SetGroupMemberTagStruct, instance *instance_model.Instance) error
+	GetMemberShareHistoryMode(data *GetMemberShareHistoryModeStruct, instance *instance_model.Instance) (*MemberShareHistoryMode, error)
+	SetMemberShareHistoryMode(data *SetMemberShareHistoryModeStruct, instance *instance_model.Instance) error
 }
 
 type groupService struct {
@@ -94,6 +99,10 @@ type AddParticipantStruct struct {
 	GroupJID     types.JID                   `json:"groupJid"`
 	Participants []string                    `json:"participants" example:"5511999999999"`
 	Action       whatsmeow.ParticipantChange `json:"action" example:"add"`
+	// AutoInvite, for action=add only, sends a private group invite to
+	// participants whose direct add was blocked and returned an invite code.
+	// Defaults to true; send false to keep only the failed add result.
+	AutoInvite *bool `json:"autoInvite,omitempty" example:"true"`
 }
 
 type JoinGroupStruct struct {
@@ -393,10 +402,35 @@ func (g *groupService) UpdateParticipant(data *AddParticipantStruct, instance *i
 		return err
 	}
 
-	_, err = client.UpdateGroupParticipants(context.Background(), data.GroupJID, participants, data.Action)
+	results, err := client.UpdateGroupParticipants(context.Background(), data.GroupJID, participants, data.Action)
 	if err != nil {
 		g.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error create group: %v", instance.Id, err)
 		return err
+	}
+
+	// Adding a participant can be blocked by their privacy settings; WhatsApp
+	// then returns an add_request invite code. Offer the private invite
+	// fallback automatically (best-effort) unless the caller disabled it.
+	if data.Action == whatsmeow.ParticipantChangeAdd && (data.AutoInvite == nil || *data.AutoInvite) {
+		invites := blockedParticipantInvites(results)
+		if len(invites) > 0 {
+			groupName := ""
+			if info, ierr := client.GetGroupInfo(context.Background(), data.GroupJID); ierr == nil && info != nil {
+				groupName = info.GroupName.Name
+			}
+			sent, failed := deliverBlockedInvites(context.Background(), data.GroupJID, groupName, invites,
+				func(ctx context.Context, jid types.JID, msg *waE2E.Message) error {
+					_, err := client.SendMessage(ctx, jid, msg)
+					return err
+				})
+			log := g.loggerWrapper.GetLogger(instance.Id)
+			if sent > 0 {
+				log.LogInfo("[%s] Sent %d private group invite(s) to blocked participants", instance.Id, sent)
+			}
+			if failed > 0 {
+				log.LogWarn("[%s] Failed to send %d private group invite(s) to blocked participants", instance.Id, failed)
+			}
+		}
 	}
 
 	return nil

@@ -16,7 +16,7 @@ var routedEvents = []string{
 	"Connected", "PairSuccess", "TemporaryBan", "LoggedOut", "ConnectFailure", "Disconnected",
 	"AccountReachoutTimelock", "PrivacySettings", "Blocklist",
 	"LabelEdit", "LabelAssociationChat", "LabelAssociationMessage", "Contact", "PushName",
-	"Picture", "UserAbout", "GroupInfo", "JoinedGroup",
+	"Picture", "UserAbout", "GroupInfo", "JoinedGroup", "GroupParticipantTag",
 	"NewsletterJoin", "NewsletterLeave", "NewsletterLiveUpdate", "NewsletterMuteChange",
 	"QRCode", "QRTimeout", "QRSuccess",
 	"PasskeyRequest", "PasskeyConfirmation", "PasskeyError", "PairError",

@@ -51,6 +51,28 @@ func TestSummarizeMediaCaptions(t *testing.T) {
 	}
 }
 
+func TestSummarizeGroupStatusWrapper(t *testing.T) {
+	for name, msg := range map[string]*waE2E.Message{
+		"v1": {GroupStatusMessage: &waE2E.FutureProofMessage{Message: &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("status do grupo")},
+		}}},
+		"v2": {GroupStatusMessageV2: &waE2E.FutureProofMessage{Message: &waE2E.Message{
+			ImageMessage: &waE2E.ImageMessage{Caption: proto.String("foto do grupo")},
+		}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := Summarize(msg)
+			if name == "v1" {
+				if got.Type != "text" || got.Text != "status do grupo" {
+					t.Fatalf("got %+v", got)
+				}
+			} else if got.Type != "image" || got.Text != "foto do grupo" {
+				t.Fatalf("got %+v", got)
+			}
+		})
+	}
+}
+
 func TestSummarizeAlbumContainer(t *testing.T) {
 	got := Summarize(&waE2E.Message{AlbumMessage: &waE2E.AlbumMessage{
 		ExpectedImageCount: proto.Uint32(2),

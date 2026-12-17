@@ -37,6 +37,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
 	"github.com/polymorfa/hypermeow/types"
@@ -2765,16 +2766,34 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			return
 		}
 
+		// A reply sent from the phone (IsFromMe) is not mirrored to Chatwoot,
+		// but it marks the mapped conversation as seen by the agent when
+		// configured. The event's Chat is our own JID for multi-device sends;
+		// the recipient is in DeviceSentMeta.DestinationJID.
+		if evt.Info.IsFromMe {
+			replyChat := evt.Info.Chat.String()
+			if !evt.Info.IsGroup && evt.Info.DeviceSentMeta != nil && evt.Info.DeviceSentMeta.DestinationJID != "" {
+				if dest, derr := types.ParseJID(evt.Info.DeviceSentMeta.DestinationJID); derr == nil && !dest.IsEmpty() {
+					replyChat = dest.String()
+				}
+			}
+			mycli.service.DispatchToChatwoot(mycli.Instance, replyChat, evt.Info.PushName, "", true)
+		}
+
 		// Typebot. Runs after the broadcast/group checks so it respects the same
 		// exclusions, and only handles text -- media does not open or advance a
 		// conversation.
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, false)
+			}
 			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, false)
+			}
 			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 		}
 
@@ -2786,6 +2805,31 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// Verifica advanced settings para ignorar status/broadcast
 		if (mycli.config.EventIgnoreStatus || mycli.Instance.IgnoreStatus) && isStatusUpdate {
 			return
+		}
+
+		// Group member tag changes travel as GROUP_MEMBER_LABEL_CHANGE protocol
+		// messages sent by the tagged member in the group. Surface them as their
+		// own event instead of treating the protocol message as a chat message.
+		if memberLabel, ok := groupMemberTagChange(evt.Message); ok {
+			tagValue := any(nil)
+			if memberLabel.GetLabel() != "" {
+				tagValue = memberLabel.GetLabel()
+			}
+			ts := memberLabel.GetLabelTimestamp()
+			if ts <= 0 {
+				ts = evt.Info.Timestamp.Unix()
+			}
+			postMap["event"] = "GroupParticipantTag"
+			postMap["data"] = map[string]interface{}{
+				"groupJid":       evt.Info.Chat.String(),
+				"participant":    evt.Info.Sender.String(),
+				"participantAlt": evt.Info.SenderAlt.String(),
+				"tag":            tagValue,
+				"timestamp":      ts,
+				"messageId":      evt.Info.ID,
+			}
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Group member tag updated in %s by %s", mycli.userID, evt.Info.Chat.String(), evt.Info.Sender.String())
+			break
 		}
 
 		// Poll vote decryption must run BEFORE the JID swap below mutates the
@@ -2923,6 +2967,16 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 		}
+		// Group statuses (WhatsApp's "post to group") arrive as regular group
+		// messages carrying a wrapper and/or ContextInfo.isGroupStatus. Unwrap
+		// to normal content and flag the payload additively.
+		isGroupStatus := false
+		if evt.Message != nil {
+			if inner, flagged := unwrapGroupStatusMessage(evt.Message); flagged {
+				evt.Message = inner
+				isGroupStatus = true
+			}
+		}
 
 		parsedMessageType := utils.GetMessageType(evt.Message)
 		if parsedMessageType == "ignore" || strings.HasPrefix(parsedMessageType, "unknown_protocol_") {
@@ -2937,6 +2991,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		// Typed, so the payload is encoded once (see message_payload.go).
 		payload := newMessagePayload(evt)
+		payload.IsGroupStatus = isGroupStatus
 
 		if validDestJID != nil {
 			payload.setDestination(validDestJID.String(), evt.Info.IsGroup)
@@ -3311,7 +3366,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 				// already in hand on this path; streamed files have none here).
 
-				if err == nil && len(data) > 0 {
+				if err == nil && len(data) > 0 && !evt.Info.IsFromMe {
 
 					caption := ""
 
@@ -3341,7 +3396,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 					}
 
-					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, evt.Info.IsFromMe)
+					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, false)
 
 				}
 
@@ -4118,12 +4173,22 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		postMap["event"] = "LabelEdit"
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Got label edit %s", mycli.userID, evt.LabelID)
 
+		labelType := int(waSyncAction.LabelEditAction_NONE)
+		if evt.Action.Type != nil {
+			labelType = int(evt.Action.GetType())
+		}
+		isActive := true
+		if evt.Action.IsActive != nil {
+			isActive = evt.Action.GetIsActive()
+		}
 		label := label_model.Label{
 			InstanceID:   mycli.userID,
 			LabelID:      evt.LabelID,
 			LabelName:    utils.GetStringValue(evt.Action.Name),
 			LabelColor:   fmt.Sprintf("%d", evt.Action.GetColor()),
 			PredefinedId: fmt.Sprintf("%d", evt.Action.GetPredefinedID()),
+			Type:         labelType,
+			IsActive:     isActive,
 		}
 
 		err := mycli.labelRepository.UpsertLabel(label)
@@ -4484,7 +4549,7 @@ func webhookWanted(subscriptions []string, eventType, dataChat, infoChat string)
 		return has("PICTURE")
 	case "UserAbout":
 		return has("USER_ABOUT")
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return has("GROUP")
 	case "NewsletterJoin", "NewsletterLeave", "NewsletterLiveUpdate", "NewsletterMuteChange":
 		return has("NEWSLETTER")
@@ -5171,7 +5236,7 @@ func globalEventTypeFor(eventType string) (string, bool) {
 		return "USER_ABOUT", true
 	case "ButtonClick":
 		return "BUTTON_CLICK", true
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return "GROUP", true
 	case "NewsletterJoin", "NewsletterLeave":
 		return "NEWSLETTER", true

@@ -285,6 +285,8 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.chatwoot.description':
       'Espelha as conversas desta instância num inbox do Chatwoot: mensagens recebidas viram conversas e respostas do agente voltam para o WhatsApp.',
     'instanceSettings.chatwoot.enabled': 'Ativar integração com Chatwoot',
+    'instanceSettings.chatwoot.markAsReadOnPhoneReply':
+      'Marcar conversa como lida ao responder pelo celular',
     'instanceSettings.chatwoot.baseUrl': 'URL do Chatwoot',
     'instanceSettings.chatwoot.accountId': 'ID da conta',
     'instanceSettings.chatwoot.inboxId': 'ID do inbox',
@@ -725,6 +727,8 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.chatwoot.description':
       'Mirrors the conversations of this instance into a Chatwoot inbox: inbound messages become conversations and agent replies come back to WhatsApp.',
     'instanceSettings.chatwoot.enabled': 'Enable Chatwoot integration',
+    'instanceSettings.chatwoot.markAsReadOnPhoneReply':
+      'Mark conversation as read when replying from the phone',
     'instanceSettings.chatwoot.baseUrl': 'Chatwoot URL',
     'instanceSettings.chatwoot.accountId': 'Account ID',
     'instanceSettings.chatwoot.inboxId': 'Inbox ID',
