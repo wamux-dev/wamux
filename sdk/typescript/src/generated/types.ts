@@ -838,6 +838,8 @@ export interface InstanceServicePairStruct {
 export interface InstanceServiceProxyConfig {
   host?: string;
   password?: string;
+  /** PasswordEnc is the encrypted password form used by pool-assigned instances so the pool credential is not persisted in plaintext. It is decrypted into Password before the proxy is used. */
+  password_enc?: string;
   port?: string;
   protocol?: string;
   username?: string;
@@ -1020,6 +1022,42 @@ export interface PollModelVoterInfo {
   phone?: string;
   selectedOptions?: Array<string>;
   votedAt?: string;
+}
+
+export interface ProxypoolServiceCreateInput {
+  enabled?: boolean;
+  host?: string;
+  label?: string;
+  max_devices?: number;
+  password?: string;
+  port?: string;
+  protocol?: string;
+  proxy_url?: string;
+  username?: string;
+}
+
+export interface ProxypoolServiceEntryView {
+  assigned_count?: number;
+  created_at?: string;
+  enabled?: boolean;
+  has_password?: boolean;
+  id?: string;
+  label?: string;
+  max_devices?: number;
+  proxy_url?: string;
+  updated_at?: string;
+}
+
+export interface ProxypoolServiceUpdateInput {
+  enabled?: boolean;
+  host?: string;
+  label?: string;
+  max_devices?: number;
+  password?: string;
+  port?: string;
+  protocol?: string;
+  proxy_url?: string;
+  username?: string;
 }
 
 export interface SendMessageServiceAddressMessageStruct {

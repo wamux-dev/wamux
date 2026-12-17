@@ -22,6 +22,7 @@ import (
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	instance_service "github.com/wamux-dev/wamux/pkg/instance/service"
+	proxy_pool_service "github.com/wamux-dev/wamux/pkg/proxypool/service"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
@@ -179,6 +180,10 @@ func (i *instanceHandler) Create(ctx *gin.Context) {
 
 	createdInstance, err := i.instanceService.Create(data)
 	if err != nil {
+		if errors.Is(err, proxy_pool_service.ErrPoolExhausted) {
+			ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "code": "PROXY_POOL_EXHAUSTED"})
+			return
+		}
 		// "instance limit reached" is a quota decision, not a server fault.
 		status := http.StatusInternalServerError
 		if strings.Contains(err.Error(), "instance limit reached") {
@@ -304,6 +309,8 @@ func writeInstanceError(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": "unsupported_on_channel", "message": err.Error()})
 	case errors.Is(err, channel.ErrNotImplemented):
 		ctx.JSON(http.StatusNotImplemented, gin.H{"error": "not_implemented_on_channel", "message": err.Error()})
+	case errors.Is(err, proxy_pool_service.ErrPoolExhausted):
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "code": "PROXY_POOL_EXHAUSTED"})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 	}

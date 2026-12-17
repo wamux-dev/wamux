@@ -892,11 +892,12 @@ type UserCollection struct {
 }
 
 type ProxyConfig struct {
-	Protocol string `json:"protocol,omitempty"`
-	Host     string `json:"host"`
-	Password string `json:"password"`
-	Port     string `json:"port"`
-	Username string `json:"username"`
+	Protocol    string `json:"protocol,omitempty"`
+	Host        string `json:"host"`
+	Password    string `json:"password"`
+	Port        string `json:"port"`
+	Username    string `json:"username"`
+	PasswordEnc string `json:"password_enc,omitempty"`
 }
 
 func (w whatsmeowService) ReconnectClient(instanceId string) error {
@@ -1591,7 +1592,20 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			proxyUsername = w.config.ProxyUsername
 		}
 
-		if proxyConfig.Password == "" {
+		if proxyConfig.Password == "" && proxyConfig.PasswordEnc != "" {
+			key := w.config.DataEncryptionKey
+			if len(key) == 0 && strings.TrimSpace(w.config.GlobalApiKey) != "" {
+				if derived, derr := webhooksign.DeriveWebhookHMACEncryptionKey("", w.config.GlobalApiKey); derr == nil {
+					key = derived
+				}
+			}
+			if plain, derr := webhooksign.Decrypt(key, proxyConfig.PasswordEnc); derr == nil {
+				proxyPassword = plain
+			} else {
+				w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Failed to decrypt stored proxy password: %v", cd.Instance.Id, derr)
+			}
+		}
+		if proxyConfig.Password == "" && proxyConfig.PasswordEnc == "" {
 			proxyPassword = w.config.ProxyPassword
 		}
 

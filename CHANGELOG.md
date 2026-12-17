@@ -37,6 +37,33 @@
 
 ### ✨ Features
 
+- **Idempotent multipart media sends and explicit ambiguous outcomes.**
+  `/send/media` and `/send/status/media` now accept `Idempotency-Key` on
+  multipart uploads: the upload guard runs first and the middleware hashes
+  form fields plus each file's filename/size/SHA-256 by streaming the spooled
+  part, replaying the first response without resending. Responses that may
+  have left the server (408, 5xx, request deadline) are recorded as
+  `ambiguous` instead of `failed`; `GET /send/operations` exposes and filters
+  that state, same-key retries return `409 IDEMPOTENCY_OPERATION_AMBIGUOUS`
+  without rerunning the handler, and reconciliation against the planned
+  message id still promotes a proven `pending`/`ambiguous` operation to `sent`.
+- **Admin proxy pool with sticky least-loaded assignment.** Migration
+  `0048_proxy_pool` adds the pool entries (`max_devices`, encrypted password)
+  and sticky instance assignments. `/instance/create` and `/instance/connect`
+  assign the least-loaded enabled proxy when the instance has no explicit
+  proxy, keeping explicit per-instance/global `PROXY_HOST` proxies untouched;
+  passwords are masked as `xxxxx` in responses and encrypted at rest (pool slot
+  assignments store only the ciphertext). Pool fallback is configurable with
+  `PROXY_POOL_FALLBACK=block` (default `503`) or `direct`, and admin routes
+  under `/instance/proxy-pool` list/create/update/delete entries and release an
+  instance's slot. Existing instance proxy routes and behavior are unchanged.
+- **S3/MinIO uploads reconcile lost responses instead of duplicating or
+  overwriting.** After an ambiguous `PutObject` failure the store checks the key
+  with `HEAD`, recovers committed uploads as success, refuses to overwrite a
+  conflicting object (`ErrObjectConflict`), and retries only when the key is
+  confirmed absent using a conditional `If-None-Match: *` write after rewinding
+  a seekable reader. Definitive 4xx errors are not retried and non-seekable
+  readers never blind-retry.
 - **Group member-share-history mode.** New
   `GET /group/settings/security/member-share-history-mode?groupJid=...` and
   `PUT /group/settings/security/member-share-history-mode`

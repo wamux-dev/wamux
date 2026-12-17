@@ -1249,6 +1249,58 @@ var steps = []migration{
 			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS mark_as_read_on_phone_reply BOOLEAN NOT NULL DEFAULT TRUE`,
 		},
 	},
+	{
+		// Admin-managed proxy pool. A pool entry has a per-entry max_devices
+		// capacity and an encrypted password; proxy_pool_assignments stores the
+		// sticky instance -> proxy mapping used to balance load and count slots.
+		Name: "0048_proxy_pool",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS proxy_pool (
+				id TEXT PRIMARY KEY,
+				label TEXT NOT NULL DEFAULT '',
+				protocol TEXT NOT NULL DEFAULT 'http',
+				host TEXT NOT NULL,
+				port TEXT NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				password_enc TEXT NOT NULL DEFAULT '',
+				max_devices INTEGER NOT NULL DEFAULT 1,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool (enabled)`,
+			`CREATE TABLE IF NOT EXISTS proxy_pool_assignments (
+				instance_id TEXT PRIMARY KEY,
+				proxy_id TEXT NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS proxy_pool (
+				id TEXT PRIMARY KEY,
+				label TEXT NOT NULL DEFAULT '',
+				protocol TEXT NOT NULL DEFAULT 'http',
+				host TEXT NOT NULL,
+				port TEXT NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				password_enc TEXT NOT NULL DEFAULT '',
+				max_devices INTEGER NOT NULL DEFAULT 1,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool (enabled)`,
+			`CREATE TABLE IF NOT EXISTS proxy_pool_assignments (
+				instance_id TEXT PRIMARY KEY,
+				proxy_id TEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
+		},
+	},
 }
 
 const createMigrationsTable = `
