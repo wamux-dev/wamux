@@ -51,7 +51,7 @@ benchstat /tmp/before.txt /tmp/after.txt
 | `webhook_test.go` | Event payload JSON encode, HMAC-SHA256 sign/verify, at-rest key encryption. | `TestWebhookSignVerify`, `TestWebhookEncryptDecrypt` |
 | `persistence_test.go` | Single vs batched message insert against a real Postgres (DSN-gated). | `TestMessagePersistenceRoundTrip` |
 | `idle_memory_test.go` | Per-client live heap, client construction cost, `debug.FreeOSMemory` reclaim, `GOMEMLIMIT`/`GOGC` bounding. | the tests themselves assert |
-| `media_memory_test.go` | Heap allocated per media operation at 1/25/100 MiB: spool stream, `SendMediaBase64`, webhook base64 encode, downloadmedia read-back. | `TestMediaMemoryScaling` |
+| `media_memory_test.go` | Heap allocated per media operation at 1/25/100 MiB: spool stream, `SendMediaBase64`, webhook base64 encode, downloadmedia streaming. | `TestMediaMemoryScaling` |
 | `outbox_test.go` | Sync send vs an apime-style async outbox: request latency and per-instance drain throughput. | `TestOutboxSendsAllOnce`, `TestSyncBlocksAsyncDoesNot` |
 | `storage_layer_test.go` | GORM repository vs hand-written SQL for the hot message paths (DSN-gated). | `TestStorageLayerEquivalence` |
 | `idempotency_test.go` | Idempotency-Key first/replay cost, Postgres + Redis + in-memory (DSN/Redis-gated). | `TestIdempotencySemantics` |
@@ -164,19 +164,25 @@ go test ./benchmarks/ -run '^$' -bench 'Media' -benchtime=1x -benchmem
 | Operation | 1 MiB | 25 MiB | 100 MiB | Verdict |
 |---|---:|---:|---:|---|
 | spool stream (`CreateTemp` + `io.Copy`) | ~0.0 MiB | ~0.0 MiB | ~0.0 MiB | **PASS** (flat, tens of KB) |
-| webhook base64 encode (current `EncodeToString`) | 2.7 MiB | 66.7 MiB | 266.7 MiB | **FAIL** (~100x, linear) |
-| downloadmedia read-back (`io.ReadAll` + `dataurl.New`) | 2.1 MiB | 52.8 MiB | 240.5 MiB | **FAIL** (~113x, linear) |
+| webhook base64 encode (`EncodeBase64String`, single alloc) | 1.3 MiB | 33.3 MiB | 133.3 MiB | **FAIL** against flat target (linear by design; production caps inline payload at `WEBHOOK_BASE64_MAX_BYTES`, 5 MiB default — larger media is stored and marked `base64Omitted`) |
+| downloadmedia stream (`io.Copy` / `http.ServeContent` above 1 MiB) | ~0.0 MiB | ~0.0 MiB | ~0.0 MiB | **PASS** (flat, tens of KB) |
 | `SendMediaBase64` | 2.3 MiB | 52.9 MiB | ~0.0 MiB | **FAIL** for ≤64 MiB; >64 MiB streams (flat) |
 
 Takeaways:
 
 - The file-backed core is flat: spooling 100 MiB allocates only tens of KB.
+- `/message/downloadmedia` now streams files above **1 MiB** directly from the
+  stored/spooled file (`DownloadedMedia` + `http.ServeContent`); only small
+  media is still returned as a base64 data URL.
+- Outbound URL sends (`readOrSpool`) now always spool first, independent of the
+  declared `Content-Length` (unknown/chunked bodies no longer buffer a 64 MiB
+  head). S3 store-bytes paths go through a temp file + `StoreReader`.
+- `EncodeBase64String` cuts the webhook encode from ~2.7x to ~1.3x allocation by
+  removing the encoded byte-slice copy; it remains linear but is bounded by
+  `WEBHOOK_BASE64_MAX_BYTES` (5 MiB default). Raise it only with care.
 - `SendMediaBase64` is flat only above `MaxInMemoryMediaBytes` (64 MiB); at or
   below the limit it reads the spooled file back into memory (the documented
-  in-memory send path).
-- The two linear baselines are the Wave 3 targets: stream the base64 encode into
-  the webhook payload, and serve `/message/downloadmedia` with
-  `http.ServeContent` instead of materializing a data URL.
+  in-memory send path, needed for thumbnails/audio conversion).
 
 ## Hardware comparison: dedicated vs shared VPS
 

@@ -39,6 +39,22 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `GET /server/stats` — Métricas de mensagens e sistema do painel (global)
 - `GET /server/audit` — Trilha de auditoria (global)
 
+### Acesso (RBAC, global)
+
+Além da `GLOBAL_API_KEY`, o servidor aceita **tokens RBAC** (`wmx_...`) emitidos
+pela página **Acesso** do manager ou pelas rotas abaixo (todas exigem admin):
+
+- `GET/POST /rbac/users` — listar/criar usuários (`name`, `email`, `role`)
+- `PUT/DELETE /rbac/users/{id}` — atualizar/excluir usuário (revoga tokens)
+- `GET/POST /rbac/tokens` — listar/criar tokens (`userId`, `name`, `instanceIds[]`, `expiresAt`); o segredo é retornado **uma única vez**
+- `DELETE /rbac/tokens/{id}` — revogar token
+
+Papéis: `admin` (rotas admin + instância, como a chave global), `operator`
+(somente rotas de instância, leitura/escrita) e `viewer` (somente leitura —
+GET/HEAD/OPTIONS). Um token com `instanceIds` não vazio só acessa essas
+instâncias; para rotas de instância, envie `X-Instance-Id` (ou `?instanceId=`)
+quando o escopo não tiver exatamente uma instância.
+
 ## Instâncias
 
 **Gerenciamento (global):**
@@ -190,6 +206,9 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `GET /call/active` — Chamadas ativas
 - `GET /call/media/:callId` — Ponte de mídia WebSocket (PCM/H.264)
 - `POST /call/reject` — Rejeitar chamada
+- `POST /call/group/start`, `GET /call/group/state` — Chamada em grupo e roster
+- `POST /call/group/add`, `/call/group/ring`, `/call/group/admit`, `/call/group/deny`, `/call/group/hand` — Controle de participantes da chamada em grupo
+- `POST /call/recording/start`, `/call/recording/stop`, `GET /call/recordings` — Gravação 1:1 (WAV/H.264) e metadados persistidos
 
 [Labels](../guias-api/api-labels.md) · [Comunidades](../guias-api/api-community.md) ·
 [Newsletters](../guias-api/api-newsletter.md) · [Chamadas](../guias-api/api-call.md)

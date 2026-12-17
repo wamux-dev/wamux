@@ -57,6 +57,7 @@ binários; o primeiro byte é o tipo:
 | `0x02` | WaMux → cliente | unidade de acesso H.264 Annex-B (vídeo do peer) |
 | `0x03` | WaMux → cliente | PLI/FIR: pedido de keyframe (IDR) ao encoder de vídeo, sem payload |
 | `0x04` | WaMux → cliente | orientação do display em quarter turns (1 byte, 0–3) |
+| `0x05` | WaMux → cliente | vídeo de grupo por participante: `uint16 BE` tamanho do id + id do participante (UTF-8) + 1 byte de orientação (`0..3`, `0xFF` desconhecida) + unidade de acesso H.264 Annex-B |
 
 Exemplo mínimo (Python): abra o WebSocket com o header `apikey`, envie
 frames PCM de 60 ms (960 amostras) e reproduza os frames `0x01`
@@ -197,6 +198,26 @@ Aceitar apenas chamadas de áudio:
 
 ---
 
+## Chamadas em grupo (WhatsApp Web)
+
+A engine meowcaller suporta chamadas em grupo; o WaMux expõe o controle e a
+ponte de mídia:
+
+| Rota | Descrição |
+|------|-----------|
+| `POST /call/group/start` | `{ "groupId": "120363...@g.us", "video": false }` ou ad-hoc `{ "targets": ["5511...","5522..."], "video": false }` (2+ alvos) |
+| `GET /call/group/state?callId=...` | Roster atual: `transactionId`, `participants[{jid,pn,state,handRaised}]` |
+| `POST /call/group/add` | `{ "callId": "...", "target": "5511..." }` convida um participante |
+| `POST /call/group/ring` | toca um participante já presente no roster |
+| `POST /call/group/admit` / `/call/group/deny` | admite/nega alguém da sala de espera (call links) |
+| `POST /call/group/hand` | `{ "callId": "...", "raised": true }` levanta/baixa a mão |
+
+A ponte `/call/media/{callId}` recebe o **áudio já mixado pelo servidor** no
+frame `0x01`; o vídeo de cada participante chega em frames `0x05` (formato na
+tabela acima) para clientes que queiram renderizar por participante. O manager
+inicia chamadas de grupo, exibe o roster e permite levantar/baixar a mão; a
+renderização de vídeo em grade por participante fica para clientes da ponte.
+
 ## Gravação de chamadas
 
 Com `CALL_RECORDING_ENABLED=true`, `POST /call/recording/start` e
@@ -207,7 +228,10 @@ pela ponte) e os access units de vídeo do peer (Annex-B H.264 bruto) em
 resposta traz os nomes-base dos arquivos (`audioFile`, `videoFile`), bytes,
 duração e timestamps. A gravação é encerrada automaticamente quando a chamada
 termina. A página **Chamadas** do manager expõe Gravar/Parar gravação para
-chamadas ativas. Consentimento e retenção são responsabilidade do operador.
+chamadas ativas. Cada gravação finalizada é persistida na tabela
+`call_recordings` (metadados: id, instância, chamada, início/fim, duração,
+bytes, arquivos) e pode ser listada por `GET /call/recordings` (mais recentes
+primeiro). Consentimento e retenção são responsabilidade do operador.
 
 ## Chamadas pelo Manager
 

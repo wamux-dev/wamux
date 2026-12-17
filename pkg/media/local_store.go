@@ -9,6 +9,7 @@ package media
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -289,6 +290,42 @@ func CreateTempPattern(pattern string) (*os.File, error) {
 		return nil, err
 	}
 	return os.CreateTemp(dir, pattern)
+}
+
+// WriteTempBytes spools data into a new temp file in SpoolDir and returns the
+// file rewound to the start. Callers own closing and removing it. It lets
+// callers that only hold bytes use reader-based uploads (StoreReader).
+func WriteTempBytes(data []byte) (*os.File, error) {
+	f, err := CreateTempPattern("wamux-spool-*")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.Write(data); err != nil {
+		name := f.Name()
+		f.Close()
+		os.Remove(name)
+		return nil, err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		name := f.Name()
+		f.Close()
+		os.Remove(name)
+		return nil, err
+	}
+	return f, nil
+}
+
+// EncodeBase64String encodes data to a standard base64 string with a single
+// string allocation (strings.Builder.String does not copy). It replaces
+// base64.StdEncoding.EncodeToString on the webhook media path, which allocated
+// both the encoded byte slice and the string copy.
+func EncodeBase64String(data []byte) string {
+	var b strings.Builder
+	b.Grow(base64.StdEncoding.EncodedLen(len(data)))
+	enc := base64.NewEncoder(base64.StdEncoding, &b)
+	_, _ = enc.Write(data)
+	_ = enc.Close()
+	return b.String()
 }
 
 // RemoveStaleTemps deletes crash-orphaned spool files (CreateTemp's temps)

@@ -1301,6 +1301,98 @@ var steps = []migration{
 			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
 		},
 	},
+	{
+		// Catalog of 1:1 call recordings. The WAV/H.264 bytes stay on disk under
+		// CALL_RECORDING_DIR; this table stores the queryable metadata so the API
+		// can list recordings per instance/call after a restart.
+		Name: "0049_call_recordings",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS call_recordings (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				call_id TEXT NOT NULL,
+				started_at TIMESTAMPTZ NOT NULL,
+				ended_at TIMESTAMPTZ,
+				duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+				audio_bytes BIGINT NOT NULL DEFAULT 0,
+				video_bytes BIGINT NOT NULL DEFAULT 0,
+				audio_file TEXT NOT NULL DEFAULT '',
+				video_file TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_instance ON call_recordings (instance_id, started_at DESC)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_call ON call_recordings (instance_id, call_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS call_recordings (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				call_id TEXT NOT NULL,
+				started_at TIMESTAMP NOT NULL,
+				ended_at TIMESTAMP,
+				duration_seconds REAL NOT NULL DEFAULT 0,
+				audio_bytes INTEGER NOT NULL DEFAULT 0,
+				video_bytes INTEGER NOT NULL DEFAULT 0,
+				audio_file TEXT NOT NULL DEFAULT '',
+				video_file TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_instance ON call_recordings (instance_id, started_at DESC)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_call ON call_recordings (instance_id, call_id)`,
+		},
+	},
+	{
+		// RBAC users and scoped API tokens. The global API key stays as the
+		// bootstrap credential; these tables add named users, roles and tokens
+		// that can be limited to specific instances and revoked.
+		Name: "0050_rbac",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS rbac_users (
+				id TEXT PRIMARY KEY,
+				name TEXT NOT NULL DEFAULT '',
+				email TEXT NOT NULL DEFAULT '',
+				role TEXT NOT NULL DEFAULT 'operator',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE TABLE IF NOT EXISTS rbac_tokens (
+				id TEXT PRIMARY KEY,
+				user_id TEXT NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				token_hash TEXT NOT NULL UNIQUE,
+				token_prefix TEXT NOT NULL DEFAULT '',
+				instance_ids TEXT NOT NULL DEFAULT '',
+				expires_at TIMESTAMPTZ,
+				last_used_at TIMESTAMPTZ,
+				revoked_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_rbac_tokens_user ON rbac_tokens (user_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS rbac_users (
+				id TEXT PRIMARY KEY,
+				name TEXT NOT NULL DEFAULT '',
+				email TEXT NOT NULL DEFAULT '',
+				role TEXT NOT NULL DEFAULT 'operator',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE TABLE IF NOT EXISTS rbac_tokens (
+				id TEXT PRIMARY KEY,
+				user_id TEXT NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				token_hash TEXT NOT NULL UNIQUE,
+				token_prefix TEXT NOT NULL DEFAULT '',
+				instance_ids TEXT NOT NULL DEFAULT '',
+				expires_at TIMESTAMP,
+				last_used_at TIMESTAMP,
+				revoked_at TIMESTAMP,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_rbac_tokens_user ON rbac_tokens (user_id)`,
+		},
+	},
 }
 
 const createMigrationsTable = `

@@ -19,6 +19,9 @@ interface SessionsPanelProps {
   toggleLabel?: (session: SessionsPanelSession) => string;
   deleteLabel: string;
   onDelete: (session: SessionsPanelSession) => void;
+  /** Optional external "open" action shown when both label and handler are set. */
+  openLabel?: string;
+  onOpen?: (session: SessionsPanelSession) => void;
   /** When provided, enables multi-select and bulk delete. */
   onDeleteMany?: (sessions: SessionsPanelSession[]) => void | Promise<void>;
   /** Hide the whole panel when there are no sessions (default true). */
@@ -37,6 +40,8 @@ export default function SessionsPanel({
   toggleLabel,
   deleteLabel,
   onDelete,
+  openLabel,
+  onOpen,
   onDeleteMany,
   hideWhenEmpty = true,
 }: SessionsPanelProps) {
@@ -189,6 +194,16 @@ export default function SessionsPanel({
                 </span>
               </span>
               <span className="flex shrink-0 gap-1">
+                {onOpen && openLabel && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => onOpen(session)}
+                  >
+                    {openLabel}
+                  </Button>
+                )}
                 {onToggleStatus && toggleLabel && (
                   <Button
                     type="button"

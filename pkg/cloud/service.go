@@ -1376,9 +1376,14 @@ func (s *Service) storeInboundMedia(instance *instance_model.Instance, messageID
 			if instance != nil {
 				instanceID = instance.Id
 			}
-			url, err := storage.Store(context.Background(), data, localmedia.ObjectName(instanceID, "", messageID, "_"+filename), mime)
-			if err == nil {
-				return url, nil
+			if tmp, twErr := localmedia.WriteTempBytes(data); twErr == nil {
+				url, serr := storage.StoreReader(context.Background(), tmp, int64(len(data)), localmedia.ObjectName(instanceID, "", messageID, "_"+filename), mime)
+				tmpName := tmp.Name()
+				tmp.Close()
+				os.Remove(tmpName)
+				if serr == nil {
+					return url, nil
+				}
 			}
 		}
 	}

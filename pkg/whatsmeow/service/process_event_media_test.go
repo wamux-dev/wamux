@@ -49,8 +49,12 @@ func (s *recordingStorage) Store(_ context.Context, data []byte, name, mime stri
 	return "https://cdn.example/" + name, nil
 }
 
-func (s *recordingStorage) StoreReader(context.Context, io.Reader, int64, string, string) (string, error) {
-	return "", errors.New("not expected: the file is small")
+func (s *recordingStorage) StoreReader(_ context.Context, r io.Reader, _ int64, name, mime string) (string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", err
+	}
+	return s.Store(context.Background(), data, name, mime)
 }
 
 func (s *recordingStorage) Delete(context.Context, string) error { return nil }

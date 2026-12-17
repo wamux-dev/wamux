@@ -33,6 +33,7 @@ var ErrInvalidID = errors.New("invalid recording id")
 // Info describes one recording. File names are base names inside the instance's
 // recordings directory (never absolute server paths).
 type Info struct {
+	ID              string    `json:"id"`
 	CallID          string    `json:"callId"`
 	InstanceID      string    `json:"instanceId"`
 	StartedAt       time.Time `json:"startedAt"`
@@ -103,6 +104,7 @@ func New(dir, instanceID, callID string) (*Recorder, error) {
 	started := time.Now()
 	return &Recorder{
 		info: Info{
+			ID:         base,
 			CallID:     callID,
 			InstanceID: instanceID,
 			StartedAt:  started,

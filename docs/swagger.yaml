@@ -105,6 +105,8 @@ definitions:
         type: number
       endedAt:
         type: string
+      id:
+        type: string
       instanceId:
         type: string
       startedAt:
@@ -124,6 +126,10 @@ definitions:
     properties:
       callId:
         type: string
+      group:
+        type: boolean
+      groupId:
+        type: string
       incoming:
         type: boolean
       peer:
@@ -134,6 +140,41 @@ definitions:
         type: string
       video:
         type: boolean
+    type: object
+  github_com_wamux-dev_wamux_pkg_call_service.GroupCallActionStruct:
+    properties:
+      callId:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+      raised:
+        type: boolean
+      target:
+        example: "5511999999999"
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_call_service.GroupParticipantInfo:
+    properties:
+      handRaised:
+        type: boolean
+      jid:
+        type: string
+      pn:
+        type: string
+      state:
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_call_service.GroupStateInfo:
+    properties:
+      callId:
+        type: string
+      participants:
+        items:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupParticipantInfo'
+        type: array
+      rekeyRequested:
+        type: boolean
+      transactionId:
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_call_service.RejectCallStruct:
     properties:
@@ -148,6 +189,19 @@ definitions:
       number:
         example: "5511999999999"
         type: string
+      video:
+        example: false
+        type: boolean
+    type: object
+  github_com_wamux-dev_wamux_pkg_call_service.StartGroupCallStruct:
+    properties:
+      groupId:
+        example: 120363000000000000@g.us
+        type: string
+      targets:
+        items:
+          type: string
+        type: array
       video:
         example: false
         type: boolean
@@ -2450,6 +2504,50 @@ definitions:
       username:
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_rbac.TokenView:
+    properties:
+      active:
+        type: boolean
+      createdAt:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: string
+      instanceIds:
+        items:
+          type: string
+        type: array
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      revokedAt:
+        type: string
+      tokenPrefix:
+        type: string
+      userId:
+        type: string
+      userName:
+        type: string
+      userRole:
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_rbac.User:
+    properties:
+      createdAt:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      role:
+        type: string
+      updatedAt:
+        type: string
+    type: object
   github_com_wamux-dev_wamux_pkg_sendMessage_service.AddressMessageStruct:
     properties:
       body:
@@ -4042,6 +4140,43 @@ definitions:
       instanceName:
         type: string
       ownerFingerprint:
+        type: string
+    type: object
+  pkg_rbac_handler.tokenCreatedResponse:
+    properties:
+      token:
+        type: string
+      tokenInfo:
+        $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_rbac.TokenView'
+    type: object
+  pkg_rbac_handler.tokenRequest:
+    properties:
+      expiresAt:
+        type: string
+      instanceIds:
+        items:
+          type: string
+        type: array
+      name:
+        example: ci-integration
+        type: string
+      userId:
+        type: string
+    type: object
+  pkg_rbac_handler.userRequest:
+    properties:
+      email:
+        example: alice@example.com
+        type: string
+      name:
+        example: Alice
+        type: string
+      role:
+        enum:
+        - admin
+        - operator
+        - viewer
+        example: operator
         type: string
     type: object
   types.AddressingMode:
@@ -11100,6 +11235,192 @@ paths:
       summary: End an active call
       tags:
       - Call
+  /call/group/add:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call and target
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupCallActionStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Add a participant to a group call
+      tags:
+      - Call
+  /call/group/admit:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call and target
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupCallActionStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+      summary: Admit a waiting-room participant to a group call
+      tags:
+      - Call
+  /call/group/deny:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call and target
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupCallActionStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+      summary: Deny a waiting-room participant in a group call
+      tags:
+      - Call
+  /call/group/hand:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call and raised flag
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupCallActionStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+      summary: Raise or lower this client's hand in a group call
+      tags:
+      - Call
+  /call/group/ring:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Call and target
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupCallActionStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Ring a participant already in a group call roster
+      tags:
+      - Call
+  /call/group/start:
+    post:
+      consumes:
+      - application/json
+      description: Place an outbound WhatsApp group call to a group roster (groupId)
+        or 2+ ad-hoc targets. Attach the media bridge to hear the server-mixed audio;
+        group video frames arrive as 0x05 with participant identity.
+      parameters:
+      - description: Group call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.StartGroupCallStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallInfo'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Start a group call
+      tags:
+      - Call
+  /call/group/state:
+    get:
+      description: Current group-call participants and states.
+      parameters:
+      - description: Call ID
+        in: query
+        name: callId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.GroupStateInfo'
+              type: object
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Group call roster state
+      tags:
+      - Call
   /call/media/{callId}:
     get:
       description: 'Binary frames: first byte 0x01 = audio (s16le mono 16kHz PCM),
@@ -11187,6 +11508,27 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Stop recording a call
+      tags:
+      - Call
+  /call/recordings:
+    get:
+      description: Persisted metadata for the instance's call recordings (newest first).
+        Bytes live under the recordings directory.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_recording.Info'
+                  type: array
+              type: object
+      summary: List call recordings
       tags:
       - Call
   /call/reject:
@@ -17856,6 +18198,184 @@ paths:
       summary: Get poll results
       tags:
       - Polls
+  /rbac/tokens:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_rbac.TokenView'
+                  type: array
+              type: object
+      summary: List RBAC tokens
+      tags:
+      - RBAC
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Token
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/pkg_rbac_handler.tokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/pkg_rbac_handler.tokenCreatedResponse'
+              type: object
+        "400":
+          description: Invalid input
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Create RBAC token
+      tags:
+      - RBAC
+  /rbac/tokens/{id}:
+    delete:
+      parameters:
+      - description: Token ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Revoke RBAC token
+      tags:
+      - RBAC
+  /rbac/users:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_rbac.User'
+                  type: array
+              type: object
+      summary: List RBAC users
+      tags:
+      - RBAC
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: User
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/pkg_rbac_handler.userRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_rbac.User'
+              type: object
+        "400":
+          description: Invalid input
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Create RBAC user
+      tags:
+      - RBAC
+  /rbac/users/{id}:
+    delete:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Delete RBAC user
+      tags:
+      - RBAC
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/pkg_rbac_handler.userRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_rbac.User'
+              type: object
+        "404":
+          description: Not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Update RBAC user
+      tags:
+      - RBAC
   /send/address:
     post:
       consumes:

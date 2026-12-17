@@ -53,10 +53,25 @@ type CallService interface {
 	SetObserver(observer Observer)
 	// SetRecordingDir enables call recording under dir (empty disables it).
 	SetRecordingDir(dir string)
+	// SetRecordingStore persists finalized recording metadata (optional).
+	SetRecordingStore(store recording.Store)
 	// StartRecording begins recording the call's mixed audio (and peer video)
 	// to disk. StopRecording finalizes and returns the files metadata.
 	StartRecording(instanceID, callID string) (recording.Info, error)
 	StopRecording(instanceID, callID string) (recording.Info, error)
+	// ListRecordings returns persisted recording metadata for the instance.
+	ListRecordings(instanceID string) ([]recording.Info, error)
+
+	// Group calls (WhatsApp Web only). StartGroupCall places a call to a group
+	// roster (GroupID) or ad-hoc Targets; the remaining methods drive a live
+	// group call's roster/media.
+	StartGroupCall(data *StartGroupCallStruct, instance *instance_model.Instance) (*CallInfo, error)
+	GroupCallAddParticipant(data *GroupCallActionStruct, instance *instance_model.Instance) error
+	GroupCallRingParticipant(data *GroupCallActionStruct, instance *instance_model.Instance) error
+	GroupCallAdmit(data *GroupCallActionStruct, instance *instance_model.Instance) error
+	GroupCallDeny(data *GroupCallActionStruct, instance *instance_model.Instance) error
+	GroupCallSetHand(data *GroupCallActionStruct, instance *instance_model.Instance) error
+	GroupCallState(data *GroupCallActionStruct, instance *instance_model.Instance) (*GroupStateInfo, error)
 }
 
 // BridgeReporter is implemented by the call service so the WebSocket handler
@@ -73,6 +88,7 @@ type callService struct {
 	loggerWrapper    *logger_wrapper.LoggerManager
 	observer         Observer
 	recordingDir     string
+	recordingStore   recording.Store
 
 	mu       sync.RWMutex
 	registry map[string]*activeCall // instanceId\x00callId
@@ -100,6 +116,51 @@ type CallInfo struct {
 	Video     bool      `json:"video"`
 	Incoming  bool      `json:"incoming"`
 	StartedAt time.Time `json:"startedAt"`
+	Group     bool      `json:"group,omitempty"`
+	GroupID   string    `json:"groupId,omitempty"`
+}
+
+// StartGroupCallStruct places a group call: GroupID dials a WhatsApp group's
+// remote roster, while Targets places an ad-hoc group call to 2+ targets.
+type StartGroupCallStruct struct {
+	GroupID string   `json:"groupId,omitempty" example:"120363000000000000@g.us"`
+	Targets []string `json:"targets,omitempty"`
+	Video   bool     `json:"video" example:"false"`
+}
+
+// GroupCallActionStruct addresses a live group call and one participant.
+type GroupCallActionStruct struct {
+	CallID string `json:"callId" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Target string `json:"target,omitempty" example:"5511999999999"`
+	Raised bool   `json:"raised,omitempty"`
+}
+
+// GroupParticipantInfo is one participant in a group call roster.
+type GroupParticipantInfo struct {
+	JID        string `json:"jid"`
+	PN         string `json:"pn,omitempty"`
+	State      string `json:"state"`
+	HandRaised bool   `json:"handRaised"`
+}
+
+// GroupStateInfo is the API view of a group call's roster.
+type GroupStateInfo struct {
+	CallID         string                 `json:"callId"`
+	TransactionID  uint32                 `json:"transactionId"`
+	RekeyRequested bool                   `json:"rekeyRequested"`
+	Participants   []GroupParticipantInfo `json:"participants"`
+}
+
+// groupHandle is the optional group-call surface of a call handle (*meowcaller.Call
+// implements it; 1:1-only test handles need not).
+type groupHandle interface {
+	GroupState() (meowcaller.GroupCallState, bool)
+	AddParticipant(context.Context, string) error
+	RingParticipant(context.Context, string) error
+	AdmitParticipant(context.Context, string) error
+	DenyParticipant(context.Context, string) error
+	SetHandRaised(bool) error
+	OnParticipantVideoFrame(func(meowcaller.ParticipantVideoFrame))
 }
 
 // callHandle is the slice of *meowcaller.Call this service drives (an
@@ -132,6 +193,8 @@ type activeCall struct {
 	answered      bool
 	endedReported bool
 	rec           *recording.Recorder
+	group         bool
+	groupID       string
 }
 
 func (ac *activeCall) activeRecorder() *recording.Recorder {
@@ -242,6 +305,43 @@ func (c *callService) getRecordingDir() string {
 	return c.recordingDir
 }
 
+// SetRecordingStore persists finalized recording metadata (optional).
+func (c *callService) SetRecordingStore(store recording.Store) {
+	c.mu.Lock()
+	c.recordingStore = store
+	c.mu.Unlock()
+}
+
+func (c *callService) saveRecording(info recording.Info) {
+	if info.ID == "" {
+		return
+	}
+	c.mu.RLock()
+	store := c.recordingStore
+	c.mu.RUnlock()
+	if store == nil {
+		return
+	}
+	if err := store.Save(info); err != nil {
+		applog.Logger.LogWarn("[CALL] could not persist recording metadata for call %s: %v", info.CallID, err)
+	}
+}
+
+// ListRecordings returns persisted recording metadata for the instance.
+func (c *callService) ListRecordings(instanceID string) ([]recording.Info, error) {
+	c.mu.RLock()
+	store := c.recordingStore
+	c.mu.RUnlock()
+	if store == nil {
+		return []recording.Info{}, nil
+	}
+	rows, err := store.List(instanceID)
+	if rows == nil {
+		rows = []recording.Info{}
+	}
+	return rows, err
+}
+
 // StartRecording starts a WAV/H.264 recording for a tracked call.
 func (c *callService) StartRecording(instanceID, callID string) (recording.Info, error) {
 	dir := c.getRecordingDir()
@@ -292,6 +392,7 @@ func (c *callService) takeAndCloseRecorder(ac *activeCall) (recording.Info, erro
 		return recording.Info{}, ErrNoActiveRecording
 	}
 	info, err := rec.Close()
+	c.saveRecording(info)
 	if c.observer != nil {
 		if err != nil {
 			c.observer.ObserveCallRecording("error")
@@ -310,7 +411,9 @@ func (c *callService) closeActiveRecorder(ac *activeCall) {
 	if rec == nil {
 		return
 	}
-	if _, err := rec.Close(); err != nil {
+	info, err := rec.Close()
+	c.saveRecording(info)
+	if err != nil {
 		if c.observer != nil {
 			c.observer.ObserveCallRecording("error")
 		}
@@ -370,6 +473,8 @@ func (c *callService) info(ac *activeCall) *CallInfo {
 		Video:     ac.handle != nil && ac.handle.IsVideo(),
 		Incoming:  ac.incoming,
 		StartedAt: ac.startedAt,
+		Group:     ac.group,
+		GroupID:   ac.groupID,
 	}
 }
 
@@ -471,6 +576,9 @@ func (c *callService) ListActiveCalls(instance *instance_model.Instance) []*Call
 // the whatsmeow event path, which sends the reject stanza directly.
 func (c *callService) OnIncomingCall(instanceID string, call *meowcaller.Call) {
 	ac := &activeCall{instanceID: instanceID, handle: call, incoming: true, startedAt: time.Now()}
+	if _, ok := call.GroupState(); ok {
+		ac.group = true
+	}
 	c.register(ac)
 	if c.observer != nil {
 		c.observer.ObserveCallStarted(instanceID, true)
@@ -580,24 +688,55 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 		c.observeFrame("audio_out")
 		_ = sendFrame(0x01, buf)
 	}))
-	ac.handle.ReceiveVideo(&bridgeVideoSink{
-		sendFrame: sendFrame,
-		observe:   c.observeFrame,
-		observeError: func(stage string) {
-			if c.observer != nil {
-				c.observer.ObserveCallMediaError(stage)
-			}
-		},
-		onVideo: func(accessUnit []byte) {
-			if rec := ac.activeRecorder(); rec != nil {
-				if err := rec.WriteVideo(accessUnit); err != nil {
-					if c.observer != nil {
+	if ac.group {
+		if gh, ok := ac.handle.(groupHandle); ok {
+			gh.OnParticipantVideoFrame(func(frame meowcaller.ParticipantVideoFrame) {
+				if rec := ac.activeRecorder(); rec != nil {
+					if err := rec.WriteVideo(frame.AccessUnit); err != nil && c.observer != nil {
 						c.observer.ObserveCallMediaError("recording_video")
 					}
 				}
-			}
-		},
-	})
+				c.observeFrame("video_out")
+				pid := frame.ParticipantID
+				if pid == "" {
+					pid = frame.Sender.String()
+				}
+				// 0x05 frame: uint16 BE participant-id length, participant id bytes,
+				// 1 orientation byte (0-3, 0xFF unknown), Annex-B access unit.
+				payload := make([]byte, 2+len(pid)+1+len(frame.AccessUnit))
+				binary.BigEndian.PutUint16(payload[0:2], uint16(len(pid)))
+				copy(payload[2:], pid)
+				ori := byte(0xFF)
+				if frame.Orientation >= 0 && frame.Orientation <= 3 {
+					ori = byte(frame.Orientation)
+				}
+				payload[2+len(pid)] = ori
+				copy(payload[2+len(pid)+1:], frame.AccessUnit)
+				if err := sendFrame(0x05, payload); err != nil && c.observer != nil {
+					c.observer.ObserveCallMediaError("video_send_to_browser")
+				}
+			})
+		}
+	} else {
+		ac.handle.ReceiveVideo(&bridgeVideoSink{
+			sendFrame: sendFrame,
+			observe:   c.observeFrame,
+			observeError: func(stage string) {
+				if c.observer != nil {
+					c.observer.ObserveCallMediaError(stage)
+				}
+			},
+			onVideo: func(accessUnit []byte) {
+				if rec := ac.activeRecorder(); rec != nil {
+					if err := rec.WriteVideo(accessUnit); err != nil {
+						if c.observer != nil {
+							c.observer.ObserveCallMediaError("recording_video")
+						}
+					}
+				}
+			},
+		})
+	}
 	// Peer PLI/FIR: ask the browser encoder for an IDR on the next frame
 	// (frame kind 0x03 with no payload is the keyframe-request control).
 	ac.handle.OnVideoKeyframeRequest(func() {
@@ -637,6 +776,142 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 		ac.mu.Unlock()
 	}
 	return pushAudio, pushVideo, detach, nil
+}
+
+// StartGroupCall places an outbound group call to a WhatsApp group's remote
+// roster (GroupID) or to 2+ ad-hoc Targets.
+func (c *callService) StartGroupCall(data *StartGroupCallStruct, instance *instance_model.Instance) (*CallInfo, error) {
+	if data == nil {
+		return nil, errors.New("group call data is required")
+	}
+	mc, err := c.callClient(instance)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var call *meowcaller.Call
+	if data.GroupID != "" {
+		call, err = mc.GroupCallByIDWithOptions(ctx, data.GroupID, meowcaller.GroupCallOptions{Video: data.Video})
+	} else {
+		if len(data.Targets) < 2 {
+			return nil, errors.New("group call requires groupId or at least two targets")
+		}
+		call, err = mc.GroupCallWithOptions(ctx, data.Targets, meowcaller.GroupCallOptions{Video: data.Video})
+	}
+	if err != nil {
+		return nil, err
+	}
+	ac := &activeCall{
+		instanceID: instance.Id,
+		handle:     call,
+		startedAt:  time.Now(),
+		group:      true,
+		groupID:    data.GroupID,
+	}
+	c.register(ac)
+	if c.observer != nil {
+		c.observer.ObserveCallStarted(instance.Id, false)
+	}
+	return c.info(ac), nil
+}
+
+func (c *callService) groupAction(data *GroupCallActionStruct, instance *instance_model.Instance, fn func(groupHandle) error) error {
+	if data == nil || data.CallID == "" {
+		return errors.New("callId is required")
+	}
+	ac := c.lookup(instance.Id, data.CallID)
+	if ac == nil {
+		return ErrCallNotFound
+	}
+	gh, ok := ac.handle.(groupHandle)
+	if !ok {
+		return errors.New("call is not a group call")
+	}
+	return fn(gh)
+}
+
+func (c *callService) GroupCallAddParticipant(data *GroupCallActionStruct, instance *instance_model.Instance) error {
+	if data == nil || data.Target == "" {
+		return errors.New("target is required")
+	}
+	return c.groupAction(data, instance, func(gh groupHandle) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return gh.AddParticipant(ctx, data.Target)
+	})
+}
+
+func (c *callService) GroupCallRingParticipant(data *GroupCallActionStruct, instance *instance_model.Instance) error {
+	if data == nil || data.Target == "" {
+		return errors.New("target is required")
+	}
+	return c.groupAction(data, instance, func(gh groupHandle) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return gh.RingParticipant(ctx, data.Target)
+	})
+}
+
+func (c *callService) GroupCallAdmit(data *GroupCallActionStruct, instance *instance_model.Instance) error {
+	if data == nil || data.Target == "" {
+		return errors.New("target is required")
+	}
+	return c.groupAction(data, instance, func(gh groupHandle) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return gh.AdmitParticipant(ctx, data.Target)
+	})
+}
+
+func (c *callService) GroupCallDeny(data *GroupCallActionStruct, instance *instance_model.Instance) error {
+	if data == nil || data.Target == "" {
+		return errors.New("target is required")
+	}
+	return c.groupAction(data, instance, func(gh groupHandle) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return gh.DenyParticipant(ctx, data.Target)
+	})
+}
+
+func (c *callService) GroupCallSetHand(data *GroupCallActionStruct, instance *instance_model.Instance) error {
+	return c.groupAction(data, instance, func(gh groupHandle) error {
+		return gh.SetHandRaised(data.Raised)
+	})
+}
+
+func (c *callService) GroupCallState(data *GroupCallActionStruct, instance *instance_model.Instance) (*GroupStateInfo, error) {
+	if data == nil || data.CallID == "" {
+		return nil, errors.New("callId is required")
+	}
+	ac := c.lookup(instance.Id, data.CallID)
+	if ac == nil {
+		return nil, ErrCallNotFound
+	}
+	gh, ok := ac.handle.(groupHandle)
+	if !ok {
+		return nil, errors.New("call is not a group call")
+	}
+	state, ok := gh.GroupState()
+	if !ok {
+		return &GroupStateInfo{CallID: data.CallID, Participants: []GroupParticipantInfo{}}, nil
+	}
+	out := &GroupStateInfo{
+		CallID:         data.CallID,
+		TransactionID:  state.TransactionID,
+		RekeyRequested: state.RekeyRequested,
+		Participants:   make([]GroupParticipantInfo, 0, len(state.Participants)),
+	}
+	for _, p := range state.Participants {
+		out.Participants = append(out.Participants, GroupParticipantInfo{
+			JID:        p.JID.String(),
+			PN:         p.PN.String(),
+			State:      p.State,
+			HandRaised: p.HandRaised,
+		})
+	}
+	return out, nil
 }
 
 func (c *callService) rejectTracked(ac *activeCall) error {

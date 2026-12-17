@@ -3477,7 +3477,16 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Uploading to S3/Minio - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, fileName, len(data))
 
-						mediaURL, storeErr := storage.Store(context.Background(), data, fileName, mimeType)
+						var mediaURL string
+						var storeErr error
+						if tmp, twErr := localmedia.WriteTempBytes(data); twErr == nil {
+							mediaURL, storeErr = storage.StoreReader(context.Background(), tmp, int64(len(data)), fileName, mimeType)
+							tmpName := tmp.Name()
+							tmp.Close()
+							os.Remove(tmpName)
+						} else {
+							storeErr = twErr
+						}
 						storageDuration := time.Since(storageStart)
 
 						if storeErr != nil {
@@ -3505,7 +3514,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Encoding to base64 - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, len(data))
 						encodeStart := time.Now()
 
-						encodeData := base64.StdEncoding.EncodeToString(data)
+						encodeData := localmedia.EncodeBase64String(data)
 						encodeDuration := time.Since(encodeStart)
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Base64 encoding completed - ID: %s, Original: %d bytes, Encoded: %d chars, Duration: %v", mycli.userID, evt.Info.ID, len(data), len(encodeData), encodeDuration)

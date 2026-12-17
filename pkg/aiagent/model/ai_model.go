@@ -14,13 +14,14 @@ import (
 const (
 	ProviderOpenAI  = "openai"
 	ProviderDify    = "dify"
+	ProviderFlowise = "flowise"
 	ProviderWebhook = "webhook"
 )
 
 // IsSupportedProvider reports whether provider is one of the implemented ones.
 func IsSupportedProvider(provider string) bool {
 	switch provider {
-	case ProviderOpenAI, ProviderDify, ProviderWebhook:
+	case ProviderOpenAI, ProviderDify, ProviderFlowise, ProviderWebhook:
 		return true
 	}
 	return false

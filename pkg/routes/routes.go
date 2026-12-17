@@ -34,6 +34,7 @@ import (
 	"github.com/wamux-dev/wamux/pkg/outbox"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
 	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
+	rbac_handler "github.com/wamux-dev/wamux/pkg/rbac/handler"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
@@ -173,6 +174,7 @@ type Routes struct {
 	typebotHandler          typebot_handler.TypebotHandler
 	chatwootHandler         chatwoot_handler.ChatwootHandler
 	aiHandler               aiagent_handler.AIHandler
+	rbacHandler             rbac_handler.Handler
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
 	outbox                  *outbox.Handler
@@ -305,6 +307,18 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	eng.GET("/server/health", r.serverHandler.HealthHandler)
 	// Explicit readiness probe: same payload, 503 when a critical check fails.
 	eng.GET("/server/ready", r.serverHandler.ReadyHandler)
+	// RBAC administration (global admin key or an admin RBAC token).
+	if r.rbacHandler != nil {
+		rag := eng.Group("/rbac")
+		rag.Use(r.authMiddleware.AuthAdmin)
+		rag.GET("/users", r.rbacHandler.ListUsers)
+		rag.POST("/users", r.rbacHandler.CreateUser)
+		rag.PUT("/users/:id", r.rbacHandler.UpdateUser)
+		rag.DELETE("/users/:id", r.rbacHandler.DeleteUser)
+		rag.GET("/tokens", r.rbacHandler.ListTokens)
+		rag.POST("/tokens", r.rbacHandler.CreateToken)
+		rag.DELETE("/tokens/:id", r.rbacHandler.RevokeToken)
+	}
 	metricsAuth := "admin"
 	if r.config != nil {
 		metricsAuth = strings.ToLower(strings.TrimSpace(r.config.MetricsAuth))
@@ -655,6 +669,14 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/end", r.callHandler.EndCall)
 			routes.POST("/recording/start", r.callHandler.StartRecording)
 			routes.POST("/recording/stop", r.callHandler.StopRecording)
+			routes.GET("/recordings", r.callHandler.ListRecordings)
+			routes.POST("/group/start", r.callHandler.StartGroupCall)
+			routes.POST("/group/add", r.callHandler.GroupCallAddParticipant)
+			routes.POST("/group/ring", r.callHandler.GroupCallRingParticipant)
+			routes.POST("/group/admit", r.callHandler.GroupCallAdmit)
+			routes.POST("/group/deny", r.callHandler.GroupCallDeny)
+			routes.POST("/group/hand", r.callHandler.GroupCallSetHand)
+			routes.GET("/group/state", r.callHandler.GroupCallState)
 			routes.GET("/active", r.callHandler.ActiveCalls)
 			// Browser WS clients authenticate with ?ticket= instead of the
 			// apikey header; Auth lets those through and the handler
@@ -814,6 +836,7 @@ func NewRouter(
 	cloudHandler *cloud_handler.Handler,
 	chatwootHandler chatwoot_handler.ChatwootHandler,
 	aiHandler aiagent_handler.AIHandler,
+	rbacHandler rbac_handler.Handler,
 ) *Routes {
 	return &Routes{
 		config:                  config,
@@ -834,6 +857,7 @@ func NewRouter(
 		typebotHandler:          typebotHandler,
 		chatwootHandler:         chatwootHandler,
 		aiHandler:               aiHandler,
+		rbacHandler:             rbacHandler,
 		cloudHandler:            cloudHandler,
 		sendGuard:               httpguard.NewSendGuard(config.SendRateLimitPerMinute, config.SendMaxConcurrent),
 	}

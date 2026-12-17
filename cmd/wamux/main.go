@@ -36,6 +36,7 @@ import (
 	aiagent_service "github.com/wamux-dev/wamux/pkg/aiagent/service"
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
+	call_recording "github.com/wamux-dev/wamux/pkg/call/recording"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chat_service "github.com/wamux-dev/wamux/pkg/chat/service"
@@ -89,6 +90,8 @@ import (
 	proxy_pool_model "github.com/wamux-dev/wamux/pkg/proxypool/model"
 	proxy_pool_repository "github.com/wamux-dev/wamux/pkg/proxypool/repository"
 	proxy_pool_service "github.com/wamux-dev/wamux/pkg/proxypool/service"
+	rbac_service "github.com/wamux-dev/wamux/pkg/rbac"
+	rbac_handler "github.com/wamux-dev/wamux/pkg/rbac/handler"
 	routes "github.com/wamux-dev/wamux/pkg/routes"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	send_router "github.com/wamux-dev/wamux/pkg/sendMessage/router"
@@ -380,6 +383,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	groupService := group_service.NewGroupService(clientPointer, whatsmeowService, loggerWrapper)
 	callService := call_service.NewCallService(clientPointer, whatsmeowService, loggerWrapper)
 	callService.SetObserver(observability)
+	callService.SetRecordingStore(call_recording.NewGormStore(db))
 	whatsmeowService.SetIncomingCallHandler(callService.OnIncomingCall)
 	communityService := community_service.NewCommunityService(clientPointer, whatsmeowService, loggerWrapper)
 	labelService := label_service.NewLabelService(clientPointer, whatsmeowService, labelRepository, loggerWrapper)
@@ -566,9 +570,12 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	serverHandler.SetBuildInfo(commit, buildDate)
 	serverHandler.SetConfigSnapshot(config.PublicValues())
 
+	rbacService := rbac_service.NewService(db)
+	authMiddleware := auth_middleware.NewMiddleware(config, instanceService)
+	authMiddleware.SetScopedTokens(rbacService)
 	router := routes.NewRouter(
 		config,
-		auth_middleware.NewMiddleware(config, instanceService),
+		authMiddleware,
 		instance_handler.NewInstanceHandler(instanceService, config),
 		user_handler.NewUserHandler(user_router.New(userService, cloudService)),
 		send_handler.NewSendHandler(sendMessageService),
@@ -585,6 +592,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		cloudHandler,
 		chatwoot_handler.NewChatwootHandler(chatwootService, loggerWrapper),
 		aiagent_handler.NewAIHandler(aiagentService, loggerWrapper),
+		rbac_handler.NewHandler(rbacService),
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
 	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))

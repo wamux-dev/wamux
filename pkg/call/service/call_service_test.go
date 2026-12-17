@@ -1,6 +1,7 @@
 package call_service
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/polymorfa/hypermeow/types"
 	meowcaller "github.com/purpshell/meowcaller"
+	"github.com/wamux-dev/wamux/pkg/call/recording"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
@@ -199,6 +201,19 @@ func TestAttachMediaForwardsOrientation(t *testing.T) {
 	}
 }
 
+type fakeRecStore struct {
+	saved []recording.Info
+}
+
+func (f *fakeRecStore) Save(info recording.Info) error {
+	f.saved = append(f.saved, info)
+	return nil
+}
+func (f *fakeRecStore) List(string) ([]recording.Info, error) { return f.saved, nil }
+func (f *fakeRecStore) ListByCall(string, string) ([]recording.Info, error) {
+	return f.saved, nil
+}
+
 type fakeCallObserver struct {
 	started, answered, ended int
 	frames, drops, keyframes int
@@ -229,6 +244,8 @@ func TestRecordingAndObserverLifecycle(t *testing.T) {
 	obs := &fakeCallObserver{}
 	svc.SetObserver(obs)
 	svc.SetRecordingDir(dir)
+	store := &fakeRecStore{}
+	svc.SetRecordingStore(store)
 
 	h := &fakeHandle{id: "call-rec", phase: meowcaller.CallPhaseRinging}
 	svc.register(&activeCall{instanceID: "inst-1", handle: h, incoming: true, startedAt: time.Now()})
@@ -274,6 +291,13 @@ func TestRecordingAndObserverLifecycle(t *testing.T) {
 	if _, err := svc.StopRecording("inst-1", "call-rec"); !errors.Is(err, ErrNoActiveRecording) {
 		t.Fatalf("second stop err = %v, want ErrNoActiveRecording", err)
 	}
+	if len(store.saved) != 1 || store.saved[0].ID == "" {
+		t.Fatalf("recording metadata not persisted: %+v", store.saved)
+	}
+	list, err := svc.ListRecordings("inst-1")
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListRecordings = %+v err=%v", list, err)
+	}
 	if obs.keyframes != 1 || obs.frames < 3 {
 		t.Fatalf("observer frames=%d keyframes=%d", obs.frames, obs.keyframes)
 	}
@@ -295,5 +319,118 @@ func TestRecordingDisabledReturnsErr(t *testing.T) {
 	svc.register(&activeCall{instanceID: "inst-1", handle: h, startedAt: time.Now()})
 	if _, err := svc.StartRecording("inst-1", "c"); !errors.Is(err, ErrRecordingUnavailable) {
 		t.Fatalf("err = %v, want ErrRecordingUnavailable", err)
+	}
+}
+
+type fakeGroupHandle struct {
+	*fakeHandle
+	groupState    meowcaller.GroupCallState
+	hasGroupState bool
+	added, rung   []string
+	admitted      []string
+	denied        []string
+	hand          bool
+	participantFn func(meowcaller.ParticipantVideoFrame)
+}
+
+func (f *fakeGroupHandle) GroupState() (meowcaller.GroupCallState, bool) {
+	return f.groupState, f.hasGroupState
+}
+func (f *fakeGroupHandle) AddParticipant(_ context.Context, t string) error {
+	f.added = append(f.added, t)
+	return nil
+}
+func (f *fakeGroupHandle) RingParticipant(_ context.Context, t string) error {
+	f.rung = append(f.rung, t)
+	return nil
+}
+func (f *fakeGroupHandle) AdmitParticipant(_ context.Context, t string) error {
+	f.admitted = append(f.admitted, t)
+	return nil
+}
+func (f *fakeGroupHandle) DenyParticipant(_ context.Context, t string) error {
+	f.denied = append(f.denied, t)
+	return nil
+}
+func (f *fakeGroupHandle) SetHandRaised(r bool) error { f.hand = r; return nil }
+func (f *fakeGroupHandle) OnParticipantVideoFrame(fn func(meowcaller.ParticipantVideoFrame)) {
+	f.participantFn = fn
+}
+
+func TestGroupCallControlAndParticipantVideoFrame(t *testing.T) {
+	svc := newTestService()
+	base := &fakeHandle{id: "grp-1", phase: meowcaller.CallPhaseActive}
+	peer := types.NewJID("200", types.HiddenUserServer)
+	gh := &fakeGroupHandle{
+		fakeHandle:    base,
+		hasGroupState: true,
+		groupState: meowcaller.GroupCallState{
+			TransactionID: 7,
+			Participants: []meowcaller.GroupCallParticipant{
+				{JID: peer, State: "connected", HandRaised: true},
+			},
+		},
+	}
+	svc.register(&activeCall{instanceID: "inst-1", handle: gh, startedAt: time.Now(), group: true})
+
+	state, err := svc.GroupCallState(&GroupCallActionStruct{CallID: "grp-1"}, inst("inst-1"))
+	if err != nil {
+		t.Fatalf("GroupCallState: %v", err)
+	}
+	if state.TransactionID != 7 || len(state.Participants) != 1 || !state.Participants[0].HandRaised {
+		t.Fatalf("state = %+v", state)
+	}
+
+	act := &GroupCallActionStruct{CallID: "grp-1", Target: "5511999999999", Raised: true}
+	if err := svc.GroupCallAddParticipant(act, inst("inst-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.GroupCallRingParticipant(act, inst("inst-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.GroupCallAdmit(act, inst("inst-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.GroupCallDeny(act, inst("inst-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.GroupCallSetHand(act, inst("inst-1")); err != nil {
+		t.Fatal(err)
+	}
+	if len(gh.added) != 1 || len(gh.rung) != 1 || len(gh.admitted) != 1 || len(gh.denied) != 1 || !gh.hand {
+		t.Fatalf("group actions: added=%v rung=%v admitted=%v denied=%v hand=%v", gh.added, gh.rung, gh.admitted, gh.denied, gh.hand)
+	}
+
+	type sentFrame struct {
+		kind byte
+		data []byte
+	}
+	var sent []sentFrame
+	_, _, detach, err := svc.AttachMedia("inst-1", "grp-1", func(kind byte, p []byte) error {
+		sent = append(sent, sentFrame{kind, append([]byte(nil), p...)})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("AttachMedia: %v", err)
+	}
+	defer detach()
+	if gh.participantFn == nil {
+		t.Fatal("participant video callback not registered for group call")
+	}
+	gh.participantFn(meowcaller.ParticipantVideoFrame{
+		ParticipantID: "300:4@lid",
+		Orientation:   2,
+		AccessUnit:    []byte{0, 0, 0, 1, 0x65},
+	})
+	if len(sent) != 1 || sent[0].kind != 0x05 {
+		t.Fatalf("sent = %+v", sent)
+	}
+	payload := sent[0].data
+	pidLen := int(binary.BigEndian.Uint16(payload[0:2]))
+	pid := string(payload[2 : 2+pidLen])
+	ori := payload[2+pidLen]
+	au := payload[2+pidLen+1:]
+	if pid != "300:4@lid" || ori != 2 || len(au) != 5 || au[4] != 0x65 {
+		t.Fatalf("0x05 payload: pid=%q ori=%d au=%x", pid, ori, au)
 	}
 }

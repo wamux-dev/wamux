@@ -9,8 +9,6 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/vincent-petithory/dataurl"
-
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
@@ -33,15 +31,15 @@ import (
 //     (decode streams into a spool; <= MaxInMemoryMediaBytes it then reads the
 //     file back into memory, > that it streams). The call stops at the client
 //     gate (no WhatsApp session in a benchmark), after the memory work.
-//   - media-webhook-base64-encode: base64.StdEncoding.EncodeToString on the
-//     media bytes, which is what the media event/webhook path does today
-//     (whatsmeow.go and send_service.go). Expected: linear ~4/3 x size.
-//   - media-download-readback: io.ReadAll + dataurl.New, the sequence
-//     /message/downloadmedia runs today after spooling. Expected: linear
-//     ~7/3 x size (bytes + base64 data URL).
-//
-// The two linear paths are recorded as the current baseline; the Wave 3 plan
-// closes them (streaming encode, ServeContent instead of data URL).
+//   - media-webhook-base64-encode: localmedia.EncodeBase64String on the media
+//     bytes (single string allocation used by the media event/webhook path).
+//     It is linear in payload size, but production bounds the inline payload
+//     with WEBHOOK_BASE64_MAX_BYTES (5 MiB default); larger media is streamed to
+//     storage and marked base64Omitted.
+//   - media-download-stream: io.Copy from a spool/stored file, the shape of
+//     /message/downloadmedia streaming via http.ServeContent above 1 MiB.
+//     Expected: flat (~tens of KB). Below 1 MiB the response is still an inline
+//     data URL (bounded read-back).
 //
 // Sizes are 1/25/100 MiB. Run one pass with:
 //
@@ -170,16 +168,16 @@ func BenchmarkMediaWebhookBase64Encode(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				sink = base64.StdEncoding.EncodeToString(data)
+				sink = localmedia.EncodeBase64String(data)
 			}
 			runtime.KeepAlive(sink)
 		})
 	}
 }
 
-// BenchmarkMediaDownloadReadBack measures io.ReadAll(data) + dataurl.New, the
-// read-back /message/downloadmedia performs after spooling.
-func BenchmarkMediaDownloadReadBack(b *testing.B) {
+// BenchmarkMediaDownloadStream measures streaming a spooled/stored file to the
+// HTTP response (io.Copy), the /message/downloadmedia path above 1 MiB.
+func BenchmarkMediaDownloadStream(b *testing.B) {
 	for _, size := range mediaMemorySizes {
 		b.Run(sizeLabel(size), func(b *testing.B) {
 			path := filepath.Join(b.TempDir(), "media.bin")
@@ -187,18 +185,14 @@ func BenchmarkMediaDownloadReadBack(b *testing.B) {
 				b.Fatal(err)
 			}
 
-			var sink *dataurl.DataURL
 			b.SetBytes(size)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				u, err := readBackOnce(path)
-				if err != nil {
+				if err := streamFileOnce(path); err != nil {
 					b.Fatal(err)
 				}
-				sink = u
 			}
-			runtime.KeepAlive(sink)
 		})
 	}
 }
@@ -215,17 +209,14 @@ func createSizedFile(path string, size int64) error {
 	return f.Close()
 }
 
-func readBackOnce(path string) (*dataurl.DataURL, error) {
+func streamFileOnce(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	data, err := io.ReadAll(f)
+	_, err = io.Copy(io.Discard, f)
 	f.Close()
-	if err != nil {
-		return nil, err
-	}
-	return dataurl.New(data, "application/octet-stream"), nil
+	return err
 }
 
 // TestMediaMemoryScaling runs each operation once at 1/25/100 MiB and logs the
@@ -267,24 +258,22 @@ func TestMediaMemoryScaling(t *testing.T) {
 			setup: func(t *testing.T, size int64) func() {
 				data := make([]byte, size)
 				return func() {
-					sink := base64.StdEncoding.EncodeToString(data)
+					sink := localmedia.EncodeBase64String(data)
 					runtime.KeepAlive(sink)
 				}
 			},
 		},
 		{
-			name: "downloadmedia-readback",
+			name: "downloadmedia-stream",
 			setup: func(t *testing.T, size int64) func() {
 				path := filepath.Join(t.TempDir(), "media.bin")
 				if err := createSizedFile(path, size); err != nil {
 					t.Fatal(err)
 				}
 				return func() {
-					u, err := readBackOnce(path)
-					if err != nil {
+					if err := streamFileOnce(path); err != nil {
 						t.Fatal(err)
 					}
-					runtime.KeepAlive(u)
 				}
 			},
 		},

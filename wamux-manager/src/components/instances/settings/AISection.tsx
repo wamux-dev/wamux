@@ -42,6 +42,7 @@ const EMPTY_FORM: AIFormValues = {
 const PROVIDERS: { id: aiApi.AIProvider; labelKey: string }[] = [
   { id: "openai", labelKey: "instanceSettings.ai.providerOpenAI" },
   { id: "dify", labelKey: "instanceSettings.ai.providerDify" },
+  { id: "flowise", labelKey: "instanceSettings.ai.providerFlowise" },
   { id: "webhook", labelKey: "instanceSettings.ai.providerWebhook" },
 ];
 
@@ -56,6 +57,11 @@ const PROVIDER_URL_KEYS: Record<string, { label: string; placeholder: string; he
     placeholder: "https://api.dify.ai/v1",
     help: "instanceSettings.ai.baseUrlDifyHelp",
   },
+  flowise: {
+    label: "instanceSettings.ai.baseUrlFlowise",
+    placeholder: "https://seu-flowise",
+    help: "instanceSettings.ai.baseUrlFlowiseHelp",
+  },
   webhook: {
     label: "instanceSettings.ai.baseUrlWebhook",
     placeholder: "https://n8n.example.com/webhook/agente",
@@ -66,7 +72,7 @@ const PROVIDER_URL_KEYS: Record<string, { label: string; placeholder: string; he
 function toForm(config: aiApi.AIConfig): AIFormValues {
   return {
     enabled: config.enabled,
-    provider: (["openai", "dify", "webhook"].includes(config.provider)
+    provider: (["openai", "dify", "flowise", "webhook"].includes(config.provider)
       ? config.provider
       : "openai") as aiApi.AIProvider,
     name: config.name ?? "",
@@ -124,6 +130,14 @@ export default function AISection({ token }: { token: string }) {
       return;
     }
     if (form.provider === "dify" && !apiKeyConfigured && !form.apiKey.trim()) {
+      toast.error(t("instanceSettings.ai.validationRequired"));
+      return;
+    }
+    if (
+      form.provider === "flowise" &&
+      !form.model.trim() &&
+      !form.baseUrl.toLowerCase().includes("/prediction")
+    ) {
       toast.error(t("instanceSettings.ai.validationRequired"));
       return;
     }
@@ -256,11 +270,17 @@ export default function AISection({ token }: { token: string }) {
               />
             </label>
 
-            {provider === "openai" && (
+            {(provider === "openai" || provider === "flowise") && (
               <>
                 <label className="text-sm">
-                  <span className="font-medium">{t("instanceSettings.ai.model")}</span>
-                  <input className={inputClass} {...register("model")} placeholder="gpt-4o-mini" />
+                  <span className="font-medium">
+                    {t(provider === "flowise" ? "instanceSettings.ai.modelFlowise" : "instanceSettings.ai.model")}
+                  </span>
+                  <input
+                    className={inputClass}
+                    {...register("model")}
+                    placeholder={provider === "flowise" ? "chatflow-id" : "gpt-4o-mini"}
+                  />
                 </label>
                 <label className="text-sm sm:col-span-2">
                   <span className="font-medium">{t("instanceSettings.ai.systemPrompt")}</span>

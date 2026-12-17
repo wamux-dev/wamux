@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Phone,
+  ShieldCheck,
   Smartphone,
   TerminalSquare,
   type LucideIcon,
@@ -26,6 +27,7 @@ export const navItems: NavItem[] = [
   { to: '/manager/messages', labelKey: 'sidebar.messages', icon: MessageSquare },
   { to: '/manager/calls', labelKey: 'sidebar.calls', icon: Phone },
   { to: '/manager/events', labelKey: 'sidebar.events', icon: Activity },
+  { to: '/manager/access', labelKey: 'sidebar.access', icon: ShieldCheck },
   { to: '/manager/api-tester', labelKey: 'sidebar.apiTester', icon: TerminalSquare },
   { to: '/manager/about', labelKey: 'sidebar.about', icon: Info },
 ];

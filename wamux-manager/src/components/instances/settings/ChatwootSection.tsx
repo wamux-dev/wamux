@@ -368,6 +368,17 @@ export default function ChatwootSection({
               }))}
               deleteLabel={t("instanceSettings.chatwoot.removeSession")}
               onDelete={(row) => void handleDeleteSession(row.id)}
+              openLabel={t("instanceSettings.chatwoot.openConversation")}
+              onOpen={(row) => {
+                const session = sessions.find((s) => s.id === row.id);
+                if (!session) return;
+                const values = getValues();
+                const base = (values.baseUrl || "").trim().replace(/\/+$/, "");
+                const accountId = Number(values.accountId) || 0;
+                if (!base || accountId <= 0) return;
+                const url = `${base}/app/accounts/${accountId}/conversations/${session.conversationId}`;
+                window.open(url, "_blank", "noopener,noreferrer");
+              }}
               onDeleteMany={handleDeleteManySessions}
             />
           )}

@@ -1,7 +1,6 @@
 package send_service
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -227,21 +226,44 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 
 // readOrSpool reads a body into memory, or, past the in-memory limit, into a temporary
 // file the caller must close and remove. Exactly one of the results is set.
-// contentLength is the declared size when known (0 = unknown): when it
-// already exceeds the in-memory limit the body streams straight to disk
-// without first materializing a MaxInMemoryMediaBytes head in RAM.
+//
+// It always spools first, regardless of the declared Content-Length: senders can
+// omit or lie about it, and the old head-buffering path allocated up to
+// MaxInMemoryMediaBytes in RAM before deciding. Files within the in-memory
+// limit are read back once (bounded) and the spool is removed.
 func readOrSpool(body io.Reader, maxBytes int64, contentLength int64) ([]byte, *os.File, error) {
-	if contentLength > MaxInMemoryMediaBytes {
-		return spoolToFile(body, maxBytes, contentLength)
-	}
-	head, err := io.ReadAll(io.LimitReader(body, MaxInMemoryMediaBytes+1))
+	_ = contentLength
+	_, file, err := spoolToFile(body, maxBytes, 0)
 	if err != nil {
 		return nil, nil, err
 	}
-	if int64(len(head)) <= MaxInMemoryMediaBytes {
-		return head, nil, nil
+	info, err := file.Stat()
+	if err != nil {
+		name := file.Name()
+		file.Close()
+		os.Remove(name)
+		return nil, nil, err
 	}
-	return spoolToFile(io.MultiReader(bytes.NewReader(head), body), maxBytes, 0)
+	if info.Size() > MaxInMemoryMediaBytes {
+		return nil, file, nil
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		name := file.Name()
+		file.Close()
+		os.Remove(name)
+		return nil, nil, err
+	}
+	data, rerr := io.ReadAll(io.LimitReader(file, MaxInMemoryMediaBytes+1))
+	name := file.Name()
+	file.Close()
+	os.Remove(name)
+	if rerr != nil {
+		return nil, nil, rerr
+	}
+	if int64(len(data)) > MaxInMemoryMediaBytes {
+		return nil, nil, ErrMediaTooLarge
+	}
+	return data, nil, nil
 }
 
 // spoolToFile streams r into a temp file, enforcing maxBytes.

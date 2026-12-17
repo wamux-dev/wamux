@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	aiagent_model "github.com/wamux-dev/wamux/pkg/aiagent/model"
@@ -206,6 +207,46 @@ func (s *aiService) askDify(
 		}
 	}
 	return resp.Answer, nil
+}
+
+// flowiseEndpoint builds the Flowise prediction URL. A baseUrl that already
+// contains /prediction is used as-is; otherwise the chatflow ID (model field)
+// is appended under /api/v1/prediction/<id>.
+func flowiseEndpoint(base, chatflowID string) string {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if strings.Contains(strings.ToLower(base), "/prediction") {
+		return base
+	}
+	id := url.PathEscape(strings.TrimSpace(chatflowID))
+	if strings.HasSuffix(strings.ToLower(base), "/api/v1") {
+		return base + "/prediction/" + id
+	}
+	return base + "/api/v1/prediction/" + id
+}
+
+func (s *aiService) askFlowise(
+	ctx context.Context,
+	cfg *aiagent_model.AIConfig,
+	apiKey string,
+	instance *instance_model.Instance,
+	remoteJid, content string,
+) (string, error) {
+	payload := map[string]any{"question": content}
+	// Flowise keeps conversation memory server-side keyed by sessionId; reuse
+	// the same instance:chat key the other providers use.
+	if cfg.ContextMessages > 0 {
+		payload["overrideConfig"] = map[string]any{
+			"sessionId": instance.Id + ":" + remoteJid,
+		}
+	}
+	if strings.TrimSpace(cfg.SystemPrompt) != "" {
+		payload["overrideConfig"].(map[string]any)["systemMessage"] = cfg.SystemPrompt
+	}
+	raw, err := s.postJSON(ctx, flowiseEndpoint(cfg.BaseURL, cfg.Model), apiKey, payload)
+	if err != nil {
+		return "", err
+	}
+	return extractWebhookReply(raw), nil
 }
 
 func (s *aiService) askWebhook(

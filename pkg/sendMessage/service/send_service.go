@@ -3403,7 +3403,7 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 			}
 
 			if err == nil {
-				encoded := base64.StdEncoding.EncodeToString(mediaBytes)
+				encoded := localmedia.EncodeBase64String(mediaBytes)
 				body.Base64 = &encoded
 			}
 		}

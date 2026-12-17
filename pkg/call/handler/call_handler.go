@@ -34,6 +34,14 @@ type CallHandler interface {
 	MediaBridge(ctx *gin.Context)
 	StartRecording(ctx *gin.Context)
 	StopRecording(ctx *gin.Context)
+	ListRecordings(ctx *gin.Context)
+	StartGroupCall(ctx *gin.Context)
+	GroupCallAddParticipant(ctx *gin.Context)
+	GroupCallRingParticipant(ctx *gin.Context)
+	GroupCallAdmit(ctx *gin.Context)
+	GroupCallDeny(ctx *gin.Context)
+	GroupCallSetHand(ctx *gin.Context)
+	GroupCallState(ctx *gin.Context)
 }
 
 // instanceByToken resolves an instance token (header auth fallback) and
@@ -268,6 +276,174 @@ func (g *callHandler) StopRecording(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
+// List recordings
+// @Summary List call recordings
+// @Description Persisted metadata for the instance's call recordings (newest first). Bytes live under the recordings directory.
+// @Tags Call
+// @Produce json
+// @Success 200 {object} docmodels.Envelope{data=[]call_recording.Info} "success"
+// @Router /call/recordings [get]
+func (g *callHandler) ListRecordings(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	items, err := g.callService.ListRecordings(instance.Id)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if items == nil {
+		items = []call_recording.Info{}
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": items})
+}
+
+// Start group call
+// @Summary Start a group call
+// @Description Place an outbound WhatsApp group call to a group roster (groupId) or 2+ ad-hoc targets. Attach the media bridge to hear the server-mixed audio; group video frames arrive as 0x05 with participant identity.
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.StartGroupCallStruct true "Group call data"
+// @Success 200 {object} docmodels.Envelope{data=call_service.CallInfo} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /call/group/start [post]
+func (g *callHandler) StartGroupCall(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.StartGroupCallStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.GroupID == "" && len(data.Targets) < 2 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "groupId or at least two targets is required"})
+		return
+	}
+	info, err := g.callService.StartGroupCall(data, instance)
+	if err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
+func (g *callHandler) groupAction(ctx *gin.Context, fn func(*call_service.GroupCallActionStruct, *instance_model.Instance) error) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.GroupCallActionStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.CallID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "callId is required"})
+		return
+	}
+	if err := fn(data, instance); err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+}
+
+// Add group participant
+// @Summary Add a participant to a group call
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.GroupCallActionStruct true "Call and target"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 404 {object} docmodels.ErrorResponse "Call not found"
+// @Router /call/group/add [post]
+func (g *callHandler) GroupCallAddParticipant(ctx *gin.Context) {
+	g.groupAction(ctx, g.callService.GroupCallAddParticipant)
+}
+
+// Ring group participant
+// @Summary Ring a participant already in a group call roster
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.GroupCallActionStruct true "Call and target"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 404 {object} docmodels.ErrorResponse "Call not found"
+// @Router /call/group/ring [post]
+func (g *callHandler) GroupCallRingParticipant(ctx *gin.Context) {
+	g.groupAction(ctx, g.callService.GroupCallRingParticipant)
+}
+
+// Admit group participant
+// @Summary Admit a waiting-room participant to a group call
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.GroupCallActionStruct true "Call and target"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Router /call/group/admit [post]
+func (g *callHandler) GroupCallAdmit(ctx *gin.Context) {
+	g.groupAction(ctx, g.callService.GroupCallAdmit)
+}
+
+// Deny group participant
+// @Summary Deny a waiting-room participant in a group call
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.GroupCallActionStruct true "Call and target"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Router /call/group/deny [post]
+func (g *callHandler) GroupCallDeny(ctx *gin.Context) {
+	g.groupAction(ctx, g.callService.GroupCallDeny)
+}
+
+// Group call hand
+// @Summary Raise or lower this client's hand in a group call
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.GroupCallActionStruct true "Call and raised flag"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Router /call/group/hand [post]
+func (g *callHandler) GroupCallSetHand(ctx *gin.Context) {
+	g.groupAction(ctx, g.callService.GroupCallSetHand)
+}
+
+// Group call state
+// @Summary Group call roster state
+// @Description Current group-call participants and states.
+// @Tags Call
+// @Produce json
+// @Param callId query string true "Call ID"
+// @Success 200 {object} docmodels.Envelope{data=call_service.GroupStateInfo} "success"
+// @Failure 404 {object} docmodels.ErrorResponse "Call not found"
+// @Router /call/group/state [get]
+func (g *callHandler) GroupCallState(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	callID := ctx.Query("callId")
+	if callID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "callId is required"})
+		return
+	}
+	state, err := g.callService.GroupCallState(&call_service.GroupCallActionStruct{CallID: callID}, instance)
+	if err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": state})
 }
 
 func writeCallError(ctx *gin.Context, err error) {

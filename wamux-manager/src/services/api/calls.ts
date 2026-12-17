@@ -15,6 +15,22 @@ export interface CallInfo {
   video: boolean;
   incoming: boolean;
   startedAt: string;
+  group?: boolean;
+  groupId?: string;
+}
+
+export interface GroupCallParticipant {
+  jid: string;
+  pn?: string;
+  state: string;
+  handRaised: boolean;
+}
+
+export interface GroupCallState {
+  callId: string;
+  transactionId: number;
+  rekeyRequested: boolean;
+  participants: GroupCallParticipant[];
 }
 
 interface Envelope<T> {
@@ -112,4 +128,38 @@ export const rejectCall = async (
 export const fetchCallMediaTicket = async (instanceToken: string): Promise<string> => {
   const response = await apiClient.post<{ ticket: string }>('/ws/ticket', null, asInstance(instanceToken));
   return response.data.ticket;
+};
+
+/** Start a group call (group roster or ad-hoc targets). POST /call/group/start */
+export const startGroupCall = async (
+  instanceToken: string,
+  payload: { groupId?: string; targets?: string[]; video: boolean }
+): Promise<CallInfo> => {
+  const response = await apiClient.post<Envelope<CallInfo>>(
+    '/call/group/start',
+    payload,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+/** Current group-call roster. GET /call/group/state */
+export const getGroupCallState = async (
+  instanceToken: string,
+  callId: string
+): Promise<GroupCallState> => {
+  const response = await apiClient.get<Envelope<GroupCallState>>('/call/group/state', {
+    params: { callId },
+    ...asInstance(instanceToken),
+  });
+  return response.data.data;
+};
+
+/** Raise or lower this client's hand in a group call. POST /call/group/hand */
+export const groupCallSetHand = async (
+  instanceToken: string,
+  callId: string,
+  raised: boolean
+): Promise<void> => {
+  await apiClient.post('/call/group/hand', { callId, raised }, asInstance(instanceToken));
 };

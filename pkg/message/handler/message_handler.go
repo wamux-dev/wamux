@@ -302,6 +302,41 @@ func (m *messageHandler) DownloadMedia(ctx *gin.Context) {
 		return
 	}
 
+	if streamer, ok := m.messageService.(interface {
+		DownloadMediaStream(data *message_service.DownloadMediaStruct, instance *instance_model.Instance) (*message_service.DownloadedMedia, error)
+	}); ok {
+		res, err := streamer.DownloadMediaStream(data, instance)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		defer res.Close()
+		if res.File != nil {
+			mimeType := res.MimeType
+			if mimeType == "" {
+				mimeType = "application/octet-stream"
+			}
+			filename := "media"
+			if exts, _ := mime.ExtensionsByType(mimeType); len(exts) > 0 {
+				filename += exts[0]
+			}
+			ctx.Header("Content-Type", mimeType)
+			ctx.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+			if res.Info != nil {
+				http.ServeContent(ctx.Writer, ctx.Request, filename, res.Info.ModTime(), res.File)
+			} else {
+				_, _ = io.Copy(ctx.Writer, res.File)
+			}
+			return
+		}
+		responseData := gin.H{
+			"base64":    res.DataURL.String(),
+			"timestamp": res.Timestamp,
+		}
+		ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": responseData})
+		return
+	}
+
 	dataUrl, ts, err := m.messageService.DownloadMedia(data, instance, ctx.Request)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

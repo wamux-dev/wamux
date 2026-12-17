@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Circle, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Square, Video, VideoOff } from 'lucide-react';
+import { Circle, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Square, Users, Video, VideoOff } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Alert, AlertTitle, Button, Input } from '@/components/ui';
@@ -63,6 +63,7 @@ function Calls() {
 
   const [number, setNumber] = useState('');
   const [video, setVideo] = useState(false);
+  const [groupId, setGroupId] = useState('');
   const [recordingIds, setRecordingIds] = useState<Set<string>>(new Set());
 
   const callsQuery = useQuery<CallInfo[]>({
@@ -116,6 +117,14 @@ function Calls() {
     onSuccess: () => void invalidate(),
     onError,
   });
+  const groupStartMutation = useMutation({
+    mutationFn: () => callsApi.startGroupCall(token, { groupId: groupId.trim(), video }),
+    onSuccess: () => {
+      setGroupId('');
+      void invalidate();
+    },
+    onError,
+  });
   const startRecordMutation = useMutation({
     mutationFn: (callId: string) => callsApi.startRecording(token, callId),
     onSuccess: (_info, callId) => {
@@ -148,6 +157,12 @@ function Calls() {
     e.preventDefault();
     if (!token || !number.trim()) return;
     startMutation.mutate();
+  };
+
+  const submitGroupStart = (e: FormEvent) => {
+    e.preventDefault();
+    if (!token || !groupId.trim()) return;
+    groupStartMutation.mutate();
   };
 
   const stateLabel = (state: string) =>
@@ -206,6 +221,27 @@ function Calls() {
         </Button>
       </form>
 
+      <form
+        onSubmit={submitGroupStart}
+        className="flex flex-wrap items-end gap-2 rounded-xl border border-sidebar-border bg-sidebar p-3"
+      >
+        <div className="min-w-48 flex-1 sm:max-w-md">
+          <label htmlFor="calls-group" className="mb-1 block text-xs text-muted-foreground">
+            {t('calls.groupId')}
+          </label>
+          <Input
+            id="calls-group"
+            value={groupId}
+            onChange={(e) => setGroupId(e.target.value)}
+            placeholder="120363000000000000@g.us"
+          />
+        </div>
+        <Button type="submit" disabled={!token || !groupId.trim() || groupStartMutation.isPending} className="gap-1.5">
+          <Users className="h-4 w-4" />
+          {t('calls.startGroup')}
+        </Button>
+      </form>
+
       {audio.state === 'error' && (
         <Alert>
           <AlertTitle>{t('calls.audioError')}</AlertTitle>
@@ -245,11 +281,17 @@ function Calls() {
                       </span>
                       <span>{call.incoming ? t('calls.incoming') : t('calls.outgoing')}</span>
                       <span>{call.video ? t('calls.videoCall') : t('calls.audioCall')}</span>
+                      {call.group && (
+                        <span className="rounded-full bg-blue-500/10 px-2 py-0.5 font-medium text-blue-600 dark:text-blue-400">
+                          {t('calls.groupBadge')}
+                        </span>
+                      )}
                       <span>{startedLabel(call.startedAt)}</span>
                       {joined && audio.state === 'live' && (
                         <span className="text-green-600 dark:text-green-400">{t('calls.audioLive')}</span>
                       )}
                     </p>
+                    {call.group && <GroupRosterPanel token={token} callId={call.callId} />}
                     {joined && call.video && (
                       <>
                         {videoRx.supported ? (
@@ -389,6 +431,48 @@ function Calls() {
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+function GroupRosterPanel({ token, callId }: { token: string; callId: string }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ['call-group', callId],
+    queryFn: () => callsApi.getGroupCallState(token, callId),
+    enabled: Boolean(token && callId),
+    refetchInterval: POLL_MS,
+  });
+  const handMutation = useMutation({
+    mutationFn: (raised: boolean) => callsApi.groupCallSetHand(token, callId, raised),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['call-group', callId] }),
+    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : t('common.error')),
+  });
+  const participants = query.data?.participants ?? [];
+  return (
+    <div className="mt-2 text-xs">
+      <p className="font-medium text-muted-foreground">{t('calls.participants')}</p>
+      <ul className="mt-1 space-y-0.5">
+        {participants.length === 0 && (
+          <li className="text-muted-foreground">{t('calls.noParticipants')}</li>
+        )}
+        {participants.map((p) => (
+          <li key={`${p.jid}-${p.pn ?? ''}`} className="flex flex-wrap items-center gap-2">
+            <span className="truncate">{p.pn || p.jid}</span>
+            <span className="text-muted-foreground">{p.state}</span>
+            {p.handRaised && <span aria-label="hand raised">✋</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1 flex gap-1">
+        <Button size="sm" variant="ghost" disabled={handMutation.isPending} onClick={() => handMutation.mutate(true)}>
+          {t('calls.raiseHand')}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={handMutation.isPending} onClick={() => handMutation.mutate(false)}>
+          {t('calls.lowerHand')}
+        </Button>
+      </div>
     </div>
   );
 }

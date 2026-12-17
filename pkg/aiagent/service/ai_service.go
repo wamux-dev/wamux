@@ -115,7 +115,7 @@ func validateAIURL(raw string) error {
 
 func validateAIConfig(cfg *aiagent_model.AIConfig, apiKeyConfigured bool) error {
 	if !aiagent_model.IsSupportedProvider(cfg.Provider) {
-		return fmt.Errorf("unsupported provider %q (want openai, dify or webhook)", cfg.Provider)
+		return fmt.Errorf("unsupported provider %q (want openai, dify, flowise or webhook)", cfg.Provider)
 	}
 	if err := validateAIURL(cfg.BaseURL); err != nil {
 		return err
@@ -128,6 +128,12 @@ func validateAIConfig(cfg *aiagent_model.AIConfig, apiKeyConfigured bool) error 
 	case aiagent_model.ProviderDify:
 		if !apiKeyConfigured {
 			return errors.New("apiKey is required for the dify provider")
+		}
+	case aiagent_model.ProviderFlowise:
+		// Flowise accepts either a full prediction URL or base URL + chatflow ID
+		// in the model field. API key is optional for private/self-hosted setups.
+		if strings.TrimSpace(cfg.Model) == "" && !strings.Contains(strings.ToLower(cfg.BaseURL), "/prediction") {
+			return errors.New("model (chatflow ID) is required for the flowise provider unless baseUrl already ends in /prediction/...")
 		}
 	}
 	return nil
@@ -368,6 +374,8 @@ func (s *aiService) ProcessMessage(instance *instance_model.Instance, remoteJid,
 		answer, err = s.askOpenAI(ctx, cfg, apiKey, instance, remoteJid, content)
 	case aiagent_model.ProviderDify:
 		answer, err = s.askDify(ctx, cfg, apiKey, instance, remoteJid, content)
+	case aiagent_model.ProviderFlowise:
+		answer, err = s.askFlowise(ctx, cfg, apiKey, instance, remoteJid, content)
 	case aiagent_model.ProviderWebhook:
 		answer, err = s.askWebhook(ctx, cfg, apiKey, instance, remoteJid, pushName, content)
 	default:

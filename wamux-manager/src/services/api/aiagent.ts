@@ -3,7 +3,7 @@ import apiClient, { asInstance } from './client';
 // AI agent handlers return bare JSON (no {message, data} envelope), instance
 // token scoped. Providers: openai (OpenAI-compatible), dify, webhook (n8n).
 
-export type AIProvider = 'openai' | 'dify' | 'webhook';
+export type AIProvider = 'openai' | 'dify' | 'flowise' | 'webhook';
 
 export interface AIConfig {
   id: string;
