@@ -378,8 +378,9 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.GET("/limits/:instanceId", r.instanceHandler.Limits)
 			routes.POST("/forcereconnect/:instanceId", r.instanceHandler.ForceReconnect)
 			routes.GET("/logs/:instanceId", r.instanceHandler.GetLogs)
-			// Dashboard per-instance summary (own profile picture + contact count).
+			// Dashboard per-instance summaries (own profile picture + contact count).
 			routes.GET("/overview/:instanceId", r.serverHandler.InstanceOverview)
+			routes.GET("/overviews", r.serverHandler.InstanceOverviews)
 		}
 	}
 

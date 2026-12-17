@@ -11027,7 +11027,7 @@ info:
   contact: {}
   description: WaMux - whatsmeow
   title: WaMux
-  version: "1.0"
+  version: "1.4.1"
 paths:
   /:
     get:
@@ -16756,6 +16756,39 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Per-instance overview
+      tags:
+      - Instance
+  /instance/overviews:
+    get:
+      description: Map of instance id -> per-instance overview. Unknown ids or failed
+        lookups are omitted.
+      parameters:
+      - description: Comma-separated instance ids
+        in: query
+        name: ids
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: overviews
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  type: object
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Instance overview unavailable
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Per-instance overviews (batch)
       tags:
       - Instance
   /instance/pair:

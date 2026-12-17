@@ -177,6 +177,13 @@ type GetAvatarStruct struct {
 	Preview bool   `json:"preview" example:"false"`
 }
 
+// Profile-picture fetches are independent IQs and the limiter already bounds
+// how many are spent per minute (default burst 20). Match that burst so a
+// screenful of chat rows resolves in one wave rather than queueing behind a
+// five-worker gate; requests beyond the burst settle as rate_limited without
+// touching the network.
+const avatarBatchWorkers = 20
+
 // MaxAvatarBatch caps POST /user/avatars so one request cannot fan out an
 // unbounded number of WhatsApp profile-picture queries.
 const MaxAvatarBatch = 100
@@ -709,7 +716,7 @@ func (u *userService) GetAvatars(ctx context.Context, data *GetAvatarsStruct, in
 		groups[key] = append(groups[key], i)
 	}
 
-	sem := make(chan struct{}, 5)
+	sem := make(chan struct{}, avatarBatchWorkers)
 	var wg sync.WaitGroup
 	for _, jid := range order {
 		idxs := groups[jid.String()]

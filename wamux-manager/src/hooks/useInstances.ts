@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as instancesApi from '@/services/api/instances';
 import type { Instance, InstanceOverview } from '@/types/instance';
 import queryClient from '@/lib/queryClient';
@@ -8,6 +8,7 @@ export const instanceKeys = {
   list: ['instances'] as const,
   detail: (id: string) => ['instance', id] as const,
   overview: (id: string) => ['instance-overview', id] as const,
+  overviews: (ids: readonly string[]) => ['instance-overviews', [...ids]] as const,
 };
 
 export interface UseInstancesOptions {
@@ -49,26 +50,22 @@ export function useInstances(
     [instances]
   );
 
-  const overviewResults = useQueries({
-    queries: withOverviews
-      ? connected.map((i) => ({
-          queryKey: instanceKeys.overview(i.id),
-          queryFn: () => instancesApi.fetchInstanceOverview(i.id),
-          staleTime: 60_000,
-          retry: 0,
-        }))
-      : [],
+  const connectedIds = useMemo(
+    () => connected.map((i) => i.id).sort(),
+    [connected]
+  );
+  const overviewQuery = useQuery<Record<string, InstanceOverview>, Error>({
+    queryKey: instanceKeys.overviews(connectedIds),
+    queryFn: () => instancesApi.fetchInstanceOverviews(connectedIds),
+    enabled: withOverviews && connectedIds.length > 0,
+    staleTime: 60_000,
+    retry: 0,
   });
 
-  const overviews = useMemo(() => {
-    if (!withOverviews) return EMPTY_OVERVIEWS;
-    const out: Record<string, InstanceOverview> = {};
-    connected.forEach((instance, index) => {
-      const data = overviewResults[index]?.data;
-      if (data) out[instance.id] = data;
-    });
-    return out;
-  }, [withOverviews, connected, overviewResults]);
+  const overviews = useMemo(
+    () => (withOverviews && overviewQuery.data ? overviewQuery.data : EMPTY_OVERVIEWS),
+    [withOverviews, overviewQuery.data]
+  );
 
   const fetchInstances = useCallback(
     async () => {

@@ -138,6 +138,21 @@ export const fetchInstanceOverview = async (
 };
 
 /**
+ * Fetch overviews for several connected instances in one request.
+ * GET /instance/overviews?ids=a,b
+ */
+export const fetchInstanceOverviews = async (
+  instanceIds: string[]
+): Promise<Record<string, InstanceOverview>> => {
+  if (instanceIds.length === 0) return {};
+  const response = await apiClient.get<{
+    message: string;
+    data: Record<string, InstanceOverview>;
+  }>('/instance/overviews', { params: { ids: instanceIds.join(',') } });
+  return response.data.data ?? {};
+};
+
+/**
  * Rename an instance (display name only; id and token stay the same)
  * PUT /instance/name/:instanceId
  * Uses the admin apikey (default header)
@@ -603,6 +618,7 @@ export default {
   fetchInstances,
   fetchInstance,
   fetchInstanceOverview,
+  fetchInstanceOverviews,
   renameInstance,
   createInstance,
   connectInstance,
