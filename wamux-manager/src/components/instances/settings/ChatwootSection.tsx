@@ -204,7 +204,11 @@ export default function ChatwootSection({
             <Switch {...register("enabled")} />
           </label>
           <label className="flex items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" {...register("markAsReadOnPhoneReply")} />
+            <input
+              id="markAsReadOnPhoneReply"
+              type="checkbox"
+              {...register("markAsReadOnPhoneReply")}
+            />
             {t("instanceSettings.chatwoot.markAsReadOnPhoneReply")}
           </label>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -1,8 +1,23 @@
-import { CalendarDays, GitCommitHorizontal, Info, Scale, Settings2, ShieldCheck } from 'lucide-react';
+import { CalendarDays, Check, GitCommitHorizontal, Info, Palette, Scale, Settings2, ShieldCheck } from 'lucide-react';
 import GithubIcon from '@/components/base/GithubIcon';
 import { COPYRIGHT_LINE, PRODUCT_NAME, REPO } from '@/constants/branding';
 import { useI18n } from '@/i18n/I18nContext';
 import useServerStats from '@/hooks/useServerStats';
+import { useDarkMode } from '@/hooks/useDarkMode';
+import type { Accent, Density } from '@/contexts/theme-context';
+import { cn } from '@/utils/cn';
+
+const ACCENTS: { id: Accent; labelKey: string; swatch: string }[] = [
+  { id: 'green', labelKey: 'header.accentGreen', swatch: 'oklch(0.67 0.153 159.64)' },
+  { id: 'blue', labelKey: 'header.accentBlue', swatch: 'oklch(0.55 0.17 255)' },
+  { id: 'violet', labelKey: 'header.accentViolet', swatch: 'oklch(0.55 0.22 295)' },
+  { id: 'amber', labelKey: 'header.accentAmber', swatch: 'oklch(0.68 0.16 75)' },
+];
+
+const DENSITIES: { id: Density; labelKey: string }[] = [
+  { id: 'comfortable', labelKey: 'header.densityComfortable' },
+  { id: 'compact', labelKey: 'header.densityCompact' },
+];
 
 function formatBuildDate(raw: string | undefined, locale: string): string | null {
   if (!raw || raw === 'unknown') return null;
@@ -19,6 +34,7 @@ function formatBuildDate(raw: string | undefined, locale: string): string | null
 export default function About() {
   const { t, locale } = useI18n();
   const { stats, loading } = useServerStats();
+  const { accent, setAccent, density, setDensity } = useDarkMode();
 
   const commit = stats?.build?.commit;
   const hasCommit = Boolean(commit && commit !== 'unknown');
@@ -68,6 +84,72 @@ export default function About() {
                   </dd>
                 </div>
               </dl>
+            </div>
+          </div>
+        </div>
+
+        {/* Appearance: accent color + density (moved out of the top header). */}
+        <div className="rounded-xl border border-sidebar-border bg-sidebar p-5">
+          <div className="flex items-start gap-3">
+            <Palette className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1 space-y-4">
+              <div>
+                <h2 className="font-semibold text-foreground">{t('header.appearance')}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t('about.appearanceSubtitle')}
+                </p>
+              </div>
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">
+                  {t('header.accent')}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {ACCENTS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setAccent(option.id)}
+                      aria-pressed={accent === option.id}
+                      className={cn(
+                        'inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors',
+                        accent === option.id
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-input text-foreground hover:bg-accent'
+                      )}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-border"
+                        style={{ backgroundColor: option.swatch }}
+                      />
+                      {t(option.labelKey)}
+                      {accent === option.id && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">
+                  {t('header.density')}
+                </div>
+                <div className="mt-2 inline-flex rounded-lg border border-input bg-background/40 p-1">
+                  {DENSITIES.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setDensity(option.id)}
+                      aria-pressed={density === option.id}
+                      className={cn(
+                        'rounded-md px-3 py-1.5 text-sm transition-colors',
+                        density === option.id
+                          ? 'bg-primary/10 font-medium text-primary'
+                          : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
+                    >
+                      {t(option.labelKey)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>

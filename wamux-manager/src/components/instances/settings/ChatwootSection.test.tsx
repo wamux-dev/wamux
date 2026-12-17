@@ -198,12 +198,10 @@ describe('ChatwootSection', () => {
     await flush();
     await flush();
 
-    const checkboxes = [
-      ...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-    ];
-    expect(checkboxes).toHaveLength(2);
+    const markAsRead = document.querySelector<HTMLInputElement>('#markAsReadOnPhoneReply');
+    expect(markAsRead?.checked).toBe(true);
     await act(async () => {
-      checkboxes[1].click();
+      markAsRead?.click();
     });
     await act(async () => {
       buttonByText('Save Chatwoot').click();
@@ -218,6 +216,11 @@ describe('ChatwootSection', () => {
       markAsReadOnPhoneReply: false,
       token: undefined,
       webhookSecret: undefined,
+      signMessages: false,
+      signDelimiter: '\n',
+      conversationPending: false,
+      reopenConversation: false,
+      ignoreJids: '',
     });
   });
 

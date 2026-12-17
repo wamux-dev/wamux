@@ -10,10 +10,10 @@ import { LANGUAGES } from '@/i18n/translations';
 import { cn } from '@/utils/cn';
 
 /**
- * Sidebar language picker. Opens a plain list of native language names (no
- * redundant heading) and works both collapsed (icon-only) and expanded.
+ * Top-bar language picker. Opens a plain list of native language names (no
+ * redundant heading), matching the compact style of the header controls.
  */
-export default function LanguageMenu({ collapsed = false }: { collapsed?: boolean }) {
+export default function LanguageMenu() {
   const { lang, setLang, t } = useI18n();
   const current = LANGUAGES.find((language) => language.id === lang) ?? LANGUAGES[0];
 
@@ -24,25 +24,16 @@ export default function LanguageMenu({ collapsed = false }: { collapsed?: boolea
           type="button"
           title={`${t('header.language')}: ${current.label}`}
           aria-label={`${t('header.language')}: ${current.label}`}
-          className={cn(
-            'flex items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-            collapsed
-              ? 'h-10 w-10 justify-center'
-              : 'w-full justify-between gap-2 px-3 py-2 text-sm'
-          )}
+          className="flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent"
         >
-          <span className={cn('flex items-center gap-2', collapsed && 'justify-center')}>
-            <Languages className="h-4 w-4 shrink-0" />
-            {!collapsed && (
-              <span className="truncate text-xs font-semibold text-foreground">
-                {current.label}
-              </span>
-            )}
+          <Languages className="h-4 w-4" />
+          <span className="hidden text-xs font-semibold uppercase sm:inline">
+            {current.id}
           </span>
-          {!collapsed && <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />}
+          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-48 p-1">
+      <DropdownMenuContent align="end" className="w-48 p-1">
         {LANGUAGES.map((option) => (
           <DropdownMenuItem
             key={option.id}

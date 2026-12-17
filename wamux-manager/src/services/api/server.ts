@@ -14,6 +14,7 @@ export interface StatKV {
 
 export interface ServerSystemStats {
   version?: string;
+  clientName?: string;
   goVersion?: string;
   goroutines?: number;
   numCpu?: number;

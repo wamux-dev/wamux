@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
+import { DarkModeProvider } from '@/contexts/ThemeContext';
 import * as serverApi from '@/services/api/server';
 import About from './About';
 
@@ -42,7 +43,9 @@ describe('About page', () => {
       ui.render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <I18nProvider>
-            <About />
+            <DarkModeProvider>
+              <About />
+            </DarkModeProvider>
           </I18nProvider>
         </QueryClientProvider>
       );
@@ -66,6 +69,8 @@ describe('About page', () => {
     expect(text).toContain('5 MiB');
     expect(text).toContain('Persiste mensagens no banco');
     expect(text).toContain('Build em execução');
+    expect(text).toContain('Aparência');
+    expect(text).toContain('Confortável');
   });
 
   it('renders the translated About page in Spanish', async () => {

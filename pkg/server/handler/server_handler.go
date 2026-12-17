@@ -150,6 +150,7 @@ func (s *serverHandler) Stats(ctx *gin.Context) {
 	const mb = 1024.0 * 1024.0
 	system := gin.H{
 		"version":       s.version,
+		"clientName":    s.clientName,
 		"goroutines":    runtime.NumGoroutine(),
 		"numCpu":        runtime.NumCPU(),
 		"goVersion":     runtime.Version(),

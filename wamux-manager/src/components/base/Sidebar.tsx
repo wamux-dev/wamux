@@ -7,8 +7,7 @@ import useAuth from '@/hooks/useAuth';
 import useServerStats from '@/hooks/useServerStats';
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
 import GithubIcon from './GithubIcon';
-import LanguageMenu from './LanguageMenu';
-import { COPYRIGHT_LINE, PRODUCT_NAME, REPO } from '@/constants/branding';
+import { PRODUCT_NAME, REPO } from '@/constants/branding';
 import { prefetchLikelyRoutes, prefetchRoute } from '@/utils/prefetch';
 import { useI18n } from '@/i18n/I18nContext';
 
@@ -109,6 +108,7 @@ export function SidebarNav({
   const { stats } = useServerStats();
   const { apiUrl } = useAuth();
   const version = stats?.system?.version;
+  const clientName = stats?.system?.clientName;
 
   // Warm the most likely next route chunks once the app is idle.
   useEffect(() => {
@@ -121,23 +121,56 @@ export function SidebarNav({
 
   return (
     <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
-      {/* Logo Header — links back to the Dashboard */}
-      <NavLink
-        to="/manager"
-        end
-        onClick={onNavigate}
-        onMouseEnter={() => prefetchRoute('/manager')}
-        onFocus={() => prefetchRoute('/manager')}
-        title={t('sidebar.homeTitle')}
+      {/* Logo Header — links back to the Dashboard; collapse control sits to the
+          right of the product name while expanded, and beside the "W" while
+          collapsed. */}
+      <div
         className={cn(
-          'flex h-16 items-center border-b border-sidebar-border transition-colors hover:bg-sidebar-accent/50',
-          collapsed ? 'justify-center' : 'px-4'
+          'flex h-16 shrink-0 items-center border-b border-sidebar-border',
+          collapsed ? 'justify-center gap-1 px-1.5' : 'justify-between px-4'
         )}
       >
-        <h2 className="text-lg font-bold leading-tight text-primary">
-          {collapsed ? PRODUCT_NAME.charAt(0) : PRODUCT_NAME}
-        </h2>
-      </NavLink>
+        <NavLink
+          to="/manager"
+          end
+          onClick={onNavigate}
+          onMouseEnter={() => prefetchRoute('/manager')}
+          onFocus={() => prefetchRoute('/manager')}
+          title={t('sidebar.homeTitle')}
+          className="flex min-w-0 items-center"
+        >
+          <h2
+            className={cn(
+              'font-bold leading-tight text-primary',
+              collapsed ? 'text-base' : 'text-lg'
+            )}
+          >
+            {collapsed ? PRODUCT_NAME.charAt(0) : PRODUCT_NAME}
+          </h2>
+        </NavLink>
+        {onToggleCollapsed && (
+          <button
+            type="button"
+            onClick={() => {
+              hideTip();
+              onToggleCollapsed();
+            }}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+            title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+            className={cn(
+              'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground',
+              collapsed ? 'h-7 w-7' : 'h-8 w-8'
+            )}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        )}
+      </div>
 
       {/* Navigation Menu */}
       <nav className="flex-1 space-y-1.5 overflow-y-auto px-2 py-4">
@@ -190,57 +223,25 @@ export function SidebarNav({
         </a>
       </nav>
 
-      {/* Sidebar utilities: language picker + message notifications. Keep the
-          utilities above the collapse control so both are reachable while the
-          sidebar is expanded or icon-only collapsed. */}
-      <div
-        className={cn(
-          'border-t border-sidebar-border p-2',
-          collapsed ? 'flex flex-col items-center gap-1' : 'space-y-1'
-        )}
-      >
-        <LanguageMenu collapsed={collapsed} />
-        {notifications && (
+      {/* Notification toggle lives in the sidebar above the compact footer. */}
+      {notifications && (
+        <div
+          className={cn(
+            'border-t border-sidebar-border p-2',
+            collapsed && 'flex flex-col items-center'
+          )}
+        >
           <NotificationButton notifications={notifications} collapsed={collapsed} />
-        )}
-      </div>
-
-      {onToggleCollapsed && (
-        <div className="p-2">
-          <button
-            type="button"
-            onClick={() => {
-              hideTip();
-              onToggleCollapsed();
-            }}
-            onMouseEnter={showTip(t('sidebar.expand'))}
-            onMouseLeave={hideTip}
-            onFocus={showTip(t('sidebar.expand'))}
-            onBlur={hideTip}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-            className={cn(itemClass(false, collapsed), 'w-full text-sm')}
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-5 w-5 shrink-0" />
-            ) : (
-              <>
-                <PanelLeftClose className="h-5 w-5 shrink-0" />
-                <span className="font-medium">{t('sidebar.collapse')}</span>
-              </>
-            )}
-          </button>
         </div>
       )}
 
-      {/* Sidebar Footer */}
+      {/* Sidebar Footer: version, client name and GitHub link only. */}
       {!collapsed && (
-      <div className="mt-auto space-y-2 border-t border-sidebar-border p-4">
-        <div className="text-sm font-medium text-primary">{PRODUCT_NAME}</div>
-        <div className="text-xs text-muted-foreground">
-          {version ? t('sidebar.version', { version }) : t('sidebar.versionEmpty')}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="space-y-1.5 border-t border-sidebar-border px-4 py-3 text-xs text-muted-foreground">
+          <div>{version ? t('sidebar.version', { version }) : t('sidebar.versionEmpty')}</div>
+          <div className="truncate" title={clientName}>
+            {t('sidebar.clientName', { name: clientName || '—' })}
+          </div>
           <a
             href={REPO}
             target="_blank"
@@ -252,8 +253,6 @@ export function SidebarNav({
             {t('sidebar.github')}
           </a>
         </div>
-        <div className="text-[11px] text-muted-foreground">{COPYRIGHT_LINE}</div>
-      </div>
       )}
 
       {collapsed && tip && (
