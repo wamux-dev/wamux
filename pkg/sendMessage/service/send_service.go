@@ -3106,6 +3106,7 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 		if client := s.currentClient(instance.Id); client != nil {
 			message = client.GenerateMessageID()
 		} else {
+			//nolint:staticcheck // fallback when no client is attached yet; deliverWithContext reconnects and preserves this ID
 			message = string(whatsmeow.GenerateMessageID())
 		}
 	} else {

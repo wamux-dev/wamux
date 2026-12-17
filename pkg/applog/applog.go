@@ -173,10 +173,6 @@ type Correlation struct {
 	InstanceID string
 }
 
-func (c Correlation) hasAny() bool {
-	return c.TraceID != "" || c.SpanID != "" || c.RequestID != "" || c.InstanceID != ""
-}
-
 // WithRequestID attaches a request identifier to ctx.
 func WithRequestID(ctx context.Context, id string) context.Context {
 	if ctx == nil {

@@ -464,7 +464,7 @@ func TestSendRejectsAFileOfTheWrongType(t *testing.T) {
 			h := newSendHarness(t)
 
 			_, err := h.SendMediaFile(&MediaStruct{Number: testNumber, Type: kind, FormatJid: raw()}, []byte("plain text"), h.instance)
-			if err == nil || !strings.Contains(err.Error(), "Invalid file format") {
+			if err == nil || !strings.Contains(err.Error(), "invalid file format") {
 				t.Fatalf("err = %v", err)
 			}
 			if len(h.uploads) != 0 || len(h.sent) != 0 {

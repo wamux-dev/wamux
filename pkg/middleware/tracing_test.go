@@ -66,8 +66,9 @@ func TestTracingAttachesTraceIDsAndRecordsSpan(t *testing.T) {
 	if span.SpanContext().TraceID().String() != traceID {
 		t.Fatalf("span trace id mismatch")
 	}
-	if span.Status().Code == 0 {
-		// Status code stays unset for 2xx/4xx, which is valid. Only assert attributes below.
+	// Status code stays unset for 2xx/4xx, which is valid.
+	if span.Status().Code.String() != "Unset" {
+		t.Fatalf("2xx span status = %v, want Unset", span.Status().Code)
 	}
 	foundStatus := false
 	for _, a := range span.Attributes() {

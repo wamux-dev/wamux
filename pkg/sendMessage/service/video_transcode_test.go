@@ -186,7 +186,7 @@ func TestSendMediaFileConvertFalseRejectsNonMP4(t *testing.T) {
 	argsLog := fakeMediaTools(t, incompatibleProbe(), mp4Header)
 	h := newSendHarness(t)
 	_, err := h.SendMediaFile(&MediaStruct{Number: testNumber, Type: "video", Convert: boolPtr(false), FormatJid: raw()}, webmHeader, h.instance)
-	if err == nil || !strings.Contains(err.Error(), "Invalid file format") || !strings.Contains(err.Error(), "convert is false") {
+	if err == nil || !strings.Contains(err.Error(), "invalid file format") || !strings.Contains(err.Error(), "convert is false") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(h.sent) != 0 || len(h.uploads) != 0 {
@@ -201,7 +201,7 @@ func TestSendMediaFileConvertFalseRejectsIncompatibleMP4(t *testing.T) {
 	fakeMediaTools(t, incompatibleProbe(), mp4Header)
 	h := newSendHarness(t)
 	_, err := h.SendMediaFile(&MediaStruct{Number: testNumber, Type: "video", Convert: boolPtr(false), FormatJid: raw()}, mp4Header, h.instance)
-	if err == nil || !strings.Contains(err.Error(), "Invalid video codecs") {
+	if err == nil || !strings.Contains(err.Error(), "invalid video codecs") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(h.sent) != 0 || len(h.uploads) != 0 {
@@ -256,7 +256,7 @@ func TestSendMediaStreamConvertFalseRejectsWebM(t *testing.T) {
 	h := newSendHarness(t)
 	recordStream(h)
 	_, err := h.SendMediaStream(&MediaStruct{Number: testNumber, Type: "video", Convert: boolPtr(false), FormatJid: raw()}, largeFile(t, webmHeader), h.instance)
-	if err == nil || !strings.Contains(err.Error(), "Invalid file format") {
+	if err == nil || !strings.Contains(err.Error(), "invalid file format") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(h.uploads) != 0 || len(h.sent) != 0 {
@@ -269,7 +269,7 @@ func TestSendMediaStreamConvertFalseRejectsIncompatibleMP4(t *testing.T) {
 	h := newSendHarness(t)
 	recordStream(h)
 	_, err := h.SendMediaStream(&MediaStruct{Number: testNumber, Type: "video", Convert: boolPtr(false), FormatJid: raw()}, largeFile(t, mp4Header), h.instance)
-	if err == nil || !strings.Contains(err.Error(), "Invalid video codecs") {
+	if err == nil || !strings.Contains(err.Error(), "invalid video codecs") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(h.uploads) != 0 || len(h.sent) != 0 {

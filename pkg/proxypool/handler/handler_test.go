@@ -21,7 +21,6 @@ type fakeService struct {
 	deleteErr  error
 	releaseErr error
 	entries    []proxy_pool_service.EntryView
-	createdID  string
 	updatedID  string
 	deletedID  string
 	releasedID string

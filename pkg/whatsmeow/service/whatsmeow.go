@@ -2634,7 +2634,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					"Proxy":  mycli.Instance.Proxy,
 				}}, cache.NoExpiration)
 				mycli.token = token
-				myUserInfo, found = mycli.userInfoCache.Get(token)
+				myUserInfo, _ = mycli.userInfoCache.Get(token)
 			}
 		}
 
@@ -6382,16 +6382,6 @@ func (w *whatsmeowService) resolveInstanceChats(instanceId string, ctx context.C
 	return w.resolveSources(ctx, sources, func(ctx context.Context, source string) ChatIdentity {
 		return resolveInstanceChatLocalIdentity(ctx, cli, source)
 	}, groups)
-}
-
-// resolveInstanceChatIdentity resolves one stored JID against a single instance's
-// client. Batch callers use resolveInstanceChats; this single-source helper is
-// kept for direct callers/tests.
-func resolveInstanceChatIdentity(ctx context.Context, cli *whatsmeow.Client, source string) ChatIdentity {
-	if needsGroupLookup(source) {
-		return resolveGroupIdentity(ctx, []*whatsmeow.Client{cli}, source)
-	}
-	return resolveInstanceChatLocalIdentity(ctx, cli, source)
 }
 
 // splitSource splits a stored source/JID into its user part and server, dropping

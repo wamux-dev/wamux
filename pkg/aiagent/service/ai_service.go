@@ -133,7 +133,7 @@ func validateAIConfig(cfg *aiagent_model.AIConfig, apiKeyConfigured bool) error 
 		// Flowise accepts either a full prediction URL or base URL + chatflow ID
 		// in the model field. API key is optional for private/self-hosted setups.
 		if strings.TrimSpace(cfg.Model) == "" && !strings.Contains(strings.ToLower(cfg.BaseURL), "/prediction") {
-			return errors.New("model (chatflow ID) is required for the flowise provider unless baseUrl already ends in /prediction/...")
+			return errors.New("model (chatflow ID) is required for the flowise provider unless baseUrl already contains /prediction")
 		}
 	}
 	return nil

@@ -6,10 +6,6 @@ import (
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
-func eventsPtr(events ...string) *[]string {
-	return &events
-}
-
 func TestPerChannelEventSubscriptionsFilterIndependently(t *testing.T) {
 	f := newRoutingFixture(t)
 	instance := &instance_model.Instance{

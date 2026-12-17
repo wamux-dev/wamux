@@ -126,9 +126,9 @@ func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance
 		if mimeType != "video/mp4" || videoNeedsTranscodeFile(uploadPath, mimeType) {
 			if !data.convertEnabled() {
 				if mimeType != "video/mp4" {
-					return nil, fmt.Errorf("Invalid file format: '%s'. Only 'video/mp4' is accepted when convert is false", mimeType)
+					return nil, fmt.Errorf("invalid file format: '%s'. Only 'video/mp4' is accepted when convert is false", mimeType)
 				}
-				return nil, errors.New("Invalid video codecs: video conversion is disabled (convert:false); only MP4 with H.264 video and AAC audio is accepted")
+				return nil, errors.New("invalid video codecs: video conversion is disabled (convert:false); only MP4 with H.264 video and AAC audio is accepted")
 			}
 			converted, cerr := convertVideoFileToMP4(uploadPath, s.maxUploadBytes())
 			if cerr != nil {
