@@ -90,6 +90,8 @@ type WhatsmeowService interface {
 	// SetIncomingCallHandler registers the hook fired for each inbound call
 	// offer on every instance's meowcaller client.
 	SetIncomingCallHandler(fn func(instanceID string, call *meowcaller.Call))
+	// SetEventObserver wires the event dispatch metrics observer.
+	SetEventObserver(observer producer_interfaces.Observer)
 	DispatchToTypebot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
@@ -323,6 +325,7 @@ type whatsmeowService struct {
 	natsProducer       producer_interfaces.Producer
 	kafkaProducer      producer_interfaces.Producer
 	sqsProducer        producer_interfaces.Producer
+	eventObserver      producer_interfaces.Observer
 	loggerWrapper      *logger_wrapper.LoggerManager
 	passkeyCeremony    *ceremony.Store
 	persistPool        *persistPool
@@ -4772,11 +4775,29 @@ func appendEventToWebhookURLs(raw, event string) string {
 	return strings.Join(out, ",")
 }
 
+// SetEventObserver wires the event dispatch metrics observer.
+func (w *whatsmeowService) SetEventObserver(observer producer_interfaces.Observer) {
+	w.eventObserver = observer
+}
+
+func (w *whatsmeowService) observeEvent(broker string, err error, start time.Time) {
+	if w.eventObserver == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	w.eventObserver.ObserveEvent(broker, result, time.Since(start))
+}
+
 func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, queueName string, jsonData []byte, eventType string, sinks eventSinks) {
 	// Each sink is independent: a transient failure in one (e.g. RabbitMQ down)
 	// must not skip delivery to the others, so errors are logged and we continue.
 	if sinks.rabbitmq {
+		start := time.Now()
 		err := w.rabbitmqProducer.Produce(queueName, jsonData, instance.RabbitmqEnable, instance.Id)
+		w.observeEvent("rabbitmq", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to rabbitmq: %s", instance.Id, err)
 		} else {
@@ -4785,7 +4806,9 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 	}
 
 	if sinks.nats {
+		start := time.Now()
 		err := w.natsProducer.Produce(queueName, jsonData, instance.NatsEnable, instance.Id)
+		w.observeEvent("nats", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to nats: %s", instance.Id, err)
 		} else {
@@ -4794,7 +4817,9 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 	}
 
 	if sinks.kafka {
+		start := time.Now()
 		err := w.kafkaProducer.Produce(queueName, jsonData, instance.KafkaEnable, instance.Id)
+		w.observeEvent("kafka", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to kafka: %s", instance.Id, err)
 		} else {
@@ -4802,7 +4827,9 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 		}
 	}
 	if sinks.sqs {
+		start := time.Now()
 		err := w.sqsProducer.Produce(queueName, jsonData, instance.SqsEnable, instance.Id)
+		w.observeEvent("sqs", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to sqs: %s", instance.Id, err)
 		} else {
@@ -4811,7 +4838,9 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 	}
 
 	if sinks.websocket {
+		start := time.Now()
 		err := w.websocketProducer.Produce(queueName, jsonData, instance.Id, instance.Token)
+		w.observeEvent("websocket", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to websocket: %s", instance.Id, err)
 		} else {
@@ -4827,6 +4856,7 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 			webhookURL = appendEventToWebhookURLs(webhookURL, eventType)
 		}
 		key := w.webhookSigningKey(instance)
+		start := time.Now()
 		var err error
 		if eventProducer, ok := w.webhookProducer.(producer_interfaces.EventProducer); ok {
 			// Generate the logical event id once here so every endpoint and
@@ -4842,6 +4872,7 @@ func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, q
 		} else {
 			err = w.webhookProducer.Produce(queueName, jsonData, webhookURL, instance.Id)
 		}
+		w.observeEvent("webhook", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to webhook: %s", instance.Id, err)
 		} else {
@@ -5362,9 +5393,12 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 
 		if shouldSendToAmqp {
 			w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Sending to AMQP queue: %s", userId, amqpQueueName)
+			start := time.Now()
 			if err := w.rabbitmqProducer.Produce(amqpQueueName, payload, "global", userId); err != nil {
+				w.observeEvent("rabbitmq", err, start)
 				w.loggerWrapper.GetLogger(userId).LogError("[%s] Failed to send message to RabbitMQ global queue %s: %v", userId, amqpQueueName, err)
 			} else {
+				w.observeEvent("rabbitmq", nil, start)
 				w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Successfully sent message to RabbitMQ global queue %s", userId, amqpQueueName)
 			}
 		} else {
@@ -5377,9 +5411,12 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 		if mapped && utils.Find(w.config.NatsGlobalEvents, globalEventType) {
 			queueName := strings.ToLower(eventType)
 			w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Sending to NATS subject: %s", userId, queueName)
+			start := time.Now()
 			if err := w.natsProducer.Produce(queueName, payload, "global", userId); err != nil {
+				w.observeEvent("nats", err, start)
 				w.loggerWrapper.GetLogger(userId).LogError("[%s] Failed to send message to NATS global subject %s: %v", userId, queueName, err)
 			} else {
+				w.observeEvent("nats", nil, start)
 				w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Successfully sent message to NATS global subject %s", userId, queueName)
 			}
 		} else {

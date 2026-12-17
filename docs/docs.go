@@ -390,6 +390,122 @@ const docTemplate = `{
                 }
             }
         },
+        "/call/recording/start": {
+            "post": {
+                "description": "Start recording the call's mixed audio (mono 16 kHz WAV) and peer video (Annex-B H.264) to disk. Requires CALL_RECORDING_ENABLED=true.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "Start recording a call",
+                "parameters": [
+                    {
+                        "description": "Call data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_recording.Info"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Call not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Recording already active",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Recording disabled",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/call/recording/stop": {
+            "post": {
+                "description": "Finalize the active recording and return its metadata (file base names live under the recordings directory).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "Stop recording a call",
+                "parameters": [
+                    {
+                        "description": "Call data",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_call_recording.Info"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Call or recording not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/call/reject": {
             "post": {
                 "description": "Reject call",
@@ -12463,7 +12579,7 @@ const docTemplate = `{
         },
         "/server/health": {
             "get": {
-                "description": "Public readiness summary in JSON (counts only), cheap enough for an orchestrator to poll.",
+                "description": "Public readiness summary in JSON (counts only), cheap enough for an orchestrator to poll. Returns 503 when a critical check fails (database, configured disk thresholds, config error).",
                 "produces": [
                     "application/json"
                 ],
@@ -12473,7 +12589,13 @@ const docTemplate = `{
                 "summary": "Health check",
                 "responses": {
                     "200": {
-                        "description": "status and counts; always 200, read the status field",
+                        "description": "status and counts",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "not ready: database or disk check failed",
                         "schema": {
                             "type": "object"
                         }
@@ -12496,6 +12618,32 @@ const docTemplate = `{
                         "description": "status",
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ServerOK"
+                        }
+                    }
+                }
+            }
+        },
+        "/server/ready": {
+            "get": {
+                "description": "Readiness probe: same JSON as /server/health; 503 when not ready.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Server"
+                ],
+                "summary": "Readiness check",
+                "responses": {
+                    "200": {
+                        "description": "ready",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "not ready",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -14439,6 +14587,38 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "target": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_call_recording.Info": {
+            "type": "object",
+            "properties": {
+                "audioBytes": {
+                    "type": "integer"
+                },
+                "audioFile": {
+                    "type": "string"
+                },
+                "callId": {
+                    "type": "string"
+                },
+                "durationSeconds": {
+                    "type": "number"
+                },
+                "endedAt": {
+                    "type": "string"
+                },
+                "instanceId": {
+                    "type": "string"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "videoBytes": {
+                    "type": "integer"
+                },
+                "videoFile": {
                     "type": "string"
                 }
             }

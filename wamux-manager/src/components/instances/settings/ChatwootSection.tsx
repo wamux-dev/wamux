@@ -6,6 +6,7 @@ import * as chatwootApi from "@/services/api/chatwoot";
 import { useI18n } from "@/i18n/I18nContext";
 import useAuth from "@/hooks/useAuth";
 import { useMountLoad } from "@/hooks/useMountLoad";
+import SessionsPanel from "./SessionsPanel";
 import { sectionClass } from "./shared";
 import '@/i18n/namespaces/instanceSettings';
 
@@ -174,6 +175,26 @@ export default function ChatwootSection({
     }
   };
 
+  const handleDeleteManySessions = async (rows: { id: string }[]) => {
+    setBusy("session");
+    try {
+      const results = await Promise.allSettled(
+        rows.map((row) => chatwootApi.deleteChatwootSession(token, row.id))
+      );
+      const okIds = new Set(
+        rows.filter((_, i) => results[i].status === "fulfilled").map((row) => row.id)
+      );
+      setSessions((prev) => prev.filter((s) => !okIds.has(s.id)));
+      if (results.length - okIds.size > 0) {
+        toast.error(t("instanceSettings.toast.chatwootSessionRemoveError"));
+      } else {
+        toast.success(t("instanceSettings.toast.chatwootSessionRemoved"));
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const publicBase = (apiUrl || window.location.origin).replace(/\/+$/, "");
   const webhookUrl = `${publicBase}/chatwoot/webhook/${instanceId}`;
 
@@ -336,37 +357,19 @@ export default function ChatwootSection({
             )}
           </div>
 
-          {configId && sessions.length > 0 && (
-            <div>
-              <h3 className="mb-2 text-sm font-medium text-foreground">
-                {t("instanceSettings.chatwoot.sessions")}
-              </h3>
-              <ul className="divide-y divide-border rounded-md border border-border">
-                {sessions.map((session) => (
-                  <li
-                    key={session.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">
-                        {session.pushName || session.remoteJid}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {session.remoteJid} · #{session.conversationId}
-                      </span>
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={busy !== null}
-                      onClick={() => handleDeleteSession(session.id)}
-                    >
-                      {t("instanceSettings.chatwoot.removeSession")}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          {configId && (
+            <SessionsPanel
+              title={t("instanceSettings.chatwoot.sessions")}
+              busy={busy !== null}
+              sessions={sessions.map((session) => ({
+                id: session.id,
+                title: session.pushName || session.remoteJid,
+                subtitle: `${session.remoteJid} · #${session.conversationId}`,
+              }))}
+              deleteLabel={t("instanceSettings.chatwoot.removeSession")}
+              onDelete={(row) => void handleDeleteSession(row.id)}
+              onDeleteMany={handleDeleteManySessions}
+            />
           )}
         </div>
       </section>

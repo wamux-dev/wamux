@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as callsApi from '@/services/api/calls';
+import pcmWorkletUrl from '@/audio/pcm-worklet.js?url';
 
 /**
  * Browser audio for a tracked call, over the server media bridge
@@ -12,15 +13,53 @@ import * as callsApi from '@/services/api/calls';
  * clockwise quarter turns to rotate upright) to options.onOrientation.
  * Outbound video access units go out through sendVideo (0x02-framed).
  *
- * The microphone is captured with a ScriptProcessorNode (widely supported;
- * the AudioWorklet successor needs a separate module file) and resampled
- * to 16 kHz with linear interpolation. Playback schedules each 60 ms frame
- * on the AudioContext clock so jitter does not accumulate.
+ * Capture uses an AudioWorklet (src/audio/pcm-worklet.js) that resamples to
+ * 16 kHz and emits 60 ms PCM frames; browsers without AudioWorklet fall back
+ * to the legacy ScriptProcessor path. Playback runs an adaptive jitter buffer
+ * that grows its lead after underruns and drops a frame when the scheduling
+ * horizon gets too far ahead, keeping latency bounded.
  */
 export type CallAudioState = 'idle' | 'connecting' | 'live' | 'error';
 
 const SAMPLE_RATE = 16000;
 const FRAME_SAMPLES = 960; // 60 ms at 16 kHz
+
+export interface JitterState {
+  /** AudioContext time at which the next frame should start; <=0 means none scheduled yet. */
+  playTime: number;
+  /** Target lead (seconds) before the first scheduled frame. */
+  target: number;
+}
+
+export const MIN_JITTER_TARGET = 0.04;
+export const MAX_JITTER_TARGET = 0.15;
+const MAX_SCHEDULING_HORIZON = 0.25;
+
+/**
+ * Schedules one playback frame in the adaptive jitter buffer. Returns the
+ * AudioContext start time, or -1 when the frame should be dropped because the
+ * scheduling horizon is already too far ahead (latency catch-up).
+ */
+export function scheduleAudioFrame(
+  state: JitterState,
+  now: number,
+  duration: number
+): number {
+  if (state.playTime <= 0) {
+    state.playTime = now + state.target;
+  } else if (state.playTime < now) {
+    // Underrun: grow the cushion so small network jitter stops causing gaps.
+    state.target = Math.min(MAX_JITTER_TARGET, state.target + 0.02);
+    state.playTime = now + state.target;
+  } else if (state.playTime - now > MAX_SCHEDULING_HORIZON) {
+    // Too much queued audio: drop this frame and let the target shrink.
+    state.target = Math.max(MIN_JITTER_TARGET, state.target - 0.01);
+    return -1;
+  }
+  const start = state.playTime;
+  state.playTime += duration;
+  return start;
+}
 
 /**
  * Decodes one media-bridge frame to playback samples. Only audio frames
@@ -44,8 +83,9 @@ interface Session {
   ctx: AudioContext;
   stream: MediaStream;
   carry: number[];
-  playTime: number;
+  jitter: JitterState;
   muted: boolean;
+  worklet: AudioWorkletNode | null;
 }
 
 export interface CallAudioOptions {
@@ -78,6 +118,14 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
 
   const teardown = useCallback((session: Session) => {
     try {
+      if (session.worklet) {
+        session.worklet.port.onmessage = null;
+        session.worklet.disconnect();
+      }
+    } catch {
+      // already torn down
+    }
+    try {
       session.ws.close();
     } catch {
       // already closed
@@ -108,18 +156,18 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
         );
         ws.binaryType = 'arraybuffer';
 
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
         const Ctor =
           window.AudioContext ??
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         const ctx = new Ctor({ sampleRate: SAMPLE_RATE });
         const source = ctx.createMediaStreamSource(stream);
-        const processor = ctx.createScriptProcessor(4096, 1, 1);
-        const sink = ctx.createGain();
-        sink.gain.value = 0; // keep the processor graph running without echoing the mic
-        source.connect(processor);
-        processor.connect(sink);
-        sink.connect(ctx.destination);
 
         session = {
           callId: id,
@@ -127,63 +175,111 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
           ctx,
           stream,
           carry: [],
-          playTime: 0,
+          jitter: { playTime: 0, target: 0.05 },
           muted: false,
+          worklet: null,
         };
         sessionRef.current = session;
 
-        const ratio = ctx.sampleRate / SAMPLE_RATE;
-        processor.onaudioprocess = (ev) => {
+        const sendAudioFrame = (payload: Uint8Array) => {
           const s = sessionRef.current;
           if (!s || s.muted || s.ws.readyState !== WebSocket.OPEN) return;
-          const input = ev.inputBuffer.getChannelData(0);
-          for (let i = 0; i < input.length; i++) s.carry.push(input[i]);
-          const need = Math.ceil(FRAME_SAMPLES * ratio);
-          while (s.carry.length >= need) {
-            const out = new Int16Array(FRAME_SAMPLES);
-            for (let i = 0; i < FRAME_SAMPLES; i++) {
-              const pos = i * ratio;
-              const lo = Math.floor(pos);
-              const hi = Math.min(lo + 1, s.carry.length - 1);
-              const frac = pos - lo;
-              const v = s.carry[lo] * (1 - frac) + s.carry[hi] * frac;
-              out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
-            }
-            s.carry.splice(0, need);
-            const frame = new Uint8Array(1 + out.byteLength);
-            frame[0] = 0x01;
-            frame.set(new Uint8Array(out.buffer), 1);
-            s.ws.send(frame);
+          try {
+            s.ws.send(prependFrameKind(0x01, payload) as unknown as ArrayBuffer);
+          } catch {
+            // socket closing mid-send; the session teardown handles state
           }
         };
+
+        let workletReady = false;
+        if (
+          ctx.audioWorklet &&
+          typeof ctx.audioWorklet.addModule === 'function' &&
+          typeof AudioWorkletNode !== 'undefined'
+        ) {
+          try {
+            await ctx.audioWorklet.addModule(pcmWorkletUrl);
+            const node = new AudioWorkletNode(ctx, 'wamux-pcm', {
+              processorOptions: {
+                frameSamples: FRAME_SAMPLES,
+                ratio: ctx.sampleRate / SAMPLE_RATE,
+              },
+            });
+            node.port.onmessage = (ev) => {
+              if (ev.data instanceof ArrayBuffer) {
+                sendAudioFrame(new Uint8Array(ev.data));
+              }
+            };
+            source.connect(node);
+            const sink = ctx.createGain();
+            sink.gain.value = 0;
+            node.connect(sink);
+            sink.connect(ctx.destination);
+            session.worklet = node;
+            workletReady = true;
+          } catch {
+            // addModule/AudioWorkletNode unavailable or blocked: use the fallback.
+          }
+        }
+
+        if (!workletReady) {
+          const processor = ctx.createScriptProcessor(4096, 1, 1);
+          const sink = ctx.createGain();
+          sink.gain.value = 0; // keep the processor graph running without echoing the mic
+          source.connect(processor);
+          processor.connect(sink);
+          sink.connect(ctx.destination);
+
+          const ratio = ctx.sampleRate / SAMPLE_RATE;
+          processor.onaudioprocess = (ev) => {
+            const s = sessionRef.current;
+            if (!s || s.muted || s.ws.readyState !== WebSocket.OPEN) return;
+            const input = ev.inputBuffer.getChannelData(0);
+            for (let i = 0; i < input.length; i++) s.carry.push(input[i]);
+            const need = Math.ceil(FRAME_SAMPLES * ratio);
+            while (s.carry.length >= need) {
+              const out = new Int16Array(FRAME_SAMPLES);
+              for (let i = 0; i < FRAME_SAMPLES; i++) {
+                const pos = i * ratio;
+                const lo = Math.floor(pos);
+                const hi = Math.min(lo + 1, s.carry.length - 1);
+                const frac = pos - lo;
+                const v = s.carry[lo] * (1 - frac) + s.carry[hi] * frac;
+                out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+              }
+              s.carry.splice(0, need);
+              sendAudioFrame(new Uint8Array(out.buffer));
+            }
+          };
+        }
 
         ws.onmessage = (ev) => {
           const s = sessionRef.current;
           if (!s || ev.data instanceof Blob) return;
-          const videoBytes = new Uint8Array(ev.data as ArrayBuffer);
-          if (videoBytes.length > 0 && videoBytes[0] === 0x02) {
+          const packet = new Uint8Array(ev.data as ArrayBuffer);
+          if (packet.length > 0 && packet[0] === 0x02) {
             onVideoFrameRef.current?.(ev.data as ArrayBuffer);
             return;
           }
-          if (videoBytes.length > 0 && videoBytes[0] === 0x03) {
+          if (packet.length > 0 && packet[0] === 0x03) {
             onKeyframeRequestRef.current?.();
             return;
           }
-          if (videoBytes.length > 1 && videoBytes[0] === 0x04) {
-            onOrientationRef.current?.(videoBytes[1]);
+          if (packet.length > 1 && packet[0] === 0x04) {
+            onOrientationRef.current?.(packet[1]);
             return;
           }
           const float = decodeAudioFrame(ev.data as ArrayBuffer);
           if (!float) return;
+          const duration = float.length / SAMPLE_RATE;
+          const start = scheduleAudioFrame(s.jitter, s.ctx.currentTime, duration);
+          if (start < 0) return;
           const buffer = s.ctx.createBuffer(1, float.length, SAMPLE_RATE);
           buffer.getChannelData(0).set(float);
           const srcNode = s.ctx.createBufferSource();
           srcNode.buffer = buffer;
           srcNode.connect(s.ctx.destination);
-          const now = s.ctx.currentTime;
-          if (s.playTime < now + 0.05) s.playTime = now + 0.05;
-          srcNode.start(s.playTime);
-          s.playTime += float.length / SAMPLE_RATE;
+          srcNode.start(start);
         };
         ws.onopen = () => {
           if (sessionRef.current === session) {
@@ -230,6 +326,14 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
     if (!s) return;
     s.muted = !s.muted;
     if (s.muted) s.carry = [];
+    else s.jitter.playTime = 0;
+    if (s.worklet) {
+      try {
+        s.worklet.port.postMessage({ type: 'mute', muted: s.muted });
+      } catch {
+        // worklet already gone
+      }
+    }
     setMuted(s.muted);
   }, []);
 

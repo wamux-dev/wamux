@@ -2,6 +2,7 @@ package server_handler
 
 import (
 	"bufio"
+	"context"
 	"net/http"
 	"os"
 	"runtime"
@@ -29,6 +30,9 @@ type ServerHandler interface {
 	InstanceOverview(ctx *gin.Context)
 	MetricsHandler(ctx *gin.Context)
 	HealthHandler(ctx *gin.Context)
+	ReadyHandler(ctx *gin.Context)
+	SetReadinessCheck(fn func(context.Context) error)
+	SetDiskThresholds(minBytes int64, minPercent float64)
 	Audit(ctx *gin.Context)
 	SetBuildInfo(commit, buildDate string)
 	SetConfigSnapshot(items []config.PublicValue)
@@ -68,6 +72,10 @@ type serverHandler struct {
 	buildCommit    string
 	buildDate      string
 	configSnapshot []config.PublicValue
+	// Readiness checks: optional dependency ping and disk thresholds.
+	readyCheck         func(context.Context) error
+	minFreeDiskBytes   int64
+	minFreeDiskPercent float64
 }
 
 // SetBuildInfo records the VCS commit/date stamped at build time for display on

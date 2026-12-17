@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	call_recording "github.com/wamux-dev/wamux/pkg/call/recording"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
 	"github.com/wamux-dev/wamux/pkg/channel"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
@@ -17,9 +18,12 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 )
 
-// Keep docmodels referenced so the import is not dropped: swag reads the Go
-// source directly and needs the alias in scope on this file.
-var _ = docmodels.Envelope{}
+// Keep docmodels and recording referenced so the imports are not dropped: swag
+// reads the Go source directly and needs the aliases in scope on this file.
+var (
+	_ = docmodels.Envelope{}
+	_ = call_recording.Info{}
+)
 
 type CallHandler interface {
 	RejectCall(ctx *gin.Context)
@@ -28,6 +32,8 @@ type CallHandler interface {
 	EndCall(ctx *gin.Context)
 	ActiveCalls(ctx *gin.Context)
 	MediaBridge(ctx *gin.Context)
+	StartRecording(ctx *gin.Context)
+	StopRecording(ctx *gin.Context)
 }
 
 // instanceByToken resolves an instance token (header auth fallback) and
@@ -190,12 +196,88 @@ func (g *callHandler) ActiveCalls(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": g.callService.ListActiveCalls(instance)})
 }
 
+// Start recording
+// @Summary Start recording a call
+// @Description Start recording the call's mixed audio (mono 16 kHz WAV) and peer video (Annex-B H.264) to disk. Requires CALL_RECORDING_ENABLED=true.
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.CallIDStruct true "Call data"
+// @Success 200 {object} docmodels.Envelope{data=call_recording.Info} "success"
+// @Failure 404 {object} docmodels.ErrorResponse "Call not found"
+// @Failure 409 {object} docmodels.ErrorResponse "Recording already active"
+// @Failure 503 {object} docmodels.ErrorResponse "Recording disabled"
+// @Router /call/recording/start [post]
+func (g *callHandler) StartRecording(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.CallIDStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.CallID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "callId is required"})
+		return
+	}
+	info, err := g.callService.StartRecording(instance.Id, data.CallID)
+	if err != nil {
+		if errors.Is(err, call_service.ErrRecordingActive) {
+			ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
+// Stop recording
+// @Summary Stop recording a call
+// @Description Finalize the active recording and return its metadata (file base names live under the recordings directory).
+// @Tags Call
+// @Accept json
+// @Produce json
+// @Param message body call_service.CallIDStruct true "Call data"
+// @Success 200 {object} docmodels.Envelope{data=call_recording.Info} "success"
+// @Failure 404 {object} docmodels.ErrorResponse "Call or recording not found"
+// @Router /call/recording/stop [post]
+func (g *callHandler) StopRecording(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &call_service.CallIDStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.CallID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "callId is required"})
+		return
+	}
+	info, err := g.callService.StopRecording(instance.Id, data.CallID)
+	if err != nil {
+		if errors.Is(err, call_service.ErrRecordingUnavailable) {
+			ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+			return
+		}
+		writeCallError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
 func writeCallError(ctx *gin.Context, err error) {
 	switch {
-	case errors.Is(err, call_service.ErrCallNotFound):
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "call not found"})
-	case errors.Is(err, call_service.ErrCallsUnavailable):
+	case errors.Is(err, call_service.ErrCallNotFound), errors.Is(err, call_service.ErrNoActiveRecording):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, call_service.ErrCallsUnavailable), errors.Is(err, call_service.ErrRecordingUnavailable):
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+	case errors.Is(err, call_service.ErrRecordingActive):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 	}
@@ -323,10 +405,17 @@ func (g *callHandler) MediaBridge(ctx *gin.Context) {
 			select {
 			case audioQueue <- msg[1:]:
 			default:
+				if r, ok := g.callService.(call_service.BridgeReporter); ok {
+					r.ReportBridgeDrop("audio_upload")
+				}
 				return // consumer fell too far behind; disconnect
 			}
 		case 0x02: // video Annex-B AU → peer
-			_ = pushVideo(msg[1:])
+			if err := pushVideo(msg[1:]); err != nil {
+				if r, ok := g.callService.(call_service.BridgeReporter); ok {
+					r.ReportMediaError("video_upload")
+				}
+			}
 		}
 	}
 }

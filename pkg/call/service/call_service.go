@@ -14,6 +14,7 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 	meowcaller "github.com/purpshell/meowcaller"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/call/recording"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
@@ -25,6 +26,12 @@ var (
 	// ErrCallsUnavailable: the instance has no VoIP client (not started,
 	// or the raw call hook failed to install).
 	ErrCallsUnavailable = errors.New("calls unavailable: instance VoIP client not ready")
+	// ErrRecordingUnavailable: CALL_RECORDING_ENABLED is off (no directory set).
+	ErrRecordingUnavailable = errors.New("call recording is not enabled")
+	// ErrRecordingActive: a recording is already running for this call.
+	ErrRecordingActive = errors.New("call recording already active")
+	// ErrNoActiveRecording: stop requested for a call with no recording.
+	ErrNoActiveRecording = errors.New("no active recording for this call")
 )
 
 type CallService interface {
@@ -42,12 +49,30 @@ type CallService interface {
 	// (a slow consumer backpressures the decoder). The returned pushAudio
 	// feeds the peer; detach tears the bridge down.
 	AttachMedia(instanceID, callID string, sendFrame func(kind byte, payload []byte) error) (pushAudio func(data []byte) error, pushVideo func(au []byte) error, detach func(), err error)
+	// SetObserver wires lifecycle/media metrics (optional, nil disables).
+	SetObserver(observer Observer)
+	// SetRecordingDir enables call recording under dir (empty disables it).
+	SetRecordingDir(dir string)
+	// StartRecording begins recording the call's mixed audio (and peer video)
+	// to disk. StopRecording finalizes and returns the files metadata.
+	StartRecording(instanceID, callID string) (recording.Info, error)
+	StopRecording(instanceID, callID string) (recording.Info, error)
+}
+
+// BridgeReporter is implemented by the call service so the WebSocket handler
+// can report upload-side drops/errors without widening the CallService
+// interface used by test fakes.
+type BridgeReporter interface {
+	ReportBridgeDrop(kind string)
+	ReportMediaError(stage string)
 }
 
 type callService struct {
 	clientPointer    *safemap.Map[*whatsmeow.Client]
 	whatsmeowService whatsmeow_service.WhatsmeowService
 	loggerWrapper    *logger_wrapper.LoggerManager
+	observer         Observer
+	recordingDir     string
 
 	mu       sync.RWMutex
 	registry map[string]*activeCall // instanceId\x00callId
@@ -101,9 +126,18 @@ type activeCall struct {
 	incoming   bool
 	startedAt  time.Time
 
-	mu      sync.Mutex
-	phase   meowcaller.CallPhase
-	bridgeW *io.PipeWriter
+	mu            sync.Mutex
+	phase         meowcaller.CallPhase
+	bridgeW       *io.PipeWriter
+	answered      bool
+	endedReported bool
+	rec           *recording.Recorder
+}
+
+func (ac *activeCall) activeRecorder() *recording.Recorder {
+	ac.mu.Lock()
+	defer ac.mu.Unlock()
+	return ac.rec
 }
 
 func stateName(p meowcaller.CallPhase) string {
@@ -139,6 +173,9 @@ func (c *callService) register(ac *activeCall) {
 		ac.phase = phase
 		bw := ac.bridgeW
 		ac.mu.Unlock()
+		if phase == meowcaller.CallPhaseActive {
+			c.reportAnswered(ac)
+		}
 		if phase == meowcaller.CallPhaseEnded {
 			if bw != nil {
 				_ = bw.Close()
@@ -146,8 +183,167 @@ func (c *callService) register(ac *activeCall) {
 			c.mu.Lock()
 			delete(c.registry, registryKey(ac.instanceID, ac.handle.ID()))
 			c.mu.Unlock()
+			c.reportEnded(ac, "")
 		}
 	})
+}
+
+func (c *callService) reportAnswered(ac *activeCall) {
+	ac.mu.Lock()
+	if ac.answered {
+		ac.mu.Unlock()
+		return
+	}
+	ac.answered = true
+	incoming := ac.incoming
+	setup := time.Since(ac.startedAt)
+	ac.mu.Unlock()
+	if c.observer != nil {
+		c.observer.ObserveCallAnswered(ac.instanceID, incoming, setup)
+	}
+}
+
+// reportEnded reports a call's end exactly once. An empty result is derived
+// from whether the call was answered (completed vs unanswered/canceled).
+func (c *callService) reportEnded(ac *activeCall, result string) {
+	ac.mu.Lock()
+	if ac.endedReported {
+		ac.mu.Unlock()
+		return
+	}
+	ac.endedReported = true
+	answered := ac.answered
+	incoming := ac.incoming
+	duration := time.Since(ac.startedAt)
+	ac.mu.Unlock()
+	c.closeActiveRecorder(ac)
+	if result == "" {
+		if answered {
+			result = "completed"
+		} else {
+			result = "unanswered"
+		}
+	}
+	if c.observer != nil {
+		c.observer.ObserveCallEnded(ac.instanceID, incoming, duration, result)
+	}
+}
+
+// SetRecordingDir enables call recording under dir; an empty dir disables it.
+func (c *callService) SetRecordingDir(dir string) {
+	c.mu.Lock()
+	c.recordingDir = dir
+	c.mu.Unlock()
+}
+
+func (c *callService) getRecordingDir() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.recordingDir
+}
+
+// StartRecording starts a WAV/H.264 recording for a tracked call.
+func (c *callService) StartRecording(instanceID, callID string) (recording.Info, error) {
+	dir := c.getRecordingDir()
+	if dir == "" {
+		return recording.Info{}, ErrRecordingUnavailable
+	}
+	ac := c.lookup(instanceID, callID)
+	if ac == nil {
+		return recording.Info{}, ErrCallNotFound
+	}
+	ac.mu.Lock()
+	if ac.rec != nil {
+		ac.mu.Unlock()
+		return recording.Info{}, ErrRecordingActive
+	}
+	rec, err := recording.New(dir, instanceID, callID)
+	if err != nil {
+		ac.mu.Unlock()
+		return recording.Info{}, err
+	}
+	ac.rec = rec
+	ac.mu.Unlock()
+	if c.observer != nil {
+		c.observer.ObserveCallRecording("started")
+	}
+	return rec.Info(), nil
+}
+
+// StopRecording finalizes a call's active recording and returns its metadata.
+func (c *callService) StopRecording(instanceID, callID string) (recording.Info, error) {
+	ac := c.lookup(instanceID, callID)
+	if ac == nil {
+		return recording.Info{}, ErrCallNotFound
+	}
+	info, err := c.takeAndCloseRecorder(ac)
+	if err != nil {
+		return recording.Info{}, err
+	}
+	return info, nil
+}
+
+func (c *callService) takeAndCloseRecorder(ac *activeCall) (recording.Info, error) {
+	ac.mu.Lock()
+	rec := ac.rec
+	ac.rec = nil
+	ac.mu.Unlock()
+	if rec == nil {
+		return recording.Info{}, ErrNoActiveRecording
+	}
+	info, err := rec.Close()
+	if c.observer != nil {
+		if err != nil {
+			c.observer.ObserveCallRecording("error")
+		} else {
+			c.observer.ObserveCallRecording("stopped")
+		}
+	}
+	return info, err
+}
+
+func (c *callService) closeActiveRecorder(ac *activeCall) {
+	ac.mu.Lock()
+	rec := ac.rec
+	ac.rec = nil
+	ac.mu.Unlock()
+	if rec == nil {
+		return
+	}
+	if _, err := rec.Close(); err != nil {
+		if c.observer != nil {
+			c.observer.ObserveCallRecording("error")
+		}
+		return
+	}
+	if c.observer != nil {
+		c.observer.ObserveCallRecording("stopped")
+	}
+}
+
+// SetObserver wires lifecycle/media metrics.
+func (c *callService) SetObserver(observer Observer) {
+	c.observer = observer
+}
+
+// ReportBridgeDrop implements BridgeReporter.
+func (c *callService) ReportBridgeDrop(kind string) {
+	if c.observer != nil {
+		c.observer.ObserveCallBridgeDrop(kind)
+	}
+}
+
+// ReportMediaError implements BridgeReporter.
+func (c *callService) ReportMediaError(stage string) {
+	if c.observer != nil {
+		c.observer.ObserveCallMediaError(stage)
+	}
+}
+
+func (c *callService) observeFrame(kind string) {
+	if c.observer != nil {
+		c.observer.ObserveCallBridgeFrame(kind)
+	}
 }
 
 func (c *callService) lookup(instanceID, callID string) *activeCall {
@@ -207,6 +403,9 @@ func (c *callService) StartCall(data *StartCallStruct, instance *instance_model.
 	}
 	ac := &activeCall{instanceID: instance.Id, handle: call, startedAt: time.Now()}
 	c.register(ac)
+	if c.observer != nil {
+		c.observer.ObserveCallStarted(instance.Id, false)
+	}
 	return c.info(ac), nil
 }
 
@@ -219,6 +418,7 @@ func (c *callService) AcceptCall(data *CallIDStruct, instance *instance_model.In
 	if err := ac.handle.Answer(); err != nil {
 		return nil, err
 	}
+	c.reportAnswered(ac)
 	return c.info(ac), nil
 }
 
@@ -230,6 +430,7 @@ func (c *callService) EndCall(data *CallIDStruct, instance *instance_model.Insta
 	}
 	err := ac.handle.Hangup()
 	c.forget(instance.Id, data.CallID)
+	c.reportEnded(ac, "")
 	return err
 }
 
@@ -256,6 +457,7 @@ func (c *callService) ListActiveCalls(instance *instance_model.Instance) []*Call
 		// cleanup is best-effort across engine versions).
 		if ac.handle != nil && ac.handle.State() == meowcaller.CallPhaseEnded {
 			delete(c.registry, key)
+			c.reportEnded(ac, "")
 			continue
 		}
 		out = append(out, c.info(ac))
@@ -270,13 +472,19 @@ func (c *callService) ListActiveCalls(instance *instance_model.Instance) []*Call
 func (c *callService) OnIncomingCall(instanceID string, call *meowcaller.Call) {
 	ac := &activeCall{instanceID: instanceID, handle: call, incoming: true, startedAt: time.Now()}
 	c.register(ac)
+	if c.observer != nil {
+		c.observer.ObserveCallStarted(instanceID, true)
+	}
 }
 
 // bridgeVideoSink forwards peer access units (0x02) and display
 // orientation changes (0x04, deduplicated: the engine re-reports the
 // same value on every frame that carries the extension) to the browser.
 type bridgeVideoSink struct {
-	sendFrame func(kind byte, payload []byte) error
+	sendFrame    func(kind byte, payload []byte) error
+	observe      func(kind string)
+	observeError func(stage string)
+	onVideo      func(accessUnit []byte)
 
 	mu          sync.Mutex
 	orientation int
@@ -284,7 +492,18 @@ type bridgeVideoSink struct {
 }
 
 func (s *bridgeVideoSink) WriteVideo(accessUnit []byte) error {
-	_ = s.sendFrame(0x02, accessUnit)
+	if s.onVideo != nil {
+		s.onVideo(accessUnit)
+	}
+	if s.observe != nil {
+		s.observe("video_out")
+	}
+	if err := s.sendFrame(0x02, accessUnit); err != nil {
+		if s.observeError != nil {
+			s.observeError("video_send_to_browser")
+		}
+		return err
+	}
 	return nil
 }
 
@@ -303,6 +522,9 @@ func (s *bridgeVideoSink) SetOrientation(orientation int) {
 	}
 	s.orientation = normalized
 	s.sent = true
+	if s.observe != nil {
+		s.observe("orientation")
+	}
 	_ = s.sendFrame(0x04, []byte{byte(normalized)})
 }
 
@@ -325,6 +547,7 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 		if err := ac.handle.Answer(); err != nil {
 			return nil, nil, nil, err
 		}
+		c.reportAnswered(ac)
 	}
 
 	pipeR, pipeW := io.Pipe()
@@ -347,21 +570,63 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 			}
 			binary.LittleEndian.PutUint16(buf[2*i:], uint16(int16(v)))
 		}
+		if rec := ac.activeRecorder(); rec != nil {
+			if err := rec.WriteInbound(buf); err != nil {
+				if c.observer != nil {
+					c.observer.ObserveCallMediaError("recording_audio")
+				}
+			}
+		}
+		c.observeFrame("audio_out")
 		_ = sendFrame(0x01, buf)
 	}))
-	ac.handle.ReceiveVideo(&bridgeVideoSink{sendFrame: sendFrame})
+	ac.handle.ReceiveVideo(&bridgeVideoSink{
+		sendFrame: sendFrame,
+		observe:   c.observeFrame,
+		observeError: func(stage string) {
+			if c.observer != nil {
+				c.observer.ObserveCallMediaError(stage)
+			}
+		},
+		onVideo: func(accessUnit []byte) {
+			if rec := ac.activeRecorder(); rec != nil {
+				if err := rec.WriteVideo(accessUnit); err != nil {
+					if c.observer != nil {
+						c.observer.ObserveCallMediaError("recording_video")
+					}
+				}
+			}
+		},
+	})
 	// Peer PLI/FIR: ask the browser encoder for an IDR on the next frame
 	// (frame kind 0x03 with no payload is the keyframe-request control).
 	ac.handle.OnVideoKeyframeRequest(func() {
+		if c.observer != nil {
+			c.observer.ObserveCallVideoKeyframeRequest()
+		}
+		c.observeFrame("keyframe_request")
 		_ = sendFrame(0x03, nil)
 	})
 
 	pushAudio = func(data []byte) error {
+		if rec := ac.activeRecorder(); rec != nil {
+			if err := rec.WriteOutbound(data); err != nil {
+				if c.observer != nil {
+					c.observer.ObserveCallMediaError("recording_audio")
+				}
+			}
+		}
+		c.observeFrame("audio_in")
 		_, err := pipeW.Write(data)
 		return err
 	}
 	pushVideo = func(au []byte) error {
-		return ac.handle.SendVideo(au)
+		c.observeFrame("video_in")
+		err := ac.handle.SendVideo(au)
+		if err != nil && c.observer != nil {
+			c.observer.ObserveCallMediaError("video_send")
+		}
+		return err
 	}
 	detach = func() {
 		_ = pipeW.Close()
@@ -377,6 +642,7 @@ func (c *callService) AttachMedia(instanceID, callID string, sendFrame func(kind
 func (c *callService) rejectTracked(ac *activeCall) error {
 	err := ac.handle.Reject()
 	c.forget(ac.instanceID, ac.handle.ID())
+	c.reportEnded(ac, "rejected")
 	return err
 }
 

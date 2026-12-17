@@ -93,6 +93,27 @@ definitions:
       target:
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_call_recording.Info:
+    properties:
+      audioBytes:
+        type: integer
+      audioFile:
+        type: string
+      callId:
+        type: string
+      durationSeconds:
+        type: number
+      endedAt:
+        type: string
+      instanceId:
+        type: string
+      startedAt:
+        type: string
+      videoBytes:
+        type: integer
+      videoFile:
+        type: string
+    type: object
   github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct:
     properties:
       callId:
@@ -10851,7 +10872,7 @@ info:
   contact: {}
   description: WaMux - whatsmeow
   title: WaMux
-  version: "1.4.1"
+  version: "1.0"
 paths:
   /:
     get:
@@ -11094,6 +11115,78 @@ paths:
         "101":
           description: Switching Protocols
       summary: Call media bridge (WebSocket)
+      tags:
+      - Call
+  /call/recording/start:
+    post:
+      consumes:
+      - application/json
+      description: Start recording the call's mixed audio (mono 16 kHz WAV) and peer
+        video (Annex-B H.264) to disk. Requires CALL_RECORDING_ENABLED=true.
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_recording.Info'
+              type: object
+        "404":
+          description: Call not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "409":
+          description: Recording already active
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Recording disabled
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Start recording a call
+      tags:
+      - Call
+  /call/recording/stop:
+    post:
+      consumes:
+      - application/json
+      description: Finalize the active recording and return its metadata (file base
+        names live under the recordings directory).
+      parameters:
+      - description: Call data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_service.CallIDStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_call_recording.Info'
+              type: object
+        "404":
+          description: Call or recording not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Stop recording a call
       tags:
       - Call
   /call/reject:
@@ -18949,12 +19042,17 @@ paths:
   /server/health:
     get:
       description: Public readiness summary in JSON (counts only), cheap enough for
-        an orchestrator to poll.
+        an orchestrator to poll. Returns 503 when a critical check fails (database,
+        configured disk thresholds, config error).
       produces:
       - application/json
       responses:
         "200":
-          description: status and counts; always 200, read the status field
+          description: status and counts
+          schema:
+            type: object
+        "503":
+          description: 'not ready: database or disk check failed'
           schema:
             type: object
       summary: Health check
@@ -18971,6 +19069,23 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ServerOK'
       summary: Server health
+      tags:
+      - Server
+  /server/ready:
+    get:
+      description: 'Readiness probe: same JSON as /server/health; 503 when not ready.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ready
+          schema:
+            type: object
+        "503":
+          description: not ready
+          schema:
+            type: object
+      summary: Readiness check
       tags:
       - Server
   /server/stats:

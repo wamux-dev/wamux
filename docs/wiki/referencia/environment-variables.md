@@ -86,6 +86,34 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 
 ---
 
+## Observabilidade
+
+| Variável | Padrão | Valores | Descrição |
+|----------|--------|---------|-----------|
+| `METRICS_AUTH` | `admin` | `admin`, `loopback`, `none` | Autenticação do `/metrics` (ver `docs/operations/metrics-and-avatars.md`) |
+| `MIN_FREE_DISK_BYTES` | `0` | Bytes | `/server/ready` e `/server/health` respondem 503 quando o disco de dados tem menos espaço livre que isso; `0` desativa |
+| `MIN_FREE_DISK_PERCENT` | `0` | 0–100 | Idem, em percentual do filesystem; `0` desativa |
+| `OTEL_TRACING_ENABLED` | `false` | Booleano | Ativa exportação de traces OpenTelemetry (OTLP/gRPC). O header W3C `traceparent` é sempre propagado |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | `host:porta` ou `http(s)://host:porta` | Endpoint do coletor OTLP/gRPC (usado quando o tracing está ativo) |
+| `PPROF_ENABLED` | `false` | Booleano | Expõe `/debug/pprof` (protegido pela chave admin) |
+| `CALL_RECORDING_ENABLED` | `false` | Booleano | Habilita `POST /call/recording/start|stop` (grava áudio WAV mixado + vídeo H.264 da chamada 1:1) |
+| `CALL_RECORDING_DIR` | `<dataDir>/call-recordings` | Caminho | Diretório das gravações de chamada (responsabilidade de consentimento/retenção do operador) |
+
+Além das séries por instância e Cloud, o `/metrics` expõe
+`http_requests_total{method,route,status}`,
+`http_request_duration_seconds{...}`,
+`wamux_events_total{broker,result}`,
+`wamux_events_delivery_total{broker,result}`,
+`wamux_events_dlq_total{broker,reason}`,
+`wamux_events_last_delivery_age_seconds{broker}`,
+`wamux_calls_active{instance}`, `wamux_calls_total{direction,result}`,
+`wamux_call_duration_seconds`, `wamux_call_setup_duration_seconds`,
+`wamux_call_bridge_frames_total{kind}`, `wamux_call_bridge_drops_total{kind}`,
+`wamux_call_video_keyframes_total`, `wamux_call_media_errors_total{stage}` e
+`wamux_call_recordings_total{result}`.
+
+---
+
 ## Conexão e Comportamento
 
 | Variável | Padrão | Descrição |

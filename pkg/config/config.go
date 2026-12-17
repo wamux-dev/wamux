@@ -197,6 +197,20 @@ type Config struct {
 	MediaConcurrency int
 	// MediaTmpDir is the temp dir for media work files ("" = OS default).
 	MediaTmpDir string
+	// MinFreeDiskBytes / MinFreeDiskPercent make /server/ready (and
+	// /server/health) return 503 when the data filesystem drops below the
+	// threshold. Zero disables the corresponding check.
+	MinFreeDiskBytes   int64
+	MinFreeDiskPercent float64
+	// TracingEnabled turns on OpenTelemetry OTLP/gRPC trace export.
+	// TracingEndpoint is the collector endpoint (host:port or
+	// http(s)://host:port); empty defaults to localhost:4317 when enabled.
+	TracingEnabled  bool
+	TracingEndpoint string
+	// CallRecordingEnabled enables the /call/recording/* endpoints; files are
+	// written under CallRecordingDir (default <dataDir>/call-recordings).
+	CallRecordingEnabled bool
+	CallRecordingDir     string
 	// SendDelayMs/SendJitterMs are the deployment-wide send-pacing defaults
 	// (per-instance values win when set). See the envio-seguro guide.
 	SendDelayMs  int
@@ -937,6 +951,12 @@ func Load() *Config {
 		MaxUploadBytes:              maxUploadBytes(),
 		MediaConcurrency:            mediaConcurrency(),
 		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
+		MinFreeDiskBytes:            minFreeDiskBytesEnv(),
+		MinFreeDiskPercent:          minFreeDiskPercentEnv(),
+		TracingEnabled:              config_env.Bool(config_env.OTEL_TRACING_ENABLED, false),
+		TracingEndpoint:             tracingEndpoint(),
+		CallRecordingEnabled:        config_env.Bool(config_env.CALL_RECORDING_ENABLED, false),
+		CallRecordingDir:            strings.TrimSpace(os.Getenv(config_env.CALL_RECORDING_DIR)),
 		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
 		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
 		SendTimeout:                 time.Duration(positiveIntOr(os.Getenv(config_env.SEND_TIMEOUT_SECONDS), 60)) * time.Second,
@@ -1157,6 +1177,43 @@ func mediaConcurrency() int {
 		return n
 	}
 	return 2
+}
+
+// minFreeDiskBytesEnv parses MIN_FREE_DISK_BYTES (0 = disabled). Invalid or
+// negative values warn and disable the check rather than aborting boot.
+func minFreeDiskBytesEnv() int64 {
+	raw := strings.TrimSpace(os.Getenv(config_env.MIN_FREE_DISK_BYTES))
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q, disk readiness check disabled", config_env.MIN_FREE_DISK_BYTES, raw)
+		return 0
+	}
+	return n
+}
+
+// minFreeDiskPercentEnv parses MIN_FREE_DISK_PERCENT (0..100, 0 = disabled).
+func minFreeDiskPercentEnv() float64 {
+	raw := strings.TrimSpace(os.Getenv(config_env.MIN_FREE_DISK_PERCENT))
+	if raw == "" {
+		return 0
+	}
+	pct, err := strconv.ParseFloat(raw, 64)
+	if err != nil || pct < 0 || pct > 100 {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q, disk readiness check disabled", config_env.MIN_FREE_DISK_PERCENT, raw)
+		return 0
+	}
+	return pct
+}
+
+func tracingEndpoint() string {
+	ep := strings.TrimSpace(os.Getenv(config_env.OTEL_EXPORTER_OTLP_ENDPOINT))
+	if ep == "" && config_env.Bool(config_env.OTEL_TRACING_ENABLED, false) {
+		return "localhost:4317"
+	}
+	return ep
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,

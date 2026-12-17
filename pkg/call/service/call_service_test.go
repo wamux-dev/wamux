@@ -3,6 +3,8 @@ package call_service
 import (
 	"encoding/binary"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -194,5 +196,104 @@ func TestAttachMediaForwardsOrientation(t *testing.T) {
 	}
 	if len(sent) != 3 || sent[2].kind != 0x02 {
 		t.Fatalf("video frame after orientation = %v", sent)
+	}
+}
+
+type fakeCallObserver struct {
+	started, answered, ended int
+	frames, drops, keyframes int
+	mediaErrors              int
+	recordings               []string
+}
+
+func (f *fakeCallObserver) ObserveCallStarted(string, bool) { f.started++ }
+func (f *fakeCallObserver) ObserveCallAnswered(string, bool, time.Duration) {
+	f.answered++
+}
+func (f *fakeCallObserver) ObserveCallEnded(string, bool, time.Duration, string) {
+	f.ended++
+}
+func (f *fakeCallObserver) ObserveCallBridgeFrame(string) { f.frames++ }
+func (f *fakeCallObserver) ObserveCallBridgeDrop(string)  { f.drops++ }
+func (f *fakeCallObserver) ObserveCallVideoKeyframeRequest() {
+	f.keyframes++
+}
+func (f *fakeCallObserver) ObserveCallMediaError(string) { f.mediaErrors++ }
+func (f *fakeCallObserver) ObserveCallRecording(result string) {
+	f.recordings = append(f.recordings, result)
+}
+
+func TestRecordingAndObserverLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	svc := newTestService()
+	obs := &fakeCallObserver{}
+	svc.SetObserver(obs)
+	svc.SetRecordingDir(dir)
+
+	h := &fakeHandle{id: "call-rec", phase: meowcaller.CallPhaseRinging}
+	svc.register(&activeCall{instanceID: "inst-1", handle: h, incoming: true, startedAt: time.Now()})
+
+	if _, err := svc.AcceptCall(&CallIDStruct{CallID: "call-rec"}, inst("inst-1")); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if obs.answered != 1 {
+		t.Fatalf("answered observer calls = %d, want 1", obs.answered)
+	}
+
+	if _, err := svc.StartRecording("inst-1", "call-rec"); err != nil {
+		t.Fatalf("start recording: %v", err)
+	}
+	if _, err := svc.StartRecording("inst-1", "call-rec"); !errors.Is(err, ErrRecordingActive) {
+		t.Fatalf("second start err = %v, want ErrRecordingActive", err)
+	}
+
+	_, _, detach, err := svc.AttachMedia("inst-1", "call-rec", func(byte, []byte) error { return nil })
+	if err != nil {
+		t.Fatalf("attach: %v", err)
+	}
+	defer detach()
+
+	if err := h.sink.WriteFrame([]float32{0.5, -0.5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.videoSnk.WriteVideo([]byte{0, 0, 0, 1, 0x65}); err != nil {
+		t.Fatal(err)
+	}
+	h.keyframeReq()
+
+	info, err := svc.StopRecording("inst-1", "call-rec")
+	if err != nil {
+		t.Fatalf("stop recording: %v", err)
+	}
+	if info.AudioBytes != 4 || info.VideoBytes != 5 {
+		t.Fatalf("recording bytes audio=%d video=%d", info.AudioBytes, info.VideoBytes)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "inst-1", info.AudioFile)); err != nil {
+		t.Fatalf("audio file missing: %v", err)
+	}
+	if _, err := svc.StopRecording("inst-1", "call-rec"); !errors.Is(err, ErrNoActiveRecording) {
+		t.Fatalf("second stop err = %v, want ErrNoActiveRecording", err)
+	}
+	if obs.keyframes != 1 || obs.frames < 3 {
+		t.Fatalf("observer frames=%d keyframes=%d", obs.frames, obs.keyframes)
+	}
+	if len(obs.recordings) != 2 || obs.recordings[0] != "started" || obs.recordings[1] != "stopped" {
+		t.Fatalf("recording observer = %v", obs.recordings)
+	}
+
+	if err := svc.EndCall(&CallIDStruct{CallID: "call-rec"}, inst("inst-1")); err != nil {
+		t.Fatal(err)
+	}
+	if obs.ended != 1 {
+		t.Fatalf("ended observer calls = %d, want 1", obs.ended)
+	}
+}
+
+func TestRecordingDisabledReturnsErr(t *testing.T) {
+	svc := newTestService()
+	h := &fakeHandle{id: "c", phase: meowcaller.CallPhaseActive}
+	svc.register(&activeCall{instanceID: "inst-1", handle: h, startedAt: time.Now()})
+	if _, err := svc.StartRecording("inst-1", "c"); !errors.Is(err, ErrRecordingUnavailable) {
+		t.Fatalf("err = %v, want ErrRecordingUnavailable", err)
 	}
 }

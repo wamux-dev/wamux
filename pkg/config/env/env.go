@@ -31,7 +31,7 @@ const (
 	// previous behaviour (no local copies written).
 	MEDIA_LOCAL_STORE = "MEDIA_LOCAL_STORE"
 	// WAMUX_MEDIA_CONCURRENCY bounds concurrent heavy media operations
-	// (downloads, uploads, ffmpeg conversions). Defaults to 4.
+	// (downloads, uploads, ffmpeg conversions). Defaults to 2.
 	WAMUX_MEDIA_CONCURRENCY = "WAMUX_MEDIA_CONCURRENCY"
 	// WAMUX_MEDIA_TMPDIR is the directory for media temp files (probing,
 	// thumbnails, GIF conversion). Empty means the OS temp dir.
@@ -149,6 +149,19 @@ const (
 	AVATAR_RATE_LIMIT_BURST      = "AVATAR_RATE_LIMIT_BURST"
 	// PPROF_ENABLED exposes /debug/pprof for profiling. Off by default.
 	PPROF_ENABLED = "PPROF_ENABLED"
+	// MIN_FREE_DISK_BYTES / MIN_FREE_DISK_PERCENT make the readiness probe fail
+	// (503) when the data filesystem drops below the threshold. 0 disables.
+	MIN_FREE_DISK_BYTES   = "MIN_FREE_DISK_BYTES"
+	MIN_FREE_DISK_PERCENT = "MIN_FREE_DISK_PERCENT"
+	// OTEL_TRACING_ENABLED turns on OpenTelemetry OTLP/gRPC trace export.
+	// OTEL_EXPORTER_OTLP_ENDPOINT is the collector endpoint (host:port or
+	// http(s)://host:port); defaults to localhost:4317 when tracing is enabled.
+	OTEL_TRACING_ENABLED        = "OTEL_TRACING_ENABLED"
+	OTEL_EXPORTER_OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT"
+	// CALL_RECORDING_ENABLED turns on the 1:1 call recording endpoints. Files
+	// are written under CALL_RECORDING_DIR (default <dataDir>/call-recordings).
+	CALL_RECORDING_ENABLED = "CALL_RECORDING_ENABLED"
+	CALL_RECORDING_DIR     = "CALL_RECORDING_DIR"
 
 	// Go runtime memory tuning (see pkg/gctune).
 	// GO_MEMORY_LIMIT_MB: 0 = derive from the cgroup limit, >0 = explicit soft

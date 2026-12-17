@@ -57,6 +57,45 @@ export const endCall = async (instanceToken: string, callId: string): Promise<vo
   await apiClient.post('/call/end', { callId }, asInstance(instanceToken));
 };
 
+/** Recording metadata returned by POST /call/recording/start|stop. */
+export interface CallRecordingInfo {
+  callId: string;
+  instanceId: string;
+  startedAt: string;
+  endedAt?: string;
+  durationSeconds: number;
+  audioBytes: number;
+  videoBytes: number;
+  audioFile: string;
+  videoFile?: string;
+}
+
+/** Start recording a tracked 1:1 call. POST /call/recording/start */
+export const startRecording = async (
+  instanceToken: string,
+  callId: string
+): Promise<CallRecordingInfo> => {
+  const response = await apiClient.post<Envelope<CallRecordingInfo>>(
+    '/call/recording/start',
+    { callId },
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+/** Stop recording a tracked 1:1 call. POST /call/recording/stop */
+export const stopRecording = async (
+  instanceToken: string,
+  callId: string
+): Promise<CallRecordingInfo> => {
+  const response = await apiClient.post<Envelope<CallRecordingInfo>>(
+    '/call/recording/stop',
+    { callId },
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
 /** Reject a ringing incoming call. POST /call/reject */
 export const rejectCall = async (
   instanceToken: string,

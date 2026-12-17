@@ -118,6 +118,14 @@ type webhookProducer struct {
 	// inspect/replay them. errorQueue is the destination queue name.
 	deadLetter producer_interfaces.Producer
 	errorQueue string
+
+	// observer receives deliver/DLQ outcomes for metrics. Optional.
+	observer producer_interfaces.Observer
+}
+
+// SetObserver wires the metrics observer after construction.
+func (p *webhookProducer) SetObserver(o producer_interfaces.Observer) {
+	p.observer = o
 }
 
 // Option configures a webhookProducer.
@@ -435,7 +443,13 @@ func (p *webhookProducer) next(url string, ep *endpoint) (delivery, bool) {
 func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID string, hmacKey []byte, eventID string) {
 	logger := p.loggerWrapper.GetLogger(userID)
 	delay := p.baseDelay
+	startedAt := time.Now()
 	eventID = p.ensureEventID(eventID, body)
+	reportDelivery := func(result string) {
+		if p.observer != nil {
+			p.observer.ObserveEventDelivery("webhook", result, time.Since(startedAt))
+		}
+	}
 
 	var lastStatus int
 	var lastResponse []byte
@@ -455,6 +469,7 @@ func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID s
 				"[%s] webhook delivered - url: %s, status: %d, attempt: %d, response: %s",
 				userID, url, statusCode, attempt, string(responseBody),
 			)
+			reportDelivery("ok")
 			return
 		}
 
@@ -465,6 +480,7 @@ func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID s
 				"[%s] webhook rejected, not retrying - url: %s, status: %d, error: %v, response: %s",
 				userID, url, statusCode, err, string(responseBody),
 			)
+			reportDelivery("error")
 			p.publishDeadLetter(url, body, userID, lastStatus, lastResponse, lastErr, deadLetterMetadata{
 				eventID: eventID, attempt: lastAttempt, timestamp: lastTimestamp,
 			})
@@ -490,6 +506,7 @@ func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID s
 	}
 
 	logger.LogError("[%s] webhook failed after %d attempts - url: %s", userID, p.maxAttempts, url)
+	reportDelivery("error")
 	p.publishDeadLetter(url, body, userID, lastStatus, lastResponse, lastErr, deadLetterMetadata{
 		eventID: eventID, attempt: lastAttempt, timestamp: lastTimestamp,
 	})
@@ -538,6 +555,16 @@ func (p *webhookProducer) publishDeadLetter(url string, body []byte, userID stri
 	if perr := p.deadLetter.Produce(p.errorQueue, envelope, "enabled", userID); perr != nil {
 		p.loggerWrapper.GetLogger(userID).LogError("[%s] failed to publish webhook to dead-letter queue %s: %v", userID, p.errorQueue, perr)
 		return
+	}
+	if p.observer != nil {
+		reason := "delivery_failed"
+		switch {
+		case errors.Is(err, errQueueFull):
+			reason = "queue_full"
+		case errors.Is(err, errShuttingDown):
+			reason = "shutting_down"
+		}
+		p.observer.ObserveEventDeadLetter("webhook", reason)
 	}
 	p.loggerWrapper.GetLogger(userID).LogWarn("[%s] webhook moved to dead-letter queue %s - url: %s", userID, p.errorQueue, url)
 }

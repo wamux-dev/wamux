@@ -33,7 +33,8 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 
 - `GET /` — Informações básicas (pública)
 - `GET /server/ok` — Verificação simples (pública)
-- `GET /server/health` — Prontidão em JSON, só contagens (pública)
+- `GET /server/health` — Prontidão em JSON, só contagens (pública); 503 quando um check crítico falha (banco, disco abaixo de `MIN_FREE_DISK_*`, erro de config)
+- `GET /server/ready` — Alias explícito de prontidão (mesmo JSON/503 de `/server/health`)
 - `GET /metrics` — Métricas Prometheus (global por padrão; veja `METRICS_AUTH`)
 - `GET /server/stats` — Métricas de mensagens e sistema do painel (global)
 - `GET /server/audit` — Trilha de auditoria (global)

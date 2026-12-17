@@ -96,6 +96,7 @@ import (
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 	minio_storage "github.com/wamux-dev/wamux/pkg/storage/minio"
+	"github.com/wamux-dev/wamux/pkg/telemetry"
 	tokencrypt "github.com/wamux-dev/wamux/pkg/tokencrypt"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
 	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
@@ -343,6 +344,10 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		webhookDepth = dr
 	}
 	observability := server_handler.NewObservability(whatsmeowService, webhookDepth)
+	whatsmeowService.SetEventObserver(observability)
+	if setter, ok := webhookProducer.(producer_interfaces.ObserverSetter); ok {
+		setter.SetObserver(observability)
+	}
 
 	baileysSendService := send_service.NewSendService(clientPointer, whatsmeowService, config, loggerWrapper, messageRepository, observability)
 	cloudRepo := cloud_service.NewRepository(db)
@@ -374,6 +379,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	chatService := chat_service.NewChatService(clientPointer, whatsmeowService, messageRepository, loggerWrapper)
 	groupService := group_service.NewGroupService(clientPointer, whatsmeowService, loggerWrapper)
 	callService := call_service.NewCallService(clientPointer, whatsmeowService, loggerWrapper)
+	callService.SetObserver(observability)
 	whatsmeowService.SetIncomingCallHandler(callService.OnIncomingCall)
 	communityService := community_service.NewCommunityService(clientPointer, whatsmeowService, loggerWrapper)
 	labelService := label_service.NewLabelService(clientPointer, whatsmeowService, labelRepository, loggerWrapper)
@@ -424,7 +430,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(auth_middleware.RequestID(), httpguard.AccessLog(config.HttpAccessLog), gin.Recovery())
+	r.Use(auth_middleware.Tracing(), auth_middleware.RequestID(), httpguard.AccessLog(config.HttpAccessLog), gin.Recovery(), httpguard.Metrics(observability))
 
 	// Gin trusts every peer's X-Forwarded-For unless told otherwise, which would
 	// let any caller choose the IP the rate limiter sees. A bad list must stop
@@ -526,6 +532,13 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 			log.Fatal(err)
 		}
 	}
+	if config.CallRecordingEnabled {
+		recordingDir := config.CallRecordingDir
+		if recordingDir == "" {
+			recordingDir = filepath.Join(dataDir, "call-recordings")
+		}
+		callService.SetRecordingDir(recordingDir)
+	}
 
 	// A boot/config problem worth reporting on GET /. Empty means all good; a
 	// missing API key or database is fatal earlier in config.Load, so this only
@@ -538,6 +551,18 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 
 	serverHandler := server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes)
+	serverHandler.SetDiskThresholds(config.MinFreeDiskBytes, config.MinFreeDiskPercent)
+	if sqlDB, dbErr := db.DB(); dbErr == nil && sqlDB != nil {
+		serverHandler.SetReadinessCheck(func(ctx context.Context) error {
+			if err := sqlDB.PingContext(ctx); err != nil {
+				return err
+			}
+			if authDB != nil {
+				return authDB.PingContext(ctx)
+			}
+			return nil
+		})
+	}
 	serverHandler.SetBuildInfo(commit, buildDate)
 	serverHandler.SetConfigSnapshot(config.PublicValues())
 
@@ -805,6 +830,18 @@ func main() {
 	}
 
 	cfg := config.Load()
+	tracingShutdown, traceErr := telemetry.Init(context.Background(), telemetry.Config{
+		Enabled:     cfg.TracingEnabled,
+		Endpoint:    cfg.TracingEndpoint,
+		ServiceName: "wamux",
+		Version:     version,
+	})
+	if traceErr != nil {
+		applog.Logger.LogWarn("[OTEL] tracing disabled: %v", traceErr)
+		tracingShutdown = func(context.Context) error { return nil }
+	} else if cfg.TracingEnabled {
+		applog.Logger.LogInfo("[OTEL] tracing enabled -> %s", cfg.TracingEndpoint)
+	}
 	avatarcache.Configure(float64(cfg.AvatarRateLimitPerMinute), float64(cfg.AvatarRateBurst))
 
 	applog.Logger.LogInfo("Starting WaMux version %s", version)
@@ -999,6 +1036,12 @@ func main() {
 		drainCancel()
 		applog.Logger.LogInfo("[SHUTDOWN] Event producers drained")
 	}
+
+	traceCtx, traceCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := tracingShutdown(traceCtx); err != nil {
+		applog.Logger.LogWarn("[SHUTDOWN] Tracing shutdown incomplete: %v", err)
+	}
+	traceCancel()
 
 	applog.Logger.LogInfo("[SHUTDOWN] Server exited")
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { Circle, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Square, Video, VideoOff } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Alert, AlertTitle, Button, Input } from '@/components/ui';
@@ -63,6 +63,7 @@ function Calls() {
 
   const [number, setNumber] = useState('');
   const [video, setVideo] = useState(false);
+  const [recordingIds, setRecordingIds] = useState<Set<string>>(new Set());
 
   const callsQuery = useQuery<CallInfo[]>({
     queryKey: ['calls', instanceId],
@@ -114,6 +115,33 @@ function Calls() {
     mutationFn: (call: CallInfo) => callsApi.rejectCall(token, call.peer, call.callId),
     onSuccess: () => void invalidate(),
     onError,
+  });
+  const startRecordMutation = useMutation({
+    mutationFn: (callId: string) => callsApi.startRecording(token, callId),
+    onSuccess: (_info, callId) => {
+      setRecordingIds((prev) => new Set(prev).add(callId));
+      toast.success(t('calls.recordingStarted'));
+    },
+    onError,
+  });
+  const stopRecordMutation = useMutation({
+    mutationFn: (callId: string) => callsApi.stopRecording(token, callId),
+    onSuccess: (_info, callId) => {
+      setRecordingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(callId);
+        return next;
+      });
+      toast.success(t('calls.recordingStopped'));
+    },
+    onError: (err: unknown, callId: string) => {
+      setRecordingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(callId);
+        return next;
+      });
+      onError(err);
+    },
   });
 
   const submitStart = (e: FormEvent) => {
@@ -318,6 +346,30 @@ function Calls() {
                         </Button>
                       </>
                     )}
+                    {call.state === 'active' &&
+                      (recordingIds.has(call.callId) ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5 text-destructive"
+                          disabled={stopRecordMutation.isPending}
+                          onClick={() => stopRecordMutation.mutate(call.callId)}
+                        >
+                          <Square className="h-4 w-4" />
+                          {t('calls.stopRecording')}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          disabled={startRecordMutation.isPending}
+                          onClick={() => startRecordMutation.mutate(call.callId)}
+                        >
+                          <Circle className="h-4 w-4 fill-red-500 text-red-500" />
+                          {t('calls.record')}
+                        </Button>
+                      ))}
                     {!ringing && (
                       <Button
                         size="sm"

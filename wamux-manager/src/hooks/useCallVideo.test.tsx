@@ -2,7 +2,7 @@ import { act, useEffect } from 'react';
 import { mountUI, type MountedUI } from '@/test/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import useCallVideo from './useCallVideo';
+import useCallVideo, { nextBitrateIndex, VIDEO_BITRATES } from './useCallVideo';
 
 const SPS = [0x67, 0x64, 0x00, 0x1f, 0xac];
 const PPS = [0x68, 0xeb, 0xcb];
@@ -400,5 +400,21 @@ describe('useCallVideo camera sender', () => {
       Reflect.deleteProperty(HTMLVideoElement.prototype, 'videoWidth');
       Reflect.deleteProperty(HTMLVideoElement.prototype, 'videoHeight');
     }
+  });
+});
+
+describe('nextBitrateIndex (adaptive outbound bitrate)', () => {
+  it('steps down when the encoder queue is backed up', () => {
+    expect(nextBitrateIndex(1, 5)).toBe(0);
+    expect(nextBitrateIndex(0, 5)).toBe(0);
+  });
+
+  it('steps up only when the queue is empty and clamps to the ladder', () => {
+    expect(nextBitrateIndex(1, 0)).toBe(2);
+    expect(nextBitrateIndex(2, 0)).toBe(VIDEO_BITRATES.length - 1);
+  });
+
+  it('keeps the current tier when the queue is moderately busy', () => {
+    expect(nextBitrateIndex(1, 2)).toBe(1);
   });
 });

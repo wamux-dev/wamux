@@ -303,6 +303,8 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	// is the Prometheus text format. Both are public (no apikey) like the other
 	// health endpoints, and expose no message contents — only counts.
 	eng.GET("/server/health", r.serverHandler.HealthHandler)
+	// Explicit readiness probe: same payload, 503 when a critical check fails.
+	eng.GET("/server/ready", r.serverHandler.ReadyHandler)
 	metricsAuth := "admin"
 	if r.config != nil {
 		metricsAuth = strings.ToLower(strings.TrimSpace(r.config.MetricsAuth))
@@ -651,6 +653,8 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/start", r.callHandler.StartCall)
 			routes.POST("/accept", r.callHandler.AcceptCall)
 			routes.POST("/end", r.callHandler.EndCall)
+			routes.POST("/recording/start", r.callHandler.StartRecording)
+			routes.POST("/recording/stop", r.callHandler.StopRecording)
 			routes.GET("/active", r.callHandler.ActiveCalls)
 			// Browser WS clients authenticate with ?ticket= instead of the
 			// apikey header; Auth lets those through and the handler

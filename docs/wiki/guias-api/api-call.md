@@ -197,6 +197,18 @@ Aceitar apenas chamadas de áudio:
 
 ---
 
+## Gravação de chamadas
+
+Com `CALL_RECORDING_ENABLED=true`, `POST /call/recording/start` e
+`POST /call/recording/stop` (body `{ "callId": "..." }`) gravam o áudio mixado
+das duas pontas (WAV mono 16 kHz PCM16, soma do PCM do peer com o áudio enviado
+pela ponte) e os access units de vídeo do peer (Annex-B H.264 bruto) em
+`CALL_RECORDING_DIR` (padrão `<dataDir>/call-recordings/<instanceId>/`). A
+resposta traz os nomes-base dos arquivos (`audioFile`, `videoFile`), bytes,
+duração e timestamps. A gravação é encerrada automaticamente quando a chamada
+termina. A página **Chamadas** do manager expõe Gravar/Parar gravação para
+chamadas ativas. Consentimento e retenção são responsabilidade do operador.
+
 ## Chamadas pelo Manager
 
 A página **Chamadas** do manager lista as chamadas ativas da instância
