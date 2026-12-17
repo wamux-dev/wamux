@@ -643,40 +643,35 @@ export default function InstanceSettings() {
   };
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="border-b border-sidebar-border bg-sidebar p-4 sm:p-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate("/manager/instances")}
-              title={t('instanceSettings.backToInstances')}
-              aria-label={t('instanceSettings.backToInstances')}
-              className="text-sidebar-foreground hover:bg-sidebar-accent"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">
-                {t('instanceSettings.pageTitle')}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {instance.instanceName}
-              </p>
-            </div>
-          </div>
+    <div className="flex h-full min-h-0 flex-col lg:flex-row">
+      {/* Desktop settings sidebar: uses the spare horizontal space instead of
+          stacking a page header and a pinned nav above the form. */}
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/40 lg:flex">
+        <div className="border-b border-sidebar-border p-4">
+          <button
+            type="button"
+            onClick={() => navigate("/manager/instances")}
+            title={t('instanceSettings.backToInstances')}
+            className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {t('instanceSettings.backToInstances')}
+          </button>
+          <h1 className="text-lg font-bold leading-tight text-foreground">
+            {t('instanceSettings.pageTitle')}
+          </h1>
+          <p
+            className="mt-0.5 truncate text-xs text-muted-foreground"
+            title={instance.instanceName}
+          >
+            {instance.instanceName}
+          </p>
         </div>
-      </div>
-
-      {/* Content */}
-      <div ref={scrollerRef} className="flex-1 overflow-y-auto">
         <nav
           aria-label={t("instanceSettings.nav.label")}
-          className="sticky top-0 z-10 border-b border-sidebar-border bg-background"
+          className="min-h-0 flex-1 overflow-y-auto p-2"
         >
-          <div className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 py-2 sm:px-6">
+          <div className="space-y-0.5">
             {SECTIONS.map((section) => {
               const dirty =
                 (section.id === "webhooks" && webhookDirty) ||
@@ -693,23 +688,62 @@ export default function InstanceSettings() {
                   aria-current={active ? "true" : undefined}
                   onClick={() => showSection(section.id)}
                   className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors",
+                    "flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors",
                     active
                       ? "bg-primary/10 font-medium text-primary"
                       : "text-muted-foreground hover:bg-accent hover:text-foreground"
                   )}
                 >
-                  {t(section.labelKey)}
+                  <span className="truncate">{t(section.labelKey)}</span>
                   {dirty && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                   )}
                 </button>
               );
             })}
           </div>
         </nav>
-        <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-          {/* Instance Info Card */}
+      </aside>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Compact mobile toolbar replaces the old big header + horizontal chips. */}
+        <div className="flex items-center gap-2 border-b border-sidebar-border bg-background/95 px-3 py-2 lg:hidden">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate("/manager/instances")}
+            title={t('instanceSettings.backToInstances')}
+            aria-label={t('instanceSettings.backToInstances')}
+            className="h-8 w-8 shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {t('instanceSettings.pageTitle')}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {instance.instanceName}
+            </p>
+          </div>
+          <select
+            aria-label={t('instanceSettings.nav.label')}
+            value={activeSection}
+            onChange={(event) => showSection(event.target.value)}
+            className="max-w-[48vw] rounded-md border border-input bg-background px-2 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            {SECTIONS.map((section) => (
+              <option key={section.id} value={section.id}>
+                {t(section.labelKey)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Content */}
+        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+            {/* Instance Info Card */}
           <div className="rounded-lg border border-sidebar-border bg-card p-6">
             <h2 className="text-lg font-semibold text-foreground mb-4">
               {t('instanceSettings.info.title')}
@@ -1366,7 +1400,7 @@ export default function InstanceSettings() {
           </form>
 
           {/* Danger Zone Card */}
-          <section id="danger" className="scroll-mt-16 rounded-lg border border-destructive/50 bg-destructive/10 p-6">
+          <section id="danger" className="scroll-mt-4 rounded-lg border border-destructive/50 bg-destructive/10 p-6">
             <h2 className="text-lg font-semibold text-destructive mb-4">
               {t('instanceSettings.danger.title')}
             </h2>
@@ -1409,6 +1443,7 @@ export default function InstanceSettings() {
               </div>
             </div>
           </section>
+          </div>
         </div>
       </div>
 

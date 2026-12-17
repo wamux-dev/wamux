@@ -1,4 +1,4 @@
-import { Bell, BellOff, Check, Languages, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronDown, Languages, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useAuth from '@/hooks/useAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -41,7 +41,7 @@ function Header({
   const { theme, toggleTheme, accent, setAccent, density, setDensity } = useDarkMode();
   const { lang, setLang, t } = useI18n();
 
-  const nextLang = LANGUAGES[(LANGUAGES.findIndex((l) => l.id === lang) + 1) % LANGUAGES.length];
+  const currentLanguage = LANGUAGES.find((l) => l.id === lang) ?? LANGUAGES[0];
   const iconButton =
     'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent';
 
@@ -68,16 +68,40 @@ function Header({
 
       {/* Right */}
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <button
-          type="button"
-          onClick={() => setLang(nextLang.id)}
-          className={iconButton}
-          title={`${t('header.language')}: ${nextLang.label}`}
-          aria-label={`${t('header.language')}: ${nextLang.label}`}
-        >
-          <Languages className="h-4 w-4" />
-          <span className="hidden text-xs uppercase sm:inline">{lang}</span>
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={iconButton}
+              title={`${t('header.language')}: ${currentLanguage.label}`}
+              aria-label={`${t('header.language')}: ${currentLanguage.label}`}
+            >
+              <Languages className="h-4 w-4" />
+              <span className="hidden text-xs font-semibold uppercase sm:inline">
+                {currentLanguage.id}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48 p-1">
+            <DropdownMenuLabel>{t('header.language')}</DropdownMenuLabel>
+            {LANGUAGES.map((option) => (
+              <DropdownMenuItem
+                key={option.id}
+                lang={option.id}
+                onSelect={() => setLang(option.id)}
+                className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm font-semibold ${
+                  lang === option.id
+                    ? 'bg-primary/10 text-primary focus:bg-primary/15 focus:text-primary'
+                    : ''
+                }`}
+              >
+                <span>{option.label}</span>
+                {lang === option.id && <Check className="h-4 w-4" />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

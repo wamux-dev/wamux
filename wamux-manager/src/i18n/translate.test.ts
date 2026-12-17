@@ -20,8 +20,21 @@ describe('translate', () => {
     vi.stubGlobal('navigator', { language: 'en-GB' });
     expect(detectLang()).toBe('en');
 
+    vi.stubGlobal('navigator', { language: 'es-MX' });
+    expect(detectLang()).toBe('es');
+
     vi.stubGlobal('navigator', { language: 'fr-FR' });
+    expect(detectLang()).toBe('fr');
+
+    vi.stubGlobal('navigator', { language: 'ja-JP' });
     expect(detectLang()).toBe('pt');
+  });
+
+  it('restores a saved language', () => {
+    localStorage.setItem('wamux-lang', 'fr');
+    expect(detectLang()).toBe('fr');
+    localStorage.setItem('wamux-lang', 'es');
+    expect(detectLang()).toBe('es');
   });
 
   it('fills placeholders, and leaves unknown ones visible', () => {
@@ -36,5 +49,7 @@ describe('translate', () => {
   it('maps languages to locales', () => {
     expect(localeOf('pt')).toBe('pt-BR');
     expect(localeOf('en')).toBe('en-US');
+    expect(localeOf('es')).toBe('es-ES');
+    expect(localeOf('fr')).toBe('fr-FR');
   });
 });

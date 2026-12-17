@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { translations } from './translations';
+import { translations, type Lang } from './translations';
+
+const ALL_LANGS: Lang[] = ['pt', 'en', 'es', 'fr'];
 
 const nsModules = import.meta.glob<{ [name: string]: unknown }>('./namespaces/*.ts', {
   eager: true,
@@ -27,12 +29,12 @@ const sources = Object.entries(
 const KEY = /['"`]([a-zA-Z]+\.[a-zA-Z0-9_.]+?)(?:['"`]|\.?\$\{)/g;
 
 describe('i18n namespaces', () => {
-  it('has every key in both languages', () => {
-    const missing = (from: 'pt' | 'en', to: 'pt' | 'en') =>
-      Object.keys(translations[from]).filter((key) => !(key in translations[to]));
-
-    expect(missing('pt', 'en')).toEqual([]);
-    expect(missing('en', 'pt')).toEqual([]);
+  it('has every key in all languages', () => {
+    for (const lang of ALL_LANGS) {
+      if (lang === 'pt') continue;
+      const missing = Object.keys(translations.pt).filter((key) => !(key in translations[lang]));
+      expect(missing, `missing keys in ${lang}`).toEqual([]);
+    }
   });
 
   it('is imported by every file that uses its keys', () => {
