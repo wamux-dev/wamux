@@ -37,6 +37,18 @@
 
 ### ✨ Features
 
+- **Webhook deliveries now carry stable event identity and metadata-bound signatures.**
+  Every HTTP webhook attempt adds `X-Wamux-Event-Id` (a UUID fixed per logical
+  event across endpoints, retries and dead-letter replay), `X-Wamux-Timestamp`
+  (Unix seconds of the attempt), `X-Wamux-Attempt` (1, 2, ... on retries) and
+  `X-Wamux-Signature` (HMAC-SHA256 over
+  `timestamp + "." + eventId + "." + attempt + "." + rawBody` using the same
+  per-instance/global key). Retries preserve the event id, increment the attempt
+  and refresh the timestamp and signatures. The legacy `x-hmac-signature`
+  header (HMAC of the raw body only) and its unsigned fallback are unchanged, so
+  existing consumers keep working; the dead-letter envelope now also records
+  `eventId`, `attempt` and `timestamp`, and `wamux-replay-webhook` sends the same
+  headers and dual signatures.
 - **Idempotent multipart media sends and explicit ambiguous outcomes.**
   `/send/media` and `/send/status/media` now accept `Idempotency-Key` on
   multipart uploads: the upload guard runs first and the middleware hashes
