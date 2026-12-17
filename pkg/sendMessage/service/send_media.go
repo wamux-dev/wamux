@@ -73,9 +73,13 @@ func (s *sendService) deliverMedia(
 		}
 		uploadType = whatsmeow.MediaImage
 	case "video", "ptv", "gif":
+		convert := data.convertEnabled()
 		// An animated GIF is not accepted as video by WhatsApp: transcode it
 		// to a silent MP4 and mark the message gifPlayback so it loops.
 		if gifRequested(data, fileData, mimeType) {
+			if !convert {
+				return nil, fmt.Errorf("Invalid file format: '%s'. GIF conversion is disabled by convert:false; send an MP4 video instead", mimeType)
+			}
 			converted, cerr := convertGifToMP4(fileData)
 			if cerr != nil {
 				return nil, cerr
@@ -84,9 +88,23 @@ func (s *sendService) deliverMedia(
 			mimeType = "video/mp4"
 			data.GifPlayback = true
 		}
-		if mimeType != "video/mp4" {
+		if !strings.HasPrefix(mimeType, "video/") {
 			errMsg := fmt.Sprintf("Invalid file format: '%s'. Only 'video/mp4' is accepted", mimeType)
 			return nil, errors.New(errMsg)
+		}
+		if mimeType != "video/mp4" || videoNeedsTranscodeBytes(fileData, mimeType) {
+			if !convert {
+				if mimeType != "video/mp4" {
+					return nil, fmt.Errorf("Invalid file format: '%s'. Only 'video/mp4' is accepted when convert is false", mimeType)
+				}
+				return nil, errors.New("Invalid video codecs: video conversion is disabled (convert:false); only MP4 with H.264 video and AAC audio is accepted")
+			}
+			converted, cerr := convertVideoBytesToMP4(fileData, s.maxUploadBytes())
+			if cerr != nil {
+				return nil, cerr
+			}
+			fileData = converted
+			mimeType = "video/mp4"
 		}
 		uploadType = whatsmeow.MediaVideo
 	case "audio":

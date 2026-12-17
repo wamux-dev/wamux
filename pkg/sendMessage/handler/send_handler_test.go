@@ -231,6 +231,32 @@ func TestUnusableBodiesAreRefused(t *testing.T) {
 	}
 }
 
+func TestSendMediaConvertOptionJSONAndMultipart(t *testing.T) {
+	f := &fakeSender{}
+	w := post(router(f), "/media", `{"number":"1","url":"https://x.example/a.webm","type":"video","convert":false}`)
+	if w.Code != http.StatusOK || f.media == nil || f.media.Convert == nil || *f.media.Convert {
+		t.Fatalf("json convert=false: status %d, media %+v, body %s", w.Code, f.media, w.Body)
+	}
+
+	f = &fakeSender{}
+	w = httptest.NewRecorder()
+	router(f).ServeHTTP(w, multipartRequest(t, map[string]string{
+		"number": "1", "type": "video", "convert": "false",
+	}, []byte("x")))
+	if w.Code != http.StatusOK || f.media == nil || f.media.Convert == nil || *f.media.Convert {
+		t.Fatalf("multipart convert=false: status %d, media %+v, body %s", w.Code, f.media, w.Body)
+	}
+
+	f = &fakeSender{}
+	w = httptest.NewRecorder()
+	router(f).ServeHTTP(w, multipartRequest(t, map[string]string{
+		"number": "1", "type": "video", "convert": "maybe",
+	}, []byte("x")))
+	if w.Code != http.StatusBadRequest || f.calls != 0 {
+		t.Fatalf("invalid convert: status %d, calls %d, body %s", w.Code, f.calls, w.Body)
+	}
+}
+
 func TestMediaUrlMustBeHTTP(t *testing.T) {
 	f := &fakeSender{}
 	w := post(router(f), "/media", `{"number":"1","type":"image","url":"file:///etc/passwd"}`)

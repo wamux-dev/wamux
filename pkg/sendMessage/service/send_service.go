@@ -342,6 +342,10 @@ type MediaStruct struct {
 	// (GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with
 	// gifPlayback/type "gif". Empty or NONE sends no attribution.
 	GifAttribution string `json:"gifAttribution,omitempty" example:"GIPHY"`
+	// Convert controls automatic media conversion for videos/GIFs. Defaults to
+	// true. When false, non-MP4 videos and incompatible codecs are rejected
+	// instead of being transcoded to H.264/AAC MP4.
+	Convert *bool `json:"convert,omitempty" example:"true"`
 
 	// AlbumParentKey/AlbumIndex are set by SendAlbum and are not part of the
 	// public wire format.
@@ -2371,6 +2375,9 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 			"-v", "error",
 			"-y",
 			"-i", inPath,
+			"-c:v", "libx264",
+			"-preset", "veryfast",
+			"-crf", "23",
 			"-movflags", "+faststart",
 			"-pix_fmt", "yuv420p",
 			"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",

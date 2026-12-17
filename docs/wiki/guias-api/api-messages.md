@@ -165,7 +165,7 @@ curl -X POST http://localhost:8081/send/link \
 
 ### Enviar Mídia
 
-> **Arquivos grandes**: `/send/media` aceita até `MAX_UPLOAD_BYTES` (2 GiB por padrão), por upload ou por URL. Acima de 64 MiB o arquivo passa pelo disco, sem ocupar memória, e precisa ser `document` ou um vídeo MP4: imagem, áudio e outros formatos de vídeo devem ser enviados como `document`. Documentos PDF desse tamanho vão sem miniatura. O servidor precisa de espaço livre de cerca de duas vezes o tamanho do arquivo durante o envio, e mais uma cópia fica guardada se `MEDIA_LOCAL_STORE` estiver ativo. Atrás de um proxy reverso, aumente também o limite dele, como `client_max_body_size` e os timeouts no nginx. Um arquivo acima do limite recebe `413`. O envio por base64 no JSON segue a mesma regra: o texto codificado ocupa memória uma vez (limitado pelo corpo máximo), mas a decodificação vai para disco e, acima de 64 MiB, o envio usa o caminho de streaming (documento ou MP4).
+> **Arquivos grandes**: `/send/media` aceita até `MAX_UPLOAD_BYTES` (2 GiB por padrão), por upload ou por URL. Acima de 64 MiB o arquivo passa pelo disco, sem ocupar memória, e precisa ser `document` ou um vídeo (vídeos fora de MP4 ou com codecs incompatíveis são convertidos em disco para MP4 H.264/AAC; podem ser recusados por `convert: false`): imagem e áudio devem ser enviados como `document`. Documentos PDF desse tamanho vão sem miniatura. O servidor precisa de espaço livre de cerca de duas vezes o tamanho do arquivo durante o envio, e mais uma cópia fica guardada se `MEDIA_LOCAL_STORE` estiver ativo. Atrás de um proxy reverso, aumente também o limite dele, como `client_max_body_size` e os timeouts no nginx. Um arquivo acima do limite recebe `413`. O envio por base64 no JSON segue a mesma regra: o texto codificado ocupa memória uma vez (limitado pelo corpo máximo), mas a decodificação vai para disco e, acima de 64 MiB, o envio usa o caminho de streaming (documento ou MP4).
 
 Envia imagem, vídeo, áudio ou documento. Suporta envio via **URL** ou **arquivo local** (multipart/form-data).
 
@@ -201,20 +201,24 @@ delay: 0
 | Campo | Tipo | Obrigatório | Descrição |
 |-------|------|-------------|-----------|
 | `number` | string | ✅ Sim | Número do destinatário |
-| `type` | string | ✅ Sim | Tipo: `image`, `video`, `audio`, `document` |
+| `type` | string | ✅ Sim | Tipo: `image`, `video`, `gif`, `audio`, `document`, `ptv` |
 | `url` | string | ✅ Sim (URL) | URL da mídia (se não enviar arquivo) |
 | `file` | binary | ✅ Sim (arquivo) | Arquivo binário (se não enviar URL) |
 | `caption` | string | ❌ Não | Legenda da mídia |
 | `filename` | string | ❌ Não | Nome do arquivo |
+| `convert` | bool | ❌ Não | Padrão `true`. `false` desativa a conversão automática de vídeo/GIF (rejeita vídeos fora de MP4 H.264/AAC). Também aceito no multipart como `convert=false` |
 
 **Tipos de Mídia Aceitos**:
 
 | Tipo | Formatos Aceitos | Observações |
 |------|------------------|-------------|
 | `image` | JPG, PNG, WebP | WebP convertido para JPEG |
-| `video` | MP4 | Apenas MP4 |
+| `video` | MP4, WebM, MOV/MKV e outros vídeos | Vídeos fora de MP4 ou com codecs incompatíveis são convertidos para MP4 H.264/AAC com ffmpeg; MP4 H.264/AAC válido é enviado sem alteração. Com `convert: false`, apenas MP4 H.264/AAC é aceito |
+| `gif` | GIF animado (ou MP4) | GIF vira MP4 silencioso em loop (`gifPlayback`); com `convert: false` é rejeitado |
 | `audio` | Qualquer | Convertido para Opus (PTT) automaticamente |
 | `document` | Qualquer | Qualquer tipo de arquivo |
+
+**Vídeo**: a conversão automática respeita `MAX_UPLOAD_BYTES` também no arquivo convertido, usa o limite de concorrência `WAMUX_MEDIA_CONCURRENCY` e os timeouts do ffmpeg. Arquivos acima de 64 MiB continuam passando pelo disco (spool/streaming), sem carregar o vídeo inteiro em memória; a conversão também é feita por arquivo temporário nesse caminho. `convert: false` desliga a transcodificação e devolve erro claro para vídeos não compatíveis.
 
 **Áudio**: O sistema converte automaticamente qualquer formato de áudio para **Opus** (formato PTT do WhatsApp). Pode usar conversor local (ffmpeg) ou API externa (configurável via `API_AUDIO_CONVERTER`).
 

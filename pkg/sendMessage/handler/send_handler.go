@@ -179,6 +179,9 @@ func (s *sendHandler) SendLink(ctx *gin.Context) {
 // @Description Send a media message. `type` is one of image, video, gif, audio, document, ptv.
 // @Description For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
 // @Description transcoded to a silent MP4 and sent as a looping animation without controls.
+// @Description Videos that are not MP4 or whose codecs are not H.264/AAC are transcoded to MP4
+// @Description (H.264 video, AAC audio) automatically; send `convert: false` (JSON) or the
+// @Description multipart field `convert=false` to reject them instead.
 // @Tags Send Message
 // @Accept json, multipart/form-data
 // @Produce json
@@ -189,7 +192,8 @@ func (s *sendHandler) SendLink(ctx *gin.Context) {
 // @Param caption formData string false "Caption (multipart)"
 // @Param filename formData string false "File name (multipart)"
 // @Param id formData string false "Custom message ID (multipart; also JSON `id`)"
-// @Description Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
+// @Param convert formData string false "Set false to disable automatic video/GIF transcoding (multipart; also JSON `convert`)"
+// @Description Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant, convert.
 // @Success 200 {object} docmodels.Envelope{data=docmodels.MessageSend} "success"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
@@ -237,6 +241,21 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 		viewOnce := ctx.PostForm("viewOnce") == "true"
 		gifPlayback := ctx.PostForm("gifPlayback") == "true"
 		gifAttribution := ctx.PostForm("gifAttribution")
+
+		var convert *bool
+		if raw := strings.TrimSpace(ctx.PostForm("convert")); raw != "" {
+			switch strings.ToLower(raw) {
+			case "true":
+				v := true
+				convert = &v
+			case "false":
+				v := false
+				convert = &v
+			default:
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid convert: use true or false"})
+				return
+			}
+		}
 
 		var forwardingScore *uint32
 		if fs := ctx.PostForm("forwardingScore"); fs != "" {
@@ -295,6 +314,7 @@ func (s *sendHandler) SendMedia(ctx *gin.Context) {
 			ViewOnce:        viewOnce,
 			GifPlayback:     gifPlayback,
 			GifAttribution:  gifAttribution,
+			Convert:         convert,
 		}
 
 		// A file this large is already on disk, where the multipart parser put it.

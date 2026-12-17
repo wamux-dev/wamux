@@ -36,6 +36,16 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Outbound video transcoding to MP4 H.264/AAC.** `/send/media` now converts
+  non-MP4 videos (WebM, MOV/MKV, etc.) and MP4s carrying incompatible codecs
+  (e.g. VP9/HEVC/Opus) to WhatsApp-friendly MP4 (H.264 video, AAC audio when
+  present) automatically, both in memory and through the disk-spooled streaming
+  path for large files. Conversion is bounded by `WAMUX_MEDIA_CONCURRENCY` and
+  the media timeouts, respects `MAX_UPLOAD_BYTES` on the output, and can be
+  disabled with `convert: false` (JSON) or multipart `convert=false`, in which
+  case such videos are rejected with a clear error. Valid MP4s (H.264/AAC) are
+  still sent unchanged, and GIF-to-MP4 conversion now asks ffmpeg for H.264
+  explicitly.
 - **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
   accepts the same `webhookUrl`, `subscribe`, producer and send-delay fields as
   `POST /instance/connect`, persists them, and updates a running client in place
