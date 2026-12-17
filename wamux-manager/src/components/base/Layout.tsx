@@ -47,6 +47,12 @@ function Layout({ children }: LayoutProps) {
     }
   }, []);
 
+  const notifications = {
+    enabled: messageNotifications.enabled,
+    supported: messageNotifications.supported,
+    onToggle: messageNotifications.toggle,
+  };
+
   return (
     <div className="flex h-screen bg-background">
       <a
@@ -55,27 +61,24 @@ function Layout({ children }: LayoutProps) {
       >
         {t('header.skipToContent')}
       </a>
-      <Sidebar />
+      <Sidebar notifications={notifications} />
 
       {/* Mobile navigation. The fixed sidebar is hidden below `md`, so without
           this drawer there would be no way to switch pages on a phone. It reuses
           SidebarNav so the two can never drift. */}
       <Suspense fallback={null}>
         {menuMounted && (
-          <MobileNav open={menuOpen} onOpenChange={handleMenuOpenChange} />
+          <MobileNav
+            open={menuOpen}
+            onOpenChange={handleMenuOpenChange}
+            notifications={notifications}
+          />
         )}
       </Suspense>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <ConnectionBanner />
-        <Header
-          onOpenMenu={() => handleMenuOpenChange(true)}
-          notifications={{
-            enabled: messageNotifications.enabled,
-            supported: messageNotifications.supported,
-            onToggle: messageNotifications.toggle,
-          }}
-        />
+        <Header onOpenMenu={() => handleMenuOpenChange(true)} />
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<PageSkeleton />}>{children || <Outlet />}</Suspense>

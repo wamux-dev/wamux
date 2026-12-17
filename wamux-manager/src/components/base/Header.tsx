@@ -1,4 +1,4 @@
-import { Bell, BellOff, Check, ChevronDown, Languages, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
+import { Check, LogOut, Menu, Moon, Palette, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useAuth from '@/hooks/useAuth';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -16,7 +16,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { PRODUCT_NAME } from '@/constants/branding';
 import { useI18n } from '@/i18n/I18nContext';
-import { LANGUAGES } from '@/i18n/translations';
 
 const ACCENTS: { id: Accent; labelKey: string; swatch: string }[] = [
   { id: 'green', labelKey: 'header.accentGreen', swatch: 'oklch(0.67 0.153 159.64)' },
@@ -26,22 +25,15 @@ const ACCENTS: { id: Accent; labelKey: string; swatch: string }[] = [
 ];
 
 /**
- * Top bar. API Tester and Swagger now live in the sidebar (they are separate
- * pages, so they belong with the other navigation), which leaves this bar with
- * the mobile menu button, the language switcher, the theme toggle and logout.
+ * Top bar. API Tester, Swagger, language picker and notification toggle live
+ * in the sidebar, leaving this bar with the mobile menu button, appearance,
+ * theme and logout.
  */
-function Header({
-  onOpenMenu,
-  notifications,
-}: {
-  onOpenMenu?: () => void;
-  notifications?: { enabled: boolean; supported: boolean; onToggle: () => void };
-}) {
+function Header({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const { logout } = useAuth();
   const { theme, toggleTheme, accent, setAccent, density, setDensity } = useDarkMode();
-  const { lang, setLang, t } = useI18n();
+  const { t } = useI18n();
 
-  const currentLanguage = LANGUAGES.find((l) => l.id === lang) ?? LANGUAGES[0];
   const iconButton =
     'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent';
 
@@ -68,41 +60,6 @@ function Header({
 
       {/* Right */}
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className={iconButton}
-              title={`${t('header.language')}: ${currentLanguage.label}`}
-              aria-label={`${t('header.language')}: ${currentLanguage.label}`}
-            >
-              <Languages className="h-4 w-4" />
-              <span className="hidden text-xs font-semibold uppercase sm:inline">
-                {currentLanguage.id}
-              </span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 p-1">
-            <DropdownMenuLabel>{t('header.language')}</DropdownMenuLabel>
-            {LANGUAGES.map((option) => (
-              <DropdownMenuItem
-                key={option.id}
-                lang={option.id}
-                onSelect={() => setLang(option.id)}
-                className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm font-semibold ${
-                  lang === option.id
-                    ? 'bg-primary/10 text-primary focus:bg-primary/15 focus:text-primary'
-                    : ''
-                }`}
-              >
-                <span>{option.label}</span>
-                {lang === option.id && <Check className="h-4 w-4" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -147,26 +104,6 @@ function Header({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {notifications && (
-          <button
-            type="button"
-            onClick={notifications.onToggle}
-            disabled={!notifications.supported}
-            aria-pressed={notifications.enabled}
-            className={iconButton}
-            title={
-              !notifications.supported
-                ? t('header.notificationsUnsupported')
-                : notifications.enabled
-                  ? t('header.notificationsOn')
-                  : t('header.notificationsOff')
-            }
-            aria-label={t('header.notifications')}
-          >
-            {notifications.enabled ? <Bell className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
-          </button>
-        )}
 
         <button
           type="button"

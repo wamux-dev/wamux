@@ -43,6 +43,8 @@ RUN rm -rf manager/dist
 COPY --from=manager /manager/dist ./manager/dist
 
 ARG VERSION=dev
+ARG COMMIT_SHA=unknown
+ARG COMMIT_DATE=unknown
 # Empty builds with encoding/json. Setting this to go_json selects goccy/go-json
 # via pkg/jsonx, which is ~2 µs faster per event once warm but compiles an encoder
 # for WhatsApp's protobuf types on first use: measured 2.75 s stalling the first
@@ -53,7 +55,7 @@ ARG GO_JSON_TAG=
 # see the note above the go mod download step.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -tags "${GO_JSON_TAG}" -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o server ./cmd/wamux && \
+    CGO_ENABLED=1 go build -tags "${GO_JSON_TAG}" -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT_SHA} -X main.buildDate=${COMMIT_DATE}" -o server ./cmd/wamux && \
     CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-replay-webhook ./cmd/wamux-replay-webhook && \
     CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o wamux-mcp ./cmd/wamux-mcp
 
@@ -72,7 +74,9 @@ LABEL org.opencontainers.image.title="WaMux" \
       org.opencontainers.image.url="https://github.com/FelipeEstevanatto/wamux" \
       org.opencontainers.image.source="https://github.com/FelipeEstevanatto/wamux" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.vendor="FelipeEstevanatto (community fork, not Evolution Foundation)"
+      org.opencontainers.image.vendor="FelipeEstevanatto (community fork, not Evolution Foundation)" \
+      org.opencontainers.image.revision="${COMMIT_SHA}" \
+      org.opencontainers.image.created="${COMMIT_DATE}"
 
 # poppler-utils provides pdftoppm, used to rasterize PDF page 1 for /send/media document thumbnails.
 # `apk upgrade` pulls security fixes for packages already in the pinned base

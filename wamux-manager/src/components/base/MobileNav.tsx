@@ -1,5 +1,5 @@
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui';
-import { SidebarNav } from './Sidebar';
+import { SidebarNav, type NotificationToggleProps } from './Sidebar';
 import { useI18n } from '@/i18n/I18nContext';
 
 /**
@@ -10,9 +10,11 @@ import { useI18n } from '@/i18n/I18nContext';
 export default function MobileNav({
   open,
   onOpenChange,
+  notifications,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  notifications?: NotificationToggleProps;
 }) {
   const { t } = useI18n();
   return (
@@ -22,7 +24,7 @@ export default function MobileNav({
         className="w-72 max-w-[85vw] gap-0 border-sidebar-border bg-sidebar p-0"
       >
         <SheetTitle className="sr-only">{t('common.navigationMenu')}</SheetTitle>
-        <SidebarNav onNavigate={() => onOpenChange(false)} />
+        <SidebarNav onNavigate={() => onOpenChange(false)} notifications={notifications} />
       </SheetContent>
     </Sheet>
   );

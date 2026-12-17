@@ -1,15 +1,70 @@
 import { type FocusEvent, type MouseEvent, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { BookOpen, ExternalLink, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Bell, BellOff, BookOpen, ExternalLink, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { navItems } from '@/constants/navigation';
 import useAuth from '@/hooks/useAuth';
 import useServerStats from '@/hooks/useServerStats';
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
 import GithubIcon from './GithubIcon';
+import LanguageMenu from './LanguageMenu';
 import { COPYRIGHT_LINE, PRODUCT_NAME, REPO } from '@/constants/branding';
 import { prefetchLikelyRoutes, prefetchRoute } from '@/utils/prefetch';
 import { useI18n } from '@/i18n/I18nContext';
+
+export interface NotificationToggleProps {
+  enabled: boolean;
+  supported: boolean;
+  onToggle: () => void;
+}
+
+function NotificationButton({
+  notifications,
+  collapsed,
+}: {
+  notifications: NotificationToggleProps;
+  collapsed: boolean;
+}) {
+  const { t } = useI18n();
+  const label = notifications.supported
+    ? notifications.enabled
+      ? t('header.notificationsOn')
+      : t('header.notificationsOff')
+    : t('header.notificationsUnsupported');
+  return (
+    <button
+      type="button"
+      onClick={notifications.onToggle}
+      disabled={!notifications.supported}
+      aria-pressed={notifications.enabled}
+      title={
+        notifications.supported
+          ? notifications.enabled
+            ? t('header.notificationsOn')
+            : t('header.notificationsOff')
+          : t('header.notificationsUnsupported')
+      }
+      aria-label={
+        notifications.supported ? `${t('header.notifications')}: ${label}` : label
+      }
+      className={cn(
+        itemClass(false, collapsed),
+        'w-full',
+        notifications.enabled && 'text-primary',
+        !notifications.supported && 'cursor-not-allowed opacity-50'
+      )}
+    >
+      {notifications.enabled ? (
+        <Bell className="h-5 w-5 shrink-0" />
+      ) : (
+        <BellOff className="h-5 w-5 shrink-0" />
+      )}
+      {!collapsed && (
+        <span className="truncate text-sm font-medium">{t('header.notifications')}</span>
+      )}
+    </button>
+  );
+}
 
 // Dashboard/Instâncias/Sobre are SPA routes; API Tester is also a route, and
 // Swagger is served by the Go server (outside the SPA), so it is a plain link.
@@ -34,10 +89,12 @@ export function SidebarNav({
   onNavigate,
   collapsed = false,
   onToggleCollapsed,
+  notifications,
 }: {
   onNavigate?: () => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  notifications?: NotificationToggleProps;
 }) {
   const { t } = useI18n();
   // Fixed position, because the nav scrolls and would clip anything inside it.
@@ -133,8 +190,23 @@ export function SidebarNav({
         </a>
       </nav>
 
+      {/* Sidebar utilities: language picker + message notifications. Keep the
+          utilities above the collapse control so both are reachable while the
+          sidebar is expanded or icon-only collapsed. */}
+      <div
+        className={cn(
+          'border-t border-sidebar-border p-2',
+          collapsed ? 'flex flex-col items-center gap-1' : 'space-y-1'
+        )}
+      >
+        <LanguageMenu collapsed={collapsed} />
+        {notifications && (
+          <NotificationButton notifications={notifications} collapsed={collapsed} />
+        )}
+      </div>
+
       {onToggleCollapsed && (
-        <div className="border-t border-sidebar-border p-2">
+        <div className="p-2">
           <button
             type="button"
             onClick={() => {
@@ -201,7 +273,7 @@ export function SidebarNav({
  * The fixed sidebar. Hidden below `md`, where Layout opens the same content in a
  * drawer instead.
  */
-function Sidebar() {
+function Sidebar({ notifications }: { notifications?: NotificationToggleProps }) {
   const { collapsed, toggle } = useSidebarCollapsed();
   return (
     <aside
@@ -210,7 +282,11 @@ function Sidebar() {
         collapsed ? 'w-16' : 'w-56'
       )}
     >
-      <SidebarNav collapsed={collapsed} onToggleCollapsed={toggle} />
+      <SidebarNav
+        collapsed={collapsed}
+        onToggleCollapsed={toggle}
+        notifications={notifications}
+      />
     </aside>
   );
 }

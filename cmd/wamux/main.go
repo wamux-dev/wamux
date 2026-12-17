@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -103,7 +104,11 @@ import (
 
 var devMode = flag.Bool("dev", false, "Enable development mode")
 
-var version = "0.0.0"
+var (
+	version   = "0.0.0"
+	commit    = "unknown"
+	buildDate = "unknown"
+)
 
 func init() {
 	// ldflags -X main.version= sets this at compile time.
@@ -112,6 +117,24 @@ func init() {
 		if v, err := os.ReadFile("VERSION"); err == nil {
 			if trimmed := strings.TrimSpace(string(v)); trimmed != "" {
 				version = trimmed
+			}
+		}
+	}
+	// Fall back to Go's VCS stamping when the build happened inside a git
+	// checkout and no explicit ldflags were passed.
+	if commit == "unknown" || buildDate == "unknown" {
+		if info, ok := debug.ReadBuildInfo(); ok {
+			for _, setting := range info.Settings {
+				switch setting.Key {
+				case "vcs.revision":
+					if commit == "unknown" && setting.Value != "" {
+						commit = setting.Value
+					}
+				case "vcs.time":
+					if buildDate == "unknown" && setting.Value != "" {
+						buildDate = setting.Value
+					}
+				}
 			}
 		}
 	}
@@ -502,6 +525,10 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		cloudHandler = cloud_handler.New(cloudService, config)
 	}
 
+	serverHandler := server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes)
+	serverHandler.SetBuildInfo(commit, buildDate)
+	serverHandler.SetConfigSnapshot(config.PublicValues())
+
 	router := routes.NewRouter(
 		config,
 		auth_middleware.NewMiddleware(config, instanceService),
@@ -516,7 +543,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		label_handler.NewLabelHandler(labelService),
 		newsletter_handler.NewNewsletterHandler(newsletterService),
 		pollHandler,
-		server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes),
+		serverHandler,
 		typebot_handler.NewTypebotHandler(typebotRepository, loggerWrapper),
 		cloudHandler,
 		chatwoot_handler.NewChatwootHandler(chatwootService, loggerWrapper),

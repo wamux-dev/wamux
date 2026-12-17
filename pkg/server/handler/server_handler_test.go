@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/config"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
@@ -391,6 +392,39 @@ func TestStatsTopSourcesWithoutProvider(t *testing.T) {
 	}
 	if body.Messages.TopSources[0].Name != "" {
 		t.Fatalf("name = %q, want empty without provider", body.Messages.TopSources[0].Name)
+	}
+}
+
+func TestStatsIncludesBuildInfoAndSafeConfig(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &serverHandler{version: "1.4.2", startTime: time.Now()}
+	h.SetBuildInfo("abc1234def", "2026-12-17T02:00:00Z")
+	h.SetConfigSnapshot([]config.PublicValue{
+		{Key: "DATABASE_SAVE_MESSAGES", Value: "true"},
+		{Key: "HISTORY_SYNC_DAYS", Value: "3650"},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	h.Stats(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	var body struct {
+		Build struct {
+			Commit     string `json:"commit"`
+			CommitDate string `json:"commitDate"`
+		} `json:"build"`
+		Config []config.PublicValue `json:"config"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Build.Commit != "abc1234def" || body.Build.CommitDate != "2026-12-17T02:00:00Z" {
+		t.Fatalf("build = %+v", body.Build)
+	}
+	if len(body.Config) != 2 || body.Config[0].Key != "DATABASE_SAVE_MESSAGES" {
+		t.Fatalf("config = %+v", body.Config)
 	}
 }
 

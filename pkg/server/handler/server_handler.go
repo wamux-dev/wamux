@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/config"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/wamux-dev/wamux/pkg/procstats"
@@ -29,6 +30,8 @@ type ServerHandler interface {
 	MetricsHandler(ctx *gin.Context)
 	HealthHandler(ctx *gin.Context)
 	Audit(ctx *gin.Context)
+	SetBuildInfo(commit, buildDate string)
+	SetConfigSnapshot(items []config.PublicValue)
 }
 
 // OverviewProvider is the slice of the whatsmeow service the dashboard needs to
@@ -61,6 +64,23 @@ type serverHandler struct {
 	mediaLocal     bool
 	webhookFiles   bool
 	maxUploadBytes int64
+	// Build provenance and allowlisted non-sensitive settings for the About page.
+	buildCommit    string
+	buildDate      string
+	configSnapshot []config.PublicValue
+}
+
+// SetBuildInfo records the VCS commit/date stamped at build time for display on
+// the manager's About page.
+func (s *serverHandler) SetBuildInfo(commit, buildDate string) {
+	s.buildCommit = commit
+	s.buildDate = buildDate
+}
+
+// SetConfigSnapshot records the allowlisted public settings to return from
+// /server/stats. Callers pass only config.PublicValues(), never raw env data.
+func (s *serverHandler) SetConfigSnapshot(items []config.PublicValue) {
+	s.configSnapshot = items
 }
 
 // ServerOk implements ServerHandler.
@@ -105,6 +125,12 @@ func (s *serverHandler) Root(ctx *gin.Context) {
 	// route still acts as a liveness check while explaining what went wrong.
 	if s.configError != "" {
 		info["error"] = s.configError
+	}
+	if s.buildCommit != "" {
+		info["build"] = gin.H{
+			"commit":     s.buildCommit,
+			"commitDate": s.buildDate,
+		}
 	}
 	ctx.JSON(200, info)
 }
@@ -169,7 +195,27 @@ func (s *serverHandler) Stats(ctx *gin.Context) {
 		}
 	}
 
-	ctx.JSON(200, gin.H{"system": system, "messages": messages, "storage": s.storageStats()})
+	build := gin.H{
+		"commit":     s.buildCommit,
+		"commitDate": s.buildDate,
+	}
+	if build["commit"] == "" {
+		build["commit"] = "unknown"
+	}
+	if build["commitDate"] == "" {
+		build["commitDate"] = "unknown"
+	}
+	configItems := s.configSnapshot
+	if configItems == nil {
+		configItems = []config.PublicValue{}
+	}
+	ctx.JSON(200, gin.H{
+		"system":   system,
+		"messages": messages,
+		"storage":  s.storageStats(),
+		"build":    build,
+		"config":   configItems,
+	})
 }
 
 // processStats reports THIS service's own memory/CPU, so the dashboard is useful
