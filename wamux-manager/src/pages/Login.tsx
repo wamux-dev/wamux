@@ -15,6 +15,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 import useAuth from '@/hooks/useAuth';
+import * as rbacApi from '@/services/api/rbac';
 import { COPYRIGHT_LINE, PRODUCT_NAME } from '@/constants/branding';
 import { useI18n } from '@/i18n/I18nContext';
 
@@ -26,6 +27,10 @@ export const Login: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
+  const [mode, setMode] = useState<'key' | 'password'>('key');
+  const [pwApiUrl, setPwApiUrl] = useState(defaultApiUrl);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   // If already authenticated, go straight to the dashboard.
   useEffect(() => {
@@ -82,6 +87,37 @@ export const Login: React.FC = () => {
     }
   };
 
+  const onPasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    const cleanUrl = pwApiUrl.trim().replace(/\/$/, '');
+    if (!cleanUrl) {
+      setLoginError(t('login.urlRequired'));
+      return;
+    }
+    if (!email.trim()) {
+      setLoginError(t('login.emailRequired'));
+      return;
+    }
+    if (!password) {
+      setLoginError(t('login.passwordRequired'));
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await rbacApi.login(cleanUrl, email.trim(), password);
+      await login(cleanUrl, res.token);
+      toast.success(t('login.success'));
+      navigate('/manager', { replace: true });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : t('login.errorFallback');
+      toast.error(t('common.error'), { description: errorMessage });
+      setLoginError(errorMessage);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-t from-primary/20 via-background/95 to-background relative">
       <div className="w-full max-w-md space-y-6">
@@ -105,6 +141,34 @@ export const Login: React.FC = () => {
             </Alert>
           )}
 
+          <div role="tablist" className="mb-4 flex gap-1 rounded-lg border border-input/60 bg-background/40 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'key'}
+              onClick={() => {
+                setMode('key');
+                setLoginError('');
+              }}
+              className={`flex-1 rounded-md px-3 py-1.5 text-sm ${mode === 'key' ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}
+            >
+              {t('login.modeKey')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'password'}
+              onClick={() => {
+                setMode('password');
+                setLoginError('');
+              }}
+              className={`flex-1 rounded-md px-3 py-1.5 text-sm ${mode === 'password' ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}
+            >
+              {t('login.modePassword')}
+            </button>
+          </div>
+
+          {mode === 'key' && (
           <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="login-apiUrl">{t('login.apiUrl')}</Label>
@@ -162,6 +226,48 @@ export const Login: React.FC = () => {
               {isLoading ? t('login.submitting') : t('login.submit')}
             </Button>
           </form>
+          )}
+
+          {mode === 'password' && (
+            <form onSubmit={onPasswordLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="login-pw-apiUrl">{t('login.apiUrl')}</Label>
+                <Input
+                  id="login-pw-apiUrl"
+                  type="text"
+                  placeholder={currentUrl}
+                  disabled={isLoading}
+                  value={pwApiUrl}
+                  onChange={(e) => setPwApiUrl(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="login-email">{t('login.email')}</Label>
+                <Input
+                  id="login-email"
+                  type="email"
+                  placeholder={t('login.emailPlaceholder')}
+                  disabled={isLoading}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="login-password">{t('login.password')}</Label>
+                <Input
+                  id="login-password"
+                  type="password"
+                  disabled={isLoading}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t('login.passwordLoginTip')}</p>
+              <Button type="submit" disabled={isLoading} className="w-full">
+                {isLoading ? t('login.submitting') : t('login.passwordSubmit')}
+              </Button>
+            </form>
+          )}
         </div>
 
         {/* Terms */}

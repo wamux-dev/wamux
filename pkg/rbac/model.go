@@ -40,12 +40,14 @@ func ValidRole(role string) bool {
 // User is an RBAC principal. Authentication is token-based; role lives here and
 // tokens inherit it.
 type User struct {
-	ID        string    `json:"id" gorm:"type:text;primaryKey"`
-	Name      string    `json:"name" gorm:"not null;default:''"`
-	Email     string    `json:"email" gorm:"not null;default:''"`
-	Role      string    `json:"role" gorm:"not null;default:'operator'"`
-	CreatedAt time.Time `json:"createdAt" gorm:"autoCreateTime"`
-	UpdatedAt time.Time `json:"updatedAt" gorm:"autoUpdateTime"`
+	ID    string `json:"id" gorm:"type:text;primaryKey"`
+	Name  string `json:"name" gorm:"not null;default:''"`
+	Email string `json:"email" gorm:"not null;default:''"`
+	Role  string `json:"role" gorm:"not null;default:'operator'"`
+	// PasswordHash is the bcrypt hash for POST /rbac/login; never serialized.
+	PasswordHash string    `json:"-" gorm:"column:password_hash;type:text;not null;default:''"`
+	CreatedAt    time.Time `json:"createdAt" gorm:"autoCreateTime"`
+	UpdatedAt    time.Time `json:"updatedAt" gorm:"autoUpdateTime"`
 }
 
 func (User) TableName() string { return "rbac_users" }

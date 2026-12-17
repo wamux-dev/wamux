@@ -1,11 +1,16 @@
 package recording
 
 import (
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// ErrNotFound is returned by Store.Get when the recording does not exist (or
+// belongs to another instance).
+var ErrNotFound = errors.New("recording not found")
 
 // Store persists recording metadata. The audio/video bytes stay on disk; this
 // table is the queryable catalog (per instance/call, durations, sizes, files).
@@ -13,6 +18,7 @@ type Store interface {
 	Save(info Info) error
 	List(instanceID string) ([]Info, error)
 	ListByCall(instanceID, callID string) ([]Info, error)
+	Get(instanceID, id string) (Info, error)
 }
 
 type recordingRow struct {
@@ -105,6 +111,20 @@ func (s *GormStore) List(instanceID string) ([]Info, error) {
 		out = append(out, infoFromRow(row))
 	}
 	return out, nil
+}
+
+func (s *GormStore) Get(instanceID, id string) (Info, error) {
+	if s == nil || s.db == nil {
+		return Info{}, ErrNotFound
+	}
+	var row recordingRow
+	if err := s.db.Where("instance_id = ? AND id = ?", instanceID, id).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return Info{}, ErrNotFound
+		}
+		return Info{}, err
+	}
+	return infoFromRow(row), nil
 }
 
 func (s *GormStore) ListByCall(instanceID, callID string) ([]Info, error) {

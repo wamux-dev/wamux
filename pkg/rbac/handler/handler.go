@@ -5,6 +5,7 @@ package rbac_handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -24,6 +25,7 @@ type Handler interface {
 	ListTokens(ctx *gin.Context)
 	CreateToken(ctx *gin.Context)
 	RevokeToken(ctx *gin.Context)
+	Login(ctx *gin.Context)
 }
 
 type handler struct {
@@ -33,9 +35,20 @@ type handler struct {
 func NewHandler(svc *rbac.Service) Handler { return &handler{svc: svc} }
 
 type userRequest struct {
-	Name  string `json:"name" example:"Alice"`
-	Email string `json:"email" example:"alice@example.com"`
-	Role  string `json:"role" example:"operator" enums:"admin,operator,viewer"`
+	Name     string `json:"name" example:"Alice"`
+	Email    string `json:"email" example:"alice@example.com"`
+	Role     string `json:"role" example:"operator" enums:"admin,operator,viewer"`
+	Password string `json:"password,omitempty" example:"change-me-123"` // optional, min 8 chars, for POST /rbac/login
+}
+
+type loginRequest struct {
+	Email    string `json:"email" example:"alice@example.com"`
+	Password string `json:"password" example:"change-me-123"`
+}
+
+type loginResponse struct {
+	Token     string         `json:"token"`
+	TokenInfo rbac.TokenView `json:"tokenInfo"`
 }
 
 type tokenRequest struct {
@@ -55,6 +68,8 @@ func writeRBACError(ctx *gin.Context, err error) {
 	case errors.Is(err, rbac.ErrNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, rbac.ErrInvalidRole), errors.Is(err, rbac.ErrInvalidInput):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case strings.Contains(err.Error(), "password must be at least"):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -91,7 +106,7 @@ func (h *handler) CreateUser(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	u, err := h.svc.CreateUser(req.Name, req.Email, req.Role)
+	u, err := h.svc.CreateUserWithPassword(req.Name, req.Email, req.Role, req.Password)
 	if err != nil {
 		writeRBACError(ctx, err)
 		return
@@ -120,7 +135,43 @@ func (h *handler) UpdateUser(ctx *gin.Context) {
 		writeRBACError(ctx, err)
 		return
 	}
+	if req.Password != "" {
+		if err := h.svc.SetPassword(u.ID, req.Password); err != nil {
+			writeRBACError(ctx, err)
+			return
+		}
+	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": u})
+}
+
+// Login exchanges e-mail + password for a 24h RBAC session token. Public route
+// (no apikey); rate limiting applies at the engine level.
+// @Summary RBAC password login
+// @Description Verify e-mail + password (bcrypt) and issue a 24h RBAC token for the user's role.
+// @Tags RBAC
+// @Accept json
+// @Produce json
+// @Param message body loginRequest true "Credentials"
+// @Success 200 {object} docmodels.Envelope{data=loginResponse} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Invalid input"
+// @Failure 401 {object} docmodels.ErrorResponse "Invalid credentials"
+// @Router /rbac/login [post]
+func (h *handler) Login(ctx *gin.Context) {
+	var req loginRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	raw, view, err := h.svc.Login(req.Email, req.Password)
+	if err != nil {
+		if errors.Is(err, rbac.ErrUnauthorized) {
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+			return
+		}
+		writeRBACError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": loginResponse{Token: raw, TokenInfo: *view}})
 }
 
 // DeleteUser deletes an RBAC user (revoking their tokens).

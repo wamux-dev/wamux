@@ -59,4 +59,11 @@ func TestGormStoreSavesAndListsRecordings(t *testing.T) {
 	if other, _ := store.List("inst-2"); len(other) != 0 {
 		t.Fatalf("other instance sees %d rows", len(other))
 	}
+	gotOne, err := store.Get("inst-1", "rec-1")
+	if err != nil || gotOne.ID != "rec-1" || gotOne.AudioFile != "rec-1.wav" {
+		t.Fatalf("Get = %+v err=%v", gotOne, err)
+	}
+	if _, err := store.Get("inst-2", "rec-1"); err != ErrNotFound {
+		t.Fatalf("other instance Get err = %v", err)
+	}
 }

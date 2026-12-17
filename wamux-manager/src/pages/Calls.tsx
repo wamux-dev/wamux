@@ -8,6 +8,7 @@ import { Alert, AlertTitle, Button, Input } from '@/components/ui';
 import useAuth from '@/hooks/useAuth';
 import useCallAudio from '@/hooks/useCallAudio';
 import useCallVideo from '@/hooks/useCallVideo';
+import useGroupVideo from '@/hooks/useGroupVideo';
 import useInstances from '@/hooks/useInstances';
 import { useI18n } from '@/i18n/I18nContext';
 import * as callsApi from '@/services/api/calls';
@@ -39,15 +40,21 @@ function Calls() {
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const videoRx = useCallVideo();
+  const groupVideo = useGroupVideo();
   const audio = useCallAudio(apiUrl, {
     onVideoFrame: videoRx.feed,
     onKeyframeRequest: videoRx.requestKeyframe,
     onOrientation: videoRx.feedOrientation,
+    onParticipantVideoFrame: groupVideo.feedParticipant,
   });
   const resetVideo = videoRx.reset;
+  const resetGroupVideo = groupVideo.reset;
   useEffect(() => {
-    if (audio.state === 'idle') resetVideo();
-  }, [audio.state, resetVideo]);
+    if (audio.state === 'idle') {
+      resetVideo();
+      resetGroupVideo();
+    }
+  }, [audio.state, resetVideo, resetGroupVideo]);
 
   const connected = useMemo(() => instances.filter((i) => i.connected), [instances]);
   const requestedId = searchParams.get('instance') || '';
@@ -292,7 +299,8 @@ function Calls() {
                       )}
                     </p>
                     {call.group && <GroupRosterPanel token={token} callId={call.callId} />}
-                    {joined && call.video && (
+                    {joined && call.group && <GroupVideoGrid video={groupVideo} />}
+                    {joined && call.video && !call.group && (
                       <>
                         {videoRx.supported ? (
                           <canvas
@@ -473,6 +481,28 @@ function GroupRosterPanel({ token, callId }: { token: string; callId: string }) 
           {t('calls.lowerHand')}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function GroupVideoGrid({ video }: { video: ReturnType<typeof useGroupVideo> }) {
+  const { t } = useI18n();
+  if (!video.supported) {
+    return <p className="mt-2 text-xs text-muted-foreground">{t('calls.videoUnsupported')}</p>;
+  }
+  if (video.participants.length === 0) {
+    return <p className="mt-2 text-xs text-muted-foreground">{t('calls.groupVideoWaiting')}</p>;
+  }
+  return (
+    <div className="mt-2 grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-3">
+      {video.participants.map((pid) => (
+        <div key={pid} className="relative overflow-hidden rounded bg-black">
+          <canvas ref={(el) => video.registerCanvas(pid, el)} className="block w-full" />
+          <span className="absolute bottom-1 left-1 max-w-[90%] truncate rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+            {pid}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

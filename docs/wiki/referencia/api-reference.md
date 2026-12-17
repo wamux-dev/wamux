@@ -44,7 +44,8 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 Além da `GLOBAL_API_KEY`, o servidor aceita **tokens RBAC** (`wmx_...`) emitidos
 pela página **Acesso** do manager ou pelas rotas abaixo (todas exigem admin):
 
-- `GET/POST /rbac/users` — listar/criar usuários (`name`, `email`, `role`)
+- `POST /rbac/login` — login público por `email` + `password` (bcrypt) que emite um token RBAC de 24h
+- `GET/POST /rbac/users` — listar/criar usuários (`name`, `email`, `role`, `password` opcional ≥ 8 chars)
 - `PUT/DELETE /rbac/users/{id}` — atualizar/excluir usuário (revoga tokens)
 - `GET/POST /rbac/tokens` — listar/criar tokens (`userId`, `name`, `instanceIds[]`, `expiresAt`); o segredo é retornado **uma única vez**
 - `DELETE /rbac/tokens/{id}` — revogar token
@@ -209,6 +210,7 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `POST /call/group/start`, `GET /call/group/state` — Chamada em grupo e roster
 - `POST /call/group/add`, `/call/group/ring`, `/call/group/admit`, `/call/group/deny`, `/call/group/hand` — Controle de participantes da chamada em grupo
 - `POST /call/recording/start`, `/call/recording/stop`, `GET /call/recordings` — Gravação 1:1 (WAV/H.264) e metadados persistidos
+- `GET /call/recordings/:id/download` — Baixa o WAV mixado (ou H.264 com `?kind=video`) escopado à instância
 
 [Labels](../guias-api/api-labels.md) · [Comunidades](../guias-api/api-community.md) ·
 [Newsletters](../guias-api/api-newsletter.md) · [Chamadas](../guias-api/api-call.md)

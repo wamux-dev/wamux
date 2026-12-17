@@ -835,6 +835,47 @@ const docTemplate = `{
                 }
             }
         },
+        "/call/recordings/{id}/download": {
+            "get": {
+                "description": "Stream a persisted recording file: the mixed WAV audio by default, or the raw H.264 video with ?kind=video.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "Call"
+                ],
+                "summary": "Download a call recording",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Recording ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "audio (default) or video",
+                        "name": "kind",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "recording file",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "Recording not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/call/reject": {
             "post": {
                 "description": "Reject call",
@@ -11090,6 +11131,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/rbac/login": {
+            "post": {
+                "description": "Verify e-mail + password (bcrypt) and issue a 24h RBAC token for the user's role.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "RBAC"
+                ],
+                "summary": "RBAC password login",
+                "parameters": [
+                    {
+                        "description": "Credentials",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pkg_rbac_handler.loginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/pkg_rbac_handler.loginResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid input",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid credentials",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/rbac/tokens": {
             "get": {
                 "produces": [
@@ -20801,6 +20900,30 @@ const docTemplate = `{
                 }
             }
         },
+        "pkg_rbac_handler.loginRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "alice@example.com"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "change-me-123"
+                }
+            }
+        },
+        "pkg_rbac_handler.loginResponse": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "type": "string"
+                },
+                "tokenInfo": {
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_rbac.TokenView"
+                }
+            }
+        },
         "pkg_rbac_handler.tokenCreatedResponse": {
             "type": "object",
             "properties": {
@@ -20843,6 +20966,11 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Alice"
+                },
+                "password": {
+                    "description": "optional, min 8 chars, for POST /rbac/login",
+                    "type": "string",
+                    "example": "change-me-123"
                 },
                 "role": {
                     "type": "string",

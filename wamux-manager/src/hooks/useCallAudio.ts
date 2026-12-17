@@ -88,10 +88,39 @@ interface Session {
   worklet: AudioWorkletNode | null;
 }
 
+export interface ParticipantVideoFrame {
+  participantId: string;
+  orientation: number;
+  accessUnit: ArrayBuffer;
+}
+
+/**
+ * Decodes a group-call video frame (kind 0x05): uint16 BE participant-id
+ * length, participant id UTF-8 bytes, 1 orientation byte (0-3; 0xFF unknown),
+ * then the H.264 Annex-B access unit. Returns null for malformed frames.
+ */
+export function decodeParticipantVideoFrame(data: ArrayBuffer): ParticipantVideoFrame | null {
+  const bytes = new Uint8Array(data);
+  if (bytes.length < 5 || bytes[0] !== 0x05) return null;
+  const idLen = (bytes[1] << 8) | bytes[2];
+  if (idLen === 0 || bytes.length < 3 + idLen + 1) return null;
+  const participantId = new TextDecoder().decode(bytes.slice(3, 3 + idLen));
+  const oriByte = bytes[3 + idLen];
+  const orientation = oriByte === 0xff ? 0 : oriByte % 4;
+  const auStart = 3 + idLen + 1;
+  const accessUnit = bytes.slice(auStart).buffer;
+  return { participantId, orientation, accessUnit };
+}
+
 export interface CallAudioOptions {
   onVideoFrame?: (au: ArrayBuffer) => void;
   onKeyframeRequest?: () => void;
   onOrientation?: (quarterTurnsClockwise: number) => void;
+  onParticipantVideoFrame?: (
+    participantId: string,
+    orientation: number,
+    accessUnit: ArrayBuffer
+  ) => void;
 }
 
 /** Frames a payload with its 1-byte bridge kind prefix (0x02 = video). */
@@ -106,11 +135,18 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
   const onVideoFrameRef = useRef(options?.onVideoFrame);
   const onKeyframeRequestRef = useRef(options?.onKeyframeRequest);
   const onOrientationRef = useRef(options?.onOrientation);
+  const onParticipantVideoFrameRef = useRef(options?.onParticipantVideoFrame);
   useEffect(() => {
     onVideoFrameRef.current = options?.onVideoFrame;
     onKeyframeRequestRef.current = options?.onKeyframeRequest;
     onOrientationRef.current = options?.onOrientation;
-  }, [options?.onVideoFrame, options?.onKeyframeRequest, options?.onOrientation]);
+    onParticipantVideoFrameRef.current = options?.onParticipantVideoFrame;
+  }, [
+    options?.onVideoFrame,
+    options?.onKeyframeRequest,
+    options?.onOrientation,
+    options?.onParticipantVideoFrame,
+  ]);
   const [state, setState] = useState<CallAudioState>('idle');
   const [callId, setCallId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -267,6 +303,17 @@ export default function useCallAudio(apiUrl: string | null, options?: CallAudioO
           }
           if (packet.length > 1 && packet[0] === 0x04) {
             onOrientationRef.current?.(packet[1]);
+            return;
+          }
+          if (packet.length > 0 && packet[0] === 0x05) {
+            const frame = decodeParticipantVideoFrame(ev.data as ArrayBuffer);
+            if (frame) {
+              onParticipantVideoFrameRef.current?.(
+                frame.participantId,
+                frame.orientation,
+                frame.accessUnit
+              );
+            }
             return;
           }
           const float = decodeAudioFrame(ev.data as ArrayBuffer);

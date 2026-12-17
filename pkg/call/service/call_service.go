@@ -5,6 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,6 +36,8 @@ var (
 	ErrRecordingActive = errors.New("call recording already active")
 	// ErrNoActiveRecording: stop requested for a call with no recording.
 	ErrNoActiveRecording = errors.New("no active recording for this call")
+	// ErrRecordingNotFound: no persisted recording with that id for the instance.
+	ErrRecordingNotFound = errors.New("recording not found")
 )
 
 type CallService interface {
@@ -61,6 +67,9 @@ type CallService interface {
 	StopRecording(instanceID, callID string) (recording.Info, error)
 	// ListRecordings returns persisted recording metadata for the instance.
 	ListRecordings(instanceID string) ([]recording.Info, error)
+	// OpenRecording opens a persisted recording's audio (default) or video file
+	// for streaming, scoped to the instance.
+	OpenRecording(instanceID, id, kind string) (*os.File, fs.FileInfo, string, error)
 
 	// Group calls (WhatsApp Web only). StartGroupCall places a call to a group
 	// roster (GroupID) or ad-hoc Targets; the remaining methods drive a live
@@ -340,6 +349,64 @@ func (c *callService) ListRecordings(instanceID string) ([]recording.Info, error
 		rows = []recording.Info{}
 	}
 	return rows, err
+}
+
+func safeRecordingComponent(s string) bool {
+	if s == "" || s == "." || s == ".." || strings.Contains(s, "..") {
+		return false
+	}
+	return !strings.ContainsAny(s, `/\`)
+}
+
+// OpenRecording opens a recording's audio WAV (kind "" or "audio") or raw H.264
+// video (kind "video") for the given instance. Only file base names stored in
+// the catalog are accepted, so a crafted id cannot escape the recordings dir.
+func (c *callService) OpenRecording(instanceID, id, kind string) (*os.File, fs.FileInfo, string, error) {
+	c.mu.RLock()
+	store := c.recordingStore
+	dir := c.recordingDir
+	c.mu.RUnlock()
+	if store == nil || dir == "" {
+		return nil, nil, "", ErrRecordingNotFound
+	}
+	info, err := store.Get(instanceID, id)
+	if err != nil {
+		if errors.Is(err, recording.ErrNotFound) {
+			return nil, nil, "", ErrRecordingNotFound
+		}
+		return nil, nil, "", err
+	}
+	if kind == "video" {
+		if info.VideoFile == "" {
+			return nil, nil, "", ErrRecordingNotFound
+		}
+		if !safeRecordingComponent(info.VideoFile) {
+			return nil, nil, "", ErrRecordingNotFound
+		}
+		f, err := os.Open(filepath.Join(dir, instanceID, info.VideoFile))
+		if err != nil {
+			return nil, nil, "", ErrRecordingNotFound
+		}
+		st, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return nil, nil, "", err
+		}
+		return f, st, "video/h264", nil
+	}
+	if info.AudioFile == "" || !safeRecordingComponent(info.AudioFile) {
+		return nil, nil, "", ErrRecordingNotFound
+	}
+	f, err := os.Open(filepath.Join(dir, instanceID, info.AudioFile))
+	if err != nil {
+		return nil, nil, "", ErrRecordingNotFound
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil, "", err
+	}
+	return f, st, "audio/wav", nil
 }
 
 // StartRecording starts a WAV/H.264 recording for a tracked call.

@@ -4142,6 +4142,22 @@ definitions:
       ownerFingerprint:
         type: string
     type: object
+  pkg_rbac_handler.loginRequest:
+    properties:
+      email:
+        example: alice@example.com
+        type: string
+      password:
+        example: change-me-123
+        type: string
+    type: object
+  pkg_rbac_handler.loginResponse:
+    properties:
+      token:
+        type: string
+      tokenInfo:
+        $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_rbac.TokenView'
+    type: object
   pkg_rbac_handler.tokenCreatedResponse:
     properties:
       token:
@@ -4170,6 +4186,10 @@ definitions:
         type: string
       name:
         example: Alice
+        type: string
+      password:
+        description: optional, min 8 chars, for POST /rbac/login
+        example: change-me-123
         type: string
       role:
         enum:
@@ -11531,6 +11551,34 @@ paths:
       summary: List call recordings
       tags:
       - Call
+  /call/recordings/{id}/download:
+    get:
+      description: 'Stream a persisted recording file: the mixed WAV audio by default,
+        or the raw H.264 video with ?kind=video.'
+      parameters:
+      - description: Recording ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: audio (default) or video
+        in: query
+        name: kind
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: recording file
+          schema:
+            type: file
+        "404":
+          description: Recording not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Download a call recording
+      tags:
+      - Call
   /call/reject:
     post:
       consumes:
@@ -18198,6 +18246,42 @@ paths:
       summary: Get poll results
       tags:
       - Polls
+  /rbac/login:
+    post:
+      consumes:
+      - application/json
+      description: Verify e-mail + password (bcrypt) and issue a 24h RBAC token for
+        the user's role.
+      parameters:
+      - description: Credentials
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/pkg_rbac_handler.loginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/pkg_rbac_handler.loginResponse'
+              type: object
+        "400":
+          description: Invalid input
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "401":
+          description: Invalid credentials
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: RBAC password login
+      tags:
+      - RBAC
   /rbac/tokens:
     get:
       produces:

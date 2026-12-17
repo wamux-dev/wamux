@@ -213,6 +213,14 @@ func (f *fakeRecStore) List(string) ([]recording.Info, error) { return f.saved, 
 func (f *fakeRecStore) ListByCall(string, string) ([]recording.Info, error) {
 	return f.saved, nil
 }
+func (f *fakeRecStore) Get(instanceID, id string) (recording.Info, error) {
+	for _, info := range f.saved {
+		if info.InstanceID == instanceID && info.ID == id {
+			return info, nil
+		}
+	}
+	return recording.Info{}, recording.ErrNotFound
+}
 
 type fakeCallObserver struct {
 	started, answered, ended int
@@ -297,6 +305,17 @@ func TestRecordingAndObserverLifecycle(t *testing.T) {
 	list, err := svc.ListRecordings("inst-1")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListRecordings = %+v err=%v", list, err)
+	}
+	rf, rinfo, mimeType, err := svc.OpenRecording("inst-1", info.ID, "audio")
+	if err != nil || rinfo == nil || mimeType != "audio/wav" || rinfo.Size() != info.AudioBytes+44 {
+		t.Fatalf("OpenRecording audio = info=%v mime=%q err=%v", rinfo, mimeType, err)
+	}
+	rf.Close()
+	if _, _, vMime, err := svc.OpenRecording("inst-1", info.ID, "video"); err != nil || vMime != "video/h264" {
+		t.Fatalf("OpenRecording video mime=%q err=%v", vMime, err)
+	}
+	if _, _, _, err := svc.OpenRecording("inst-2", info.ID, "audio"); !errors.Is(err, ErrRecordingNotFound) {
+		t.Fatalf("cross-instance OpenRecording err = %v", err)
 	}
 	if obs.keyframes != 1 || obs.frames < 3 {
 		t.Fatalf("observer frames=%d keyframes=%d", obs.frames, obs.keyframes)

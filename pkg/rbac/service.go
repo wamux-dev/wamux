@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -69,10 +70,16 @@ func joinScope(ids []string) string {
 	return strings.Join(out, ",")
 }
 
-// CreateUser creates an RBAC user with a valid role.
+// CreateUser creates an RBAC user with a valid role (no password login).
 func (s *Service) CreateUser(name, email, role string) (*User, error) {
+	return s.CreateUserWithPassword(name, email, role, "")
+}
+
+// CreateUserWithPassword creates an RBAC user; when password is non-empty it is
+// stored as a bcrypt hash for POST /rbac/login.
+func (s *Service) CreateUserWithPassword(name, email, role, password string) (*User, error) {
 	name = strings.TrimSpace(name)
-	email = strings.TrimSpace(email)
+	email = strings.ToLower(strings.TrimSpace(email))
 	role = strings.ToLower(strings.TrimSpace(role))
 	if name == "" {
 		return nil, ErrInvalidInput
@@ -80,11 +87,86 @@ func (s *Service) CreateUser(name, email, role string) (*User, error) {
 	if !ValidRole(role) {
 		return nil, ErrInvalidRole
 	}
-	u := &User{Name: name, Email: email, Role: role}
+	hash := ""
+	if password != "" {
+		if len(password) < 8 {
+			return nil, errors.New("rbac: password must be at least 8 characters")
+		}
+		h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, err
+		}
+		hash = string(h)
+	}
+	u := &User{Name: name, Email: email, Role: role, PasswordHash: hash}
 	if err := s.db.Create(u).Error; err != nil {
 		return nil, err
 	}
 	return u, nil
+}
+
+// SetPassword sets or clears a user's login password.
+func (s *Service) SetPassword(userID, password string) error {
+	if len(password) > 0 && len(password) < 8 {
+		return errors.New("rbac: password must be at least 8 characters")
+	}
+	hash := ""
+	if password != "" {
+		h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		hash = string(h)
+	}
+	res := s.db.Model(&User{}).Where("id = ?", userID).UpdateColumn("password_hash", hash)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Login verifies e-mail + password and issues a short-lived RBAC session token
+// (24h) with the user's role and full instance scope.
+func (s *Service) Login(email, password string) (string, *TokenView, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" || password == "" {
+		return "", nil, ErrUnauthorized
+	}
+	var u User
+	if err := s.db.First(&u, "email = ?", email).Error; err != nil {
+		return "", nil, ErrUnauthorized
+	}
+	if u.PasswordHash == "" {
+		return "", nil, ErrUnauthorized
+	}
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
+		return "", nil, ErrUnauthorized
+	}
+	exp := s.now().Add(24 * time.Hour)
+	return s.issueToken(&u, "login", nil, &exp)
+}
+
+func (s *Service) issueToken(u *User, name string, instanceIDs []string, expiresAt *time.Time) (string, *TokenView, error) {
+	raw, err := generateToken()
+	if err != nil {
+		return "", nil, err
+	}
+	tok := &Token{
+		UserID:      u.ID,
+		Name:        strings.TrimSpace(name),
+		TokenHash:   hashToken(raw),
+		TokenPrefix: raw[:len(TokenPrefix)+8],
+		InstanceIDs: joinScope(instanceIDs),
+		ExpiresAt:   expiresAt,
+	}
+	if err := s.db.Create(tok).Error; err != nil {
+		return "", nil, err
+	}
+	view := s.viewFor(tok, u)
+	return raw, &view, nil
 }
 
 func (s *Service) ListUsers() ([]User, error) {
@@ -150,23 +232,7 @@ func (s *Service) CreateToken(userID, name string, instanceIDs []string, expires
 		}
 		return "", nil, err
 	}
-	raw, err := generateToken()
-	if err != nil {
-		return "", nil, err
-	}
-	tok := &Token{
-		UserID:      userID,
-		Name:        strings.TrimSpace(name),
-		TokenHash:   hashToken(raw),
-		TokenPrefix: raw[:len(TokenPrefix)+8],
-		InstanceIDs: joinScope(instanceIDs),
-		ExpiresAt:   expiresAt,
-	}
-	if err := s.db.Create(tok).Error; err != nil {
-		return "", nil, err
-	}
-	view := s.viewFor(tok, &u)
-	return raw, &view, nil
+	return s.issueToken(&u, name, instanceIDs, expiresAt)
 }
 
 func (s *Service) viewFor(tok *Token, user *User) TokenView {
