@@ -303,6 +303,11 @@ func (mycli *MyClient) storeHistorySync(data *waHistorySync.HistorySync) (messag
 		mycli.logHistoryBatch(data, skipped, report)
 		return report, skipped
 	}
+	if attached, aerr := mycli.messageRepository.AttachHistoryMediaRefs(rows); aerr != nil {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to attach history media references: %v", mycli.userID, aerr)
+	} else if attached > 0 {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Attached media reference to %d existing history row(s)", mycli.userID, attached)
+	}
 	mycli.logHistoryBatch(data, skipped, report)
 	mycli.markHistoryRead(rows)
 	return report, skipped
@@ -531,6 +536,7 @@ func historyRow(ctx context.Context, mycli *MyClient, chat types.JID, evt *event
 		TextContent:     summary.Text,
 		QuotedMessageID: summary.QuotedID,
 		IsFromMe:        evt.Info.IsFromMe,
+		MediaRef:        message_content.MediaRefJSON(evt.Message),
 		FileName:        summary.FileName,
 		FileSize:        summary.FileSize,
 		IsForwarded:     summary.Forwarded,

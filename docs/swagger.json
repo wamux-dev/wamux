@@ -1613,6 +1613,77 @@
                 }
             }
         },
+        "/chat/media/{messageId}/retry": {
+            "post": {
+                "description": "Downloads a stored message's attachment using its saved WhatsApp media reference, or requests a small on-demand history sync when no reference is stored yet. Returns data.status \"recovered\" when the file is now stored, or \"pending\" when WhatsApp was asked and the caller should retry shortly.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Recover a missing attachment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Message ID",
+                        "name": "messageId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Recovery status",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Message has no recoverable media",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Message not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Media exceeds the upload limit",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Could not recover the media",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Media storage is not configured",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/chat/mute": {
             "post": {
                 "description": "Mute a chat",
@@ -18406,6 +18477,15 @@
                 "number": {
                     "type": "string",
                     "example": "5511999999999"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "example": "recovered"
                 }
             }
         },

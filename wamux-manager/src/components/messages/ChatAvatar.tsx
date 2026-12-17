@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users } from 'lucide-react';
+import { CircleDot, Users } from 'lucide-react';
 
 import { useInView } from '@/hooks/useInView';
 import { ApiError } from '@/services/api/client';
@@ -174,7 +174,7 @@ export default function ChatAvatar({
 }) {
   const kind = chatKind(jid);
   const [ref, inView] = useInView<HTMLSpanElement>();
-  const src = useChatAvatar(token, jid, kind !== 'channel' && inView);
+  const src = useChatAvatar(token, jid, kind !== 'channel' && kind !== 'status' && inView);
   const [failedSrc, setFailedSrc] = useState('');
 
   const initial = (label?.trim() || jidUser(jid)).charAt(0).toUpperCase() || '?';
@@ -194,6 +194,8 @@ export default function ChatAvatar({
           loading="lazy"
           onError={() => setFailedSrc(src)}
         />
+      ) : kind === 'status' ? (
+        <CircleDot className="h-5 w-5" />
       ) : kind !== 'contact' ? (
         <Users className="h-5 w-5" />
       ) : (

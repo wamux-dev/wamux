@@ -29,6 +29,14 @@ type MessageRepository interface {
 	// already exists is left as it is. A failed chunk is retried once and then
 	// written row by row, so one poison row cannot drop the rest of the batch.
 	InsertHistoryMessages(messages []message_model.Message) (HistoryInsertReport, error)
+	// AttachHistoryMediaRefs fills a missing media descriptor on existing rows
+	// from a later history sync, without touching stored media or tombstones.
+	AttachHistoryMediaRefs(messages []message_model.Message) (int64, error)
+	// UpdateMessageMedia records a recovered attachment on an existing row.
+	UpdateMessageMedia(instanceId, messageID, mediaURL, mimetype string) (bool, error)
+	// GetNextMessageInChat returns the first message newer than the given
+	// (timestamp, id) in the same chat, used as a history-sync cursor.
+	GetNextMessageInChat(instanceId, chatJid, timestamp, id string) (*message_model.Message, error)
 	// MarkMessageDeleted turns a revoked message into a tombstone. See the method.
 	MarkMessageDeleted(row message_model.Message, chats []string, direct bool) (bool, error)
 	// LIDJids lists the LID-addressed chats and senders still stored.
@@ -216,7 +224,7 @@ func messageUpdateColumns(message message_model.Message) []string {
 	updates := []string{
 		"timestamp", "status", "source",
 		"chat_jid", "sender_jid", "message_type", "text_content",
-		"media_url", "media_mimetype", "audio_media_url", "audio_mimetype", "quoted_message_id", "is_from_me",
+		"media_url", "media_mimetype", "media_ref", "audio_media_url", "audio_mimetype", "quoted_message_id", "is_from_me",
 		"file_name", "file_size", "is_forwarded", "page_count", "file_thumbnail",
 		"album_id", "album_index",
 	}
@@ -376,6 +384,7 @@ var tombstoneAssignments = clause.Set{
 	{Column: clause.Column{Name: "text_content"}, Value: ""},
 	{Column: clause.Column{Name: "media_url"}, Value: ""},
 	{Column: clause.Column{Name: "media_mimetype"}, Value: ""},
+	{Column: clause.Column{Name: "media_ref"}, Value: nil},
 	{Column: clause.Column{Name: "quoted_message_id"}, Value: ""},
 	{Column: clause.Column{Name: "file_name"}, Value: ""},
 	{Column: clause.Column{Name: "file_size"}, Value: 0},
@@ -615,6 +624,65 @@ func (m *messageRepository) InsertHistoryMessages(messages []message_model.Messa
 		return report, fmt.Errorf("history batch: all %d row(s) failed", report.Failed)
 	}
 	return report, nil
+}
+
+// AttachHistoryMediaRefs backfills the media descriptor on rows that were
+// already stored by an older history import (which did not keep one) or by a
+// live delivery that failed before the descriptor could be stored. It only
+// writes an empty descriptor, never a stored media URL, a tombstone, or any
+// other content, so a live row's state stays untouched.
+func (m *messageRepository) AttachHistoryMediaRefs(messages []message_model.Message) (int64, error) {
+	var updated int64
+	for _, row := range messages {
+		if row.InstanceId == "" || row.MessageID == "" || len(row.MediaRef) == 0 {
+			continue
+		}
+		res := m.writer().Model(&message_model.Message{}).
+			Where(
+				"instance_id = ? AND message_id = ? AND message_type <> ? AND COALESCE(media_url, '') = '' AND media_ref IS NULL",
+				row.InstanceId, row.MessageID, message_model.TypeDeleted,
+			).
+			Update("media_ref", row.MediaRef)
+		if res.Error != nil {
+			return updated, res.Error
+		}
+		updated += res.RowsAffected
+	}
+	return updated, nil
+}
+
+// UpdateMessageMedia sets the stored media pointer for a message, skipping
+// tombstones so a late recovery cannot restore content of a revoked message.
+func (m *messageRepository) UpdateMessageMedia(instanceId, messageID, mediaURL, mimetype string) (bool, error) {
+	if instanceId == "" || messageID == "" {
+		return false, nil
+	}
+	res := m.writer().Model(&message_model.Message{}).
+		Where("instance_id = ? AND message_id = ? AND message_type <> ?", instanceId, messageID, message_model.TypeDeleted).
+		Updates(map[string]any{"media_url": mediaURL, "media_mimetype": mimetype})
+	return res.RowsAffected > 0, res.Error
+}
+
+// GetNextMessageInChat returns the first message strictly newer than
+// (timestamp, id) in the same chat. It lets media recovery ask WhatsApp for
+// history immediately before a known newer message, which includes the
+// missing row that would otherwise be the cursor's excluded predecessor.
+func (m *messageRepository) GetNextMessageInChat(instanceId, chatJid, timestamp, id string) (*message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return nil, nil
+	}
+	var message message_model.Message
+	err := m.db.Where(
+		`instance_id = ? AND chat_jid = ? AND ("timestamp" > ? OR ("timestamp" = ? AND id > ?))`,
+		instanceId, chatJid, timestamp, timestamp, id,
+	).Order(`"timestamp" ASC`).Order("id ASC").First(&message).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &message, nil
 }
 
 // ListMediaURLsOlderThan returns the distinct media URLs of rows that the

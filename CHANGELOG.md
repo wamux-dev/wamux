@@ -1,5 +1,11 @@
 # WaMux - Changelog
 
+## Unreleased
+
+### ✨ Features
+- **Messages inbox separates WhatsApp Status updates and shows who posted each story.** Status broadcasts get their own Status tab and label instead of being counted as a contact, the conversation preview names the latest poster, and every story in the thread shows its author's name/avatar. The Messages header now links directly to the selected instance settings.
+- **Missing attachments can be recovered from the manager.** Stored media rows now keep a hidden WhatsApp media descriptor (new `messages.media_ref` column), and `POST /chat/media/{messageId}/retry` downloads the file using it (or asks the phone for a small on-demand history sync when a legacy history-synced row has no descriptor yet), stores it in the local/object store and updates the message. Missing `[image]`, `[video]`, `[audio]` and "Not saved" document cards now offer a **Get file** button instead of only a placeholder, with automatic short retries while WhatsApp responds.
+
 ## 1.5.1 — build metadata in images
 
 Read [the release notes](.github/release-notes/1.5.1.md) first: image-only patch

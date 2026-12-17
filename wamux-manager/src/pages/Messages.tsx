@@ -36,6 +36,7 @@ import {
   RefreshCw,
   Search,
   SendHorizontal,
+  Settings,
   Trash2,
   Wifi,
   WifiOff,
@@ -90,6 +91,9 @@ import '@/i18n/namespaces/messages';
 const PAGE_SIZE = 50;
 // When to look for what a history request brought in.
 const RECOVER_RELOAD_DELAYS_MS = [4000, 12000, 30000];
+// A media retry asks WhatsApp (or history sync) for the file and the phone
+// answers asynchronously; poll the recovery endpoint briefly before giving up.
+const MEDIA_RECOVERY_RETRY_DELAYS_MS = [0, 2500, 5000, 9000];
 
 type TabId = 'all' | ChatKind;
 
@@ -395,6 +399,10 @@ export default function Messages() {
   });
   const chats = useMemo(() => chatsQuery.data ?? [], [chatsQuery.data]);
   const chatsLoading = chatsQuery.isLoading;
+  const statusChatJid = useMemo(
+    () => chats.find((c) => chatKind(c.chat_jid) === 'status')?.chat_jid ?? '',
+    [chats]
+  );
 
   // Group subjects are resolved asynchronously after the fast list response.
   // If the first page contained an unnamed group, follow up once shortly so
@@ -457,6 +465,14 @@ export default function Messages() {
       chatKind(selectedChat) !== 'contact',
     staleTime: 5 * 60_000,
   });
+  // Resolve the latest status author for the conversation-list preview even
+  // while another chat is open. The selected status chat reuses sendersQuery.
+  const statusNamesQuery = useQuery<Record<string, string>>({
+    queryKey: messageKeys.senders(instanceId, statusChatJid),
+    queryFn: () => messagesApi.getSenderNames(token, statusChatJid),
+    enabled: Boolean(token && statusChatJid) && statusChatJid !== selectedChat,
+    staleTime: 5 * 60_000,
+  });
 
   const flagsQuery = useQuery({
     queryKey: messageKeys.flags,
@@ -505,6 +521,10 @@ export default function Messages() {
   const activeKind = selectedChat ? chatKind(selectedChat) : 'contact';
   const showSenderNames = activeKind !== 'contact';
   const namesForChat = sendersQuery.data ?? {};
+  const statusNames =
+    statusChatJid && statusChatJid === selectedChat
+      ? namesForChat
+      : statusNamesQuery.data ?? {};
   const activeHeading = chatHeading(selectedChat, activeChat?.name, t);
   const messagesById = useMemo(
     () => new Map(messages.map((m) => [m.message_id, m])),
@@ -1070,6 +1090,48 @@ export default function Messages() {
     }
   };
 
+  const recoverMedia = useCallback(
+    async (message: HistoryMessage) => {
+      if (!token || !instanceId) return;
+      try {
+        let recovered = false;
+        for (const delay of MEDIA_RECOVERY_RETRY_DELAYS_MS) {
+          if (delay) {
+            await new Promise((resolve) => window.setTimeout(resolve, delay));
+          }
+          const result = await messagesApi.recoverMessageMedia(token, message.message_id);
+          if (result.status === 'recovered') {
+            recovered = true;
+            break;
+          }
+        }
+        if (recovered) {
+          if (selectedChat) {
+            await refreshNewestPage(instanceId, selectedChat, token);
+          }
+          await queryClient.invalidateQueries({
+            queryKey: messageKeys.chats(instanceId),
+          });
+          toast.success(t('messages.mediaRecovered'));
+        } else {
+          toast.info(t('messages.mediaRecoveryPending'));
+          refreshThreadAndChats(true);
+        }
+      } catch {
+        toast.error(t('messages.mediaRecoveryError'));
+      }
+    },
+    [
+      token,
+      instanceId,
+      selectedChat,
+      refreshNewestPage,
+      refreshThreadAndChats,
+      queryClient,
+      t,
+    ]
+  );
+
   // Chats matching the text filter, then the active tab.
   const filteredChats = useMemo(() => {
     const q = chatQuery.trim().toLowerCase();
@@ -1084,7 +1146,7 @@ export default function Messages() {
   // Tab counts reflect the text filter, so a badge always matches what the tab
   // would show.
   const counts = useMemo(() => {
-    const c = { all: filteredChats.length, contact: 0, group: 0, channel: 0 };
+    const c = { all: filteredChats.length, contact: 0, group: 0, channel: 0, status: 0 };
     for (const chat of filteredChats) c[chatKind(chat.chat_jid)] += 1;
     return c;
   }, [filteredChats]);
@@ -1093,6 +1155,11 @@ export default function Messages() {
     () =>
       [
         { id: 'all' as TabId, label: t('messages.tabAll'), count: counts.all },
+        {
+          id: 'status' as TabId,
+          label: t('messages.sectionStatus'),
+          count: counts.status,
+        },
         {
           id: 'contact' as TabId,
           label: t('messages.sectionContacts'),
@@ -1228,6 +1295,24 @@ export default function Messages() {
             </option>
           ))}
         </select>
+        {instanceId && (
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            title={t('messages.instanceSettings')}
+          >
+            <Link
+              to={`/manager/instances/${instanceId}/settings`}
+              aria-label={t('messages.instanceSettings')}
+            >
+              <Settings />
+              <span className="hidden lg:inline">
+                {t('messages.instanceSettings')}
+              </span>
+            </Link>
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -1386,6 +1471,20 @@ export default function Messages() {
             ) : (
               visibleChats.map((c) => {
                 const { title, detail } = chatHeading(c.chat_jid, c.name, t);
+                const isStatusChat = chatKind(c.chat_jid) === 'status';
+                const statusAuthor = isStatusChat
+                  ? c.last_from_me
+                    ? t('messages.you')
+                    : statusNames[jidUser(c.last_sender_jid)] ||
+                      jidUser(c.last_sender_jid) ||
+                      t('messages.unknownSender')
+                  : '';
+                const preview = ['delete', 'deleted'].includes(c.last_message_type)
+                  ? t('messages.deleted')
+                  : c.last_text_content ||
+                    (c.last_message_type
+                      ? `[${c.last_message_type}]`
+                      : '');
                 // The server clears this on unmute; a stale timestamp only keeps
                 // the icon until the next chat-state refresh, so avoid reading
                 // the clock during render.
@@ -1440,13 +1539,9 @@ export default function Messages() {
                       )}
                       <span className="flex items-center justify-between gap-2">
                         <span className="truncate text-xs text-muted-foreground">
-                          {c.last_from_me ? t('messages.youPrefix') : ''}
-                          {['delete', 'deleted'].includes(c.last_message_type)
-                            ? t('messages.deleted')
-                            : c.last_text_content ||
-                              (c.last_message_type
-                                ? `[${c.last_message_type}]`
-                                : '')}
+                          {isStatusChat
+                            ? `${statusAuthor}${preview ? `: ${preview}` : ''}`
+                            : `${c.last_from_me ? t('messages.youPrefix') : ''}${preview}`}
                         </span>
                         {c.unread_count ? (
                           <span
@@ -1652,8 +1747,14 @@ export default function Messages() {
                                 mediaLocal={flags.mediaLocal}
                                 senderName={namesForChat[jidUser(item.sender_jid)]}
                                 showSender={
-                                  albumItems.length === 1 ? showSender : false
+                                  activeKind === 'status'
+                                    ? true
+                                    : albumItems.length === 1
+                                      ? showSender
+                                      : false
                                 }
+                                isStatus={activeKind === 'status'}
+                                onRecoverMedia={recoverMedia}
                                 quotedMessage={quoted}
                                 highlighted={item.message_id === jumpTarget}
                                 onOpenMedia={openMedia}

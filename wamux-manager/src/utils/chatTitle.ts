@@ -1,6 +1,6 @@
 import '@/i18n/namespaces/messages';
 
-export type ChatKind = 'contact' | 'group' | 'channel';
+export type ChatKind = 'contact' | 'group' | 'channel' | 'status';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -11,6 +11,7 @@ export function jidUser(jid: string): string {
 }
 
 export function chatKind(jid: string): ChatKind {
+  if (jid === 'status@broadcast' || jid.endsWith('@broadcast')) return 'status';
   if (jid.endsWith('@g.us')) return 'group';
   if (jid.endsWith('@newsletter')) return 'channel';
   return 'contact';
@@ -32,6 +33,9 @@ export function chatHeading(
   const trimmed = name?.trim() ?? '';
   const named = Boolean(trimmed) && trimmed !== id && trimmed !== jid;
   const kind = chatKind(jid);
+  if (kind === 'status') {
+    return { title: t('messages.statusUpdates'), detail: '' };
+  }
 
   if (named) {
     return { title: trimmed, detail: kind === 'contact' ? id : '' };

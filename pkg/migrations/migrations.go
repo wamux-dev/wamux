@@ -1403,6 +1403,17 @@ var steps = []migration{
 			`ALTER TABLE rbac_users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		// WhatsApp media descriptor (direct path, media key, hashes, length)
+		// persisted at ingest so a missing attachment can be recovered later.
+		// SQLite gets the column from AutoMigrate first; Postgres makes the
+		// additive change explicit and idempotent.
+		Name: "0052_messages_media_ref",
+		Postgres: []string{
+			`ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_ref JSONB`,
+		},
+		SQLite: []string{},
+	},
 }
 
 const createMigrationsTable = `

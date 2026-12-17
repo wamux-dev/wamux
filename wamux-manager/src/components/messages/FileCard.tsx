@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { RefreshCw, Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useInView } from '@/hooks/useInView';
@@ -60,13 +60,16 @@ function FileCard({
   message,
   token,
   mine,
+  onRecoverMedia,
 }: {
   message: HistoryMessage;
   token: string;
   mine: boolean;
+  onRecoverMedia?: (message: HistoryMessage) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [preparing, setPreparing] = useState(false);
+  const [recovering, setRecovering] = useState(false);
 
   const name = message.file_name || t('messages.fileFallback');
   const extension = fileExtension(message.file_name ?? '');
@@ -87,6 +90,16 @@ function FileCard({
       toast.error(t('messages.downloadError'));
     } finally {
       setPreparing(false);
+    }
+  };
+
+  const recover = async () => {
+    if (!onRecoverMedia || recovering) return;
+    setRecovering(true);
+    try {
+      await onRecoverMedia(message);
+    } finally {
+      setRecovering(false);
     }
   };
 
@@ -124,6 +137,22 @@ function FileCard({
             className="shrink-0 rounded-full border border-current/30 p-2 transition-colors hover:bg-black/10 disabled:opacity-60"
           >
             {preparing ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
+          </button>
+        ) : onRecoverMedia ? (
+          <button
+            type="button"
+            onClick={() => void recover()}
+            disabled={recovering}
+            title={t('messages.getFile')}
+            aria-label={t('messages.getFile')}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-current/30 px-2 py-1.5 text-xs font-medium transition-colors hover:bg-black/10 disabled:opacity-60"
+          >
+            {recovering ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {recovering ? t('messages.mediaRecovering') : t('messages.getFile')}
           </button>
         ) : (
           <span className="shrink-0 text-[11px] opacity-70">{t('messages.fileNotStored')}</span>

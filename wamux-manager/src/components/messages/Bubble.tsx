@@ -1,7 +1,8 @@
 import { Fragment, useRef, useState } from 'react';
-import { AlertCircle, Check, CheckCheck, Copy, Forward, Maximize2, MoreVertical, Pencil, Reply, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, Copy, Download, Forward, Loader2, Maximize2, MoreVertical, Pencil, Reply, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { toast } from 'sonner';
 
+import ChatAvatar from '@/components/messages/ChatAvatar';
 import FileCard from '@/components/messages/FileCard';
 import { useI18n } from '@/i18n/I18nContext';
 import { useMediaSrc } from '@/hooks/useMediaSrc';
@@ -50,16 +51,29 @@ function MediaContent({
   mediaLocal,
   mine,
   onOpenMedia,
+  onRecoverMedia,
 }: {
   message: HistoryMessage;
   token: string;
   mediaLocal: boolean;
   mine: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
+  onRecoverMedia?: (message: HistoryMessage) => Promise<void>;
 }) {
   const { t } = useI18n();
+  const [recovering, setRecovering] = useState(false);
+  const [reload, setReload] = useState(0);
   const inline = showsInline(message);
-  const { src, loading, failed } = useMediaSrc(inline ? message.media_url : '', token);
+  // A failed inline fetch is not cached, but its key does not change when the
+  // retry stores the same `/chat/media/<id>` path again; bump a query param so
+  // useMediaSrc retries the request after recovery.
+  const mediaPath =
+    inline && message.media_url
+      ? reload > 0 && message.media_url.startsWith('/')
+        ? `${message.media_url}${message.media_url.includes('?') ? '&' : '?'}retry=${reload}`
+        : message.media_url
+      : '';
+  const { src, loading, failed } = useMediaSrc(mediaPath, token);
   // A sticker-with-sound carries its clip beside the image; fetch it the
   // same authenticated way. Stickers play it from the corner badge
   // (WhatsApp-style); other media keep the plain controls below.
@@ -74,24 +88,55 @@ function MediaContent({
     else void el.play()?.catch(() => undefined);
   };
 
+  const recover = async () => {
+    if (!onRecoverMedia || recovering) return;
+    setRecovering(true);
+    try {
+      await onRecoverMedia(message);
+      setReload((n) => n + 1);
+    } finally {
+      setRecovering(false);
+    }
+  };
+  const recoverButton = onRecoverMedia ? (
+    <button
+      type="button"
+      onClick={() => void recover()}
+      disabled={recovering}
+      title={t('messages.getFile')}
+      className="inline-flex items-center gap-1 rounded-md border border-current/30 px-2 py-0.5 text-xs font-medium not-italic transition-colors hover:bg-black/10 disabled:opacity-60"
+    >
+      {recovering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+      {recovering ? t('messages.mediaRecovering') : t('messages.getFile')}
+    </button>
+  ) : null;
+
   if (!inline && (message.media_url || message.file_name)) {
-    return <FileCard message={message} token={token} mine={mine} />;
+    return (
+      <FileCard
+        message={message}
+        token={token}
+        mine={mine}
+        onRecoverMedia={onRecoverMedia}
+      />
+    );
   }
 
   if (!message.media_url) {
     const label = message.message_type || t('messages.mediaFallback');
     return (
-      <p className="italic opacity-80">
-        [{label}]
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <span className="italic opacity-80">[{label}]</span>
         {!mediaLocal && (
           <span
-            className="ml-1 not-italic opacity-70"
+            className="text-[11px] not-italic opacity-70"
             title="MEDIA_LOCAL_STORE=false"
           >
             {t('messages.mediaNotStored')}
           </span>
         )}
-      </p>
+        {recoverButton}
+      </div>
     );
   }
   if (loading) {
@@ -101,10 +146,13 @@ function MediaContent({
   }
   if (failed || !src) {
     return (
-      <p className="mb-1 flex items-center gap-1.5 italic opacity-80">
-        <AlertCircle className="h-4 w-4" />
-        {t('messages.mediaUnavailable')}
-      </p>
+      <div className="mb-1 flex flex-wrap items-center gap-2 italic opacity-80">
+        <span className="flex items-center gap-1.5">
+          <AlertCircle className="h-4 w-4" />
+          {t('messages.mediaUnavailable')}
+        </span>
+        {recoverButton}
+      </div>
     );
   }
 
@@ -199,12 +247,14 @@ export default function Bubble({
   quotedMessage,
   highlighted = false,
   onOpenMedia,
+  onRecoverMedia,
   reactions,
   myReaction,
   onReact,
   onReply,
   onEdit,
   onDeleteRequest,
+  isStatus = false,
 }: {
   message: HistoryMessage;
   token: string;
@@ -214,6 +264,9 @@ export default function Bubble({
   quotedMessage?: HistoryMessage;
   highlighted?: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
+  onRecoverMedia?: (message: HistoryMessage) => Promise<void>;
+  /** Whether this is a WhatsApp Status story shown in the aggregated feed. */
+  isStatus?: boolean;
   /** Message actions, wired by the thread page when available. */
   /** Active reactions on this message with sender counts (from reaction rows). */
   onReply?: () => void;
@@ -399,11 +452,25 @@ export default function Bubble({
           </>
         )}
 
-        {showSender && !mine && (
+        {isStatus ? (
+          <div className="mb-1.5 flex items-center gap-2">
+            <ChatAvatar
+              jid={message.sender_jid || message.chat_jid}
+              token={token}
+              label={mine ? t('messages.you') : label}
+              size={22}
+            />
+            <span
+              className={`text-[11px] font-semibold ${mine ? 'text-primary-foreground' : senderColor(label)}`}
+            >
+              {mine ? t('messages.you') : label}
+            </span>
+          </div>
+        ) : showSender && !mine ? (
           <p className={`mb-0.5 text-[11px] font-semibold ${senderColor(label)}`}>
             {label}
           </p>
-        )}
+        ) : null}
 
         {message.is_forwarded && (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] italic opacity-70">
@@ -448,6 +515,7 @@ export default function Bubble({
             mediaLocal={mediaLocal}
             mine={mine}
             onOpenMedia={onOpenMedia}
+            onRecoverMedia={onRecoverMedia}
           />
         )}
         {caption ? (

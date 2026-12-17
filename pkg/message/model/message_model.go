@@ -56,6 +56,9 @@ type Message struct {
 	TextContent   string `json:"text_content" gorm:"type:text"`
 	MediaUrl      string `json:"media_url" gorm:"type:text"`
 	MediaMimetype string `json:"media_mimetype"`
+	// MediaRef is the hidden WhatsApp media descriptor kept so a missing
+	// attachment can be fetched again later. It is never included in API JSON.
+	MediaRef json.RawMessage `json:"-" gorm:"column:media_ref;type:jsonb"`
 	// AudioMediaUrl/AudioMimetype point at the clip embedded in a
 	// sticker-with-sound message, stored separately from the sticker image.
 	AudioMediaUrl   string `json:"audio_media_url,omitempty" gorm:"column:audio_media_url;type:text;not null;default:''"`

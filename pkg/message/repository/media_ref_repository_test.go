@@ -1,0 +1,106 @@
+package message_repository
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+)
+
+func TestAttachHistoryMediaRefsFillsOnlyMissingDescriptors(t *testing.T) {
+	repo := NewMessageRepository(realDB(t))
+
+	missing := contentRow("sem-media-missing", "older")
+	missing.MessageType = "image"
+	live := contentRow("sem-media-live", "live")
+	live.MessageType = "image"
+	live.MediaUrl = "/chat/media/sem-media-live"
+	live.MediaRef = json.RawMessage(`{"type":"image","direct_path":"/old"}`)
+	tomb := contentRow("sem-media-tomb", "")
+	if err := repo.InsertMessages([]message_model.Message{missing, live, tomb}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.MarkMessageDeleted(tomb, []string{semChat}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	ref := json.RawMessage(`{"type":"image","direct_path":"/direct/new","media_key":"AQID"}`)
+	attached, err := repo.AttachHistoryMediaRefs([]message_model.Message{
+		{InstanceId: "sem", MessageID: "sem-media-missing", MediaRef: ref},
+		{InstanceId: "sem", MessageID: "sem-media-live", MediaRef: json.RawMessage(`{"type":"image","direct_path":"/incoming"}`)},
+		{InstanceId: "sem", MessageID: "sem-media-tomb", MediaRef: ref},
+	})
+	if err != nil {
+		t.Fatalf("AttachHistoryMediaRefs: %v", err)
+	}
+	if attached != 1 {
+		t.Fatalf("attached = %d, want 1", attached)
+	}
+
+	filled := storedRow(t, repo, "sem-media-missing")
+	if !strings.Contains(string(filled.MediaRef), "/direct/new") {
+		t.Fatalf("missing row media ref = %s", filled.MediaRef)
+	}
+	if !strings.Contains(string(storedRow(t, repo, "sem-media-live").MediaRef), "/old") {
+		t.Fatalf("live media ref was overwritten: %s", storedRow(t, repo, "sem-media-live").MediaRef)
+	}
+	deleted := storedRow(t, repo, "sem-media-tomb")
+	if deleted.MessageType != message_model.TypeDeleted || len(deleted.MediaRef) != 0 || string(deleted.MediaRef) == "null" {
+		t.Fatalf("tombstone media ref = %+v", deleted)
+	}
+}
+
+func TestUpdateMessageMediaRecordAndSkipsTombstone(t *testing.T) {
+	repo := NewMessageRepository(realDB(t))
+	row := contentRow("sem-media-update", "")
+	row.MessageType = "video"
+	if err := repo.InsertMessage(row); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := repo.UpdateMessageMedia("sem", "sem-media-update", "/chat/media/sem-media-update", "video/mp4")
+	if err != nil || !ok {
+		t.Fatalf("UpdateMessageMedia = %v, %v", ok, err)
+	}
+	stored := storedRow(t, repo, "sem-media-update")
+	if stored.MediaUrl != "/chat/media/sem-media-update" || stored.MediaMimetype != "video/mp4" {
+		t.Fatalf("updated row = %+v", stored)
+	}
+
+	if _, err := repo.MarkMessageDeleted(*stored, []string{semChat}, true); err != nil {
+		t.Fatal(err)
+	}
+	ok, err = repo.UpdateMessageMedia("sem", "sem-media-update", "/chat/media/restored", "video/mp4")
+	if err != nil || ok {
+		t.Fatalf("tombstone update = %v, %v; want false, nil", ok, err)
+	}
+	if got := storedRow(t, repo, "sem-media-update"); got.MessageType != message_model.TypeDeleted || got.MediaUrl != "" {
+		t.Fatalf("tombstone restored: %+v", got)
+	}
+}
+
+func TestGetNextMessageInChat(t *testing.T) {
+	repo := NewMessageRepository(realDB(t))
+	older := contentRow("sem-next-older", "old")
+	older.Timestamp = "2026-10-01 10:00:00"
+	newer := contentRow("sem-next-newer", "new")
+	newer.Timestamp = "2026-10-01 11:00:00"
+	if err := repo.InsertMessages([]message_model.Message{older, newer}); err != nil {
+		t.Fatal(err)
+	}
+	storedOlder := storedRow(t, repo, "sem-next-older")
+	next, err := repo.GetNextMessageInChat("sem", semChat, storedOlder.Timestamp, storedOlder.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next == nil || next.MessageID != "sem-next-newer" {
+		t.Fatalf("next = %+v", next)
+	}
+	last, err := repo.GetNextMessageInChat("sem", semChat, next.Timestamp, next.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last != nil {
+		t.Fatalf("expected no newer message, got %+v", last)
+	}
+}

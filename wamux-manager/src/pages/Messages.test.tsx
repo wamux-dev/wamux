@@ -21,6 +21,7 @@ const live = vi.hoisted(() => ({
   onEvent: (() => {}) as (event: { event: string }) => void,
 }));
 const toastInfo = vi.hoisted(() => vi.fn());
+const toastSuccess = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
 
 vi.mock('@/hooks/useInstanceEvents', () => ({
@@ -50,7 +51,7 @@ vi.mock('@/hooks/useInstances', () => ({
 }));
 
 vi.mock('sonner', () => ({
-  toast: { info: toastInfo, success: vi.fn(), error: toastError },
+  toast: { info: toastInfo, success: toastSuccess, error: toastError },
 }));
 
 vi.mock('@/services/api/messages', async (original) => ({
@@ -62,6 +63,7 @@ vi.mock('@/services/api/messages', async (original) => ({
   sendMedia: vi.fn(),
   fetchMediaObjectUrl: vi.fn(),
   getMediaDownloadUrl: vi.fn(),
+  recoverMessageMedia: vi.fn(),
 }));
 
 vi.mock('@/services/api/server', async (original) => ({
@@ -165,10 +167,14 @@ describe('Messages page', () => {
     live.websocketEnable = 'enabled';
     live.instances = null;
     toastInfo.mockClear();
+    toastSuccess.mockClear();
     toastError.mockClear();
     vi.mocked(messagesApi.sendMedia).mockReset();
     vi.mocked(messagesApi.fetchMediaObjectUrl).mockReset().mockResolvedValue('blob:x');
     vi.mocked(messagesApi.getMediaDownloadUrl).mockReset();
+    vi.mocked(messagesApi.recoverMessageMedia)
+      .mockReset()
+      .mockResolvedValue({ status: 'recovered' });
     vi.mocked(serverApi.fetchServerStats).mockReset().mockResolvedValue({ system: {}, messages: {} });
     vi.mocked(messagesApi.listChats).mockReset().mockResolvedValue([chat]);
     vi.mocked(messagesApi.getHistory)
@@ -606,14 +612,103 @@ describe('Messages page', () => {
     expect(toastError).toHaveBeenCalledWith('Não foi possível baixar o arquivo.');
   });
 
-  it('still describes a file that was not stored', async () => {
+  it('offers to recover a file that was not stored', async () => {
     vi.mocked(messagesApi.getHistory).mockResolvedValue([fileRow({ media_url: '' })]);
     await render();
     await openChat();
 
     expect(document.body.textContent).toContain('report.final.pdf');
-    expect(document.body.textContent).toContain('Não salvo');
+    const recoverButton = document.querySelector<HTMLButtonElement>('[aria-label="Obter arquivo"]');
+    expect(recoverButton).not.toBeNull();
     expect(document.querySelector('[aria-label="Baixar report.final.pdf"]')).toBeNull();
+
+    await act(async () => recoverButton?.click());
+    await flush();
+
+    expect(messagesApi.recoverMessageMedia).toHaveBeenCalledWith('instance-token', 'doc');
+    expect(messagesApi.getHistory).toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledWith('Arquivo recuperado.');
+  });
+
+  it('offers to recover missing media placeholders instead of only showing the type', async () => {
+    vi.mocked(messagesApi.getHistory).mockResolvedValue([
+      row('vid', '', {
+        message_type: 'video',
+        media_url: '',
+        media_mimetype: '',
+      }),
+    ]);
+    await render();
+    await openChat();
+
+    const bubble = document.querySelector('[data-message-id="vid"]');
+    expect(bubble?.textContent).toContain('[video]');
+    const recoverButton = bubble?.querySelector<HTMLButtonElement>('[title="Obter arquivo"]');
+    expect(recoverButton).not.toBeNull();
+
+    await act(async () => recoverButton?.click());
+    await flush();
+
+    expect(messagesApi.recoverMessageMedia).toHaveBeenCalledWith('instance-token', 'vid');
+  });
+
+  it('links the selected instance header to its settings page', async () => {
+    await render();
+
+    const settings = document.querySelector<HTMLAnchorElement>(
+      'a[href="/manager/instances/inst/settings"]'
+    );
+    expect(settings).not.toBeNull();
+    expect(settings?.textContent).toContain('Configurações da instância');
+  });
+
+  it('separates status updates, shows status authors and labels every story', async () => {
+    const statusChat: ChatSummary = {
+      chat_jid: 'status@broadcast',
+      last_message_id: 's2',
+      last_text_content: '',
+      last_message_type: 'image',
+      last_timestamp: '2026-01-02 11:00:00',
+      last_sender_jid: '5511888888888@s.whatsapp.net',
+      last_from_me: false,
+      message_count: 2,
+    } as ChatSummary;
+    vi.mocked(messagesApi.listChats).mockResolvedValue([chat, statusChat]);
+    vi.mocked(messagesApi.getSenderNames).mockImplementation(
+      async (_token, target): Promise<Record<string, string>> =>
+        target === 'status@broadcast' ? { '5511888888888': 'Ana' } : {}
+    );
+    vi.mocked(messagesApi.getHistory).mockResolvedValue([
+      row('s2', '', {
+        chat_jid: 'status@broadcast',
+        sender_jid: '5511888888888@s.whatsapp.net',
+        message_type: 'image',
+        media_url: '',
+        timestamp: '2026-01-02 11:00:00',
+      }),
+      row('s1', 'Olá status', {
+        chat_jid: 'status@broadcast',
+        sender_jid: '5511888888888@s.whatsapp.net',
+        timestamp: '2026-01-02 10:59:00',
+      }),
+    ]);
+    await render();
+    await flush(50);
+
+    expect(document.body.textContent).toContain('Atualizações de status');
+    expect(button('Status')).toBeTruthy();
+    expect(document.body.textContent).toContain('Ana: [image]');
+
+    const statusEntry = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Atualizações de status')
+    );
+    await act(async () => statusEntry?.click());
+    await flush();
+
+    expect(messagesApi.getSenderNames).toHaveBeenCalledWith('instance-token', 'status@broadcast');
+    const story = document.querySelector('[data-message-id="s1"]');
+    expect(story?.textContent).toContain('Ana');
+    expect(story?.textContent).toContain('Olá status');
   });
 
   it('does not repeat a caption that is just the file name', async () => {

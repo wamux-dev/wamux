@@ -3615,6 +3615,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				IsFromMe:        evt.Info.IsFromMe,
 				MediaUrl:        mediaURL,
 				MediaMimetype:   storedMediaMimetype,
+				MediaRef:        message_content.MediaRefJSON(evt.Message),
 				AudioMediaUrl:   storedAudioURL,
 				AudioMimetype:   storedAudioMimetype,
 				FileName:        summary.FileName,
@@ -6127,6 +6128,45 @@ func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.Media
 	// later GetRetriedMedia will simply miss and the caller re-downloads, rather
 	// than holding a large blob in RAM for 30 minutes (see mediaRetryMaxCacheBytes).
 	if len(data) > mediaRetryMaxCacheBytes {
+		// Large attachments (videos, big documents) cannot sit in the in-memory
+		// cache. Save them straight to the local media store and point the
+		// history row at the file, so /chat/media/:id/retry does not loop on an
+		// expired direct path after the phone already re-uploaded the bytes.
+		if w.config != nil && w.config.MediaLocalStore && w.messageRepository != nil && localmedia.Configured() {
+			messageID := string(evt.MessageID)
+			saveErr := localmedia.SaveNew(instanceId, messageID, data)
+			if saveErr == nil || errors.Is(saveErr, localmedia.ErrExists) {
+				if row, rerr := w.messageRepository.GetMessageByIDForInstance(instanceId, messageID); rerr == nil && row != nil {
+					mime := row.MediaMimetype
+					if ref := message_content.ParseMediaRef(row.MediaRef); ref != nil && ref.Mimetype != "" {
+						mime = ref.Mimetype
+					}
+					if mime == "" {
+						switch row.MessageType {
+						case "image":
+							mime = "image/jpeg"
+						case "video":
+							mime = "video/mp4"
+						case "audio":
+							mime = "audio/ogg"
+						case "sticker":
+							mime = "image/webp"
+						default:
+							mime = "application/octet-stream"
+						}
+					}
+					if _, uerr := w.messageRepository.UpdateMessageMedia(instanceId, messageID, localmedia.URLPath(messageID), mime); uerr == nil {
+						w.mediaRetryPending.Delete(key)
+						logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; saved locally",
+							instanceId, evt.MessageID, len(data))
+						return
+					}
+				}
+			} else {
+				logger.LogWarn("[%s] media retry for %s is %d bytes, over the cache cap; local save failed: %v",
+					instanceId, evt.MessageID, len(data), saveErr)
+			}
+		}
 		logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; not caching",
 			instanceId, evt.MessageID, len(data))
 		w.mediaRetryPending.Delete(key)

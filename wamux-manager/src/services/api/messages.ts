@@ -236,6 +236,21 @@ export const sendMedia = async (
   return response.data.data;
 };
 
+export const recoverMessageMedia = async (
+  instanceToken: string,
+  messageId: string
+): Promise<{ status: 'recovered' | 'pending' }> => {
+  const response = await apiClient.post<{
+    message: string;
+    data: { status: 'recovered' | 'pending' };
+  }>(
+    `/chat/media/${encodeURIComponent(messageId)}/retry`,
+    null,
+    asInstance(instanceToken)
+  );
+  return response.data.data ?? { status: 'recovered' };
+};
+
 /**
  * Fetch a stored attachment as an object URL for in-thread previews.
  *

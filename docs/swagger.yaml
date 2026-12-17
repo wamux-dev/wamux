@@ -2262,6 +2262,12 @@ definitions:
         example: "5511999999999"
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult:
+    properties:
+      status:
+        example: recovered
+        type: string
+    type: object
   github_com_wamux-dev_wamux_pkg_message_service.MessageStatusStruct:
     properties:
       id:
@@ -12071,6 +12077,53 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Get the preview of a stored PDF
+      tags:
+      - Message
+  /chat/media/{messageId}/retry:
+    post:
+      description: Downloads a stored message's attachment using its saved WhatsApp
+        media reference, or requests a small on-demand history sync when no reference
+        is stored yet. Returns data.status "recovered" when the file is now stored,
+        or "pending" when WhatsApp was asked and the caller should retry shortly.
+      parameters:
+      - description: Message ID
+        in: path
+        name: messageId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Recovery status
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult'
+              type: object
+        "400":
+          description: Message has no recoverable media
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Message not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "413":
+          description: Media exceeds the upload limit
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Could not recover the media
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Media storage is not configured
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Recover a missing attachment
       tags:
       - Message
   /chat/mute:

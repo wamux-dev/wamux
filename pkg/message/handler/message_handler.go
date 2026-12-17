@@ -42,6 +42,7 @@ type MessageHandler interface {
 	MediaDownloadLink(ctx *gin.Context)
 	MediaPreview(ctx *gin.Context)
 	DownloadStoredMedia(ctx *gin.Context)
+	RecoverMedia(ctx *gin.Context)
 }
 
 type messageHandler struct {
@@ -759,6 +760,52 @@ func (m *messageHandler) SenderNames(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": names})
+}
+
+// RecoverMedia tries to fetch and store a missing attachment for a stored
+// @Summary Recover a missing attachment
+// @Description Downloads a stored message's attachment using its saved WhatsApp media reference, or requests a small on-demand history sync when no reference is stored yet. Returns data.status "recovered" when the file is now stored, or "pending" when WhatsApp was asked and the caller should retry shortly.
+// @Tags Message
+// @Produce json
+// @Param messageId path string true "Message ID"
+// @Success 200 {object} docmodels.Envelope{data=message_service.MediaRecoveryResult} "Recovery status"
+// @Failure 400 {object} docmodels.ErrorResponse "Message has no recoverable media"
+// @Failure 404 {object} docmodels.ErrorResponse "Message not found"
+// @Failure 413 {object} docmodels.ErrorResponse "Media exceeds the upload limit"
+// @Failure 500 {object} docmodels.ErrorResponse "Could not recover the media"
+// @Failure 503 {object} docmodels.ErrorResponse "Media storage is not configured"
+// @Router /chat/media/{messageId}/retry [post]
+func (m *messageHandler) RecoverMedia(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	if m.messageService == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": message_service.ErrMediaStorageNotConfigured.Error()})
+		return
+	}
+	messageID := ctx.Param("messageId")
+	if messageID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "messageId is required"})
+		return
+	}
+	result, err := m.messageService.RecoverMedia(messageID, instance)
+	if err != nil {
+		switch {
+		case errors.Is(err, message_service.ErrMediaNotFound):
+			ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, message_service.ErrMediaNotRecoverable):
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, message_service.ErrMediaTooLarge):
+			ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
+		case errors.Is(err, message_service.ErrMediaStorageNotConfigured):
+			ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+		default:
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": result})
 }
 
 // ServeMedia streams a message's locally stored attachment

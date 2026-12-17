@@ -291,7 +291,7 @@ Solicita sincronização de histórico de mensagens antigas (WhatsApp Multi-Devi
 
 **Endpoint**: `POST /chat/history-sync`
 
-> A resposta só confirma que o pedido foi enviado: o celular responde depois, se tiver mensagens para enviar. Com `DATABASE_SAVE_MESSAGES=true` e `DATABASE_SAVE_HISTORY_SYNC=true`, o que chegar é salvo no histórico, sem baixar a mídia e sem alterar mensagens já salvas.
+> A resposta só confirma que o pedido foi enviado: o celular responde depois, se tiver mensagens para enviar. Com `DATABASE_SAVE_MESSAGES=true` e `DATABASE_SAVE_HISTORY_SYNC=true`, o que chegar é salvo no histórico sem baixar a mídia automaticamente. As referências de mídia recebidas ficam guardadas para recuperação sob demanda, inclusive em linhas antigas que ainda não tinham uma referência, sem alterar o conteúdo ou a mídia já salva.
 
 **Body**:
 ```json
@@ -349,6 +349,37 @@ curl -X POST http://localhost:8081/chat/history-sync \
     "count": 50
   }'
 ```
+
+---
+
+## Recuperar Mídia de uma Mensagem
+
+Baixa e guarda novamente o anexo de uma mensagem salva cujo arquivo não está disponível no servidor (por exemplo, itens que vieram de uma sincronização de histórico ou cujo download falhou no recebimento). Também é possível usar o botão **Obter arquivo** no lugar dos placeholders `[image]`, `[video]`, `[audio]` e **Não salvo** do gerenciador.
+
+**Endpoint**: `POST /chat/media/{messageId}/retry`
+
+**Exemplo cURL**:
+
+```bash
+curl -X POST http://localhost:8081/chat/media/3EB0C5A277F7F9B6C599/retry \
+  -H "apikey: SUA-CHAVE-API"
+```
+
+**Resposta de Sucesso (200)**:
+
+```json
+{
+  "message": "success",
+  "data": {
+    "status": "recovered"
+  }
+}
+```
+
+- `data.status: "recovered"` — o arquivo foi baixado, gravado no armazenamento local/S3 e a mensagem já pode ser exibida ou baixada por `GET /chat/media/{messageId}`.
+- `data.status: "pending"` — o servidor pediu ao celular um retry de mídia ou uma pequena sincronização de histórico; aguarde alguns segundos e repita a chamada. O gerenciador repete automaticamente por alguns instantes.
+
+Mensagens recebidas ao vivo e sincronizações de histórico novas guardam a referência de mídia do WhatsApp (`direct_path`, chave, hashes e tamanho) na linha do histórico. Para linhas antigas sem essa referência, a primeira chamada pede ao celular uma sincronização sob demanda; quando o histórico chega, a referência é preenchida e a chamada seguinte baixa o arquivo. Requer a instância conectada no WhatsApp Web; funciona apenas para mensagens `image`, `video`, `audio`, `document` e `sticker`.
 
 ---
 

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -27,6 +28,7 @@ import (
 	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 	"google.golang.org/protobuf/proto"
@@ -63,6 +65,28 @@ type MessageService interface {
 	GetStoredAudioMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error)
 	StoredMediaName(messageID string, instance *instance_model.Instance) string
 	GetMediaPreview(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, error)
+	// RecoverMedia downloads a missing attachment using its stored WhatsApp
+	// media reference, or requests history sync when no reference exists yet.
+	RecoverMedia(messageID string, instance *instance_model.Instance) (*MediaRecoveryResult, error)
+}
+
+var (
+	ErrMediaNotFound             = errors.New("media not found")
+	ErrMediaNotRecoverable       = errors.New("message has no recoverable media")
+	ErrMediaStorageNotConfigured = errors.New("media storage is not configured")
+	ErrMediaTooLarge             = errors.New("media exceeds the upload limit")
+)
+
+const (
+	MediaRecoveryRecovered = "recovered"
+	MediaRecoveryPending   = "pending"
+)
+
+// MediaRecoveryResult is the outcome of POST /chat/media/:messageId/retry.
+// Pending means the request was sent to WhatsApp or history sync was asked
+// for and the caller can retry shortly.
+type MediaRecoveryResult struct {
+	Status string `json:"status" example:"recovered"`
 }
 
 type messageService struct {
@@ -71,6 +95,9 @@ type messageService struct {
 	whatsmeowService  whatsmeow_service.WhatsmeowService
 	loggerWrapper     *logger_wrapper.LoggerManager
 	config            *config.Config
+
+	recoveryMu sync.Mutex
+	recoveryAt map[string]time.Time
 }
 
 type ReactStruct struct {
@@ -1590,6 +1617,345 @@ func (m *messageService) GetStoredAudioMedia(messageID string, instance *instanc
 		return nil, nil, "", err
 	}
 	return file, info, msg.AudioMimetype, nil
+}
+
+// RecoverMedia attempts to fetch and store a message's missing attachment.
+// When the row keeps a WhatsApp media descriptor, the file is downloaded
+// directly with the connected client (asking the phone for a media retry when
+// the direct path expired). When the descriptor is missing (a history-synced
+// row stored before descriptors were persisted), it asks the phone for a small
+// on-demand history batch; the history handler backfills the descriptor and a
+// later call downloads the bytes.
+func (m *messageService) RecoverMedia(messageID string, instance *instance_model.Instance) (*MediaRecoveryResult, error) {
+	if instance == nil || messageID == "" || m.messageRepository == nil {
+		return nil, ErrMediaNotFound
+	}
+	msg, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, messageID)
+	if err != nil {
+		return nil, err
+	}
+	if msg == nil || msg.MessageType == message_model.TypeDeleted {
+		return nil, ErrMediaNotFound
+	}
+	switch msg.MessageType {
+	case "image", "video", "audio", "document", "sticker":
+	default:
+		return nil, ErrMediaNotRecoverable
+	}
+
+	// A stored object-store URL is already reachable. A local path may have
+	// been stored before a crash touched the database, so check the file too.
+	if msg.MediaUrl != "" && !strings.HasPrefix(msg.MediaUrl, "/") {
+		return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+	}
+	if strings.HasPrefix(msg.MediaUrl, "/") {
+		if f, _, _, ferr := m.GetStoredMedia(messageID, instance); ferr == nil && f != nil {
+			f.Close()
+			return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+		}
+	}
+	if msg.MediaUrl == "" {
+		if f, _, mime, ferr := m.GetStoredMedia(messageID, instance); ferr == nil && f != nil {
+			f.Close()
+			if mime == "" {
+				mime = fallbackMediaMime(msg.MessageType, msg.MediaMimetype)
+			}
+			ok, uerr := m.messageRepository.UpdateMessageMedia(instance.Id, messageID, localmedia.URLPath(messageID), mime)
+			if uerr != nil {
+				return nil, uerr
+			}
+			if ok {
+				return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+			}
+			return nil, ErrMediaNotFound
+		}
+	}
+
+	// The retry receipt response is cached in memory by the whatsmeow service;
+	// prefer it before issuing another download with an expired direct path.
+	if m.whatsmeowService != nil {
+		if data, ok := m.whatsmeowService.GetRetriedMedia(instance.Id, messageID); ok && len(data) > 0 {
+			mime := msg.MediaMimetype
+			if ref := message_content.ParseMediaRef(msg.MediaRef); ref != nil && ref.Mimetype != "" {
+				mime = ref.Mimetype
+			}
+			if mime == "" {
+				mime = fallbackMediaMime(msg.MessageType, "")
+			}
+			url, serr := m.storeRecoveredMediaBytes(instance, msg, data, mime)
+			if serr != nil {
+				return nil, serr
+			}
+			ok, uerr := m.messageRepository.UpdateMessageMedia(instance.Id, messageID, url, mime)
+			if uerr != nil {
+				return nil, uerr
+			}
+			if !ok {
+				return nil, ErrMediaNotFound
+			}
+			return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+		}
+	}
+
+	ref := message_content.ParseMediaRef(msg.MediaRef)
+	if ref == nil {
+		syncKey := "sync:" + instance.Id + "|" + messageID
+		if !m.tryRecoverySlot(syncKey, 10*time.Second) {
+			return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
+		}
+		if err := m.requestMediaHistorySync(instance, msg); err != nil {
+			m.clearRecoverySlot(syncKey)
+			return nil, err
+		}
+		return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
+	}
+
+	retryKey := "retry:" + instance.Id + "|" + messageID
+	if m.recoverySlotActive(retryKey, 10*time.Second) {
+		return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
+	}
+	media, err := ref.Downloadable()
+	if err != nil {
+		return nil, err
+	}
+	client, err := m.ensureClientConnected(instance.Id)
+	if err != nil {
+		return nil, err
+	}
+	tmp, err := localmedia.CreateTemp()
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare media download: %w", err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	defer tmp.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := client.DownloadToFile(ctx, media, tmp); err != nil {
+		if isMediaGoneError(err) && m.whatsmeowService != nil {
+			if !m.tryRecoverySlot(retryKey, 10*time.Second) {
+				return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
+			}
+			info := mediaMessageInfo(msg)
+			if info != nil {
+				if rerr := m.whatsmeowService.RequestMediaRetry(instance.Id, info, ref.MediaKey, media); rerr == nil {
+					return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
+				}
+			}
+			m.clearRecoverySlot(retryKey)
+		}
+		return nil, fmt.Errorf("failed to download media: %w", err)
+	}
+	info, err := tmp.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("failed to stat downloaded media: %w", err)
+	}
+	maxBytes := int64(config.DefaultMaxUploadBytes)
+	if m.config != nil && m.config.MaxUploadBytes > 0 {
+		maxBytes = m.config.MaxUploadBytes
+	}
+	if info.Size() > maxBytes {
+		return nil, ErrMediaTooLarge
+	}
+	mime := ref.Mimetype
+	if mime == "" {
+		mime = fallbackMediaMime(msg.MessageType, msg.MediaMimetype)
+	}
+	url, err := m.persistRecoveredMediaTemp(ctx, instance, msg, tmp, info.Size(), mime)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := m.messageRepository.UpdateMessageMedia(instance.Id, messageID, url, mime)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrMediaNotFound
+	}
+	m.clearRecoverySlot(retryKey)
+	return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+}
+
+func fallbackMediaMime(messageType, current string) string {
+	if current != "" {
+		return current
+	}
+	switch messageType {
+	case "image":
+		return "image/jpeg"
+	case "video":
+		return "video/mp4"
+	case "audio":
+		return "audio/ogg"
+	case "sticker":
+		return "image/webp"
+	case "document":
+		return "application/octet-stream"
+	}
+	return "application/octet-stream"
+}
+
+func (m *messageService) recoverySlotActive(key string, ttl time.Duration) bool {
+	m.recoveryMu.Lock()
+	defer m.recoveryMu.Unlock()
+	if last, ok := m.recoveryAt[key]; ok && time.Since(last) < ttl {
+		return true
+	}
+	return false
+}
+
+func (m *messageService) tryRecoverySlot(key string, ttl time.Duration) bool {
+	m.recoveryMu.Lock()
+	defer m.recoveryMu.Unlock()
+	now := time.Now()
+	if last, ok := m.recoveryAt[key]; ok && now.Sub(last) < ttl {
+		return false
+	}
+	if m.recoveryAt == nil {
+		m.recoveryAt = make(map[string]time.Time)
+	}
+	m.recoveryAt[key] = now
+	return true
+}
+
+func (m *messageService) clearRecoverySlot(key string) {
+	m.recoveryMu.Lock()
+	delete(m.recoveryAt, key)
+	m.recoveryMu.Unlock()
+}
+
+func (m *messageService) storeRecoveredMediaBytes(instance *instance_model.Instance, row *message_model.Message, data []byte, mimeType string) (string, error) {
+	tmp, err := localmedia.CreateTemp()
+	if err != nil {
+		return "", fmt.Errorf("failed to prepare media storage: %w", err)
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	defer tmp.Close()
+	if _, err := tmp.Write(data); err != nil {
+		return "", err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+	return m.persistRecoveredMediaTemp(context.Background(), instance, row, tmp, int64(len(data)), mimeType)
+}
+
+func (m *messageService) persistRecoveredMediaTemp(ctx context.Context, instance *instance_model.Instance, row *message_model.Message, file *os.File, size int64, mimeType string) (string, error) {
+	var storage storage_interfaces.MediaStorage
+	var delivery string
+	if m.whatsmeowService != nil {
+		storage, delivery = m.whatsmeowService.MediaStorageFor(instance)
+	}
+	toObjectStore := storage != nil && (delivery == "s3" || delivery == "both")
+	toLocal := localmedia.Configured() && (m.config == nil || m.config.MediaLocalStore)
+	if !toObjectStore && !toLocal {
+		return "", ErrMediaStorageNotConfigured
+	}
+
+	mediaURL := ""
+	extension := extensionFor(mimeType)
+	if extension == "" {
+		extension = ".bin"
+	}
+	if toObjectStore {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
+		author := row.ChatJid + "|" + row.SenderJid
+		fileName := localmedia.ObjectName(instance.Id, author, row.MessageID, extension)
+		url, err := storage.StoreReader(ctx, file, size, fileName, mimeType)
+		if err != nil {
+			if m.loggerWrapper != nil {
+				m.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Failed to store recovered media in S3/Minio: %v", instance.Id, err)
+			}
+			if !toLocal {
+				return "", fmt.Errorf("failed to store media in S3/Minio: %w", err)
+			}
+		} else {
+			mediaURL = url
+		}
+	}
+	if toLocal {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
+		if err := localmedia.SaveFrom(instance.Id, row.MessageID, file); err != nil {
+			if mediaURL == "" {
+				return "", fmt.Errorf("failed to store media locally: %w", err)
+			}
+			if m.loggerWrapper != nil {
+				m.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Failed to store recovered media locally: %v", instance.Id, err)
+			}
+		} else if mediaURL == "" {
+			mediaURL = localmedia.URLPath(row.MessageID)
+		}
+	}
+	if mediaURL == "" {
+		return "", ErrMediaStorageNotConfigured
+	}
+	return mediaURL, nil
+}
+
+func (m *messageService) requestMediaHistorySync(instance *instance_model.Instance, row *message_model.Message) error {
+	client, err := m.ensureClientConnected(instance.Id)
+	if err != nil {
+		return err
+	}
+	cursor := row
+	if m.messageRepository != nil {
+		if next, nerr := m.messageRepository.GetNextMessageInChat(instance.Id, row.ChatJid, row.Timestamp, row.Id); nerr == nil && next != nil {
+			cursor = next
+		}
+	}
+	chat, ok := utils.ParseJID(cursor.ChatJid)
+	if !ok {
+		return fmt.Errorf("invalid chat for media recovery")
+	}
+	sender, _ := utils.ParseJID(cursor.SenderJid)
+	info := &types.MessageInfo{
+		MessageSource: types.MessageSource{
+			Chat:     utils.CanonicalJID(chat),
+			Sender:   utils.CanonicalJID(sender),
+			IsFromMe: cursor.IsFromMe,
+			IsGroup:  strings.HasSuffix(cursor.ChatJid, "@g.us"),
+		},
+		ID:        cursor.MessageID,
+		Timestamp: parseHistoryTimestamp(cursor.Timestamp),
+	}
+	req := client.BuildHistorySyncRequest(info, 5)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err = client.SendPeerMessage(ctx, req)
+	return err
+}
+
+func parseHistoryTimestamp(value string) time.Time {
+	if ts, err := time.ParseInLocation("2006-01-02 15:04:05", value, time.Local); err == nil {
+		return ts
+	}
+	return time.Now()
+}
+
+func mediaMessageInfo(row *message_model.Message) *types.MessageInfo {
+	if row == nil {
+		return nil
+	}
+	chat, ok := utils.ParseJID(row.ChatJid)
+	if !ok {
+		return nil
+	}
+	sender, _ := utils.ParseJID(row.SenderJid)
+	return &types.MessageInfo{
+		MessageSource: types.MessageSource{
+			Chat:     utils.CanonicalJID(chat),
+			Sender:   utils.CanonicalJID(sender),
+			IsFromMe: row.IsFromMe,
+			IsGroup:  strings.HasSuffix(row.ChatJid, "@g.us"),
+		},
+		ID: row.MessageID,
+	}
 }
 
 // GetMediaPreview returns a JPEG of a stored PDF's first page.
