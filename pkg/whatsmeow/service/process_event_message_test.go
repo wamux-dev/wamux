@@ -238,6 +238,40 @@ func TestLIDChatWithoutSenderAltUsesCanonicalPhoneFromStore(t *testing.T) {
 	}
 }
 
+func TestGroupMemberTagChangeEmitsEvent(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inGroup(t, inbound(t, "TAG1", ""))
+	evt.Message = &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type: waE2E.ProtocolMessage_GROUP_MEMBER_LABEL_CHANGE.Enum(),
+		MemberLabel: &waE2E.MemberLabel{
+			Label:          proto.String("Manager"),
+			LabelTimestamp: proto.Int64(testTime.Unix()),
+		},
+	}}
+	got := h.one(t, evt)
+	wantField(t, got, "GroupParticipantTag", "event")
+	wantField(t, got, testGroup, "data", "groupJid")
+	wantField(t, got, testContact, "data", "participant")
+	wantField(t, got, "Manager", "data", "tag")
+	wantField(t, got, float64(testTime.Unix()), "data", "timestamp")
+	if len(h.messages.stored()) != 0 {
+		t.Fatalf("tag protocol message was persisted as chat message: %+v", h.messages.stored())
+	}
+
+	// Empty/absent label removes the tag and is null in the payload.
+	h2 := newEventHarness(t)
+	evt2 := inGroup(t, inbound(t, "TAG2", ""))
+	evt2.Message = &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type:        waE2E.ProtocolMessage_GROUP_MEMBER_LABEL_CHANGE.Enum(),
+		MemberLabel: &waE2E.MemberLabel{LabelTimestamp: proto.Int64(testTime.Unix())},
+	}}
+	got2 := h2.one(t, evt2)
+	wantField(t, got2, "GroupParticipantTag", "event")
+	if field(got2, "data", "tag") != nil {
+		t.Fatalf("removed tag = %v, want null", field(got2, "data", "tag"))
+	}
+}
+
 func TestGroupStatusArrivesAsNormalGroupMessageWithFlag(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inGroup(t, inbound(t, "STATUS1", ""))

@@ -76,6 +76,8 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `POST /send/text` — Texto
 - `POST /send/link` — Link com preview
 - `POST /send/media` — Imagem, vídeo, áudio ou documento (JSON com URL ou multipart)
+- `POST /send/poll`, `POST /send/poll/vote` — Criar enquete (`hideVoters`/`endTime`) e votar
+- `GET /group/participants/tags`, `PUT /group/participants/tags/my` — Member tags de participantes do grupo
 - `POST /send/album` — Álbum de mídias (WA Web)
 - `POST /send/sticker` — Sticker
 - `POST /send/location` — Localização

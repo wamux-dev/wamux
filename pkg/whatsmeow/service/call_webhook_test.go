@@ -113,6 +113,7 @@ var eventSubscriptions = map[string][]string{
 	"UserAbout":               {"USER_ABOUT"},
 	"GroupInfo":               {"GROUP"},
 	"JoinedGroup":             {"GROUP"},
+	"GroupParticipantTag":     {"GROUP"},
 	"NewsletterJoin":          {"NEWSLETTER"},
 	"NewsletterLeave":         {"NEWSLETTER"},
 	"NewsletterLiveUpdate":    {"NEWSLETTER"},

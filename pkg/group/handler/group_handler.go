@@ -28,6 +28,8 @@ type GroupHandler interface {
 	UpdateGroupSettings(ctx *gin.Context)
 	GetGroupRequestParticipants(ctx *gin.Context)
 	UpdateGroupRequestParticipants(ctx *gin.Context)
+	GetGroupParticipantTags(ctx *gin.Context)
+	SetGroupMemberTag(ctx *gin.Context)
 }
 
 type groupHandler struct {
@@ -580,6 +582,67 @@ func (g *groupHandler) UpdateGroupRequestParticipants(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": results})
+}
+
+// Get group participant member tags
+// @Summary List group member tags
+// @Description Returns the member tags participants set for themselves in the group. Only participants with a tag are listed.
+// @Tags Group
+// @Accept json
+// @Produce json
+// @Param groupJid query string true "Group JID"
+// @Success 200 {object} docmodels.Envelope{data=[]group_service.GroupParticipantTag} "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /group/participants/tags [get]
+func (g *groupHandler) GetGroupParticipantTags(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	groupJid := ctx.Query("groupJid")
+	if groupJid == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "groupJid is required"})
+		return
+	}
+	tags, err := g.groupService.GetGroupParticipantTags(&group_service.GetGroupParticipantTagsStruct{GroupJID: groupJid}, instance)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": tags})
+}
+
+// Set my group member tag
+// @Summary Set my group member tag
+// @Description Sets this account's own member tag in a group (2-30 chars). Send an empty or null tag to remove it.
+// @Tags Group
+// @Accept json
+// @Produce json
+// @Param message body group_service.SetGroupMemberTagStruct true "Group member tag"
+// @Success 200 {object} docmodels.Envelope "success"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /group/participants/tags/my [put]
+func (g *groupHandler) SetGroupMemberTag(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &group_service.SetGroupMemberTagStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.GroupJID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "groupJid is required"})
+		return
+	}
+	if err := g.groupService.SetGroupMemberTag(data, instance); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
 }
 
 func NewGroupHandler(

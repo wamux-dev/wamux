@@ -138,6 +138,23 @@ func unwrapViewOnceMessage(msg *waE2E.Message) (inner *waE2E.Message, isV2, isV2
 	return nil, false, false
 }
 
+// groupMemberTagChange reports whether msg is a group member tag change
+// protocol message and returns its MemberLabel payload.
+func groupMemberTagChange(msg *waE2E.Message) (*waE2E.MemberLabel, bool) {
+	if msg == nil {
+		return nil, false
+	}
+	pm := msg.GetProtocolMessage()
+	if pm == nil || pm.GetType() != waE2E.ProtocolMessage_GROUP_MEMBER_LABEL_CHANGE {
+		return nil, false
+	}
+	label := pm.GetMemberLabel()
+	if label == nil {
+		return nil, false
+	}
+	return label, true
+}
+
 // unwrapGroupStatusMessage detects statuses posted to a group. WhatsApp wraps
 // them in GroupStatusMessage/GroupStatusMessageV2 (FutureProofMessage) and/or
 // marks the content's ContextInfo.isGroupStatus. We unwrap the wrapper so the

@@ -45,6 +45,8 @@ type GroupService interface {
 	GetMyGroups(instance *instance_model.Instance) ([]types.GroupInfo, error)
 	JoinGroupLink(data *JoinGroupStruct, instance *instance_model.Instance) error
 	LeaveGroup(data *LeaveGroupStruct, instance *instance_model.Instance) error
+	GetGroupParticipantTags(data *GetGroupParticipantTagsStruct, instance *instance_model.Instance) ([]GroupParticipantTag, error)
+	SetGroupMemberTag(data *SetGroupMemberTagStruct, instance *instance_model.Instance) error
 }
 
 type groupService struct {

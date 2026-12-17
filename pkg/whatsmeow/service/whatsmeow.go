@@ -2753,6 +2753,31 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			return
 		}
 
+		// Group member tag changes travel as GROUP_MEMBER_LABEL_CHANGE protocol
+		// messages sent by the tagged member in the group. Surface them as their
+		// own event instead of treating the protocol message as a chat message.
+		if memberLabel, ok := groupMemberTagChange(evt.Message); ok {
+			tagValue := any(nil)
+			if memberLabel.GetLabel() != "" {
+				tagValue = memberLabel.GetLabel()
+			}
+			ts := memberLabel.GetLabelTimestamp()
+			if ts <= 0 {
+				ts = evt.Info.Timestamp.Unix()
+			}
+			postMap["event"] = "GroupParticipantTag"
+			postMap["data"] = map[string]interface{}{
+				"groupJid":       evt.Info.Chat.String(),
+				"participant":    evt.Info.Sender.String(),
+				"participantAlt": evt.Info.SenderAlt.String(),
+				"tag":            tagValue,
+				"timestamp":      ts,
+				"messageId":      evt.Info.ID,
+			}
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Group member tag updated in %s by %s", mycli.userID, evt.Info.Chat.String(), evt.Info.Sender.String())
+			break
+		}
+
 		// Poll vote decryption must run BEFORE the JID swap below mutates the
 		// event. whatsmeow derives the vote's GCM additional data from
 		// msg.Info.Sender and looks the message secret up by msg.Info.Chat;
@@ -4350,7 +4375,7 @@ func webhookWanted(subscriptions []string, eventType, dataChat, infoChat string)
 		return has("PICTURE")
 	case "UserAbout":
 		return has("USER_ABOUT")
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return has("GROUP")
 	case "NewsletterJoin", "NewsletterLeave", "NewsletterLiveUpdate", "NewsletterMuteChange":
 		return has("NEWSLETTER")
@@ -4979,7 +5004,7 @@ func globalEventTypeFor(eventType string) (string, bool) {
 		return "USER_ABOUT", true
 	case "ButtonClick":
 		return "BUTTON_CLICK", true
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return "GROUP", true
 	case "NewsletterJoin", "NewsletterLeave":
 		return "NEWSLETTER", true

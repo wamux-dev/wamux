@@ -36,6 +36,15 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Group member tags.** New `GET /group/participants/tags?groupJid=...`
+  lists the member tags participants set for themselves in a group, and
+  `PUT /group/participants/tags/my` sets/clears this account's own tag (2–30
+  chars, sent as a `GROUP_MEMBER_LABEL_CHANGE` protocol message with the
+  WhatsApp `member_tag` meta node). Incoming tag changes are emitted as the
+  additive `GroupParticipantTag` event (delivered to `GROUP` subscribers) with
+  `groupJid`, `participant`, `participantAlt`, `tag` (`null` when removed),
+  `timestamp` and `messageId`, and are no longer treated as persistence chat
+  messages.
 - **Automatic private invite fallback when adding a group participant is
   blocked.** `POST /group/participant` with `action: "add"` now inspects the
   per-participant `AddRequest` codes returned by WhatsApp when a direct add is

@@ -601,6 +601,9 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			// Join-request management (requires join-approval mode + admin).
 			routes.POST("/requestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.groupHandler.GetGroupRequestParticipants)
 			routes.POST("/updaterequestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.jidValidationMiddleware.ValidateMultipleNumbers("participants"), r.groupHandler.UpdateGroupRequestParticipants)
+			// Member tags (participants set their own tag; handled as protocol messages).
+			routes.GET("/participants/tags", r.groupHandler.GetGroupParticipantTags)
+			routes.PUT("/participants/tags/my", r.groupHandler.SetGroupMemberTag)
 		}
 	}
 	routes = eng.Group("/call")
