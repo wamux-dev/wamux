@@ -252,16 +252,12 @@ var (
 	pdftoppmBin = lookPathOrEmpty("pdftoppm")
 )
 
-// Media concurrency: bounds heavy downloads/uploads/conversions so a burst
-// of large attachments cannot crowd out everything else. Reconfigured from
-// WAMUX_MEDIA_CONCURRENCY at service construction.
-var (
-	mediaSem    = localmedia.NewSemaphore(4)
-	mediaTmpDir string
-)
-
+// acquireMedia takes one slot from the process-wide media gate (configured
+// from WAMUX_MEDIA_CONCURRENCY at service construction, default 2). The same
+// gate bounds inbound WhatsApp downloads and Cloud media operations, so it is
+// the global cap on heavy media work in flight.
 func acquireMedia(ctx context.Context) (func(), error) {
-	release, err := mediaSem.Acquire(ctx)
+	release, err := localmedia.AcquireMedia(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("media busy: %w", err)
 	}
@@ -2392,7 +2388,7 @@ func withTempBytes(pattern string, data []byte, fn func(path string) error) erro
 		return err
 	}
 	defer release()
-	tmp, err := os.CreateTemp(mediaTmpDir, pattern)
+	tmp, err := localmedia.CreateTempPattern(pattern)
 	if err != nil {
 		return err
 	}
@@ -2414,7 +2410,7 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 	// piping to stdout ("muxer does not support non seekable output").
 	var mp4 []byte
 	err := withTempBytes("wamux-gif-in-*", fileData, func(inPath string) error {
-		out, err := os.CreateTemp(mediaTmpDir, "wamux-gif-out-*.mp4")
+		out, err := localmedia.CreateTempPattern("wamux-gif-out-*.mp4")
 		if err != nil {
 			return err
 		}
@@ -3973,10 +3969,7 @@ func NewSendService(
 ) SendService {
 	if config != nil {
 		if config.MediaConcurrency > 0 {
-			mediaSem = localmedia.NewSemaphore(config.MediaConcurrency)
-		}
-		if config.MediaTmpDir != "" {
-			mediaTmpDir = config.MediaTmpDir
+			localmedia.ConfigureConcurrency(config.MediaConcurrency)
 		}
 	}
 	return &sendService{

@@ -45,9 +45,9 @@ atende automaticamente.
 
 ## Ponte de Mídia (WebSocket)
 
-`GET /call/media/{callId}` (mesma autenticação `apikey` por header)
-transmite a mídia da chamada em frames binários; o primeiro byte é o
-tipo:
+`GET /call/media/{callId}` (autenticação `apikey` por header ou ticket de
+`POST /ws/ticket` via `?ticket=`) transmite a mídia da chamada em frames
+binários; o primeiro byte é o tipo:
 
 | Tipo | Direção | Carga |
 |------|---------|-------|
@@ -55,6 +55,8 @@ tipo:
 | `0x01` | WaMux → cliente | áudio do peer, mesmo formato |
 | `0x02` | cliente → WaMux | unidade de acesso H.264 Annex-B (vídeo enviado) |
 | `0x02` | WaMux → cliente | unidade de acesso H.264 Annex-B (vídeo do peer) |
+| `0x03` | WaMux → cliente | PLI/FIR: pedido de keyframe (IDR) ao encoder de vídeo, sem payload |
+| `0x04` | WaMux → cliente | orientação do display em quarter turns (1 byte, 0–3) |
 
 Exemplo mínimo (Python): abra o WebSocket com o header `apikey`, envie
 frames PCM de 60 ms (960 amostras) e reproduza os frames `0x01`
@@ -202,10 +204,11 @@ selecionada (atualização a cada 2s) e permite iniciar chamadas, atender,
 rejeitar e encerrar. Para chamadas em curso/conectando, **Entrar com áudio**
 abre a ponte de mídia no navegador: o microfone é capturado e reamostrado
 para PCM 16 kHz e o áudio da outra parte toca nos alto-falantes — funciona
-em contexto seguro (HTTPS ou localhost). O vídeo da outra parte não é
-exibido no navegador (apenas áudio); para vídeo, use um cliente da ponte
-WebSocket, como nos exemplos desta página. Anexar a ponte a uma chamada
-tocando também a atende.
+em contexto seguro (HTTPS ou localhost). Em chamadas de vídeo, o vídeo da
+outra parte é renderizado via WebCodecs e a câmera do navegador é enviada
+como H.264 (640×360 ou 360×640, ~700 kbps), com pedidos de keyframe (PLI →
+`0x03`) e orientação (`0x04`). Anexar a ponte a uma chamada tocando também
+a atende.
 
 ## Limitações e Observações
 

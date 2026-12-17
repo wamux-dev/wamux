@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Docs corrected for the current calls and media implementation.** `FORK_NOTES.md`, the fork history and the calls wiki no longer claim only `/call/reject` exists or that the manager has no calls UI: they document the six `/call/*` routes, the WebSocket media bridge including the `0x03` PLI/FIR and `0x04` orientation frames, and the Calls page. `alternativas.md` now reflects `1.4.1`, the branding conditions retained in `LICENSE`, and the file-backed media pipeline with its residual memory hot spots; the Cloud calling plan marks the 1:1 engine as implemented while WABA media remains control-plane only.
 - **Auth store upgrade has a deadline and releases its mutex on timeout.**
   The one-time whatsmeow sqlstore schema upgrade now runs under
   `AUTH_STORE_UPGRADE_TIMEOUT_SECONDS` (default 60s) instead of
@@ -57,6 +58,7 @@
   bytes`.
 
 ### ⚡ Performance
+- **`WAMUX_MEDIA_TMPDIR` drives every media spool/work file and the global media gate defaults to 2.** `localmedia.SetTempDir` is wired at boot so incoming downloads, albums, transcription, GIF/video conversion and Cloud uploads all use the configured temp dir instead of scattered `os.CreateTemp` calls. One process-wide semaphore now bounds outbound sends, inbound WhatsApp downloads and Cloud media downloads; `WAMUX_MEDIA_CONCURRENCY` defaults to `2` (WuzAPI's default) and can still be raised. New `benchmarks/media_memory_test.go` measures allocated bytes per operation at 1/25/100 MiB: spooling is flat (~tens of KB), while base64 webhook encoding (~100x) and `/message/downloadmedia` read-back (~113x) are recorded as the baseline to close next.
 - **Boot-time reconnects can be capped and jittered.** `STARTUP_CONNECT_CONCURRENCY`
   limits how many paired instances are actually connecting at once during
   `ConnectOnStartup` (`0` keeps the previous unlimited launch), and
@@ -72,6 +74,9 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Bulk instance actions in the manager.** Instance cards gain a selection checkbox and the header exposes bulk connect, disconnect and delete (with confirmation for destructive actions). Operations run in parallel with `Promise.allSettled` and report completed/failed/skipped-without-token counts; actions optimistically update the list and refetch to reconcile. New `bulk` i18n namespace in pt/en/es/fr.
+- **Request ID and correlated structured logs.** A `RequestID` middleware accepts a safe inbound `X-Request-ID` (<=128 chars, bounded charset) or generates a UUID, echoes it, and carries it in the request context so logs attach `request_id`. The process logger now uses zerolog with `trace_id`/`span_id`/`request_id`/`instance_id` fields (and additive fields in the optional log webhook payload), per-instance JSON log entries gained optional `trace_id`/`span_id`/`request_id`, and context-aware `LogInfoCtx/LogWarnCtx/LogErrorCtx/LogDebugCtx` helpers were added. `trace_id`/`span_id` are ready for the OpenTelemetry phase.
+- **I18n parity gate and tooling.** `bun run i18n:check` validates pt/en/es/fr keys, placeholders and empty values; `namespaces.test.ts` now checks every namespace per language, placeholder parity and non-empty values; `I18nContext.test.tsx` covers `<html lang>`/locale switching; static index/manifest descriptions use neutral English.
 - **Manager navigation and About diagnostics.** The language picker is a native-language dropdown in the top bar (without a redundant heading); the sidebar keeps the collapse control beside the product name, the message-notification toggle, and a compact footer with only version, client name and GitHub; appearance (accent color and density) moved into the About page, which also now shows the build version, commit hash and commit date stamped via `COMMIT_SHA`/`COMMIT_DATE` build args plus an explicit server-side allowlist of non-sensitive runtime settings and their current values — built from typed `config.Config` fields only, never reading `os.Environ` or secret fields. Signing out now asks for confirmation first. Spanish and French join Portuguese and English (4 locales, matching Evolution Manager v2).
 - **Webhook deliveries now carry stable event identity and metadata-bound signatures.**
   Every HTTP webhook attempt adds `X-Wamux-Event-Id` (a UUID fixed per logical

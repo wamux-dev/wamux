@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 )
 
 // videoCodecs is the subset of an ffprobe result that decides whether a video
@@ -188,7 +190,7 @@ func convertVideoBytesToMP4(fileData []byte, maxBytes int64) ([]byte, error) {
 	}
 	var converted []byte
 	err := withTempBytes("wamux-video-in-*", fileData, func(inPath string) error {
-		out, err := os.CreateTemp(mediaTmpDir, "wamux-video-out-*.mp4")
+		out, err := localmedia.CreateTempPattern("wamux-video-out-*.mp4")
 		if err != nil {
 			return err
 		}
@@ -242,7 +244,7 @@ func convertVideoFileToMP4(inPath string, maxBytes int64) (*os.File, error) {
 	}
 	defer release()
 
-	out, err := os.CreateTemp(mediaTmpDir, "wamux-video-out-*.mp4")
+	out, err := localmedia.CreateTempPattern("wamux-video-out-*.mp4")
 	if err != nil {
 		return nil, err
 	}

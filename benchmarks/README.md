@@ -51,6 +51,7 @@ benchstat /tmp/before.txt /tmp/after.txt
 | `webhook_test.go` | Event payload JSON encode, HMAC-SHA256 sign/verify, at-rest key encryption. | `TestWebhookSignVerify`, `TestWebhookEncryptDecrypt` |
 | `persistence_test.go` | Single vs batched message insert against a real Postgres (DSN-gated). | `TestMessagePersistenceRoundTrip` |
 | `idle_memory_test.go` | Per-client live heap, client construction cost, `debug.FreeOSMemory` reclaim, `GOMEMLIMIT`/`GOGC` bounding. | the tests themselves assert |
+| `media_memory_test.go` | Heap allocated per media operation at 1/25/100 MiB: spool stream, `SendMediaBase64`, webhook base64 encode, downloadmedia read-back. | `TestMediaMemoryScaling` |
 | `outbox_test.go` | Sync send vs an apime-style async outbox: request latency and per-instance drain throughput. | `TestOutboxSendsAllOnce`, `TestSyncBlocksAsyncDoesNot` |
 | `storage_layer_test.go` | GORM repository vs hand-written SQL for the hot message paths (DSN-gated). | `TestStorageLayerEquivalence` |
 | `idempotency_test.go` | Idempotency-Key first/replay cost, Postgres + Redis + in-memory (DSN/Redis-gated). | `TestIdempotencySemantics` |
@@ -144,6 +145,38 @@ Signing is cheap relative to the network delivery it guards.
   **29 MiB after `debug.FreeOSMemory()`**. Returning memory after a burst works.
 - `TestGOMEMLIMITBoundsHeap`: with `GOMEMLIMIT=64 MiB` and `GOGC=50`, heap peaked
   at **52 MiB** during a churn storm. The soft limit bounds idle drift.
+
+### Media memory (per-operation heap allocations, 1/25/100 MiB)
+
+Measured with `TestMediaMemoryScaling` (TotalAlloc delta per operation; inputs
+that already exist in production — the request body, a spooled file, the base64
+input string — are prepared outside the measurement). Acceptance target
+inspired by WuzAPI: flat ≤1.5x between 1 and 100 MiB and ≤1 MiB absolute per
+operation (WuzAPI quotes ~70 KB).
+
+Run it with:
+
+```bash
+go test ./benchmarks/ -run '^TestMediaMemoryScaling$' -v
+go test ./benchmarks/ -run '^$' -bench 'Media' -benchtime=1x -benchmem
+```
+
+| Operation | 1 MiB | 25 MiB | 100 MiB | Verdict |
+|---|---:|---:|---:|---|
+| spool stream (`CreateTemp` + `io.Copy`) | ~0.0 MiB | ~0.0 MiB | ~0.0 MiB | **PASS** (flat, tens of KB) |
+| webhook base64 encode (current `EncodeToString`) | 2.7 MiB | 66.7 MiB | 266.7 MiB | **FAIL** (~100x, linear) |
+| downloadmedia read-back (`io.ReadAll` + `dataurl.New`) | 2.1 MiB | 52.8 MiB | 240.5 MiB | **FAIL** (~113x, linear) |
+| `SendMediaBase64` | 2.3 MiB | 52.9 MiB | ~0.0 MiB | **FAIL** for ≤64 MiB; >64 MiB streams (flat) |
+
+Takeaways:
+
+- The file-backed core is flat: spooling 100 MiB allocates only tens of KB.
+- `SendMediaBase64` is flat only above `MaxInMemoryMediaBytes` (64 MiB); at or
+  below the limit it reads the spooled file back into memory (the documented
+  in-memory send path).
+- The two linear baselines are the Wave 3 targets: stream the base64 encode into
+  the webhook payload, and serve `/message/downloadmedia` with
+  `http.ServeContent` instead of materializing a data URL.
 
 ## Hardware comparison: dedicated vs shared VPS
 

@@ -38,3 +38,36 @@ func (s *Semaphore) Acquire(ctx context.Context) (func(), error) {
 		return nil, ctx.Err()
 	}
 }
+
+// DefaultMediaConcurrency is the process-wide cap on heavy media operations
+// (download/upload/conversion) when WAMUX_MEDIA_CONCURRENCY is not set. It
+// matches the WuzAPI default of 2; operators can raise it explicitly.
+const DefaultMediaConcurrency = 2
+
+var (
+	gateMu    sync.RWMutex
+	mediaGate = NewSemaphore(DefaultMediaConcurrency)
+)
+
+// ConfigureConcurrency replaces the process-wide media gate. Non-positive
+// limits fall back to DefaultMediaConcurrency. Called at boot from
+// WAMUX_MEDIA_CONCURRENCY.
+func ConfigureConcurrency(limit int) {
+	if limit <= 0 {
+		limit = DefaultMediaConcurrency
+	}
+	gateMu.Lock()
+	mediaGate = NewSemaphore(limit)
+	gateMu.Unlock()
+}
+
+// AcquireMedia takes one slot from the process-wide media gate shared by
+// outbound sends, inbound WhatsApp downloads and Cloud media operations. It
+// bounds bytes in flight regardless of the per-path worker pools (which remain
+// dispatch pools, not the global cap).
+func AcquireMedia(ctx context.Context) (func(), error) {
+	gateMu.RLock()
+	s := mediaGate
+	gateMu.RUnlock()
+	return s.Acquire(ctx)
+}

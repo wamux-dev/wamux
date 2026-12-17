@@ -201,19 +201,19 @@ func TestInstanceLogLevel(t *testing.T) {
 
 func TestMediaConcurrencyDefaults(t *testing.T) {
 	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "")
-	if got := mediaConcurrency(); got != 4 {
-		t.Fatalf("empty = %d, want 4", got)
+	if got := mediaConcurrency(); got != 2 {
+		t.Fatalf("empty = %d, want 2", got)
 	}
 	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "7")
 	if got := mediaConcurrency(); got != 7 {
 		t.Fatalf("7 = %d, want 7", got)
 	}
 	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "0")
-	if got := mediaConcurrency(); got != 4 {
-		t.Fatalf("0 = %d, want 4", got)
+	if got := mediaConcurrency(); got != 2 {
+		t.Fatalf("0 = %d, want 2", got)
 	}
 	t.Setenv(config_env.WAMUX_MEDIA_CONCURRENCY, "abc")
-	if got := mediaConcurrency(); got != 4 {
-		t.Fatalf("abc = %d, want 4", got)
+	if got := mediaConcurrency(); got != 2 {
+		t.Fatalf("abc = %d, want 2", got)
 	}
 }

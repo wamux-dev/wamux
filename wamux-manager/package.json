@@ -9,6 +9,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "i18n:check": "bun scripts/i18n-check.mjs",
     "preview": "vite preview"
   },
   "engines": {

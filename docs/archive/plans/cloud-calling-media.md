@@ -294,28 +294,23 @@ This media implementation is **WABA-specific at the signaling layer** and
 - WABA call permissions/settings;
 - WABA call IDs and error mappings.
 
-### Current whatsmeow reality
+### Current engine reality
 
-In the installed whatsmeow version
-(`v0.0.0-20261116172437-19d61352436f`), WaMux has:
+> **Updated (WaMux 1.4.x):** this section described the pre-1.3.0 stack where
+> whatsmeow only surfaced call events and `RejectCall`. That is no longer the
+> case: the WhatsApp Web channel now runs the `hypermeow` whatsmeow fork plus
+> the vendored `meowcaller` VoIP library and supports **real 1:1 voice/video
+> calls** through six `/call/*` routes and a PCM/H.264 WebSocket media bridge
+> (`pkg/call/`, `third_party/meowcaller/`, see `WAMUX_FORK.md` there and
+> `docs/wiki/guias-api/api-call.md`). Group calls and the Cloud (WABA) media
+> path below remain unimplemented — `pkg/cloud/calling` is still control-plane
+> only and `media/webrtc/sdp` returns 501.
 
-- `CallOffer`, `CallAccept`, `CallPreAccept`, `CallTransport`, `CallTerminate`,
-  `CallReject`, `CallOfferNotice`, `CallRelayLatency` events;
-- raw `waBinary.Node` data on events;
-- `RejectCall(...)`;
-- no supported `AcceptCall`/media engine API in the installed module.
-
-So the Pion gateway can be reused later, but **whatsmeow calls will not start
-working automatically**. A whatsmeow adapter needs one of:
-
-1. upstream whatsmeow support for accepting calls and exposing media/session
-   state; or
-2. a separate protocol-level implementation parsing raw call nodes, deriving
-   call keys and handling WhatsApp relay/transport; or
-3. keeping whatsmeow at notification/reject only.
-
-Options 1–2 are a separate R&D program. Option 2 has breakage, encryption,
-relay and account-risk concerns and must not be bundled with WABA media.
+What is still true for the WABA/Cloud side: the Pion gateway in this plan is
+for **Cloud calling media** (SDP/WebRTC against Meta's ICE-lite endpoints,
+coturn, and an SFU for multiple agents/recording/IVR) and is independent of the
+1:1 WhatsApp Web engine above. It can be built on its own without waiting on
+whatsmeow, since the two channels are separate (`pkg/channel`).
 
 ### Future abstraction
 

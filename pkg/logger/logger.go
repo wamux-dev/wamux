@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -103,6 +104,9 @@ type LogEntry struct {
 	InstanceId string          `json:"instance_id"`
 	Message    string          `json:"message"`
 	Metadata   json.RawMessage `json:"metadata,omitempty"`
+	TraceID    string          `json:"trace_id,omitempty"`
+	SpanID     string          `json:"span_id,omitempty"`
+	RequestID  string          `json:"request_id,omitempty"`
 }
 
 func NewLoggerManager(config *config.Config) *LoggerManager {
@@ -265,10 +269,42 @@ func (l *Logger) LogDebug(format string, args ...interface{}) {
 	l.log("DEBUG", format, args...)
 }
 
+// Ctx variants carry the correlation identifiers (trace_id, span_id,
+// request_id) from ctx into the JSON line. The non-Ctx methods keep working and
+// emit no correlation fields.
+func (l *Logger) LogInfoCtx(ctx context.Context, format string, args ...interface{}) {
+	l.logCtx(ctx, "INFO", format, args...)
+}
+
+func (l *Logger) LogErrorCtx(ctx context.Context, format string, args ...interface{}) {
+	l.logCtx(ctx, "ERROR", format, args...)
+	applog.Logger.LogErrorCtx(ctx, format, args...)
+}
+
+func (l *Logger) LogWarnCtx(ctx context.Context, format string, args ...interface{}) {
+	if l != nil && !l.Enabled("WARN") {
+		return
+	}
+	l.logCtx(ctx, "WARN", format, args...)
+	applog.Logger.LogWarnCtx(ctx, format, args...)
+}
+
+func (l *Logger) LogDebugCtx(ctx context.Context, format string, args ...interface{}) {
+	l.logCtx(ctx, "DEBUG", format, args...)
+}
+
 // log formats, encodes and enqueues one line. The expensive parts (formatting
 // and JSON encoding) run outside any lock; the queue send is non-blocking with
 // a direct-write fallback, so logging never waits on a full buffer.
 func (l *Logger) log(level string, format string, args ...interface{}) {
+	l.logWithCorr(applog.Correlation{}, level, format, args...)
+}
+
+func (l *Logger) logCtx(ctx context.Context, level string, format string, args ...interface{}) {
+	l.logWithCorr(applog.CorrelationFromContext(ctx), level, format, args...)
+}
+
+func (l *Logger) logWithCorr(corr applog.Correlation, level string, format string, args ...interface{}) {
 	if l == nil || l.discard || levelRank(level) < l.minLevel {
 		return
 	}
@@ -277,6 +313,9 @@ func (l *Logger) log(level string, format string, args ...interface{}) {
 		Level:      level,
 		InstanceId: l.instanceId,
 		Message:    fmt.Sprintf(format, args...),
+		TraceID:    corr.TraceID,
+		SpanID:     corr.SpanID,
+		RequestID:  corr.RequestID,
 	}
 
 	line, err := json.Marshal(entry)

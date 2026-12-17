@@ -108,11 +108,12 @@ to `go.mau.fi/whatsmeow` is a contained change (~half a day including
 live re-verification). The coupling was deliberately localized:
 
 - **Lost:** real calls. meowcaller needs hypermeow's dispatch internals,
-  so `/call/start|accept|end|active` and the `/call/media/{id}` bridge go
+  so `/call/start|accept|end|active` and the `/call/media/{callId}` bridge go
   away; `/call/reject` (raw stanza) stays. Delete the call registry/
-  bridge and the offer gate; routes can return 503 or be removed (the
-  manager has no calls UI). Also delete `third_party/meowcaller` and the
-  `replace` in `go.mod`.
+  bridge and the offer gate; routes can return 503 or be removed. The
+  manager's Calls page (`Calls.tsx`, `useCallAudio`/`useCallVideo`) must be
+  removed or disabled too — with no call engine it has nothing to talk to.
+  Also delete `third_party/meowcaller` and the `replace` in `go.mod`.
 - **Import paths:** mechanical rename in ~100 files + `go.mod`
   (drop hypermeow/meowcaller/pion/libsignal-fork, restore tulir +
   `go.mau.fi/libsignal`; benchmarks too).
@@ -186,8 +187,13 @@ These are current behaviours worth knowing; full detail is linked.
   render on mobile but not Web/Desktop; carousels need media on every card; the
   legacy `listMessage` is dead and must not be used.
   → [archive §3g](./docs/archive/fork-history.md)
-- **Calls**: only `POST /call/reject` exists; a full VoIP stack is a separate
-  feature (a reference implementation is noted in the archive).
+- **Calls**: six `/call/*` routes (`reject`, `start`, `accept`, `end`,
+  `active`, `media/:callId`) implement real 1:1 VoIP via vendored meowcaller,
+  with a PCM/H.264 WebSocket media bridge (frames `0x01` PCM16LE 16 kHz,
+  `0x02` H.264 Annex-B, `0x03` PLI/FIR → IDR, `0x04` camera orientation in
+  quarter turns). The manager has a Calls page (`Calls.tsx` plus the
+  `useCallAudio`/`useCallVideo` hooks) that renders the peer's video via
+  WebCodecs and sends the browser camera as H.264 640×360/700 kbps.
   → [archive §3e](./docs/archive/fork-history.md)
 
 ## Build & run

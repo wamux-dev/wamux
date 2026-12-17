@@ -1297,6 +1297,11 @@ func (s *Service) downloadMediaToFile(ctx context.Context, token, mediaID string
 		os.Remove(file.Name())
 		return nil, info, 0, err
 	}
+	release, err := localmedia.AcquireMedia(ctx)
+	if err != nil {
+		return cleanup(err)
+	}
+	defer release()
 	hasher := sha256.New()
 	written, err := io.Copy(file, io.LimitReader(io.TeeReader(rc, hasher), max+1))
 	if err != nil {

@@ -1,8 +1,7 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
 
-export interface SwitchProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {}
+export type SwitchProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">;
 
 /**
  * Accessible toggle switch backed by a real checkbox input, so it works with

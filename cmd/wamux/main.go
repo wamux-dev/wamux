@@ -424,7 +424,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(httpguard.AccessLog(config.HttpAccessLog), gin.Recovery())
+	r.Use(auth_middleware.RequestID(), httpguard.AccessLog(config.HttpAccessLog), gin.Recovery())
 
 	// Gin trusts every peer's X-Forwarded-For unless told otherwise, which would
 	// let any caller choose the IP the rate limiter sees. A bad list must stop
@@ -518,6 +518,11 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	// off with MEDIA_LOCAL_STORE=false, which restores the previous behaviour.
 	if config.MediaLocalStore {
 		if err := localmedia.Configure(filepath.Join(dataDir, "media")); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if config.MediaTmpDir != "" {
+		if err := localmedia.SetTempDir(config.MediaTmpDir); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -700,7 +705,6 @@ func migrate(db *gorm.DB) {
 		&aiagent_model.AISession{},
 		&proxy_pool_model.ProxyPoolEntry{},
 		&proxy_pool_model.ProxyPoolAssignment{},
-
 	)
 
 	if err != nil {

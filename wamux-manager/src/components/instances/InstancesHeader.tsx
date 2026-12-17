@@ -17,6 +17,7 @@ interface InstancesHeaderProps {
   onRefresh: () => void;
   isRefreshing?: boolean;
   onClearSelection: () => void;
+  bulkActions?: HeaderAction[];
 }
 
 export default function InstancesHeader({
@@ -28,6 +29,7 @@ export default function InstancesHeader({
   onRefresh,
   isRefreshing = false,
   onClearSelection,
+  bulkActions = [],
 }: InstancesHeaderProps) {
   const { t } = useI18n();
   const primaryAction: HeaderAction = {
@@ -52,6 +54,7 @@ export default function InstancesHeader({
         title: t('instances.refreshTitle'),
       }}
       onClearSelection={onClearSelection}
+      bulkActions={bulkActions}
       showFilters={false}
       className="mb-4"
     />

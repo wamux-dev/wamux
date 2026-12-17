@@ -23,6 +23,10 @@ import (
 var (
 	mu    sync.RWMutex
 	store *LocalStore
+	// tempDirOverride is the optional spool/work directory set at boot from
+	// WAMUX_MEDIA_TMPDIR. Empty means fall back to the store root, then the
+	// OS temp dir.
+	tempDirOverride string
 )
 
 // ErrNotConfigured is returned when Configure was never called.
@@ -43,6 +47,38 @@ func Configure(root string) error {
 	store = &LocalStore{root: root}
 	mu.Unlock()
 	return nil
+}
+
+// SetTempDir sets the process-wide directory for media spool and work temp
+// files (WAMUX_MEDIA_TMPDIR), overriding the store root and the OS temp dir for
+// every CreateTemp/CreateTempPattern caller. An empty dir clears the override.
+// The directory is created when missing; a bad path is a boot error rather
+// than a surprise at the first upload.
+func SetTempDir(dir string) error {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		mu.Lock()
+		tempDirOverride = ""
+		mu.Unlock()
+		return nil
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(abs, 0o751); err != nil {
+		return err
+	}
+	mu.Lock()
+	tempDirOverride = abs
+	mu.Unlock()
+	return nil
+}
+
+func spoolOverride() string {
+	mu.RLock()
+	defer mu.RUnlock()
+	return tempDirOverride
 }
 
 func current() *LocalStore {
@@ -224,27 +260,35 @@ func Configured() bool {
 // Adopt is a rename on the same filesystem.
 const tempPattern = ".incoming-*"
 
-// SpoolDir is the directory CreateTemp writes to: the store root when a
-// local store is configured, else the OS temp dir.
+// SpoolDir is the directory CreateTemp writes to: the WAMUX_MEDIA_TMPDIR
+// override when set, else the store root when a local store is configured,
+// else the OS temp dir.
 func SpoolDir() string {
+	if dir := spoolOverride(); dir != "" {
+		return dir
+	}
 	if s := current(); s != nil {
 		return s.root
 	}
 	return os.TempDir()
 }
 
-// CreateTemp opens a file to download into. Without a store it uses the system
-// temp directory, for media that is only passing through to an object store.
+// CreateTemp opens a file to download into, named with the .incoming- pattern.
 func CreateTemp() (*os.File, error) {
-	if s := current(); s != nil {
-		// Recreate the root if it was removed externally (or by a test
-		// TempDir cleanup) instead of failing every spool with ENOENT.
-		if err := os.MkdirAll(s.root, 0o751); err != nil {
-			return nil, err
-		}
-		return os.CreateTemp(s.root, tempPattern)
+	return CreateTempPattern(tempPattern)
+}
+
+// CreateTempPattern opens a temporary work file in SpoolDir with the given
+// pattern (for example "wamux-video-out-*.mp4"). Every media spool and work
+// file goes through here so WAMUX_MEDIA_TMPDIR controls all of them.
+func CreateTempPattern(pattern string) (*os.File, error) {
+	dir := SpoolDir()
+	// Recreate the root if it was removed externally (or by a test TempDir
+	// cleanup) instead of failing every spool with ENOENT.
+	if err := os.MkdirAll(dir, 0o751); err != nil {
+		return nil, err
 	}
-	return os.CreateTemp("", tempPattern)
+	return os.CreateTemp(dir, pattern)
 }
 
 // RemoveStaleTemps deletes crash-orphaned spool files (CreateTemp's temps)

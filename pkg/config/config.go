@@ -1149,13 +1149,14 @@ func openAITranscribeModel() string {
 	return "whisper-1"
 }
 
-// mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a
-// burst of large attachments cannot monopolise the process.
+// mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 2 so a
+// burst of large attachments cannot monopolise the process (matches the WuzAPI
+// default; operators can raise it explicitly).
 func mediaConcurrency() int {
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_CONCURRENCY))); err == nil && n > 0 {
 		return n
 	}
-	return 4
+	return 2
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,
