@@ -34,6 +34,9 @@ type messagePayload struct {
 
 	IsRevoke    bool   `json:"IsRevoke,omitempty"`
 	MessageType string `json:"messageType,omitempty"`
+	// ViewOnce is true when the message was unwrapped from ViewOnceMessage /
+	// ViewOnceMessageV2 / ViewOnceMessageV2Extension and is readable.
+	ViewOnce bool `json:"viewOnce,omitempty"`
 	// The destination of a message sent from another of the account's devices,
 	// in both spellings integrations already read.
 	RecipientLower string `json:"recipient,omitempty"`
@@ -83,11 +86,53 @@ func newMessagePayload(evt *events.Message) *messagePayload {
 		messageEvent: *evt,
 		Info:         messageInfoPayload{MessageInfo: evt.Info, IsNewsletterStatus: evt.Info.IsNewsletterStatus},
 		IsEdit:       evt.IsEdit,
+		ViewOnce:     evt.IsViewOnce,
 	}
 	if evt.Message != nil {
 		p.Message = &messageBody{Message: evt.Message}
 	}
 	return p
+}
+
+// viewOnceUnavailablePayload is sent when WhatsApp withholds a view-once
+// message from this device. It is explicitly typed so consumers can show a
+// placeholder without treating it as an empty/unknown message.
+type viewOnceUnavailablePayload struct {
+	Info                messageInfoPayload `json:"Info"`
+	IsUnavailable       bool               `json:"IsUnavailable"`
+	UnavailableType     string             `json:"UnavailableType"`
+	MessageType         string             `json:"messageType"`
+	ViewOnce            bool               `json:"viewOnce"`
+	ViewOnceUnavailable bool               `json:"viewOnceUnavailable"`
+}
+
+func newViewOnceUnavailablePayload(evt *events.UndecryptableMessage) viewOnceUnavailablePayload {
+	return viewOnceUnavailablePayload{
+		Info:                messageInfoPayload{MessageInfo: evt.Info, IsNewsletterStatus: evt.Info.IsNewsletterStatus},
+		IsUnavailable:       evt.IsUnavailable,
+		UnavailableType:     string(evt.UnavailableType),
+		MessageType:         "view_once_unavailable",
+		ViewOnce:            true,
+		ViewOnceUnavailable: true,
+	}
+}
+
+// unwrapViewOnceMessage extracts the inner message from a view-once wrapper
+// when the event has not already been unwrapped by whatsmeow.
+func unwrapViewOnceMessage(msg *waE2E.Message) (inner *waE2E.Message, isV2, isV2Extension bool) {
+	if msg == nil {
+		return nil, false, false
+	}
+	if inner = msg.GetViewOnceMessage().GetMessage(); inner != nil {
+		return inner, false, false
+	}
+	if inner = msg.GetViewOnceMessageV2().GetMessage(); inner != nil {
+		return inner, true, false
+	}
+	if inner = msg.GetViewOnceMessageV2Extension().GetMessage(); inner != nil {
+		return inner, true, true
+	}
+	return nil, false, false
 }
 
 // setDestination records where a message from another own device went. A 1:1

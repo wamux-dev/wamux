@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/polymorfa/hypermeow/appstate"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waHistorySync"
 	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"github.com/polymorfa/hypermeow/types"
@@ -730,6 +731,43 @@ func TestViewOnceUndecryptableIsForwardedAsMessage(t *testing.T) {
 	})
 	wantField(t, got, "Message", "event")
 	wantField(t, got, "ABC", "data", "Info", "ID")
+	wantField(t, got, "view_once_unavailable", "data", "messageType")
+	wantField(t, got, true, "data", "viewOnceUnavailable")
+	wantField(t, got, true, "data", "viewOnce")
+	if n := len(h.messages.stored()); n != 0 {
+		t.Fatalf("view_once_unavailable stored %d history rows, want 0", n)
+	}
+}
+
+func TestViewOnceUnavailableReceiptDoesNotStoreBlankHistoryRow(t *testing.T) {
+	h := newEventHarness(t)
+	h.one(t, &events.UndecryptableMessage{
+		Info:            types.MessageInfo{ID: "VIEWONCE_UNAVAILABLE_1"},
+		UnavailableType: "view_once",
+	})
+	h.one(t, receipt(t, types.ReceiptTypeRead, "VIEWONCE_UNAVAILABLE_1"))
+	if n := len(h.messages.stored()); n != 0 {
+		t.Fatalf("receipt for view_once_unavailable stored %d rows, want 0: %+v", n, h.messages.stored())
+	}
+}
+
+func TestDecryptableViewOnceUnwrapsInnerMediaAndMarksPayload(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inbound(t, "VIEWONCE_OK_1", "")
+	evt.Message = &waE2E.Message{ViewOnceMessageV2: &waE2E.FutureProofMessage{
+		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+			Mimetype: proto.String("image/jpeg"),
+			Caption:  proto.String("ephemeral photo"),
+		}},
+	}}
+
+	got := h.one(t, evt)
+	wantField(t, got, true, "data", "viewOnce")
+	wantField(t, got, "ephemeral photo", "data", "Message", "imageMessage", "caption")
+	stored := h.messages.stored()
+	if len(stored) != 1 || stored[0].MessageType != "image" || stored[0].TextContent != "ephemeral photo" {
+		t.Fatalf("stored %+v", stored)
+	}
 }
 
 // With a pre-pairing client there is a QR to show. The first code is enough here:

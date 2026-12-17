@@ -493,7 +493,7 @@ func (mycli *MyClient) historyRows(data *waHistorySync.HistorySync) ([]message_m
 			case kind == "album":
 				skipped.Album++
 				continue
-			case kind == "ignore" || kind == "revoke" || kind == "edit":
+			case kind == "ignore" || kind == "revoke" || kind == "edit" || kind == "unknown":
 				skipped.NoContent++
 				continue
 			case evt.Info.Timestamp.Before(oldest):

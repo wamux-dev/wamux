@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **View-once handling is explicit.** Undecryptable `view_once` events are
+  forwarded as `messageType: "view_once_unavailable"` with
+  `viewOnceUnavailable: true` instead of an empty/unknown message, and their
+  receipts no longer create blank history rows. Readable `viewOnceMessage` /
+  `V2` containers unwrap their inner media and carry `viewOnce: true` in the
+  Message webhook payload.
 - **Phone-sent messages to LID-addressed chats keep their phone-number JID in webhook payloads.**
   The multi-device destination and direct-message `Info.Chat`/`Info.Sender`
   JIDs are resolved through the local LID store before building the webhook,

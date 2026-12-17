@@ -17,6 +17,15 @@ func TestSummarizeUnwrapsCaptionedDocument(t *testing.T) {
 	}
 }
 
+func TestSummarizeUnwrapsViewOnceV2(t *testing.T) {
+	got := Summarize(&waE2E.Message{ViewOnceMessageV2: &waE2E.FutureProofMessage{
+		Message: &waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: proto.String("once")}},
+	}})
+	if got.Type != "video" || got.Text != "once" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestSummarizeEmptyWrapperIsUnknown(t *testing.T) {
 	got := Summarize(&waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{}})
 	if got.Type != "unknown" {

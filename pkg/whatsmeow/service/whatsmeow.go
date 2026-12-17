@@ -577,6 +577,23 @@ func (mycli *MyClient) handleAppStateSyncError(evt *events.AppStateSyncError) {
 	mycli.bgPool.Go(recoverAppState)
 }
 
+const viewOnceUnavailableCachePrefix = "view_once_unavailable:"
+
+func (mycli *MyClient) markViewOnceUnavailable(messageID string) {
+	if mycli == nil || mycli.processedMessages == nil || strings.TrimSpace(messageID) == "" {
+		return
+	}
+	mycli.processedMessages.Set(viewOnceUnavailableCachePrefix+messageID, true, 30*time.Minute)
+}
+
+func (mycli *MyClient) isViewOnceUnavailable(messageID string) bool {
+	if mycli == nil || mycli.processedMessages == nil || strings.TrimSpace(messageID) == "" {
+		return false
+	}
+	_, found := mycli.processedMessages.Get(viewOnceUnavailableCachePrefix + messageID)
+	return found
+}
+
 func (mycli *MyClient) persistMessageAsync(message message_model.Message) {
 	if mycli == nil || mycli.messageRepository == nil {
 		return
@@ -2837,6 +2854,22 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			})
 		}
 
+		// whatsmeow unwraps view-once containers on live events, but raw or
+		// synthesized events may still carry the wrapper; extract the inner
+		// media and mark the payload as view-once either way.
+		if evt.Message != nil {
+			if inner, isV2, isV2Extension := unwrapViewOnceMessage(evt.Message); inner != nil {
+				evt.Message = inner
+				evt.IsViewOnce = true
+				if isV2 {
+					evt.IsViewOnceV2 = true
+				}
+				if isV2Extension {
+					evt.IsViewOnceV2Extension = true
+				}
+			}
+		}
+
 		parsedMessageType := utils.GetMessageType(evt.Message)
 		if parsedMessageType == "ignore" || strings.HasPrefix(parsedMessageType, "unknown_protocol_") {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message %s ignored: %s", mycli.userID, evt.Info.ID, parsedMessageType)
@@ -3562,6 +3595,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.chatReadBySelf(evt)
 				}
 				for _, v := range evt.MessageIDs {
+					if mycli.isViewOnceUnavailable(v) {
+						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Skipping receipt history for view_once_unavailable message: %s", mycli.userID, v)
+						continue
+					}
 					messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Read")
 					if _, found := mycli.processedMessages.Get(messageKey); found {
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message duplicated ignored: %s", mycli.userID, v)
@@ -3598,6 +3635,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 			fresh := false
 			for _, v := range evt.MessageIDs {
+				if mycli.isViewOnceUnavailable(v) {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Skipping receipt history for view_once_unavailable message: %s", mycli.userID, v)
+					continue
+				}
 				messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Played")
 				if _, found := mycli.processedMessages.Get(messageKey); found {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message duplicated ignored: %s", mycli.userID, v)
@@ -3630,6 +3671,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			// there is nothing new to report.
 			fresh := false
 			for _, v := range evt.MessageIDs {
+				if mycli.isViewOnceUnavailable(v) {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Skipping receipt history for view_once_unavailable message: %s", mycli.userID, v)
+					continue
+				}
 				messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Delivered")
 				if _, found := mycli.processedMessages.Get(messageKey); found {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message duplicated ignored: %s", mycli.userID, v)
@@ -4074,11 +4119,12 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		if evt.UnavailableType == "view_once" {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Undecryptable message received view_once: %s", mycli.userID, evt.Info.ID)
+			mycli.markViewOnceUnavailable(evt.Info.ID)
 
 			doWebhook = true
 			postMap["event"] = "Message"
 
-			postMap["data"] = evt
+			postMap["data"] = newViewOnceUnavailablePayload(evt)
 		} else if strings.HasPrefix(evt.Info.ID, "66") || strings.HasPrefix(evt.Info.ID, "67") {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] ID 66 or 67 found, reconnecting client", mycli.userID)
 			// Off the dispatch path and through the backoff: reconnecting inline held
