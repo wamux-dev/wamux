@@ -203,6 +203,41 @@ func TestMessageSentFromPhoneIsFiledUnderTheRecipient(t *testing.T) {
 	}
 }
 
+func TestMessageSentFromPhoneToLIDDestinationUsesCanonicalPhone(t *testing.T) {
+	h := newEventHarness(t)
+	lid := mustJID(t, testContactLID)
+	h.cli.WAClient.Store.LIDs = fakeLIDMapping{pn: mustJID(t, testContact), lid: lid}
+
+	evt := inbound(t, "MSG1", "sent from my phone")
+	own := mustJID(t, "5511999990000@s.whatsapp.net")
+	evt.Info.Chat, evt.Info.Sender, evt.Info.IsFromMe = own, own, true
+	evt.Info.DeviceSentMeta = &types.DeviceSentMeta{DestinationJID: testContactLID}
+
+	got := h.one(t, evt)
+	wantField(t, got, testContact, "data", "Info", "Chat")
+	wantField(t, got, testContact, "data", "Recipient")
+	wantField(t, got, testContact, "data", "Chat")
+	if m := h.messages.stored()[0]; m.ChatJid != testContact {
+		t.Errorf("stored under %q", m.ChatJid)
+	}
+}
+
+func TestLIDChatWithoutSenderAltUsesCanonicalPhoneFromStore(t *testing.T) {
+	h := newEventHarness(t)
+	lid := mustJID(t, testContactLID)
+	h.cli.WAClient.Store.LIDs = fakeLIDMapping{pn: mustJID(t, testContact), lid: lid}
+
+	evt := inbound(t, "MSG1", "hi")
+	evt.Info.Chat, evt.Info.Sender = lid, lid
+
+	got := h.one(t, evt)
+	wantField(t, got, testContact, "data", "Info", "Chat")
+	wantField(t, got, testContact, "data", "Info", "Sender")
+	if m := h.messages.stored()[0]; m.ChatJid != testContact || m.SenderJid != testContact {
+		t.Errorf("stored %+v", m)
+	}
+}
+
 func TestMessageSentToGroupFromPhoneStaysInTheGroup(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inGroup(t, inbound(t, "MSG1", "hi"))

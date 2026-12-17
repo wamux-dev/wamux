@@ -2783,6 +2783,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		var validDestJID *types.JID
 		if evt.Info.IsFromMe && evt.Info.DeviceSentMeta != nil && evt.Info.DeviceSentMeta.DestinationJID != "" {
 			if destJID, err := types.ParseJID(evt.Info.DeviceSentMeta.DestinationJID); err == nil && !destJID.IsEmpty() {
+				// LID-addressed 1:1 chats must carry the phone-number JID in the
+				// webhook as well as in history, otherwise consumers create a
+				// second contact for the same conversation.
+				destJID = CanonicalChatJID(context.Background(), mycli.WAClient, destJID)
 				validDestJID = &destJID
 				if !evt.Info.IsGroup {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Outbound multi-device message detected - routing Chat from %s to DestinationJID %s",
@@ -2793,6 +2797,13 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to parse DestinationJID '%s': %v",
 					mycli.userID, evt.Info.DeviceSentMeta.DestinationJID, err)
 			}
+		}
+
+		// Canonicalize LID-addressed direct chats/senders for the payload too when
+		// the local LID store knows the phone-number JID.
+		if !evt.Info.IsGroup {
+			evt.Info.Chat = CanonicalChatJID(context.Background(), mycli.WAClient, evt.Info.Chat)
+			evt.Info.Sender = CanonicalChatJID(context.Background(), mycli.WAClient, evt.Info.Sender)
 		}
 
 		// Presence/chatstate from this peer is only delivered while we are

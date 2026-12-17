@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Phone-sent messages to LID-addressed chats keep their phone-number JID in webhook payloads.**
+  The multi-device destination and direct-message `Info.Chat`/`Info.Sender`
+  JIDs are resolved through the local LID store before building the webhook,
+  matching history storage (`CanonicalChatJID`). Integrations no longer create
+  a duplicate LID contact/conversation for the same WhatsApp chat.
 - **Large JSON media uploads no longer hit the 4 MiB JID-validation cap.**
   `/send/media`, `/send/album` and `/send/async/media` JSON bodies with base64
   media above the middleware's small-body limit are now passed through untouched
