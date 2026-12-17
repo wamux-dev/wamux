@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 
 import { DarkModeContext, type Theme, type Accent, type Density } from './theme-context';
 
 const ACCENTS: Accent[] = ['green', 'blue', 'violet', 'amber'];
 const DENSITIES: Density[] = ['comfortable', 'compact'];
+const THEME_TRANSITION_MS = 280;
 
 function savedAccent(): Accent {
   const saved = localStorage.getItem('wamux-accent') as Accent;
@@ -47,6 +48,33 @@ export function DarkModeProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('wamux-theme', theme);
   }, [theme]);
 
+  // Brief global color cross-fade while theme/accent changes; the class is
+  // attached BEFORE the dataset/theme update so CSS transitions catch it.
+  const transitionTimer = useRef<number | null>(null);
+  const startColorTransition = useCallback(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    const root = document.documentElement;
+    root.classList.add('theme-transition');
+    if (transitionTimer.current !== null) {
+      window.clearTimeout(transitionTimer.current);
+    }
+    transitionTimer.current = window.setTimeout(() => {
+      root.classList.remove('theme-transition');
+      transitionTimer.current = null;
+    }, THEME_TRANSITION_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (transitionTimer.current !== null) {
+        window.clearTimeout(transitionTimer.current);
+      }
+      document.documentElement.classList.remove('theme-transition');
+    },
+    []
+  );
+
   // Watch for changes in system preference
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
@@ -55,20 +83,29 @@ export function DarkModeProvider({ children }: { children: React.ReactNode }) {
     const handleChange = () => {
       const savedTheme = localStorage.getItem('wamux-theme') as Theme;
       if (!savedTheme) {
+        startColorTransition();
         setTheme(mediaQuery.matches ? 'dark' : 'light');
       }
     };
 
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
-  }, []);
+  }, [startColorTransition]);
 
   const toggleTheme = () => {
+    startColorTransition();
     setTheme(prevTheme => (prevTheme === 'light' ? 'dark' : 'light'));
   };
 
-  const [accent, setAccent] = useState<Accent>(() =>
+  const [accent, setAccentState] = useState<Accent>(() =>
     typeof window === 'undefined' ? 'green' : savedAccent()
+  );
+  const setAccent = useCallback(
+    (next: Accent) => {
+      startColorTransition();
+      setAccentState(next);
+    },
+    [startColorTransition]
   );
   const [density, setDensity] = useState<Density>(() =>
     typeof window === 'undefined' ? 'comfortable' : savedDensity()
