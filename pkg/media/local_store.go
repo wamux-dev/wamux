@@ -9,7 +9,6 @@ package media
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -261,6 +260,10 @@ func Configured() bool {
 // Adopt is a rename on the same filesystem.
 const tempPattern = ".incoming-*"
 
+// staleTempPrefixes are the top-level spool patterns RemoveStaleTemps may
+// sweep: in-progress downloads and streamed webhook payload spools.
+var staleTempPrefixes = []string{strings.TrimSuffix(tempPattern, "*"), "wamux-webhook-"}
+
 // SpoolDir is the directory CreateTemp writes to: the WAMUX_MEDIA_TMPDIR
 // override when set, else the store root when a local store is configured,
 // else the OS temp dir.
@@ -315,21 +318,17 @@ func WriteTempBytes(data []byte) (*os.File, error) {
 	return f, nil
 }
 
-// EncodeBase64String encodes data to a standard base64 string with a single
-// string allocation (strings.Builder.String does not copy). It replaces
-// base64.StdEncoding.EncodeToString on the webhook media path, which allocated
-// both the encoded byte slice and the string copy.
-func EncodeBase64String(data []byte) string {
-	var b strings.Builder
-	b.Grow(base64.StdEncoding.EncodedLen(len(data)))
-	enc := base64.NewEncoder(base64.StdEncoding, &b)
-	_, _ = enc.Write(data)
-	_ = enc.Close()
-	return b.String()
+func hasStaleTempPrefix(name string) bool {
+	for _, prefix := range staleTempPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
-// RemoveStaleTemps deletes crash-orphaned spool files (CreateTemp's temps)
-// last modified before cutoff. It only looks one level deep: stored media
+// RemoveStaleTemps deletes crash-orphaned spool files (CreateTemp's temps and
+// streamed webhook payload spools) last modified before cutoff. It only looks one level deep: stored media
 // lives in per-instance subdirectories and is never touched here
 // (retention owns those). Dirs default to the spool dir (os.TempDir when no
 // store is configured) plus any extras; empty entries are skipped and a
@@ -355,7 +354,6 @@ func RemoveStaleTemps(cutoff time.Time, dirs ...string) (int, error) {
 		add(d)
 	}
 
-	prefix := strings.TrimSuffix(tempPattern, "*")
 	removed := 0
 	var firstErr error
 	for _, root := range roots {
@@ -367,7 +365,7 @@ func RemoveStaleTemps(cutoff time.Time, dirs ...string) (int, error) {
 			continue
 		}
 		for _, e := range entries {
-			if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
+			if e.IsDir() || !hasStaleTempPrefix(e.Name()) {
 				continue
 			}
 			info, err := e.Info()

@@ -2463,6 +2463,9 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 	postMap := make(map[string]interface{})
 	postMap["data"] = rawEvt
 	doWebhook := false
+	// streamBase64Data holds inbound media bytes whose base64 is streamed into
+	// a spooled JSON payload at dispatch time instead of an in-memory string.
+	var streamBase64Data []byte
 
 	switch evt := rawEvt.(type) {
 	case *events.QR:
@@ -3538,14 +3541,12 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					if int64(len(data)) > mycli.config.WebhookBase64MaxBytes {
 						mediaBody.Base64Omitted = true
 					} else if mycli.webhookBase64Enabled() && (delivery == "base64" || delivery == "both") {
-						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Encoding to base64 - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, len(data))
-						encodeStart := time.Now()
-
-						encodeData := localmedia.EncodeBase64String(data)
-						encodeDuration := time.Since(encodeStart)
-
-						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Base64 encoding completed - ID: %s, Original: %d bytes, Encoded: %d chars, Duration: %v", mycli.userID, evt.Info.ID, len(data), len(encodeData), encodeDuration)
-						mediaBody.Base64 = encodeData
+						// Streaming encode: leave a placeholder here and stream the
+						// base64 from the media bytes into a spooled JSON payload at
+						// dispatch time (no giant encoded string or JSON copy in RAM).
+						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Deferring base64 encoding to streamed payload - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, len(data))
+						mediaBody.Base64 = localmedia.Base64Placeholder
+						streamBase64Data = data
 					}
 				} else {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Skipping media storage due to download failure - ID: %s", mycli.userID, evt.Info.ID)
@@ -4357,8 +4358,23 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 	if doWebhook {
 		mycli.addInstanceIdentity(postMap)
 
-		values, err := json.Marshal(postMap)
+		var values []byte
+		var metaJSON []byte
+		var spoolPath string
+		var spoolSize int64
+		var err error
+		if streamBase64Data != nil {
+			metaJSON, err = json.Marshal(postMap)
+			if err == nil {
+				spoolPath, spoolSize, err = localmedia.SpoolBase64JSON(metaJSON, localmedia.Base64Placeholder, bytes.NewReader(streamBase64Data))
+			}
+		} else {
+			values, err = json.Marshal(postMap)
+		}
 		if err != nil {
+			if spoolPath != "" {
+				_ = os.Remove(spoolPath)
+			}
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to marshal JSON for queue", mycli.userID)
 			return
 		}
@@ -4375,13 +4391,33 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		}
 
 		dataSize := len(values)
+		if spoolPath != "" {
+			dataSize = int(spoolSize)
+		}
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] ===== DISPATCHING WEBHOOK ===== Event: %s, Queue: %s, DataSize: %d bytes", mycli.userID, eventType, queueName, dataSize)
 
-		go mycli.service.CallWebhook(mycli.Instance, queueName, values)
-
-		if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
-			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Sending to global queues - Event: %s, AMQP: %v, NATS: %v", mycli.userID, eventType, mycli.config.AmqpGlobalEnabled, mycli.config.NatsGlobalEnabled)
-			go mycli.service.SendToGlobalQueues(postMap["event"].(string), values, mycli.userID)
+		globalQueues := mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled
+		if spoolPath != "" {
+			if streamer, ok := mycli.service.(StreamWebhookService); ok {
+				go streamer.CallWebhookStream(mycli.Instance, queueName, spoolPath, spoolSize, metaJSON)
+			} else {
+				spoolBytes, rerr := os.ReadFile(spoolPath)
+				_ = os.Remove(spoolPath)
+				if rerr != nil {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to read spooled webhook payload: %v", mycli.userID, rerr)
+					return
+				}
+				go mycli.service.CallWebhook(mycli.Instance, queueName, spoolBytes)
+				if globalQueues {
+					go mycli.service.SendToGlobalQueues(eventType, spoolBytes, mycli.userID)
+				}
+			}
+		} else {
+			go mycli.service.CallWebhook(mycli.Instance, queueName, values)
+			if globalQueues {
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Sending to global queues - Event: %s, AMQP: %v, NATS: %v", mycli.userID, eventType, mycli.config.AmqpGlobalEnabled, mycli.config.NatsGlobalEnabled)
+				go mycli.service.SendToGlobalQueues(eventType, values, mycli.userID)
+			}
 		}
 	} else {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogDebug("[%s] ===== WEBHOOK SKIPPED ===== doWebhook=false", mycli.userID)

@@ -3349,6 +3349,9 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 	messageData["MessageContextInfo"] = messageSent.MessageContextInfo
 
 	postMap["data"] = messageData
+	// streamBase64Source holds outbound media bytes whose base64 is streamed
+	// into a spooled JSON payload at dispatch time (instead of an in-memory string).
+	var streamBase64Source []byte
 
 	if isMedia && instance.WebhookBase64Enabled(s.config.WebhookFiles) {
 		// The media keys go next to the message's own fields, so the message is
@@ -3403,8 +3406,9 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 			}
 
 			if err == nil {
-				encoded := localmedia.EncodeBase64String(mediaBytes)
-				body.Base64 = &encoded
+				placeholder := localmedia.Base64Placeholder
+				body.Base64 = &placeholder
+				streamBase64Source = mediaBytes
 			}
 		}
 	}
@@ -3423,10 +3427,31 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 		return nil, err
 	}
 
-	go s.whatsmeowService.CallWebhook(instance, queueName, values)
+	if streamBase64Source != nil {
+		spoolPath, spoolSize, serr := localmedia.SpoolBase64JSON(values, localmedia.Base64Placeholder, bytes.NewReader(streamBase64Source))
+		if serr != nil {
+			s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to spool streamed webhook payload: %v", instance.Id, serr)
+			return nil, serr
+		}
+		if streamer, ok := s.whatsmeowService.(whatsmeow_service.StreamWebhookService); ok {
+			go streamer.CallWebhookStream(instance, queueName, spoolPath, spoolSize, values)
+		} else {
+			raw, rerr := os.ReadFile(spoolPath)
+			_ = os.Remove(spoolPath)
+			if rerr != nil {
+				return nil, rerr
+			}
+			go s.whatsmeowService.CallWebhook(instance, queueName, raw)
+			if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
+				go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), raw, instance.Id)
+			}
+		}
+	} else {
+		go s.whatsmeowService.CallWebhook(instance, queueName, values)
 
-	if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
-		go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), values, instance.Id)
+		if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
+			go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), values, instance.Id)
+		}
 	}
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to %s", instance.Id, data.Number)

@@ -9,6 +9,7 @@ Guia de deploy do WaMux usando Docker, Docker Compose, Swarm e Kubernetes.
 - [Deploy com Docker Swarm](#deploy-com-docker-swarm)
 - [Deploy com Kubernetes](#deploy-com-kubernetes)
 - [Otimização e Gestão](#otimização-e-gestão)
+- [Upgrade de major do PostgreSQL](#upgrade-de-major-do-postgresql)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -708,6 +709,31 @@ logging:
 - Dashboard de visualização (Grafana)
 
 ---
+
+## Upgrade de major do PostgreSQL
+
+O script `wamux/scripts/pg-upgrade.sh` automatiza o upgrade major (ex.: 15 → 18)
+para stacks Docker Compose: faz dump de roles + bancos, copia o volume antigo
+para um volume de backup, sobe um cluster novo com a imagem/mount corretos
+(`POSTGRES_IMAGE` / `POSTGRES_VOLUME_PATH` persistidos no `.env`), recria bancos
+com os owners originais, restaura, verifica a contagem de tabelas e sobe o app.
+Em qualquer falha após a troca de volume ele faz **rollback automático** para o
+volume/imagem antigos.
+
+```bash
+# plano (não altera nada)
+wamux/scripts/pg-upgrade.sh --new-image postgres:18-alpine --dry-run
+
+# executar (pede confirmação; --yes para não-interativo)
+wamux/scripts/pg-upgrade.sh --new-image postgres:18-alpine
+
+# via Makefile (de dentro de wamux/)
+make pg-upgrade ARGS="--new-image postgres:18-alpine"
+```
+
+Os dumps ficam em `./pg-upgrade-backup-<UTC>` (verificados com `gzip -t`) e o
+volume antigo em `<volume>_backup_<UTC>`; remova o volume de backup depois de
+validar o stack novo (`docker volume rm ...`).
 
 ## Troubleshooting
 

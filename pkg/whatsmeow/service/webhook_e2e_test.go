@@ -43,6 +43,10 @@ func (s liveService) CallWebhook(instance *instance_model.Instance, queue string
 	s.real.CallWebhook(instance, queue, payload)
 }
 
+func (s liveService) CallWebhookStream(instance *instance_model.Instance, queue, spoolPath string, size int64, metaJSON []byte) {
+	s.real.CallWebhookStream(instance, queue, spoolPath, size, metaJSON)
+}
+
 const e2eSigningKey = "e2e-signing-key"
 
 func liveHarness(t *testing.T, events string) (*eventHarness, <-chan received) {

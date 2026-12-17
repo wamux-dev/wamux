@@ -31,11 +31,10 @@ import (
 //     (decode streams into a spool; <= MaxInMemoryMediaBytes it then reads the
 //     file back into memory, > that it streams). The call stops at the client
 //     gate (no WhatsApp session in a benchmark), after the memory work.
-//   - media-webhook-base64-encode: localmedia.EncodeBase64String on the media
-//     bytes (single string allocation used by the media event/webhook path).
-//     It is linear in payload size, but production bounds the inline payload
-//     with WEBHOOK_BASE64_MAX_BYTES (5 MiB default); larger media is streamed to
-//     storage and marked base64Omitted.
+//   - media-webhook-base64-stream: localmedia.SpoolBase64JSON writing the JSON
+//     event to a temp spool file with base64 streamed from a source file. This
+//     is the webhook media path above the small-event threshold: memory stays
+//     flat (no encoded string or JSON body in RAM).
 //   - media-download-stream: io.Copy from a spool/stored file, the shape of
 //     /message/downloadmedia streaming via http.ServeContent above 1 MiB.
 //     Expected: flat (~tens of KB). Below 1 MiB the response is still an inline
@@ -156,23 +155,45 @@ func newBenchSendService(b *testing.B) (send_service.SendService, func()) {
 	return svc, func() { lm.RemoveLogger("bench-instance") }
 }
 
-// BenchmarkMediaWebhookBase64Encode measures the base64 encode allocated for
-// the media event/webhook payload today.
-func BenchmarkMediaWebhookBase64Encode(b *testing.B) {
+// BenchmarkMediaWebhookBase64Stream measures the streaming webhook payload
+// encode: a JSON template is spooled to disk with base64 streamed from a file
+// source (no giant encoded string / JSON byte slice in memory).
+func BenchmarkMediaWebhookBase64Stream(b *testing.B) {
+	raw := []byte(`{"event":"Message","data":{"Message":{"base64":"` + localmedia.Base64Placeholder + `"}}}`)
 	for _, size := range mediaMemorySizes {
 		b.Run(sizeLabel(size), func(b *testing.B) {
-			data := make([]byte, size)
-			var sink string
+			if err := localmedia.SetTempDir(b.TempDir()); err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(func() { _ = localmedia.SetTempDir("") })
+			src := filepath.Join(b.TempDir(), "source.bin")
+			if err := createSizedFile(src, size); err != nil {
+				b.Fatal(err)
+			}
 
 			b.SetBytes(size)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				sink = localmedia.EncodeBase64String(data)
+				if err := spoolWebhookOnce(raw, src); err != nil {
+					b.Fatal(err)
+				}
 			}
-			runtime.KeepAlive(sink)
 		})
 	}
+}
+
+func spoolWebhookOnce(raw []byte, srcPath string) error {
+	f, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	path, _, err := localmedia.SpoolBase64JSON(raw, localmedia.Base64Placeholder, f)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	return os.Remove(path)
 }
 
 // BenchmarkMediaDownloadStream measures streaming a spooled/stored file to the
@@ -254,12 +275,21 @@ func TestMediaMemoryScaling(t *testing.T) {
 			},
 		},
 		{
-			name: "webhook-base64-encode",
+			name: "webhook-base64-stream",
 			setup: func(t *testing.T, size int64) func() {
-				data := make([]byte, size)
+				if err := localmedia.SetTempDir(t.TempDir()); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = localmedia.SetTempDir("") })
+				src := filepath.Join(t.TempDir(), "source.bin")
+				if err := createSizedFile(src, size); err != nil {
+					t.Fatal(err)
+				}
+				raw := []byte(`{"event":"Message","data":{"Message":{"base64":"` + localmedia.Base64Placeholder + `"}}}`)
 				return func() {
-					sink := localmedia.EncodeBase64String(data)
-					runtime.KeepAlive(sink)
+					if err := spoolWebhookOnce(raw, src); err != nil {
+						t.Fatal(err)
+					}
 				}
 			},
 		},

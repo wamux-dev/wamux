@@ -271,6 +271,9 @@ docker-compose-down: ## Para os serviços da stack de exemplo
 docker-compose-logs: ## Logs da stack de exemplo
 	docker compose -f $(COMPOSE_FILE) logs -f
 
+pg-upgrade: ## Upgrade de major do PostgreSQL automatizado (ARGS="--new-image postgres:18-alpine")
+	./scripts/pg-upgrade.sh -f $(COMPOSE_FILE) $(ARGS)
+
 ##@ Linting e Formatação
 
 fmt: ## Formata o código

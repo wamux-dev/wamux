@@ -23,3 +23,13 @@ type Observer interface {
 type ObserverSetter interface {
 	SetObserver(Observer)
 }
+
+// FileEventProducer is implemented by producers that can deliver a payload
+// stored in a seekable spool file (streaming encode for large base64 media)
+// instead of requiring the whole JSON body in memory. ProduceSignedEventFile
+// takes ownership of filePath: the producer removes it after the last endpoint
+// attempt (or immediately when there is nowhere to deliver).
+type FileEventProducer interface {
+	EventProducer
+	ProduceSignedEventFile(queueName, filePath string, size int64, webhookUrl, userID string, hmacKey []byte, eventID string) error
+}
