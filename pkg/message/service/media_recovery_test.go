@@ -30,6 +30,10 @@ func (r *mediaRecoveryRepo) UpdateMessageMedia(_, messageID, mediaURL, mimetype 
 	return true, nil
 }
 
+func (r *mediaRecoveryRepo) GetNextMessageInChat(_, _, _, _ string) (*message_model.Message, error) {
+	return nil, nil
+}
+
 func TestRecoverMediaRejectsMissingOrNonMediaRows(t *testing.T) {
 	svc := &messageService{messageRepository: &mediaRecoveryRepo{}}
 	if _, err := svc.RecoverMedia("MSG1", &instance_model.Instance{Id: "inst"}); !errors.Is(err, ErrMediaNotFound) {
@@ -64,6 +68,18 @@ func TestRecoverMediaReportsAlreadyStoredObject(t *testing.T) {
 	}
 	if len(repo.updates) != 0 {
 		t.Fatalf("stored object was rewritten: %v", repo.updates)
+	}
+}
+
+func TestRecoverMediaWithoutReferenceNeedsANewerAnchor(t *testing.T) {
+	repo := &mediaRecoveryRepo{row: &message_model.Message{
+		MessageID: "MSG1", MessageType: "image", ChatJid: "5511999999999@s.whatsapp.net",
+		SenderJid: "5511999999999@s.whatsapp.net",
+	}}
+	svc := &messageService{messageRepository: repo}
+	_, err := svc.RecoverMedia("MSG1", &instance_model.Instance{Id: "inst"})
+	if !errors.Is(err, ErrMediaNotRecoverable) {
+		t.Fatalf("error = %v, want ErrMediaNotRecoverable", err)
 	}
 }
 

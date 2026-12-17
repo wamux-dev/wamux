@@ -1899,15 +1899,22 @@ func (m *messageService) persistRecoveredMediaTemp(ctx context.Context, instance
 }
 
 func (m *messageService) requestMediaHistorySync(instance *instance_model.Instance, row *message_model.Message) error {
-	client, err := m.ensureClientConnected(instance.Id)
+	// WhatsApp's on-demand history request returns messages immediately before
+	// the cursor and excludes the cursor itself. The missing row therefore has
+	// to be strictly older than a known message in the same chat; the next newer
+	// row is that cursor. A newest/only message has no anchor yet and becomes
+	// recoverable once the conversation gets a newer message.
+	next, err := m.messageRepository.GetNextMessageInChat(instance.Id, row.ChatJid, row.Timestamp, row.Id)
 	if err != nil {
 		return err
 	}
-	cursor := row
-	if m.messageRepository != nil {
-		if next, nerr := m.messageRepository.GetNextMessageInChat(instance.Id, row.ChatJid, row.Timestamp, row.Id); nerr == nil && next != nil {
-			cursor = next
-		}
+	if next == nil {
+		return ErrMediaNotRecoverable
+	}
+	cursor := next
+	client, err := m.ensureClientConnected(instance.Id)
+	if err != nil {
+		return err
 	}
 	chat, ok := utils.ParseJID(cursor.ChatJid)
 	if !ok {

@@ -379,7 +379,7 @@ curl -X POST http://localhost:8081/chat/media/3EB0C5A277F7F9B6C599/retry \
 - `data.status: "recovered"` — o arquivo foi baixado, gravado no armazenamento local/S3 e a mensagem já pode ser exibida ou baixada por `GET /chat/media/{messageId}`.
 - `data.status: "pending"` — o servidor pediu ao celular um retry de mídia ou uma pequena sincronização de histórico; aguarde alguns segundos e repita a chamada. O gerenciador repete automaticamente por alguns instantes.
 
-Mensagens recebidas ao vivo e sincronizações de histórico novas guardam a referência de mídia do WhatsApp (`direct_path`, chave, hashes e tamanho) na linha do histórico. Para linhas antigas sem essa referência, a primeira chamada pede ao celular uma sincronização sob demanda; quando o histórico chega, a referência é preenchida e a chamada seguinte baixa o arquivo. Requer a instância conectada no WhatsApp Web; funciona apenas para mensagens `image`, `video`, `audio`, `document` e `sticker`.
+Mensagens recebidas ao vivo e sincronizações de histórico novas guardam a referência de mídia do WhatsApp (`direct_path`, chave, hashes e tamanho) na linha do histórico. Para linhas antigas sem essa referência, a primeira chamada pede ao celular uma sincronização sob demanda; quando o histórico chega, a referência é preenchida e a chamada seguinte baixa o arquivo. O pedido de histórico só devolve mensagens anteriores à mensagem de referência, então a mensagem mais recente (ou única) de uma conversa sem referência só fica recuperável depois que houver uma mensagem mais nova nessa conversa. Requer a instância conectada no WhatsApp Web; funciona apenas para mensagens `image`, `video`, `audio`, `document` e `sticker`.
 
 ---
 
