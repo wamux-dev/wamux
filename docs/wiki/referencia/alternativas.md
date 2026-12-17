@@ -13,7 +13,7 @@ comparativo da WACrew com dados de nov/2026 e os repositórios no GitHub);
 
 | Projeto | Engine | Linguagem | Licença | Banco | Maturidade |
 |---|---|---|---|---|---|
-| **WaMux** (este projeto) | hypermeow (fork whatsmeow, protocolo Web) + meowcaller (chamadas) + canal Cloud oficial (Meta) | Go | Apache-2.0, sem ativação nem telemetria | PostgreSQL (SQLite só para dev) | 1.2.0; fork muito modificado do Evolution Go 0.7.2 |
+| **WaMux** (este projeto) | hypermeow (fork whatsmeow, protocolo Web) + meowcaller (chamadas) + canal Cloud oficial (Meta) | Go | Apache-2.0 + condições de marca herdadas, sem ativação nem telemetria | PostgreSQL (SQLite só para dev) | 1.5.0; fork muito modificado do Evolution Go 0.7.2 |
 | [Evolution API](https://github.com/evolution-foundation/evolution-api) | Baileys **ou** Cloud oficial (Meta) | TypeScript | Apache-2.0 **com condições extras** (logo e crédito na UI) | PostgreSQL ou MySQL (Prisma) | ~10.100 stars (nov/2026)¹ |
 | [Evolution in Purple](https://github.com/purple-dice/evolution-in-purple) | Baileys ou Cloud oficial (herdados) | TypeScript | Apache-2.0 + condições (herdada) | PostgreSQL ou MySQL (herdado) | Fork pessoal do Evolution API (3 stars) |
 | [Evolution Go](https://github.com/evolution-foundation/evolution-go) | whatsmeow | Go | Apache-2.0 + ativação por licença (gate/heartbeat) | PostgreSQL | Base original do WaMux (0.7.2) |
@@ -123,14 +123,16 @@ mesmo banco, o WaMux usa leases de ownership no Postgres — modelos com
 Redis/filas (ApiMe) ou sessões sticky por servidor (WAHA) também resolvem,
 cada um com seus trade-offs.
 
-**Licença e governança.** WaMux é Apache-2.0 limpa, sem ativação nem
-telemetria. Evolution Go exige ativação por licença; Evolution API soma
-condições de marca ao Apache-2.0; ZapMeow e WhatsGoAPI não incluem arquivo
-de licença (todos os direitos reservados por padrão).
+**Licença e governança.** WaMux é Apache-2.0 com as condições de marca
+herdadas da Evolution Go (manter logo/crédito e aviso de uso; ver `LICENSE`),
+mas **sem ativação, heartbeat de licença nem telemetria**. Evolution Go exige
+ativação por licença; Evolution API soma condições de marca ao Apache-2.0 (e a
+série 2.4 RC introduz gate de licença); ZapMeow e WhatsGoAPI não incluem
+arquivo de licença (todos os direitos reservados por padrão).
 
 **Maturidade.** Evolution API e WAHA lideram em comunidade e integrações
 prontas (n8n, Dify, OpenAI-chatbot na Evolution). O WaMux é o
-mais jovem dos três "completos" (1.2.0, fork do Evolution Go 0.7.2 muito
+mais jovem dos três "completos" (1.5.0, fork do Evolution Go 0.7.2 muito
 modificado): seu diferencial é combinar a classe de performance do
 whatsmeow com canal oficial Cloud completo — coexistence, identidade
 BSUID, Embedded Signup, programas opt-in de grupos/calling/flows — e
@@ -152,12 +154,16 @@ RabbitMQ, NATS, Kafka (SASL/TLS), SQS e WebSocket.
 - **Sem engine de browser**: se o protocolo mudar, o WaMux espera o
   whatsmeow atualizar — WAHA/WPPConnect podem trocar para o engine browser
   na mesma instalação.
-- **Pipeline de mídia parcialmente em memória**: mídia grande ou sem
-  tamanho declarado já baixa direto para disco (entrada) e o envio por
-  URL usa spool acima de 64 MiB; arquivos dentro dos limites ainda
-  trafegam como bytes (com tetos). O WuzAPI faz o pipeline inteiro
-  file-backed com alocação ~constante por operação (ver a nota de
-  performance acima).
+- **Pipeline de mídia file-backed desde 1.4.1, com ressalvas residuais**:
+  entrada grande ou sem tamanho declarado já baixa direto para disco via
+  `DownloadToFile` e o envio usa spool/`StoreReader`/`SendMediaStream`. Ainda
+  restam pontos que alocam proporcionalmente ao arquivo: o encode base64 do
+  evento de webhook (limitado a 5 MiB por padrão), o read-back de
+  `/message/downloadmedia` (até 2 GiB), a string base64 do corpo JSON de
+  `/send/media`, e `WAMUX_MEDIA_TMPDIR` ainda não controla todo o spool. O
+  WuzAPI faz o pipeline inteiro file-backed com alocação ~constante por
+  operação (ver a nota de performance acima); no WaMux isso ainda está sendo
+  fechado e medido.
 - **Deploy Postgres-centrado**: instalações mínimas são mais simples com
   binários SQLite (WuzAPI, WPPConnect Server Go, ZapMeow); no WaMux o
   SQLite é fallback de desenvolvimento. Sem usuários/RBAC (chave global +

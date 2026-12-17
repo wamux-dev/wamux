@@ -68,8 +68,8 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 |----------|--------|---------|-----------|
 | `DEBUG_ENABLED` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível de log do protocolo (whatsmeow) e do log do processo |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível mínimo dos logs por instância (arquivos e visualizador do painel). `WARN` deixa de escrever as linhas informativas de cada evento e reduz em cerca de 25% a CPU de cada mensagem |
-| `WAMUX_MEDIA_CONCURRENCY` | `4` | Inteiro positivo | Operações pesadas de mídia simultâneas (downloads, uploads, conversões ffmpeg) |
-| `WAMUX_MEDIA_TMPDIR` | _(temp do SO)_ | Caminho | Diretório dos arquivos temporários de mídia (sondagem, miniaturas, conversão de GIF) |
+| `WAMUX_MEDIA_CONCURRENCY` | `2` | Inteiro positivo | Teto global de operações pesadas de mídia simultâneas (downloads, uploads, conversões ffmpeg) |
+| `WAMUX_MEDIA_TMPDIR` | _(raiz da store ou temp do SO)_ | Caminho | Diretório de todos os arquivos temporários/spool de mídia: downloads de entrada, álbuns, transcrição, conversão de GIF/vídeo e uploads Cloud |
 | `WAMUX_SEND_DELAY_MS` | `0` | Inteiro não-negativo (ms) | Atraso base entre envios quando a instância não define `sendDelayMs` (máx. 60s) |
 | `WAMUX_SEND_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Jitter uniforme somado ao atraso entre envios quando a instância não define `sendJitterMs` |
 | `WAMUX_OUTBOX_WORKERS` | `2` | Inteiro positivo | Workers do outbox de envios assíncronos (`/send/async/*`) |
@@ -86,11 +86,44 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 
 ---
 
+## Observabilidade
+
+| Variável | Padrão | Valores | Descrição |
+|----------|--------|---------|-----------|
+| `METRICS_AUTH` | `admin` | `admin`, `loopback`, `none` | Autenticação do `/metrics` (ver `docs/operations/metrics-and-avatars.md`) |
+| `MIN_FREE_DISK_BYTES` | `0` | Bytes | `/server/ready` e `/server/health` respondem 503 quando o disco de dados tem menos espaço livre que isso; `0` desativa |
+| `MIN_FREE_DISK_PERCENT` | `0` | 0–100 | Idem, em percentual do filesystem; `0` desativa |
+| `OTEL_TRACING_ENABLED` | `false` | Booleano | Ativa exportação de traces OpenTelemetry (OTLP/gRPC). O header W3C `traceparent` é sempre propagado |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | `host:porta` ou `http(s)://host:porta` | Endpoint do coletor OTLP/gRPC (usado quando o tracing está ativo) |
+| `PPROF_ENABLED` | `false` | Booleano | Expõe `/debug/pprof` (protegido pela chave admin) |
+| `CALL_RECORDING_ENABLED` | `false` | Booleano | Habilita `POST /call/recording/start|stop` (grava áudio WAV mixado + vídeo H.264 da chamada 1:1) |
+| `CALL_RECORDING_DIR` | `<dataDir>/call-recordings` | Caminho | Diretório das gravações de chamada (responsabilidade de consentimento/retenção do operador) |
+
+Além das séries por instância e Cloud, o `/metrics` expõe
+`http_requests_total{method,route,status}`,
+`http_request_duration_seconds{...}`,
+`wamux_events_total{broker,result}`,
+`wamux_events_delivery_total{broker,result}`,
+`wamux_events_dlq_total{broker,reason}`,
+`wamux_events_last_delivery_age_seconds{broker}`,
+`wamux_calls_active{instance}`, `wamux_calls_total{direction,result}`,
+`wamux_call_duration_seconds`, `wamux_call_setup_duration_seconds`,
+`wamux_call_bridge_frames_total{kind}`, `wamux_call_bridge_drops_total{kind}`,
+`wamux_call_video_keyframes_total`, `wamux_call_media_errors_total{stage}` e
+`wamux_call_recordings_total{result}`.
+
+---
+
 ## Conexão e Comportamento
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `CONNECT_ON_STARTUP` | `true` | Reconectar instâncias pareadas ao iniciar (desconexões explícitas via API permanecem paradas) |
+| `STARTUP_CONNECT_CONCURRENCY` | `0` | Inteiro não-negativo | Máximo de conexões realmente em andamento no boot (claim + socket). `0` mantém o comportamento anterior sem limite |
+| `STARTUP_CONNECT_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Atraso aleatório uniforme de `0..N` ms antes de cada instância pareada conectar no boot; `0` desliga. Aplicado antes da aquisição do lease de ownership |
+| `SEND_TIMEOUT_SECONDS` | `60` | Inteiro positivo (s) | Deadline de uma entrega síncrona: espera de reconexão, fila de envio por instância e espera de resposta do `SendMessage`. Timeout/cancelamento e erros ambíguos não fazem retry |
+| `SEND_RECONNECT_WAIT_SECONDS` | `45` | Inteiro positivo (s) | Janela compartilhada de espera por um cliente conectado quando a instância está desconectada/reconectando; o ponteiro do client é atualizado após reconectar. Respeita o deadline do envio |
+| `AUTH_STORE_UPGRADE_TIMEOUT_SECONDS` | `60` | Inteiro positivo (s) | Deadline do upgrade único do auth store do whatsmeow enquanto o mutex compartilhado está retido; em timeout o mutex é liberado e a próxima chamada tenta novamente |
 | `WEBHOOK_FILES` | `true` | Enviar URLs de mídia em webhooks |
 | `HISTORY_SYNC_DAYS` | `3650` | Janela de histórico pedida ao celular no pareamento (~10 anos) |
 | `HISTORY_SYNC_MAX_MB` | `10240` | Tamanho máximo do histórico pedido ao celular (MB) |
@@ -194,6 +227,7 @@ MINIO_REGION=us-east-1
 | `PROXY_PORT` | Porta do proxy |
 | `PROXY_USERNAME` | Usuário (opcional) |
 | `PROXY_PASSWORD` | Senha (opcional) |
+| `PROXY_POOL_FALLBACK` | Comportamento quando todos os proxies habilitados do pool estão cheios: `block` (padrão, recusa com 503) ou `direct` (conecta sem proxy, sem salvar nada) |
 
 **Exemplo:**
 ```env

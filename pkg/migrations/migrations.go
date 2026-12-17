@@ -1110,6 +1110,299 @@ var steps = []migration{
 						THEN excluded.read_at ELSE chat_reads.read_at END`,
 		},
 	},
+	{
+		// Per-instance webhook toggle + "webhook by events", and per-channel event
+		// subscriptions (WebSocket, RabbitMQ, NATS, Kafka, SQS). Empty channel
+		// events inherit the instance Events list; NONE means explicit none.
+		Name: "0043_instance_channel_events",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS webhook_enabled BOOLEAN NOT NULL DEFAULT TRUE`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS webhook_by_events BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS websocket_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS rabbitmq_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS nats_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS kafka_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS sqs_events TEXT NOT NULL DEFAULT ''`,
+			`UPDATE instances SET webhook_enabled = FALSE WHERE webhook = 'disabled'`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN webhook_enabled BOOLEAN NOT NULL DEFAULT 1`,
+			`ALTER TABLE instances ADD COLUMN webhook_by_events BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE instances ADD COLUMN websocket_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN rabbitmq_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN nats_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN kafka_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN sqs_events TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		// Per-instance webhook base64 override and the Evolution-compatible
+		// behavior toggles: mark status broadcasts as read and request full
+		// history backfill when linking a device.
+		Name: "0044_instance_webhook_base64_behavior",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS webhook_base64 BOOLEAN`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS sync_full_history BOOLEAN NOT NULL DEFAULT TRUE`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS read_status BOOLEAN NOT NULL DEFAULT FALSE`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN webhook_base64 BOOLEAN`,
+			`ALTER TABLE instances ADD COLUMN sync_full_history BOOLEAN NOT NULL DEFAULT 1`,
+			`ALTER TABLE instances ADD COLUMN read_status BOOLEAN NOT NULL DEFAULT 0`,
+		},
+	},
+	{
+		// Evolution-compatible Chatwoot options: agent signature, conversation
+		// pending on create, reopen resolved conversations, ignored JIDs.
+		Name: "0045_chatwoot_options",
+		Postgres: []string{
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS sign_messages BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS sign_delimiter TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS conversation_pending BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS reopen_conversation BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS ignore_jids TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE chatwoot_configs ADD COLUMN sign_messages BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN sign_delimiter TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN conversation_pending BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN reopen_conversation BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN ignore_jids TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		// Per-instance AI agent configuration + conversation state.
+		Name: "0046_ai_agent",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS ai_configs (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL UNIQUE REFERENCES instances(id) ON DELETE CASCADE,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				provider TEXT NOT NULL DEFAULT 'openai',
+				name TEXT NOT NULL DEFAULT '',
+				base_url TEXT NOT NULL DEFAULT '',
+				api_key TEXT NOT NULL DEFAULT '',
+				model TEXT NOT NULL DEFAULT '',
+				system_prompt TEXT NOT NULL DEFAULT '',
+				context_messages INTEGER NOT NULL DEFAULT 12,
+				temperature DOUBLE PRECISION NOT NULL DEFAULT 0.7,
+				max_tokens INTEGER NOT NULL DEFAULT 0,
+				timeout_ms INTEGER NOT NULL DEFAULT 30000,
+				ignore_groups BOOLEAN NOT NULL DEFAULT TRUE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE TABLE IF NOT EXISTS ai_sessions (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				remote_jid TEXT NOT NULL,
+				conversation_id TEXT NOT NULL DEFAULT '',
+				history TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS uni_ai_sessions_chat ON ai_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_ai_sessions_instance ON ai_sessions (instance_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS ai_configs (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL UNIQUE,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				provider TEXT NOT NULL DEFAULT 'openai',
+				name TEXT NOT NULL DEFAULT '',
+				base_url TEXT NOT NULL DEFAULT '',
+				api_key TEXT NOT NULL DEFAULT '',
+				model TEXT NOT NULL DEFAULT '',
+				system_prompt TEXT NOT NULL DEFAULT '',
+				context_messages INTEGER NOT NULL DEFAULT 12,
+				temperature REAL NOT NULL DEFAULT 0.7,
+				max_tokens INTEGER NOT NULL DEFAULT 0,
+				timeout_ms INTEGER NOT NULL DEFAULT 30000,
+				ignore_groups BOOLEAN NOT NULL DEFAULT 1,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE TABLE IF NOT EXISTS ai_sessions (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				remote_jid TEXT NOT NULL,
+				conversation_id TEXT NOT NULL DEFAULT '',
+				history TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS uni_ai_sessions_chat ON ai_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_ai_sessions_instance ON ai_sessions (instance_id)`,
+		},
+	},
+	{
+		// Labels gain WhatsApp's list type and active flag (matching the
+		// LabelEditAction proto/Waha model), and Chatwoot config gains the
+		// per-instance phone-reply read toggle (default on). SQLite gets the
+		// columns from AutoMigrate.
+		Name: "0047_labels_type_active_chatwoot_phone_reply",
+		Postgres: []string{
+			`ALTER TABLE labels ADD COLUMN IF NOT EXISTS type INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE labels ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`,
+			`UPDATE labels SET is_active = TRUE WHERE is_active IS NULL`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS mark_as_read_on_phone_reply BOOLEAN NOT NULL DEFAULT TRUE`,
+		},
+	},
+	{
+		// Admin-managed proxy pool. A pool entry has a per-entry max_devices
+		// capacity and an encrypted password; proxy_pool_assignments stores the
+		// sticky instance -> proxy mapping used to balance load and count slots.
+		Name: "0048_proxy_pool",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS proxy_pool (
+				id TEXT PRIMARY KEY,
+				label TEXT NOT NULL DEFAULT '',
+				protocol TEXT NOT NULL DEFAULT 'http',
+				host TEXT NOT NULL,
+				port TEXT NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				password_enc TEXT NOT NULL DEFAULT '',
+				max_devices INTEGER NOT NULL DEFAULT 1,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool (enabled)`,
+			`CREATE TABLE IF NOT EXISTS proxy_pool_assignments (
+				instance_id TEXT PRIMARY KEY,
+				proxy_id TEXT NOT NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS proxy_pool (
+				id TEXT PRIMARY KEY,
+				label TEXT NOT NULL DEFAULT '',
+				protocol TEXT NOT NULL DEFAULT 'http',
+				host TEXT NOT NULL,
+				port TEXT NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				password_enc TEXT NOT NULL DEFAULT '',
+				max_devices INTEGER NOT NULL DEFAULT 1,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool (enabled)`,
+			`CREATE TABLE IF NOT EXISTS proxy_pool_assignments (
+				instance_id TEXT PRIMARY KEY,
+				proxy_id TEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_proxy_pool_assignments_proxy ON proxy_pool_assignments (proxy_id)`,
+		},
+	},
+	{
+		// Catalog of 1:1 call recordings. The WAV/H.264 bytes stay on disk under
+		// CALL_RECORDING_DIR; this table stores the queryable metadata so the API
+		// can list recordings per instance/call after a restart.
+		Name: "0049_call_recordings",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS call_recordings (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				call_id TEXT NOT NULL,
+				started_at TIMESTAMPTZ NOT NULL,
+				ended_at TIMESTAMPTZ,
+				duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+				audio_bytes BIGINT NOT NULL DEFAULT 0,
+				video_bytes BIGINT NOT NULL DEFAULT 0,
+				audio_file TEXT NOT NULL DEFAULT '',
+				video_file TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_instance ON call_recordings (instance_id, started_at DESC)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_call ON call_recordings (instance_id, call_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS call_recordings (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				call_id TEXT NOT NULL,
+				started_at TIMESTAMP NOT NULL,
+				ended_at TIMESTAMP,
+				duration_seconds REAL NOT NULL DEFAULT 0,
+				audio_bytes INTEGER NOT NULL DEFAULT 0,
+				video_bytes INTEGER NOT NULL DEFAULT 0,
+				audio_file TEXT NOT NULL DEFAULT '',
+				video_file TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_instance ON call_recordings (instance_id, started_at DESC)`,
+			`CREATE INDEX IF NOT EXISTS idx_call_recordings_call ON call_recordings (instance_id, call_id)`,
+		},
+	},
+	{
+		// RBAC users and scoped API tokens. The global API key stays as the
+		// bootstrap credential; these tables add named users, roles and tokens
+		// that can be limited to specific instances and revoked.
+		Name: "0050_rbac",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS rbac_users (
+				id TEXT PRIMARY KEY,
+				name TEXT NOT NULL DEFAULT '',
+				email TEXT NOT NULL DEFAULT '',
+				role TEXT NOT NULL DEFAULT 'operator',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE TABLE IF NOT EXISTS rbac_tokens (
+				id TEXT PRIMARY KEY,
+				user_id TEXT NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				token_hash TEXT NOT NULL UNIQUE,
+				token_prefix TEXT NOT NULL DEFAULT '',
+				instance_ids TEXT NOT NULL DEFAULT '',
+				expires_at TIMESTAMPTZ,
+				last_used_at TIMESTAMPTZ,
+				revoked_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_rbac_tokens_user ON rbac_tokens (user_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS rbac_users (
+				id TEXT PRIMARY KEY,
+				name TEXT NOT NULL DEFAULT '',
+				email TEXT NOT NULL DEFAULT '',
+				role TEXT NOT NULL DEFAULT 'operator',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE TABLE IF NOT EXISTS rbac_tokens (
+				id TEXT PRIMARY KEY,
+				user_id TEXT NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				token_hash TEXT NOT NULL UNIQUE,
+				token_prefix TEXT NOT NULL DEFAULT '',
+				instance_ids TEXT NOT NULL DEFAULT '',
+				expires_at TIMESTAMP,
+				last_used_at TIMESTAMP,
+				revoked_at TIMESTAMP,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_rbac_tokens_user ON rbac_tokens (user_id)`,
+		},
+	},
+	{
+		// Password login for RBAC users (POST /rbac/login): bcrypt hash column.
+		Name: "0051_rbac_user_password",
+		Postgres: []string{
+			`ALTER TABLE rbac_users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE rbac_users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 const createMigrationsTable = `

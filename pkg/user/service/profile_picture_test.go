@@ -2,10 +2,15 @@ package user_service
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/polymorfa/hypermeow/types"
+
+	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 )
 
 func pictureServer(t *testing.T, handler http.HandlerFunc) string {
@@ -44,5 +49,39 @@ func TestFetchProfilePictureRefusesErrorStatus(t *testing.T) {
 	})
 	if _, err := fetchProfilePicture(url); err == nil {
 		t.Fatal("expected an error")
+	}
+}
+
+func TestAvatarJIDHasNoPicture(t *testing.T) {
+	cases := map[string]bool{
+		"status@broadcast":              true,
+		"120363000000000000@newsletter": true,
+		"0@s.whatsapp.net":              true,
+		"5511999990001@s.whatsapp.net":  false,
+		"120363000000000001@g.us":       false,
+		"100000000000001@lid":           false,
+	}
+	for raw, want := range cases {
+		jid, err := types.ParseJID(raw)
+		if err != nil {
+			t.Fatalf("parse %q: %v", raw, err)
+		}
+		if got := avatarJIDHasNoPicture(jid); got != want {
+			t.Errorf("avatarJIDHasNoPicture(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestFetchAvatarSkipsBroadcastAndPlaceholderWithoutNetwork(t *testing.T) {
+	instance := &instance_model.Instance{Id: "avatar-skip-instance"}
+	for _, raw := range []string{"status@broadcast", "0@s.whatsapp.net"} {
+		jid, err := types.ParseJID(raw)
+		if err != nil {
+			t.Fatalf("parse %q: %v", raw, err)
+		}
+		pic, code, cause := (&userService{}).fetchAvatar(context.Background(), nil, instance, jid, false)
+		if pic != nil || code != "" || cause != nil {
+			t.Errorf("fetchAvatar(%q) = (%v, %q, %v), want definitive no-picture", raw, pic, code, cause)
+		}
 	}
 }

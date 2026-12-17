@@ -9,6 +9,7 @@ Documentação completa dos endpoints para enviar e gerenciar mensagens WhatsApp
 - [Enviar Link com Preview](#enviar-link-com-preview)
 - [Enviar Mídia](#enviar-mídia)
 - [Enviar Enquete (Poll)](#enviar-enquete)
+- [Votar em Enquete](#votar-em-enquete)
 - [Enviar Sticker](#enviar-sticker)
 - [Enviar Localização](#enviar-localização)
 - [Enviar Contato](#enviar-contato)
@@ -165,7 +166,7 @@ curl -X POST http://localhost:8081/send/link \
 
 ### Enviar Mídia
 
-> **Arquivos grandes**: `/send/media` aceita até `MAX_UPLOAD_BYTES` (2 GiB por padrão), por upload ou por URL. Acima de 64 MiB o arquivo passa pelo disco, sem ocupar memória, e precisa ser `document` ou um vídeo MP4: imagem, áudio e outros formatos de vídeo devem ser enviados como `document`. Documentos PDF desse tamanho vão sem miniatura. O servidor precisa de espaço livre de cerca de duas vezes o tamanho do arquivo durante o envio, e mais uma cópia fica guardada se `MEDIA_LOCAL_STORE` estiver ativo. Atrás de um proxy reverso, aumente também o limite dele, como `client_max_body_size` e os timeouts no nginx. Um arquivo acima do limite recebe `413`. O envio por base64 no JSON segue a mesma regra: o texto codificado ocupa memória uma vez (limitado pelo corpo máximo), mas a decodificação vai para disco e, acima de 64 MiB, o envio usa o caminho de streaming (documento ou MP4).
+> **Arquivos grandes**: `/send/media` aceita até `MAX_UPLOAD_BYTES` (2 GiB por padrão), por upload ou por URL. Acima de 64 MiB o arquivo passa pelo disco, sem ocupar memória, e precisa ser `document` ou um vídeo (vídeos fora de MP4 ou com codecs incompatíveis são convertidos em disco para MP4 H.264/AAC; podem ser recusados por `convert: false`): imagem e áudio devem ser enviados como `document`. Documentos PDF desse tamanho vão sem miniatura. O servidor precisa de espaço livre de cerca de duas vezes o tamanho do arquivo durante o envio, e mais uma cópia fica guardada se `MEDIA_LOCAL_STORE` estiver ativo. Atrás de um proxy reverso, aumente também o limite dele, como `client_max_body_size` e os timeouts no nginx. Um arquivo acima do limite recebe `413`. O envio por base64 no JSON segue a mesma regra: o texto codificado ocupa memória uma vez (limitado pelo corpo máximo), mas a decodificação vai para disco e, acima de 64 MiB, o envio usa o caminho de streaming (documento ou MP4).
 
 Envia imagem, vídeo, áudio ou documento. Suporta envio via **URL** ou **arquivo local** (multipart/form-data).
 
@@ -201,20 +202,24 @@ delay: 0
 | Campo | Tipo | Obrigatório | Descrição |
 |-------|------|-------------|-----------|
 | `number` | string | ✅ Sim | Número do destinatário |
-| `type` | string | ✅ Sim | Tipo: `image`, `video`, `audio`, `document` |
+| `type` | string | ✅ Sim | Tipo: `image`, `video`, `gif`, `audio`, `document`, `ptv` |
 | `url` | string | ✅ Sim (URL) | URL da mídia (se não enviar arquivo) |
 | `file` | binary | ✅ Sim (arquivo) | Arquivo binário (se não enviar URL) |
 | `caption` | string | ❌ Não | Legenda da mídia |
 | `filename` | string | ❌ Não | Nome do arquivo |
+| `convert` | bool | ❌ Não | Padrão `true`. `false` desativa a conversão automática de vídeo/GIF (rejeita vídeos fora de MP4 H.264/AAC). Também aceito no multipart como `convert=false` |
 
 **Tipos de Mídia Aceitos**:
 
 | Tipo | Formatos Aceitos | Observações |
 |------|------------------|-------------|
 | `image` | JPG, PNG, WebP | WebP convertido para JPEG |
-| `video` | MP4 | Apenas MP4 |
+| `video` | MP4, WebM, MOV/MKV e outros vídeos | Vídeos fora de MP4 ou com codecs incompatíveis são convertidos para MP4 H.264/AAC com ffmpeg; MP4 H.264/AAC válido é enviado sem alteração. Com `convert: false`, apenas MP4 H.264/AAC é aceito |
+| `gif` | GIF animado (ou MP4) | GIF vira MP4 silencioso em loop (`gifPlayback`); com `convert: false` é rejeitado |
 | `audio` | Qualquer | Convertido para Opus (PTT) automaticamente |
 | `document` | Qualquer | Qualquer tipo de arquivo |
+
+**Vídeo**: a conversão automática respeita `MAX_UPLOAD_BYTES` também no arquivo convertido, usa o limite de concorrência `WAMUX_MEDIA_CONCURRENCY` e os timeouts do ffmpeg. Arquivos acima de 64 MiB continuam passando pelo disco (spool/streaming), sem carregar o vídeo inteiro em memória; a conversão também é feita por arquivo temporário nesse caminho. `convert: false` desliga a transcodificação e devolve erro claro para vídeos não compatíveis.
 
 **Áudio**: O sistema converte automaticamente qualquer formato de áudio para **Opus** (formato PTT do WhatsApp). Pode usar conversor local (ffmpeg) ou API externa (configurável via `API_AUDIO_CONVERTER`).
 
@@ -307,7 +312,9 @@ Cria uma enquete (poll) com múltiplas opções.
     "Manhã (8h-12h)",
     "Tarde (13h-18h)",
     "Noite (19h-22h)"
-  ]
+  ],
+  "hideVoters": false,
+  "endTime": 1893456000000
 }
 ```
 
@@ -319,6 +326,8 @@ Cria uma enquete (poll) com múltiplas opções.
 | `question` | string | ✅ Sim | Pergunta da enquete |
 | `options` | array | ✅ Sim | Opções (mínimo 2) |
 | `maxAnswer` | int | ❌ Não | Número máximo de respostas permitidas |
+| `hideVoters` | bool | ❌ Não | Oculta os nomes dos votantes (`hideParticipantName`); padrão `false` |
+| `endTime` | int64 | ❌ Não | Data de encerramento da enquete em **Unix milissegundos** (`endTime`); deve ser positiva |
 
 **Resposta de Sucesso (200)**:
 ```json
@@ -350,6 +359,50 @@ curl -X POST http://localhost:8081/send/poll \
     "question": "Qual plano você prefere?",
     "maxAnswer": 1,
     "options": ["Básico", "Intermediário", "Premium"]
+  }'
+```
+
+---
+
+### Votar em Enquete
+
+Registra um ou mais votos em uma enquete existente.
+
+**Endpoint**: `POST /send/poll/vote`
+
+**Body**:
+```json
+{
+  "number": "5511999999999",
+  "pollMessageId": "3EB0A1B2C3D4E5F6A7B8C9",
+  "votes": ["Sim"]
+}
+```
+
+**Parâmetros**:
+
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `number` | string | ✅ Sim | Número/JID do chat onde a enquete está (destinatário no 1:1 ou JID do grupo) |
+| `pollMessageId` | string | ✅ Sim | ID da mensagem da enquete (`Info.ID` retornado em `/send/poll` ou recebido no webhook) |
+| `votes` | array | ✅ Sim | Nomes exatos das opções votadas |
+| `pollFromMe` | bool | ❌ Não | Se a enquete foi criada por esta instância; padrão `true`. Use `false` para votar em enquete de outro participante |
+| `pollSender` | string | ❌ Não | JID de quem criou a enquete quando `pollFromMe=false` (obrigatório em grupos; em 1:1 assume o contato do chat) |
+| `id` | string | ❌ Não | ID customizado da mensagem de voto |
+| `delay` | int32 | ❌ Não | Delay em milissegundos antes de enviar |
+| `formatJid` | bool | ❌ Não | Formatar número automaticamente (padrão: `true`) |
+
+**Observação**: o voto é cifrado com o segredo da enquete; a instância precisa ter o segredo salvo (enquetes enviadas por ela ou recebidas pelo WaMux). Enquetes em canais (`@newsletter`) não aceitam voto.
+
+**Exemplo cURL**:
+```bash
+curl -X POST http://localhost:8081/send/poll/vote \
+  -H "Content-Type: application/json" \
+  -H "apikey: SUA-CHAVE-API" \
+  -d '{
+    "number": "5511999999999",
+    "pollMessageId": "3EB0A1B2C3D4E5F6A7B8C9",
+    "votes": ["Sim"]
   }'
 ```
 

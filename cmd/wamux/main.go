@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -29,8 +30,13 @@ import (
 	"net/http/pprof"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+	aiagent_handler "github.com/wamux-dev/wamux/pkg/aiagent/handler"
+	aiagent_model "github.com/wamux-dev/wamux/pkg/aiagent/model"
+	aiagent_repository "github.com/wamux-dev/wamux/pkg/aiagent/repository"
+	aiagent_service "github.com/wamux-dev/wamux/pkg/aiagent/service"
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
+	call_recording "github.com/wamux-dev/wamux/pkg/call/recording"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chat_service "github.com/wamux-dev/wamux/pkg/chat/service"
@@ -80,6 +86,12 @@ import (
 	"github.com/wamux-dev/wamux/pkg/ownership"
 	passkey_handler "github.com/wamux-dev/wamux/pkg/passkey/handler"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
+	proxy_pool_model "github.com/wamux-dev/wamux/pkg/proxypool/model"
+	proxy_pool_repository "github.com/wamux-dev/wamux/pkg/proxypool/repository"
+	proxy_pool_service "github.com/wamux-dev/wamux/pkg/proxypool/service"
+	rbac_service "github.com/wamux-dev/wamux/pkg/rbac"
+	rbac_handler "github.com/wamux-dev/wamux/pkg/rbac/handler"
 	routes "github.com/wamux-dev/wamux/pkg/routes"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	send_router "github.com/wamux-dev/wamux/pkg/sendMessage/router"
@@ -87,6 +99,7 @@ import (
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 	minio_storage "github.com/wamux-dev/wamux/pkg/storage/minio"
+	"github.com/wamux-dev/wamux/pkg/telemetry"
 	tokencrypt "github.com/wamux-dev/wamux/pkg/tokencrypt"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
 	typebot_model "github.com/wamux-dev/wamux/pkg/typebot/model"
@@ -99,7 +112,11 @@ import (
 
 var devMode = flag.Bool("dev", false, "Enable development mode")
 
-var version = "0.0.0"
+var (
+	version   = "0.0.0"
+	commit    = "unknown"
+	buildDate = "unknown"
+)
 
 func init() {
 	// ldflags -X main.version= sets this at compile time.
@@ -108,6 +125,24 @@ func init() {
 		if v, err := os.ReadFile("VERSION"); err == nil {
 			if trimmed := strings.TrimSpace(string(v)); trimmed != "" {
 				version = trimmed
+			}
+		}
+	}
+	// Fall back to Go's VCS stamping when the build happened inside a git
+	// checkout and no explicit ldflags were passed.
+	if commit == "unknown" || buildDate == "unknown" {
+		if info, ok := debug.ReadBuildInfo(); ok {
+			for _, setting := range info.Settings {
+				switch setting.Key {
+				case "vcs.revision":
+					if commit == "unknown" && setting.Value != "" {
+						commit = setting.Value
+					}
+				case "vcs.time":
+					if buildDate == "unknown" && setting.Value != "" {
+						buildDate = setting.Value
+					}
+				}
 			}
 		}
 	}
@@ -239,9 +274,12 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 
 	instanceRepository := instance_repository.NewInstanceRepository(db, instanceTokenCodec)
+	proxyPoolRepository := proxy_pool_repository.NewProxyPoolRepository(db)
+	proxyPoolService := proxy_pool_service.NewService(proxyPoolRepository, instanceRepository, config)
 	labelRepository := label_repository.NewLabelRepository(db)
 	typebotRepository := typebot_repository.NewTypebotRepository(db)
 	chatwootRepository := chatwoot_repository.NewChatwootRepository(db)
+	aiagentRepository := aiagent_repository.NewAIRepository(db)
 
 	// Single-writer guard for horizontal scaling: one node connects an instance
 	// at a time. Postgres advisory locks hold it for the life of the instance.
@@ -295,6 +333,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		config,
 		loggerWrapper,
 	)
+	instanceService.SetProxyPool(proxyPoolService)
 
 	// One-time upgrade: encrypt any instance token still stored in plaintext.
 	instanceService.EncryptExistingTokens()
@@ -308,6 +347,10 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		webhookDepth = dr
 	}
 	observability := server_handler.NewObservability(whatsmeowService, webhookDepth)
+	whatsmeowService.SetEventObserver(observability)
+	if setter, ok := webhookProducer.(producer_interfaces.ObserverSetter); ok {
+		setter.SetObserver(observability)
+	}
 
 	baileysSendService := send_service.NewSendService(clientPointer, whatsmeowService, config, loggerWrapper, messageRepository, observability)
 	cloudRepo := cloud_service.NewRepository(db)
@@ -339,6 +382,8 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	chatService := chat_service.NewChatService(clientPointer, whatsmeowService, messageRepository, loggerWrapper)
 	groupService := group_service.NewGroupService(clientPointer, whatsmeowService, loggerWrapper)
 	callService := call_service.NewCallService(clientPointer, whatsmeowService, loggerWrapper)
+	callService.SetObserver(observability)
+	callService.SetRecordingStore(call_recording.NewGormStore(db))
 	whatsmeowService.SetIncomingCallHandler(callService.OnIncomingCall)
 	communityService := community_service.NewCommunityService(clientPointer, whatsmeowService, loggerWrapper)
 	labelService := label_service.NewLabelService(clientPointer, whatsmeowService, labelRepository, loggerWrapper)
@@ -370,6 +415,17 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	whatsmeowService.SetChatwootService(chatwootService)
 	cloudService.SetChatwootSink(chatwootService)
 
+	// AI agent replies through the same send router; one config per instance
+	// chooses OpenAI-compatible, Dify or webhook/n8n.
+	aiagentService := aiagent_service.NewAIService(
+		aiagentRepository,
+		sendMessageService,
+		config,
+		loggerWrapper,
+	)
+	whatsmeowService.SetAIService(aiagentService)
+	cloudService.SetAISink(aiagentService)
+
 	// NOVO: PollHandler usando PollService já inicializado no whatsmeowService (evita dupla inicialização)
 	pollHandler := poll_handler.NewPollHandler(whatsmeowService.GetPollService(), loggerWrapper)
 
@@ -378,7 +434,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(httpguard.AccessLog(config.HttpAccessLog), gin.Recovery())
+	r.Use(auth_middleware.Tracing(), auth_middleware.RequestID(), httpguard.AccessLog(config.HttpAccessLog), gin.Recovery(), httpguard.Metrics(observability))
 
 	// Gin trusts every peer's X-Forwarded-For unless told otherwise, which would
 	// let any caller choose the IP the rate limiter sees. A bad list must stop
@@ -475,6 +531,18 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 			log.Fatal(err)
 		}
 	}
+	if config.MediaTmpDir != "" {
+		if err := localmedia.SetTempDir(config.MediaTmpDir); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if config.CallRecordingEnabled {
+		recordingDir := config.CallRecordingDir
+		if recordingDir == "" {
+			recordingDir = filepath.Join(dataDir, "call-recordings")
+		}
+		callService.SetRecordingDir(recordingDir)
+	}
 
 	// A boot/config problem worth reporting on GET /. Empty means all good; a
 	// missing API key or database is fatal earlier in config.Load, so this only
@@ -486,9 +554,28 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		cloudHandler = cloud_handler.New(cloudService, config)
 	}
 
+	serverHandler := server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes)
+	serverHandler.SetDiskThresholds(config.MinFreeDiskBytes, config.MinFreeDiskPercent)
+	if sqlDB, dbErr := db.DB(); dbErr == nil && sqlDB != nil {
+		serverHandler.SetReadinessCheck(func(ctx context.Context) error {
+			if err := sqlDB.PingContext(ctx); err != nil {
+				return err
+			}
+			if authDB != nil {
+				return authDB.PingContext(ctx)
+			}
+			return nil
+		})
+	}
+	serverHandler.SetBuildInfo(commit, buildDate)
+	serverHandler.SetConfigSnapshot(config.PublicValues())
+
+	rbacService := rbac_service.NewService(db)
+	authMiddleware := auth_middleware.NewMiddleware(config, instanceService)
+	authMiddleware.SetScopedTokens(rbacService)
 	router := routes.NewRouter(
 		config,
-		auth_middleware.NewMiddleware(config, instanceService),
+		authMiddleware,
 		instance_handler.NewInstanceHandler(instanceService, config),
 		user_handler.NewUserHandler(user_router.New(userService, cloudService)),
 		send_handler.NewSendHandler(sendMessageService),
@@ -500,13 +587,16 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		label_handler.NewLabelHandler(labelService),
 		newsletter_handler.NewNewsletterHandler(newsletterService),
 		pollHandler,
-		server_handler.NewServerHandler(messageRepository, version, whatsmeowService, dataDir, mediaBackend, config.DatabaseSaveMessages, config.MediaLocalStore, config.WebhookFiles, config.ClientName, configError, observability, config.MaxUploadBytes),
+		serverHandler,
 		typebot_handler.NewTypebotHandler(typebotRepository, loggerWrapper),
 		cloudHandler,
 		chatwoot_handler.NewChatwootHandler(chatwootService, loggerWrapper),
+		aiagent_handler.NewAIHandler(aiagentService, loggerWrapper),
+		rbac_handler.NewHandler(rbacService),
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
 	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))
+	router.SetProxyPool(proxy_pool_handler.NewHandler(proxyPoolService))
 	router.AssignRoutes(r)
 
 	go whatsmeowService.BackfillLIDMessages()
@@ -644,6 +734,10 @@ func migrate(db *gorm.DB) {
 		&typebot_model.TypebotSession{},
 		&chatwoot_model.ChatwootConfig{},
 		&chatwoot_model.ChatwootSession{},
+		&aiagent_model.AIConfig{},
+		&aiagent_model.AISession{},
+		&proxy_pool_model.ProxyPoolEntry{},
+		&proxy_pool_model.ProxyPoolAssignment{},
 	)
 
 	if err != nil {
@@ -744,6 +838,18 @@ func main() {
 	}
 
 	cfg := config.Load()
+	tracingShutdown, traceErr := telemetry.Init(context.Background(), telemetry.Config{
+		Enabled:     cfg.TracingEnabled,
+		Endpoint:    cfg.TracingEndpoint,
+		ServiceName: "wamux",
+		Version:     version,
+	})
+	if traceErr != nil {
+		applog.Logger.LogWarn("[OTEL] tracing disabled: %v", traceErr)
+		tracingShutdown = func(context.Context) error { return nil }
+	} else if cfg.TracingEnabled {
+		applog.Logger.LogInfo("[OTEL] tracing enabled -> %s", cfg.TracingEndpoint)
+	}
 	avatarcache.Configure(float64(cfg.AvatarRateLimitPerMinute), float64(cfg.AvatarRateBurst))
 
 	applog.Logger.LogInfo("Starting WaMux version %s", version)
@@ -938,6 +1044,12 @@ func main() {
 		drainCancel()
 		applog.Logger.LogInfo("[SHUTDOWN] Event producers drained")
 	}
+
+	traceCtx, traceCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := tracingShutdown(traceCtx); err != nil {
+		applog.Logger.LogWarn("[SHUTDOWN] Tracing shutdown incomplete: %v", err)
+	}
+	traceCancel()
 
 	applog.Logger.LogInfo("[SHUTDOWN] Server exited")
 }

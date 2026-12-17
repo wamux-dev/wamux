@@ -281,11 +281,39 @@ all behave as before, with zero Typebot log lines or errors. The inbound hook is
 no-op in that state (`ProcessMessage` returns right after `GetActiveBot` finds
 nothing; no HTTP call is made) and the two Typebot tables are simply empty.
 
-## 3e. VoIP / call history — not implemented here (pointer for future work)
+## 3e. VoIP / call history — real 1:1 calls implemented
 
-The fork does **not** implement WhatsApp voice calls beyond `POST /call/reject`
-(upstream's only call feature). If that becomes a requirement, there is a working
-reference implementation to study rather than start from zero:
+The fork now implements WhatsApp 1:1 voice/video calls. The engine is
+[`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) (MIT, pure Go),
+vendored in `third_party/meowcaller` (see `WAMUX_FORK.md` there for the two WaMux
+patches) and running on the `hypermeow` whatsmeow fork pinned to the revision
+meowcaller targets. It is wrapped pre-connect in `StartClient`.
+
+Six routes are registered in `pkg/routes/routes.go` (~605-619):
+
+```
+POST /call/reject             reject an incoming call (raw stanza)
+POST /call/start              start a 1:1 call, returns a callId
+POST /call/accept             answer an incoming call
+POST /call/end                end an active call
+GET  /call/active             list the instance's registered calls
+GET  /call/media/:callId      WebSocket PCM/H.264 media bridge
+```
+
+The bridge carries binary frames tagged by their first byte: `0x01` PCM16LE mono
+16 kHz audio, `0x02` H.264 Annex-B access units, `0x03` PLI/FIR → IDR keyframe
+request, `0x04` camera orientation in quarter turns. The manager has a **Calls**
+page (`wamux-manager/src/pages/Calls.tsx` with the `useCallAudio`/`useCallVideo`
+hooks): it lists active calls, starts/answers/rejects/ends them, renders the
+peer's H.264 video via WebCodecs and sends the browser camera as H.264
+640×360/700 kbps. Instance-to-instance calls work too — the vendored patches fix
+the sibling-dismissal loop and the caller/callee relay mismatch.
+
+Historically this was the territory of upstream PR **#141**
+("answer/control WhatsApp calls over WebSocket"), which §3 deliberately excluded
+as a feature with a large dependency surface and real-time media needing
+live-call validation. This fork later took the feature on via meowcaller. The
+reference implementation studied before that decision is still worth reading:
 
 **[NathanAshford/wamux-custom](https://github.com/NathanAshford/wamux-custom)** —
 `pkg/voip/**` (~25k lines) plus `pkg/call/{handler,service}` routes:
@@ -301,17 +329,16 @@ GET  /call/history      past calls
 GET  /call/status/:callId
 ```
 
-What it actually contains: a WaCalls-based signalling stack, MLow/CELP codec
+What it contains: a WaCalls-based signalling stack, MLow/CELP codec
 (encoders/decoders, LPC/LSF/FFT/range coder), SRTP, STUN, an SCTP relay, RTP
-handling, and an in-memory call manager/state machine.
+handling, and an in-memory call manager/state machine. Its `/call/list`,
+`/call/history` and `/call/status` are **not** standalone features — they read
+from that call manager, so there is nothing to list without the VoIP stack.
 
-**Important framing:** `/call/list`, `/call/history` and `/call/status` are **not**
-standalone features — they read from that call manager, so there is nothing to
-list without porting the VoIP stack. This is the same territory as upstream PR
-**#141** ("answer/control WhatsApp calls over WebSocket"), which this fork
-deliberately excluded (§3): a feature, not a stability fix, with a large
-dependency surface and real-time media that needs live-call validation. Treat it
-as a self-contained product feature, not a patch.
+**Still out of scope:** group calls, and the Pion/TURN/SFU path in
+[`docs/archive/plans/cloud-calling-media.md`](./plans/cloud-calling-media.md),
+which targets Cloud (WABA) calling and multiple participants rather than the 1:1
+WhatsApp Web engine described above.
 
 ## 3c. Known remaining issues worth tackling next
 

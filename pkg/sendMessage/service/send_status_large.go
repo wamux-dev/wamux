@@ -26,7 +26,7 @@ import (
 // renders them fine; the preview just loads the full image). Videos keep
 // file-based probe + thumbnail. The file must stay open until it returns.
 func (s *sendService) SendStatusMediaStream(data *StatusMediaStruct, file *os.File, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func (s *sendService) deliverStatusMedia(client *whatsmeow.Client, data *StatusM
 
 	recipient := types.NewJID("status", "broadcast")
 
-	response, err := s.deliver(context.Background(), client, recipient, media, whatsmeow.SendRequestExtra{ID: messageID})
+	response, err := s.deliverWithContext(context.Background(), instance.Id, client, recipient, media, whatsmeow.SendRequestExtra{ID: messageID})
 	if err != nil {
 		return nil, err
 	}

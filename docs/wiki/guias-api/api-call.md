@@ -45,9 +45,9 @@ atende automaticamente.
 
 ## Ponte de Mídia (WebSocket)
 
-`GET /call/media/{callId}` (mesma autenticação `apikey` por header)
-transmite a mídia da chamada em frames binários; o primeiro byte é o
-tipo:
+`GET /call/media/{callId}` (autenticação `apikey` por header ou ticket de
+`POST /ws/ticket` via `?ticket=`) transmite a mídia da chamada em frames
+binários; o primeiro byte é o tipo:
 
 | Tipo | Direção | Carga |
 |------|---------|-------|
@@ -55,6 +55,9 @@ tipo:
 | `0x01` | WaMux → cliente | áudio do peer, mesmo formato |
 | `0x02` | cliente → WaMux | unidade de acesso H.264 Annex-B (vídeo enviado) |
 | `0x02` | WaMux → cliente | unidade de acesso H.264 Annex-B (vídeo do peer) |
+| `0x03` | WaMux → cliente | PLI/FIR: pedido de keyframe (IDR) ao encoder de vídeo, sem payload |
+| `0x04` | WaMux → cliente | orientação do display em quarter turns (1 byte, 0–3) |
+| `0x05` | WaMux → cliente | vídeo de grupo por participante: `uint16 BE` tamanho do id + id do participante (UTF-8) + 1 byte de orientação (`0..3`, `0xFF` desconhecida) + unidade de acesso H.264 Annex-B |
 
 Exemplo mínimo (Python): abra o WebSocket com o header `apikey`, envie
 frames PCM de 60 ms (960 amostras) e reproduza os frames `0x01`
@@ -195,6 +198,44 @@ Aceitar apenas chamadas de áudio:
 
 ---
 
+## Chamadas em grupo (WhatsApp Web)
+
+A engine meowcaller suporta chamadas em grupo; o WaMux expõe o controle e a
+ponte de mídia:
+
+| Rota | Descrição |
+|------|-----------|
+| `POST /call/group/start` | `{ "groupId": "120363...@g.us", "video": false }` ou ad-hoc `{ "targets": ["5511...","5522..."], "video": false }` (2+ alvos) |
+| `GET /call/group/state?callId=...` | Roster atual: `transactionId`, `participants[{jid,pn,state,handRaised}]` |
+| `POST /call/group/add` | `{ "callId": "...", "target": "5511..." }` convida um participante |
+| `POST /call/group/ring` | toca um participante já presente no roster |
+| `POST /call/group/admit` / `/call/group/deny` | admite/nega alguém da sala de espera (call links) |
+| `POST /call/group/hand` | `{ "callId": "...", "raised": true }` levanta/baixa a mão |
+
+A ponte `/call/media/{callId}` recebe o **áudio já mixado pelo servidor** no
+frame `0x01`; o vídeo de cada participante chega em frames `0x05` (formato na
+tabela acima). O manager inicia chamadas de grupo, exibe o roster, levanta/baixa
+a mão e renderiza uma **grade de vídeo por participante** (um decoder WebCodecs
+por participante, até 9 tiles) a partir dos frames `0x05`.
+
+## Gravação de chamadas
+
+Com `CALL_RECORDING_ENABLED=true`, `POST /call/recording/start` e
+`POST /call/recording/stop` (body `{ "callId": "..." }`) gravam o áudio mixado
+das duas pontas (WAV mono 16 kHz PCM16, soma do PCM do peer com o áudio enviado
+pela ponte) e os access units de vídeo do peer (Annex-B H.264 bruto) em
+`CALL_RECORDING_DIR` (padrão `<dataDir>/call-recordings/<instanceId>/`). A
+resposta traz os nomes-base dos arquivos (`audioFile`, `videoFile`), bytes,
+duração e timestamps. A gravação é encerrada automaticamente quando a chamada
+termina. A página **Chamadas** do manager expõe Gravar/Parar gravação para
+chamadas ativas. Cada gravação finalizada é persistida na tabela
+`call_recordings` (metadados: id, instância, chamada, início/fim, duração,
+bytes, arquivos) e pode ser listada por `GET /call/recordings` (mais recentes
+primeiro). O arquivo é baixado por `GET /call/recordings/{id}/download` (WAV
+mixado por padrão; `?kind=video` para o H.264 bruto), sempre escopado à
+instância autenticada. Consentimento e retenção são responsabilidade do
+operador.
+
 ## Chamadas pelo Manager
 
 A página **Chamadas** do manager lista as chamadas ativas da instância
@@ -202,10 +243,11 @@ selecionada (atualização a cada 2s) e permite iniciar chamadas, atender,
 rejeitar e encerrar. Para chamadas em curso/conectando, **Entrar com áudio**
 abre a ponte de mídia no navegador: o microfone é capturado e reamostrado
 para PCM 16 kHz e o áudio da outra parte toca nos alto-falantes — funciona
-em contexto seguro (HTTPS ou localhost). O vídeo da outra parte não é
-exibido no navegador (apenas áudio); para vídeo, use um cliente da ponte
-WebSocket, como nos exemplos desta página. Anexar a ponte a uma chamada
-tocando também a atende.
+em contexto seguro (HTTPS ou localhost). Em chamadas de vídeo, o vídeo da
+outra parte é renderizado via WebCodecs e a câmera do navegador é enviada
+como H.264 (640×360 ou 360×640, ~700 kbps), com pedidos de keyframe (PLI →
+`0x03`) e orientação (`0x04`). Anexar a ponte a uma chamada tocando também
+a atende.
 
 ## Limitações e Observações
 

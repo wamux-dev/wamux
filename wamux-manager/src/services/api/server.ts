@@ -14,6 +14,7 @@ export interface StatKV {
 
 export interface ServerSystemStats {
   version?: string;
+  clientName?: string;
   goVersion?: string;
   goroutines?: number;
   numCpu?: number;
@@ -57,10 +58,22 @@ export interface ServerStorageStats {
   maxUploadBytes?: number;
 }
 
+export interface ServerBuildInfo {
+  commit?: string;
+  commitDate?: string;
+}
+
+export interface ServerConfigItem {
+  key: string;
+  value: string;
+}
+
 export interface ServerStats {
   system: ServerSystemStats;
   messages: ServerMessageStats;
   storage?: ServerStorageStats;
+  build?: ServerBuildInfo;
+  config?: ServerConfigItem[];
 }
 
 export const fetchServerStats = async (): Promise<ServerStats> => {

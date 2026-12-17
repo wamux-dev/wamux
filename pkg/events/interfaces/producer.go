@@ -20,6 +20,19 @@ type SignedProducer interface {
 	ProduceSigned(queueName string, payload []byte, webhookUrl string, userID string, hmacKey []byte) error
 }
 
+// EventProducer is implemented by producers that can tag every endpoint and
+// retry of one logical event with a stable event id alongside the signed
+// delivery. It is optional: callers type-assert so existing producers and test
+// doubles keep the plain Producer/SignedProducer contract.
+type EventProducer interface {
+	SignedProducer
+	// ProduceSignedEvent behaves like ProduceSigned and additionally labels
+	// every endpoint and retry of this event with eventID. An empty eventID asks
+	// the producer to create one. An empty hmacKey delivers the metadata headers
+	// unsigned, like ProduceSigned.
+	ProduceSignedEvent(queueName string, payload []byte, webhookUrl string, userID string, hmacKey []byte, eventID string) error
+}
+
 // DepthReporter is implemented by producers that can report their in-flight
 // depth, for the /metrics endpoint.
 type DepthReporter interface {

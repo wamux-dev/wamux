@@ -28,6 +28,7 @@ import (
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	proxy_pool_service "github.com/wamux-dev/wamux/pkg/proxypool/service"
 	"github.com/wamux-dev/wamux/pkg/ssrf"
 	minio_storage "github.com/wamux-dev/wamux/pkg/storage/minio"
 	"github.com/wamux-dev/wamux/pkg/utils"
@@ -36,14 +37,26 @@ import (
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
+// ProxyPoolManager is the narrow slice of the proxy pool used by the instance
+// lifecycle (create/connect assignment and explicit-proxy/delete release).
+type ProxyPoolManager interface {
+	EnsureAssigned(ctx context.Context, instance *instance_model.Instance) (*proxy_pool_service.AssignmentResult, error)
+	ReleaseAssignment(ctx context.Context, instanceID string) (bool, error)
+}
+
 type InstanceService interface {
 	// SetCloudService wires the optional WhatsApp Cloud API adapter.
 	SetCloudService(cloud *cloud_service.Service)
+	// SetProxyPool wires automatic pool assignment; nil keeps the old behavior.
+	SetProxyPool(pool ProxyPoolManager)
 	Create(data *CreateStruct) (*instance_model.Instance, error)
 	// EncryptExistingTokens backfills any instance still storing its token in
 	// plaintext (called once at startup after an upgrade).
 	EncryptExistingTokens()
 	Connect(data *ConnectStruct, instance *instance_model.Instance) (*instance_model.Instance, string, string, error)
+	// UpdateSettings persists webhook, subscription and producer settings
+	// without starting, restarting or reconnecting the client.
+	UpdateSettings(data *ConnectStruct, instance *instance_model.Instance) (*instance_model.Instance, string, error)
 	Reconnect(instance *instance_model.Instance) error
 	Disconnect(instance *instance_model.Instance) (*instance_model.Instance, error)
 	Logout(instance *instance_model.Instance) (*instance_model.Instance, error)
@@ -91,6 +104,10 @@ var ErrNotConnected = errors.New("instance is not connected")
 // SetCloudService wires the Cloud adapter after construction so existing
 // tests that build an InstanceService keep working.
 func (i *instances) SetCloudService(cloud *cloud_service.Service) { i.cloud = cloud }
+
+// SetProxyPool wires the proxy pool after construction, like SetCloudService,
+// so existing tests building an InstanceService keep working.
+func (i *instances) SetProxyPool(pool ProxyPoolManager) { i.proxyPool = pool }
 
 // S3ConfigStruct is the request body for the per-instance S3 endpoints.
 type S3ConfigStruct struct {
@@ -142,6 +159,7 @@ type instances struct {
 	whatsmeowService   whatsmeow_service.WhatsmeowService
 	loggerWrapper      *logger_wrapper.LoggerManager
 	cloud              *cloud_service.Service
+	proxyPool          ProxyPoolManager
 
 	// authCache memoizes token -> instance for the auth middleware, which runs
 	// on every authenticated request. The lookup is indexed and cheap, but it is
@@ -188,6 +206,10 @@ type ProxyConfig struct {
 	Password string `json:"password"`
 	Username string `json:"username"`
 	Host     string `json:"host"`
+	// PasswordEnc is the encrypted password form used by pool-assigned
+	// instances so the pool credential is not persisted in plaintext. It is
+	// decrypted into Password before the proxy is used.
+	PasswordEnc string `json:"password_enc,omitempty"`
 }
 
 type CreateStruct struct {
@@ -211,6 +233,9 @@ type ConnectStruct struct {
 	// omitted field leaves the current value untouched. "disabled" also
 	// disables delivery (see the dispatch check in the whatsmeow service).
 	WebhookUrl      *string  `json:"webhookUrl,omitempty"`
+	WebhookEnabled  *bool    `json:"webhookEnabled,omitempty"`
+	WebhookByEvents *bool    `json:"webhookByEvents,omitempty"`
+	WebhookBase64   *bool    `json:"webhookBase64,omitempty"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`
@@ -221,6 +246,13 @@ type ConnectStruct struct {
 	SendJitterMs    *int     `json:"sendJitterMs,omitempty"`
 	KafkaEnable     string   `json:"kafkaEnable"`
 	SqsEnable       string   `json:"sqsEnable"`
+	// Per-channel event lists. Pointer so omitted leaves the stored channel
+	// list untouched, while an explicit [] clears it (stored as NONE).
+	WebsocketEvents *[]string `json:"websocketEvents,omitempty"`
+	RabbitmqEvents  *[]string `json:"rabbitmqEvents,omitempty"`
+	NatsEvents      *[]string `json:"natsEvents,omitempty"`
+	KafkaEvents     *[]string `json:"kafkaEvents,omitempty"`
+	SqsEvents       *[]string `json:"sqsEvents,omitempty"`
 }
 
 type StatusStruct struct {
@@ -357,16 +389,20 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 	if data.SendJitterMs != nil {
 		sendJitterMs = *data.SendJitterMs
 	}
+	webhookEnabled := true
+	syncFullHistory := true
 	instance := instance_model.Instance{
-		Id:            data.InstanceId,
-		Name:          data.Name,
-		Token:         data.Token,
-		Integration:   string(integration),
-		OsName:        i.config.OsName,
-		Proxy:         string(proxyJson),
-		Connected:     false,
-		AutoReconnect: integration != channel.KindCloud,
-		ClientName:    i.config.ClientName,
+		Id:              data.InstanceId,
+		Name:            data.Name,
+		Token:           data.Token,
+		Integration:     string(integration),
+		OsName:          i.config.OsName,
+		Proxy:           string(proxyJson),
+		Connected:       false,
+		AutoReconnect:   integration != channel.KindCloud,
+		ClientName:      i.config.ClientName,
+		WebhookEnabled:  &webhookEnabled,
+		SyncFullHistory: &syncFullHistory,
 
 		WebSocketEnable: data.WebSocketEnable,
 		SendDelayMs:     sendDelayMs,
@@ -393,6 +429,12 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		if data.AdvancedSettings.IgnoreStatus != nil {
 			instance.IgnoreStatus = *data.AdvancedSettings.IgnoreStatus
 		}
+		if data.AdvancedSettings.ReadStatus != nil {
+			instance.ReadStatus = *data.AdvancedSettings.ReadStatus
+		}
+		if data.AdvancedSettings.SyncFullHistory != nil {
+			instance.SyncFullHistory = data.AdvancedSettings.SyncFullHistory
+		}
 	}
 
 	// Encrypt the token before persisting, so the plaintext credential is never
@@ -410,6 +452,16 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 	createdInstance, err := i.instanceRepository.Create(instance)
 	if err != nil {
 		return nil, err
+	}
+	if createdInstance != nil && i.proxyPool != nil && integration != channel.KindCloud && data.Proxy == nil {
+		res, poolErr := i.proxyPool.EnsureAssigned(context.Background(), createdInstance)
+		if poolErr != nil {
+			_ = i.instanceRepository.Delete(createdInstance.Id)
+			return nil, poolErr
+		}
+		if res != nil && res.ProxyJSON != "" {
+			createdInstance.Proxy = res.ProxyJSON
+		}
 	}
 	if integration == channel.KindCloud && data.Cloud != nil {
 		if i.cloud == nil {
@@ -449,6 +501,23 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 		i.invalidateAuthCache()
 		return instance, "", instance.Events, nil
 	}
+	if i.proxyPool != nil && channel.Normalize(instance.Integration) != channel.KindCloud {
+		// The auth middleware may hand us a cached instance row; pool release or
+		// an admin proxy-pool update clears/rewrites the stored proxy, so read the
+		// fresh row before deciding whether it has an explicit proxy.
+		if fresh, freshErr := i.instanceRepository.GetInstanceByID(instance.Id); freshErr == nil && fresh != nil {
+			instance = fresh
+		}
+		res, poolErr := i.proxyPool.EnsureAssigned(context.Background(), instance)
+		if poolErr != nil {
+			return nil, "", "", poolErr
+		}
+		if res != nil && res.ProxyJSON != "" {
+			instance.Proxy = res.ProxyJSON
+			i.invalidateAuthCache()
+		}
+	}
+
 	i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Processing subscribe events: %v", instance.Id, data.Subscribe)
 
 	// An explicit connect is operator intent to resume. Clear any suppressed or
@@ -542,6 +611,43 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 	}
 
 	return instance, instance.Jid, eventString, nil
+}
+
+// UpdateSettings is the side-effect-free counterpart to Connect for webhook and
+// event configuration. It persists explicit settings, updates an already running
+// client in place, and never starts or restarts the WhatsApp client.
+func (i instances) UpdateSettings(data *ConnectStruct, instance *instance_model.Instance) (*instance_model.Instance, string, error) {
+	oldEvents := instance.Events
+	oldWebhook := instance.Webhook
+	oldRabbitmq := instance.RabbitmqEnable
+
+	updates := applyConnectSettings(instance, data)
+
+	if instance.Events != oldEvents {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] events changed: %q -> %q", instance.Id, oldEvents, instance.Events)
+	}
+	if instance.RabbitmqEnable != oldRabbitmq {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] rabbitmqEnable changed: %q -> %q", instance.Id, oldRabbitmq, instance.RabbitmqEnable)
+	}
+	if instance.Webhook != oldWebhook {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] webhook changed", instance.Id)
+	}
+
+	if len(updates) > 0 {
+		if err := i.instanceRepository.UpdateConnectSettings(instance.Id, updates); err != nil {
+			i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error updating settings: %s", instance.Id, err)
+			return nil, "", err
+		}
+		i.invalidateAuthCache()
+	}
+
+	if err := i.whatsmeowService.UpdateInstanceSettings(instance.Id); err != nil {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance not in runtime; settings saved for next connect", instance.Id)
+	} else {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance settings updated in runtime without restarting client", instance.Id)
+	}
+
+	return instance, instance.Events, nil
 }
 
 func (i instances) Reconnect(instance *instance_model.Instance) error {
@@ -940,6 +1046,7 @@ func (i instances) Delete(id string) error {
 			i.loggerWrapper.AllowLogger(instance.Id)
 			return err
 		}
+		i.releasePoolSlot(instance.Id)
 		i.invalidateAuthCache()
 		i.loggerWrapper.RemoveLogger(instance.Id)
 		return nil
@@ -986,6 +1093,7 @@ func (i instances) Delete(id string) error {
 		i.loggerWrapper.AllowLogger(instance.Id)
 		return err
 	}
+	i.releasePoolSlot(instance.Id)
 
 	// The token must stop authenticating immediately, not after authCacheTTL.
 	i.invalidateAuthCache()
@@ -1018,8 +1126,46 @@ func (i instances) GetProxy(id string) (*ProxyConfig, error) {
 	if proxyConfig.Host == "" {
 		return nil, nil
 	}
+	if err := i.decryptProxyPassword(&proxyConfig); err != nil {
+		i.loggerWrapper.GetLogger(id).LogError("[%s] Failed to decrypt stored proxy password: %v", id, err)
+		return nil, fmt.Errorf("stored proxy configuration cannot be decrypted: %w", err)
+	}
 
 	return &proxyConfig, nil
+}
+
+// decryptProxyPassword fills Password from PasswordEnc for pool-assigned
+// instances. Explicit proxies keep their legacy plaintext Password field.
+func (i instances) decryptProxyPassword(cfg *ProxyConfig) error {
+	if cfg == nil || cfg.Password != "" || cfg.PasswordEnc == "" {
+		return nil
+	}
+	key := []byte(nil)
+	if i.config != nil {
+		key = i.config.DataEncryptionKey
+		if len(key) == 0 && strings.TrimSpace(i.config.GlobalApiKey) != "" {
+			derived, err := webhooksign.DeriveWebhookHMACEncryptionKey("", i.config.GlobalApiKey)
+			if err != nil {
+				return err
+			}
+			key = derived
+		}
+	}
+	plain, err := webhooksign.Decrypt(key, cfg.PasswordEnc)
+	if err != nil {
+		return err
+	}
+	cfg.Password = plain
+	return nil
+}
+
+func (i instances) releasePoolSlot(instanceID string) {
+	if i.proxyPool == nil || instanceID == "" {
+		return
+	}
+	if _, err := i.proxyPool.ReleaseAssignment(context.Background(), instanceID); err != nil {
+		i.loggerWrapper.GetLogger(instanceID).LogWarn("[%s] Failed to release proxy pool slot: %v", instanceID, err)
+	}
 }
 
 // ReconnectProxy re-establishes the WhatsApp connection using the proxy already
@@ -1128,11 +1274,26 @@ func (i instances) SetProxy(id string, proxyConfig *ProxyConfig) error {
 
 	proxyConfig.Protocol = utils.NormalizeProxyProtocol(proxyConfig.Protocol, proxyConfig.Port)
 
+	// An explicit per-instance proxy replaces any pool slot this instance held.
+	poolReleased := false
+	if i.proxyPool != nil {
+		released, relErr := i.proxyPool.ReleaseAssignment(context.Background(), id)
+		if relErr != nil {
+			i.loggerWrapper.GetLogger(id).LogWarn("[%s] Failed to release proxy pool slot: %v", id, relErr)
+			return relErr
+		}
+		poolReleased = released
+	}
+
 	// An empty password means "keep the current one": GET /instance/proxy no
-	// longer returns the stored password, so the UI cannot resend it.
-	if proxyConfig.Password == "" && instance.Proxy != "" {
+	// longer returns the stored password, so the UI cannot resend it. A pool
+	// password is never carried over to a new explicit proxy.
+	if proxyConfig.Password == "" && instance.Proxy != "" && !poolReleased {
 		var existing ProxyConfig
 		if err := json.Unmarshal([]byte(instance.Proxy), &existing); err == nil && existing.Host != "" {
+			if err := i.decryptProxyPassword(&existing); err != nil {
+				return fmt.Errorf("could not read existing proxy password: %w", err)
+			}
 			proxyConfig.Password = existing.Password
 		}
 	}
@@ -1185,6 +1346,12 @@ func (i instances) RemoveProxy(id string) error {
 		return err
 	}
 
+	if i.proxyPool != nil {
+		if _, relErr := i.proxyPool.ReleaseAssignment(context.Background(), id); relErr != nil {
+			i.loggerWrapper.GetLogger(id).LogWarn("[%s] Failed to release proxy pool slot: %v", id, relErr)
+			return relErr
+		}
+	}
 	instance.Proxy = ""
 
 	err = i.instanceRepository.Update(instance)
@@ -1227,6 +1394,23 @@ func (i instances) ForceReconnect(instanceId string, number string) error {
 	instance, err := i.instanceRepository.GetInstanceByID(instanceId)
 	if err != nil {
 		return err
+	}
+
+	if i.proxyPool != nil && channel.Normalize(instance.Integration) != channel.KindCloud {
+		// The auth middleware may hand us a cached instance row; pool release or
+		// an admin proxy-pool update clears/rewrites the stored proxy, so read the
+		// fresh row before deciding whether it has an explicit proxy.
+		if fresh, freshErr := i.instanceRepository.GetInstanceByID(instance.Id); freshErr == nil && fresh != nil {
+			instance = fresh
+		}
+		res, poolErr := i.proxyPool.EnsureAssigned(context.Background(), instance)
+		if poolErr != nil {
+			return poolErr
+		}
+		if res != nil && res.ProxyJSON != "" {
+			instance.Proxy = res.ProxyJSON
+			i.invalidateAuthCache()
+		}
 	}
 
 	// Force reconnect is an operator action: restore on boot as well.

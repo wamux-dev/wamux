@@ -23,6 +23,22 @@ type RvfcVideo = HTMLVideoElement & {
   cancelVideoFrameCallback?: (id: number) => void;
 };
 
+/** Outbound bitrate ladder (bps), low to high. Starts in the middle (700 kbps). */
+export const VIDEO_BITRATES = [350_000, 700_000, 1_200_000] as const;
+const DEFAULT_BITRATE_INDEX = 1;
+
+/**
+ * Chooses the next bitrate tier from the encoder's queue depth. A backed-up
+ * encoder means the network cannot absorb the current bitrate (step down); an
+ * empty queue at the adaptation tick allows stepping up.
+ */
+export function nextBitrateIndex(index: number, encodeQueueSize: number): number {
+  const clamped = Math.max(0, Math.min(VIDEO_BITRATES.length - 1, index));
+  if (encodeQueueSize > 2) return Math.max(0, clamped - 1);
+  if (encodeQueueSize === 0) return Math.min(VIDEO_BITRATES.length - 1, clamped + 1);
+  return clamped;
+}
+
 export default function useCallVideo() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const decoderRef = useRef<VideoDecoder | null>(null);
@@ -42,6 +58,8 @@ export default function useCallVideo() {
   const sendVideoRef = useRef<((au: ArrayBuffer) => void) | null>(null);
   const forceKeyRef = useRef(false);
   const frameCountRef = useRef(0);
+  const bitrateTierRef = useRef(DEFAULT_BITRATE_INDEX);
+  const lastPliAtRef = useRef(-Infinity);
   const captureIdRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
@@ -179,6 +197,10 @@ export default function useCallVideo() {
 
   /** Peer PLI/FIR arrived (bridge 0x03): force an IDR on the next frame. */
   const requestKeyframe = useCallback(() => {
+    // Debounce bursts of PLI/FIR so the peer cannot trigger an IDR storm.
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastPliAtRef.current < 200) return;
+    lastPliAtRef.current = now;
     forceKeyRef.current = true;
   }, []);
 
@@ -226,16 +248,21 @@ export default function useCallVideo() {
         },
         error: () => stopCamera(),
       });
-      encoder.configure({
-        codec: 'avc1.640028',
-        width: captureW,
-        height: captureH,
-        bitrate: 700_000,
-        framerate: 30,
-        avc: { format: 'annexb' },
-      });
+      const configureEncoder = (enc: VideoEncoder, bitrate: number) => {
+        enc.configure({
+          codec: 'avc1.640028',
+          width: captureW,
+          height: captureH,
+          bitrate,
+          framerate: 30,
+          avc: { format: 'annexb' },
+        });
+      };
+      bitrateTierRef.current = DEFAULT_BITRATE_INDEX;
+      configureEncoder(encoder, VIDEO_BITRATES[bitrateTierRef.current]);
       encoderRef.current = encoder;
       forceKeyRef.current = true;
+      lastPliAtRef.current = -Infinity;
       frameCountRef.current = 0;
 
       const grab = () => {
@@ -261,6 +288,21 @@ export default function useCallVideo() {
           // encoder closing concurrently
         } finally {
           frame.close();
+        }
+        // Once per second, adapt the encode bitrate to the encoder backlog.
+        if (frameCountRef.current % 30 === 0) {
+          const queue = typeof enc.encodeQueueSize === 'number' ? enc.encodeQueueSize : 0;
+          const next = nextBitrateIndex(bitrateTierRef.current, queue);
+          if (next !== bitrateTierRef.current) {
+            bitrateTierRef.current = next;
+            try {
+              configureEncoder(enc, VIDEO_BITRATES[next]);
+              // A reconfigured encoder needs a fresh IDR to carry SPS/PPS.
+              forceKeyRef.current = true;
+            } catch {
+              // reconfigure racing a close; stopCamera handles teardown
+            }
+          }
         }
       };
 

@@ -177,6 +177,13 @@ type GetAvatarStruct struct {
 	Preview bool   `json:"preview" example:"false"`
 }
 
+// Profile-picture fetches are independent IQs and the limiter already bounds
+// how many are spent per minute (default burst 20). Match that burst so a
+// screenful of chat rows resolves in one wave rather than queueing behind a
+// five-worker gate; requests beyond the burst settle as rate_limited without
+// touching the network.
+const avatarBatchWorkers = 20
+
 // MaxAvatarBatch caps POST /user/avatars so one request cannot fan out an
 // unbounded number of WhatsApp profile-picture queries.
 const MaxAvatarBatch = 100
@@ -569,11 +576,30 @@ func (u *userService) resolveAvatarJID(ctx context.Context, client *whatsmeow.Cl
 	return jid, true
 }
 
+// avatarJIDHasNoPicture reports JIDs whose profile-picture IQ is known to hang
+// or time out (status@broadcast, newsletters) or that can never be a real chat
+// contact (0@s.whatsapp.net). They settle immediately as no picture, matching
+// the batch endpoint's behavior.
+func avatarJIDHasNoPicture(jid types.JID) bool {
+	switch jid.Server {
+	case types.BroadcastServer, types.NewsletterServer:
+		return true
+	case types.DefaultUserServer:
+		return jid.User == "0"
+	default:
+		return false
+	}
+}
+
 // fetchAvatar resolves one canonical JID through cache, limiter and
 // singleflight. code is "" when the answer is definitive (pic set, or pic
 // nil meaning no picture); otherwise code is a stable batch error tag and
 // cause carries the underlying error for the single endpoint's mapping.
 func (u *userService) fetchAvatar(ctx context.Context, client *whatsmeow.Client, instance *instance_model.Instance, jid types.JID, preview bool) (pic *types.ProfilePictureInfo, code string, cause error) {
+	if avatarJIDHasNoPicture(jid) {
+		avatarcache.SetMiss(instance.Id, jid, preview)
+		return nil, "", nil
+	}
 	if cached, hit, missing := avatarcache.Get(instance.Id, jid, preview); hit {
 		if missing {
 			// No picture is a normal outcome, not an error: the API
@@ -690,7 +716,7 @@ func (u *userService) GetAvatars(ctx context.Context, data *GetAvatarsStruct, in
 		groups[key] = append(groups[key], i)
 	}
 
-	sem := make(chan struct{}, 5)
+	sem := make(chan struct{}, avatarBatchWorkers)
 	var wg sync.WaitGroup
 	for _, jid := range order {
 		idxs := groups[jid.String()]

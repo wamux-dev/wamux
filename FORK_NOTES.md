@@ -26,10 +26,10 @@ and why.
   message payloads (buttons/lists/carousels/PIX).
 - **Engine.** `go.mau.fi/whatsmeow` was replaced by the
   [`polymorfa/hypermeow`](https://github.com/polymorfa/hypermeow) fork,
-  pinned to `90f9e4ec2c88` (Sep 2026), the revision meowcaller's VoIP
-  stack targets. Compat shims cover fields the fork's proto predates
-  (sticker-with-sound unknown fields, blocklist wire shape, join-request
-  LID resolution, sender-key preview dedupe). Run
+  pinned to `441faed86d3a` (`v0.0.0-20261204202936-441faed86d3a`, Dec 2026),
+  the revision meowcaller's VoIP stack targets. Compat shims remain for
+  blocklist wire shape, join-request LID resolution and sender-key preview
+  dedupe; sticker-with-sound now uses the typed proto fields. Run
   `scripts/check-engine-surface.sh` before any engine bump to re-audit
   method/proto/event surface gaps. VoIP calls run on
   [`purpshell/meowcaller`](https://github.com/purpshell/meowcaller) (MIT,
@@ -45,31 +45,57 @@ and why.
   procedure. The Dockerfile copies the replaced module's `go.mod` before
   `go mod download`; CI lint/test paths (`cmd pkg benchmarks`, main
   module `./...`) deliberately exclude the nested module.
-- **Engine audit (Dec 2026): bump to hypermeow HEAD `441faed86d3a` is
-  blocked on an upstream migration bug.** HEAD is otherwise compatible
-  (vendored meowcaller builds and passes its tests against it, surface
-  audit clean, goldens purely additive, typed sticker fields gained), but
-  sqlstore upgrade `19-wasa-root-secret.sql` runs an unguarded
-  `ADD COLUMN wasa_root_secret_id` and fails with `42701` on databases
-  that already have the column from another lineage (tulir/latest-schema
-  creations) — instances then fail to start
-  (`Failed to create container: failed to upgrade database: ... already
-  exists`). Reproduced against a real deployment DB at whatsmeow_version
-  18; the pin starts it fine, so the schema is otherwise compatible.
-  Filed upstream with a suggested `IF NOT EXISTS` guard (same guard
-  advisable for v20/v21). When fixed, the bump commit additionally needs:
-  audiosticker helpers migrated to the typed fields, goldens regenerated
-  (additive fields), vendored go.mod pin aligned, surface audit rerun,
-  and live smokes (message, sticker-with-sound, call). meowcaller upstream
-  HEAD is still exactly the vendored `59cb69003f2b` — no re-sync needed.
-  tulir is 28 commits past hypermeow's merge point (Nov 10); notable
-  unmerged fixes include bot-forwarded/spoiler/audio-sticker unwrapping
-  and download hash handling.
-  Re-checked 2026-12-14: tulir HEAD `c9d56b9` (Dec 9) and hypermeow HEAD
-  `441faed86d3a` are both unchanged since this audit (merge-base
-  `c88388f`, still 28 tulir-only commits); pin-vs-tulir and
-  HEAD-vs-tulir surface diffs are identical to the above. Still blocked
-  solely on upstream #82.
+- **Engine audit (2026-12-17): bumped to hypermeow `441faed86d3a` and
+  worked around upstream #82 locally.** The fork's v19 migration adds
+  `whatsmeow_chat_settings.wasa_root_secret_id` with an unguarded
+  `ALTER TABLE ... ADD COLUMN`; databases that already have that column
+  from another lineage (tulir/latest-schema creations, older schemas)
+  failed with Postgres 42701 or a duplicate-column error on SQLite. v20
+  (`whatsmeow_device.is_hosted`) and v21
+  (`whatsmeow_event_buffer.group_status`) share the pattern. Instead of
+  waiting on the fork, `pkg/whatsmeow/service/sqlstore_upgrade.go` builds
+  the container through `dbutil` + `sqlstore.NewWithWrappedDB` with the
+  v19–v21 upgrade entries wrapped by `ColumnExists` guards (same dbutil
+  version-table/transaction bookkeeping; works on Postgres and SQLite).
+  Tests cover the normal v18 path and pre-existing columns at v18/v19/v20
+  against real SQLite and Postgres (`TestGuardedUpgradeSQLite`,
+  `TestGuardedUpgradePostgres`, gated by `WAMUX_TEST_POSTGRES_DSN`).
+  The bump migrated `pkg/message/content/audiosticker.go` to the typed
+  `AudioStickerMessage` / `StickerMessage.Audio` fields, regenerated the
+  webhook goldens (purely additive fields: `IsAssociatedChild`,
+  `IsGroupStatus`, `IsStatusStanza`, `BizPrivacyMode`, `IsHosted`,
+  `Class`, two message-info fields), and aligned the vendored
+  `third_party/meowcaller/go.mod` pin.
+  Surface audit on 2026-12-17 against tulir HEAD `6986d87` (Dec 16): no
+  Client methods missing in hypermeow; signature diff only tulir-new
+  methods plus identical `Upload` return naming; `waE2E.StickerMessage`
+  complete; `waE2E.Message` still lacks the newer
+  `AudioStickerPackMessage`, `InstantVideoMessage`,
+  `PaymentDetailsMessage`, `VpcRequestMessage`; `events.Message` lacks
+  `IsAudioSticker`, `IsBotForwarded`, `IsGroupMentioned`, `IsSpoiler` and
+  `types.MessageInfo` lacks `StanzaTag` (all additive gaps, same class as
+  before). meowcaller upstream HEAD is still exactly the vendored
+  `59cb69003f2b` — no re-sync needed. Still pending: live smokes for
+  message, sticker-with-sound and calls against a real account/DB.
+  Send-path limitation documented in the send hardening notes below:
+  hypermeow's `SendMessage` blocks on `messageSendLock` without checking
+  `ctx.Err()` after acquiring the lock; WaMux gates and pre-checks context
+  before calling it (see the send deadline note).
+- **Send path hardening (Dec 2026).** WaMux bounds synchronous deliveries with
+  `SEND_TIMEOUT_SECONDS` (default 60) and waits up to
+  `SEND_RECONNECT_WAIT_SECONDS` (default 45, capped by the send deadline) for a
+  disconnected/reconnecting instance to expose a connected client, re-reading
+  and using the replacement client pointer. Delivery enters the engine through
+  a context-aware per-instance gate (`pkg/sendMessage/service/send_delivery.go`)
+  so a caller cancelled while queued does not call `SendMessage`; the context
+  is propagated into `Client.SendMessage` for the response wait. Only errors
+  that prove nothing was sent (pre-send disconnect / `ErrNotConnected`) are
+  retried; timeouts, context cancellation, `ErrMessageTimedOut`, server errors
+  and guarded-send-uncertain are never retried, avoiding duplicates after a
+  possible delivery. Residual engine limitation: hypermeow's
+  `messageSendLock.Lock()` does not check `ctx.Err()` after acquiring the lock,
+  so a direct engine call outside `sendService` (presence/call paths) can still
+  briefly hold it; WaMux's own outbound sends are handled by the gate + deadline.
 - **Features.** Versioned manager source, per-instance overview (picture,
   platform, counts), proxy settings and checks, account limits, Typebot,
   webhook HMAC signing, SSRF protection, message history readback, per-instance
@@ -82,18 +108,19 @@ to `go.mau.fi/whatsmeow` is a contained change (~half a day including
 live re-verification). The coupling was deliberately localized:
 
 - **Lost:** real calls. meowcaller needs hypermeow's dispatch internals,
-  so `/call/start|accept|end|active` and the `/call/media/{id}` bridge go
+  so `/call/start|accept|end|active` and the `/call/media/{callId}` bridge go
   away; `/call/reject` (raw stanza) stays. Delete the call registry/
-  bridge and the offer gate; routes can return 503 or be removed (the
-  manager has no calls UI). Also delete `third_party/meowcaller` and the
-  `replace` in `go.mod`.
+  bridge and the offer gate; routes can return 503 or be removed. The
+  manager's Calls page (`Calls.tsx`, `useCallAudio`/`useCallVideo`) must be
+  removed or disabled too — with no call engine it has nothing to talk to.
+  Also delete `third_party/meowcaller` and the `replace` in `go.mod`.
 - **Import paths:** mechanical rename in ~100 files + `go.mod`
   (drop hypermeow/meowcaller/pion/libsignal-fork, restore tulir +
   `go.mau.fi/libsignal`; benchmarks too).
 - **Shims to flip back to typed upstream APIs:**
-  - `pkg/message/content/audiosticker.go`: unknown-field helpers →
-    typed `AudioStickerMessage` / `StickerMessage.Audio` accessors
-    (wire format identical; live stickers keep working).
+  - `pkg/message/content/audiosticker.go`: already on the typed
+    `AudioStickerMessage` / `StickerMessage.Audio` accessors (harmless
+    upstream).
   - `pkg/user/service`: raw blocklist IQ → typed
     `UpdateBlocklist/GetBlocklist(dhash)` (upstream sends `pn_jid`
     natively and parses `Items`); keep `BlocklistResponse` shape.
@@ -160,8 +187,13 @@ These are current behaviours worth knowing; full detail is linked.
   render on mobile but not Web/Desktop; carousels need media on every card; the
   legacy `listMessage` is dead and must not be used.
   → [archive §3g](./docs/archive/fork-history.md)
-- **Calls**: only `POST /call/reject` exists; a full VoIP stack is a separate
-  feature (a reference implementation is noted in the archive).
+- **Calls**: six `/call/*` routes (`reject`, `start`, `accept`, `end`,
+  `active`, `media/:callId`) implement real 1:1 VoIP via vendored meowcaller,
+  with a PCM/H.264 WebSocket media bridge (frames `0x01` PCM16LE 16 kHz,
+  `0x02` H.264 Annex-B, `0x03` PLI/FIR → IDR, `0x04` camera orientation in
+  quarter turns). The manager has a Calls page (`Calls.tsx` plus the
+  `useCallAudio`/`useCallVideo` hooks) that renders the peer's video via
+  WebCodecs and sends the browser camera as H.264 640×360/700 kbps.
   → [archive §3e](./docs/archive/fork-history.md)
 
 ## Build & run

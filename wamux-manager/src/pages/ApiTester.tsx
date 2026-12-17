@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMountLoad } from '@/hooks/useMountLoad';
 // Raw axios on purpose: the tester targets arbitrary servers entered by the
 // user, so the shared client's stored-credential interceptor and 30s timeout
@@ -15,10 +15,14 @@ import {
   FileJson,
   Clock,
   KeyRound,
+  Copy,
+  History,
+  X,
 } from 'lucide-react';
 import useAuth from '@/hooks/useAuth';
 import useInstances from '@/hooks/useInstances';
 import { useI18n } from '@/i18n/I18nContext';
+import { toCurl } from '@/utils/curl';
 import '@/i18n/namespaces/apiTester';
 
 type OpenApiParameter = {
@@ -182,7 +186,7 @@ type ExecResult = {
 function ApiTester() {
   const { t } = useI18n();
   const { apiUrl, apiKey: globalApiKey } = useAuth();
-  const { instances, fetchInstances } = useInstances();
+  const { instances } = useInstances();
 
   const [spec, setSpec] = useState<OpenApiSpec | null>(null);
   const [loadingSpec, setLoadingSpec] = useState(true);
@@ -205,6 +209,52 @@ function ApiTester() {
   const [executing, setExecuting] = useState(false);
   const [result, setResult] = useState<ExecResult | null>(null);
   const [resultError, setResultError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  type HistoryEntry = {
+    id: string;
+    at: string;
+    key: string;
+    method: string;
+    url: string;
+    status: number;
+    durationMs: number;
+  };
+  const HISTORY_KEY = 'wamux-api-tester-history';
+  const readHistory = (): HistoryEntry[] => {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      const parsed = raw ? (JSON.parse(raw) as HistoryEntry[]) : [];
+      return Array.isArray(parsed) ? parsed.slice(0, 20) : [];
+    } catch {
+      return [];
+    }
+  };
+  const [history, setHistory] = useState<HistoryEntry[]>(readHistory);
+  const pushHistory = useCallback((entry: Omit<HistoryEntry, 'id' | 'at'>) => {
+    const full: HistoryEntry = {
+      ...entry,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      at: new Date().toISOString(),
+    };
+    setHistory((prev) => {
+      const next = [full, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // storage full/blocked: keep in-memory history
+      }
+      return next;
+    });
+  }, []);
+  const clearHistory = () => {
+    setHistory([]);
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   // Fetch swagger spec
   const loadSpec = useCallback(async () => {
@@ -226,10 +276,6 @@ function ApiTester() {
   }, [apiUrl, t]);
 
   useMountLoad(loadSpec);
-
-  useEffect(() => {
-    fetchInstances();
-  }, [fetchInstances]);
 
   // Build flat endpoint list
   const endpoints: EndpointEntry[] = useMemo(() => {
@@ -417,17 +463,27 @@ function ApiTester() {
     }
 
     const started = performance.now();
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const res = await axios.request({
         url,
         method: selected.method as never,
         headers,
         data: bodyParsed,
+        signal: controller.signal,
         validateStatus: () => true, // treat all status as success
         transformRequest: (d) => (d === undefined ? undefined : JSON.stringify(d)),
       });
 
       const durationMs = Math.round(performance.now() - started);
+      pushHistory({
+        key: selected.key,
+        method: selected.method,
+        url,
+        status: res.status,
+        durationMs,
+      });
 
       const hdrs: Record<string, string> = {};
       const rawHeaders = res.headers;
@@ -457,13 +513,29 @@ function ApiTester() {
       });
     } catch (err: unknown) {
       const durationMs = Math.round(performance.now() - started);
-      const msg =
-        (err as { message?: string })?.message ||
-        t('apiTester.unknownNetworkError');
-      setResultError(
-        t('apiTester.networkErrorWithDuration', { message: msg, ms: durationMs }),
-      );
+      const isCancelled =
+        axios.isCancel(err) ||
+        (err as { code?: string })?.code === 'ERR_CANCELED' ||
+        (err as { name?: string })?.name === 'CanceledError';
+      if (isCancelled) {
+        setResultError(t('apiTester.cancelled'));
+      } else {
+        const msg =
+          (err as { message?: string })?.message ||
+          t('apiTester.unknownNetworkError');
+        setResultError(
+          t('apiTester.networkErrorWithDuration', { message: msg, ms: durationMs }),
+        );
+        pushHistory({
+          key: selected.key,
+          method: selected.method,
+          url,
+          status: 0,
+          durationMs,
+        });
+      }
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setExecuting(false);
     }
   };
@@ -573,6 +645,16 @@ function ApiTester() {
                 <code className="flex-1 truncate font-mono text-sm text-foreground">
                   {selected.path}
                 </code>
+                {executing && (
+                  <button
+                    type="button"
+                    onClick={() => abortRef.current?.abort()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-sidebar-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    {t('apiTester.cancel')}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleExecute}
@@ -837,9 +919,24 @@ function ApiTester() {
                     </div>
 
                     <div>
-                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        {t('apiTester.request')}
-                      </p>
+                      <div className="mb-1 flex items-center justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          {t('apiTester.request')}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard
+                              .writeText(toCurl(result.request))
+                              .then(() => toast.success(t('apiTester.copied')))
+                              .catch(() => toast.error(t('apiTester.copyError')));
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        >
+                          <Copy className="h-3 w-3" />
+                          {t('apiTester.copyCurl')}
+                        </button>
+                      </div>
                       <pre className="max-h-48 overflow-auto rounded-md border border-sidebar-border bg-sidebar/40 p-2 font-mono text-[11px] leading-relaxed text-foreground">
                         {pretty({
                           method: result.request.method,
@@ -867,6 +964,54 @@ function ApiTester() {
                         {pretty(result.data)}
                       </pre>
                     </div>
+                  </div>
+                )}
+
+                {history.length > 0 && (
+                  <div className="mt-4">
+                    <div className="mb-1 flex items-center justify-between">
+                      <h4 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <History className="h-3.5 w-3.5" />
+                        {t('apiTester.history')}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={clearHistory}
+                        className="text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        {t('apiTester.clearHistory')}
+                      </button>
+                    </div>
+                    <ul className="divide-y divide-border rounded-md border border-border text-[11px]">
+                      {history.map((entry) => (
+                        <li key={entry.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (endpoints.some((e) => e.key === entry.key)) {
+                                setSelectedKey(entry.key);
+                              }
+                            }}
+                            className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-accent/50"
+                          >
+                            <span className="font-mono font-bold">{entry.method}</span>
+                            <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
+                              {entry.url}
+                            </span>
+                            <span
+                              className={
+                                entry.status >= 200 && entry.status < 300
+                                  ? 'font-mono text-emerald-500'
+                                  : 'font-mono text-red-500'
+                              }
+                            >
+                              {entry.status}
+                            </span>
+                            <span className="text-muted-foreground">{entry.durationMs} ms</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
               </div>

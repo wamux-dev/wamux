@@ -812,18 +812,24 @@ func applyNonCursorFilters(query *gorm.DB, filter MessageFilter) *gorm.DB {
 // ListChats returns each conversation's newest message plus its total count,
 // ordered by most recent activity. Postgres-only (DISTINCT ON), like the rest
 // of the repository's raw SQL.
-func (m *messageRepository) ListChats(instanceId string, limit int) ([]ChatSummary, error) {
-	summaries := make([]ChatSummary, 0)
-	if instanceId == "" {
-		return summaries, nil
+// listChatsQuery builds the ListChats statement. With the rollup installed,
+// message_count comes from message_counters instead of counting `messages` for
+// every returned conversation: the counter has one row per
+// (day, status, source) regardless of how many messages the chat has, and the
+// (instance_id, source) index makes each lookup a small index-only scan. The
+// unread count still reads messages because it depends on the arbitrary read
+// timestamp, but that range is bounded by timestamp on the chat index.
+func listChatsQuery(useRollup bool) string {
+	messageCount := `(SELECT count(*) FROM messages n
+         WHERE n.instance_id = ? AND n.chat_jid = t.chat_jid)`
+	if useRollup {
+		messageCount = `COALESCE((SELECT sum(mc.total)::bigint FROM message_counters mc
+         WHERE mc.instance_id = ? AND mc.source = split_part(t.chat_jid, '@', 1)), 0)`
 	}
+	return listChatsQueryHead + messageCount + listChatsQueryTail
+}
 
-	// A skip scan over idx_messages_instance_chat_ts: the recursive term jumps from
-	// one chat straight to the next, the lateral takes each chat's newest row, and
-	// only the chats that made the page are counted. The cost follows the number of
-	// chats, not messages. DISTINCT ON with a window count read every message the
-	// instance had: 5.5 s at 1M rows, on a query the manager runs on every load.
-	const query = `
+const listChatsQueryHead = `
 WITH RECURSIVE chats AS (
     (SELECT chat_jid FROM messages
       WHERE instance_id = ? AND chat_jid <> ''
@@ -877,8 +883,9 @@ SELECT t.*,
        COALESCE(cs.pinned, false) AS pinned,
        COALESCE(cs.muted_until, 0) AS muted_until,
        COALESCE(cs.marked_unread, false) AS marked_unread,
-       (SELECT count(*) FROM messages n
-         WHERE n.instance_id = ? AND n.chat_jid = t.chat_jid) AS message_count,
+       `
+
+const listChatsQueryTail = ` AS message_count,
        (SELECT count(*) FROM messages n
          WHERE n.instance_id = ? AND n.chat_jid = t.chat_jid
            AND t.chat_jid <> 'status@broadcast'
@@ -891,7 +898,27 @@ SELECT t.*,
   LEFT JOIN chat_reads r ON r.instance_id = ? AND r.chat_jid = t.chat_jid
  ORDER BY t."timestamp" DESC`
 
-	err := m.db.Raw(query, instanceId, instanceId, instanceId, instanceId, clampHistoryLimit(limit), instanceId, instanceId, instanceId, instanceId).Scan(&summaries).Error
+func (m *messageRepository) ListChats(instanceId string, limit int) ([]ChatSummary, error) {
+	summaries := make([]ChatSummary, 0)
+	if instanceId == "" {
+		return summaries, nil
+	}
+
+	// A skip scan over idx_messages_instance_chat_ts: the recursive term jumps from
+	// one chat straight to the next, the lateral takes each chat's newest row, and
+	// only the chats that made the page are counted. The cost follows the number of
+	// chats, not messages. DISTINCT ON with a window count read every message the
+	// instance had: 5.5 s at 1M rows, on a query the manager runs on every load.
+	args := []any{instanceId, instanceId, instanceId, instanceId, clampHistoryLimit(limit), instanceId, instanceId, instanceId, instanceId}
+	if m.rollup.Load() {
+		err := m.db.Raw(listChatsQuery(true), args...).Scan(&summaries).Error
+		if err == nil {
+			return summaries, nil
+		}
+		m.rollupFailed("ListChats", err)
+		summaries = summaries[:0]
+	}
+	err := m.db.Raw(listChatsQuery(false), args...).Scan(&summaries).Error
 	return summaries, err
 }
 

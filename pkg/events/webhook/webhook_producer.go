@@ -3,11 +3,16 @@ package webhook_producer
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,12 +63,57 @@ var errQueueFull = errors.New("webhook endpoint backlog is full")
 // started: the process is stopping, so it is not going to be delivered now.
 var errShuttingDown = errors.New("webhook producer is shutting down")
 
-// delivery is one event bound for one URL.
+// delivery is one event bound for one URL. eventID is generated once for the
+// logical event and kept identical across every endpoint and retry.
 type delivery struct {
 	url     string
 	payload []byte
+	// spool, when non-nil, replaces payload with a seekable temp file holding
+	// the JSON body (streamed base64 media). The delivery releases one spool
+	// reference after its final attempt; the last reference deletes the file.
+	spool   *spoolPayload
 	userID  string
 	hmacKey []byte
+	eventID string
+}
+
+func (d delivery) payloadSize() int {
+	if d.spool != nil {
+		return int(d.spool.size)
+	}
+	return len(d.payload)
+}
+
+func (d delivery) releaseSpool() {
+	if d.spool != nil {
+		d.spool.release()
+	}
+}
+
+// spoolPayload is a shared spool file delivered to one or more endpoints.
+// remaining counts endpoint deliveries still owning it.
+type spoolPayload struct {
+	path      string
+	size      int64
+	remaining atomic.Int64
+}
+
+func (s *spoolPayload) release() {
+	if s == nil {
+		return
+	}
+	if s.remaining.Add(-1) == 0 {
+		_ = os.Remove(s.path)
+	}
+}
+
+// deadLetterMetadata is the event attempt context stored alongside a failed
+// delivery so an operator/replay can keep the same event identity and continue
+// the attempt sequence.
+type deadLetterMetadata struct {
+	eventID   string
+	attempt   int
+	timestamp int64
 }
 
 // endpoint is one URL's backlog and running workers, guarded by webhookProducer.mu.
@@ -95,11 +145,23 @@ type webhookProducer struct {
 	baseDelay   time.Duration
 	maxDelay    time.Duration
 
+	// now supplies the Unix timestamp of each delivery attempt. Tests override
+	// it to assert timestamps change across retries without sleeping a second.
+	now func() time.Time
+
 	// deadLetter, when set, receives webhooks that failed permanently (all
 	// attempts exhausted, or a non-retryable response) so an operator can
 	// inspect/replay them. errorQueue is the destination queue name.
 	deadLetter producer_interfaces.Producer
 	errorQueue string
+
+	// observer receives deliver/DLQ outcomes for metrics. Optional.
+	observer producer_interfaces.Observer
+}
+
+// SetObserver wires the metrics observer after construction.
+func (p *webhookProducer) SetObserver(o producer_interfaces.Observer) {
+	p.observer = o
 }
 
 // Option configures a webhookProducer.
@@ -139,6 +201,7 @@ func NewWebhookProducer(
 		maxAttempts:   maxDeliveryAttempts,
 		baseDelay:     retryBaseDelay,
 		maxDelay:      retryMaxDelay,
+		now:           time.Now,
 	}
 	// Apply the guard option before building the client.
 	for _, opt := range opts {
@@ -162,7 +225,7 @@ func (p *webhookProducer) Produce(
 	webhookUrl string,
 	userID string,
 ) error {
-	return p.produce(queueName, payload, webhookUrl, userID, nil)
+	return p.produce(queueName, payload, webhookUrl, userID, nil, "")
 }
 
 // ProduceSigned is Produce plus an HMAC-SHA256 signature over the exact bytes
@@ -175,7 +238,21 @@ func (p *webhookProducer) ProduceSigned(
 	userID string,
 	hmacKey []byte,
 ) error {
-	return p.produce(queueName, payload, webhookUrl, userID, hmacKey)
+	return p.produce(queueName, payload, webhookUrl, userID, hmacKey, "")
+}
+
+// ProduceSignedEvent is ProduceSigned with an explicit logical event id shared
+// by every endpoint and retry of this event. An empty eventID asks the producer
+// to create one.
+func (p *webhookProducer) ProduceSignedEvent(
+	queueName string,
+	payload []byte,
+	webhookUrl string,
+	userID string,
+	hmacKey []byte,
+	eventID string,
+) error {
+	return p.produce(queueName, payload, webhookUrl, userID, hmacKey, eventID)
 }
 
 func (p *webhookProducer) produce(
@@ -184,13 +261,17 @@ func (p *webhookProducer) produce(
 	webhookUrl string,
 	userID string,
 	hmacKey []byte,
+	eventID string,
 ) error {
+	// One logical event gets one id, shared by the global URL and every
+	// instance URL below. Retries inside the worker keep this same id.
+	eventID = p.ensureEventID(eventID, payload)
 	// The queue name is meaningless for HTTP delivery: it names an AMQP queue,
 	// and the webhook body already carries the event. It used to be parsed here
 	// and anything without a dot was dropped, which silently discarded events
 	// posted under a bare name such as "sendstatus".
 	if p.url != "" {
-		p.deliver(p.url, payload, userID, hmacKey)
+		p.deliverEvent(p.url, payload, userID, hmacKey, eventID)
 	}
 
 	// Multiple webhooks per instance. The instance's Webhook field may contain
@@ -201,7 +282,7 @@ func (p *webhookProducer) produce(
 		if url == p.url {
 			continue
 		}
-		p.deliver(url, payload, userID, hmacKey)
+		p.deliverEvent(url, payload, userID, hmacKey, eventID)
 	}
 
 	return nil
@@ -243,31 +324,61 @@ func splitWebhookURLs(raw string) []string {
 	return out
 }
 
-// deliver queues one delivery on its endpoint. It never blocks. An event that
-// does not fit means that endpoint is far behind, so it goes to the dead-letter
-// queue rather than growing memory or affecting any other endpoint.
+// deliver queues one delivery on its endpoint with a fresh event id. It exists
+// for callers/tests that do not have an event id yet; delivery fan-out uses
+// deliverEvent so every endpoint sees the same id.
 func (p *webhookProducer) deliver(url string, payload []byte, userID string, hmacKey []byte) {
+	p.deliverEvent(url, payload, userID, hmacKey, "")
+}
+
+// deliverEvent queues one delivery on its endpoint. It never blocks. An event
+// that does not fit means that endpoint is far behind, so it goes to the
+// dead-letter queue rather than growing memory or affecting any other endpoint.
+func (p *webhookProducer) deliverEvent(url string, payload []byte, userID string, hmacKey []byte, eventID string) {
+	eventID = p.ensureEventID(eventID, payload)
 	if p.closing.Load() {
 		p.loggerWrapper.GetLogger(userID).LogWarn(
 			"[%s] webhook produced during shutdown - url: %s", userID, url,
 		)
-		p.publishDeadLetter(url, payload, userID, 0, nil, errShuttingDown)
+		p.publishDeadLetter(url, payload, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
 		return
 	}
-	if p.enqueue(delivery{url: url, payload: payload, userID: userID, hmacKey: hmacKey}) {
+	if p.enqueue(delivery{url: url, payload: payload, userID: userID, hmacKey: hmacKey, eventID: eventID}) {
 		return
 	}
 	// Closing can begin between the check above and enqueue; report it as a
 	// shutdown drop rather than a full backlog.
 	if p.closing.Load() {
-		p.publishDeadLetter(url, payload, userID, 0, nil, errShuttingDown)
+		p.publishDeadLetter(url, payload, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
 		return
 	}
 
 	p.loggerWrapper.GetLogger(userID).LogError(
 		"[%s] webhook dropped, endpoint backlog is full - url: %s", userID, url,
 	)
-	p.publishDeadLetter(url, payload, userID, 0, nil, errQueueFull)
+	p.publishDeadLetter(url, payload, userID, 0, nil, errQueueFull, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+}
+
+// ensureEventID returns eventID unchanged when supplied (trimmed), or creates a
+// fresh UUID for a new logical event. The fallback only runs if the OS random
+// source fails: it derives a deterministic ID from the payload and second so a
+// delivery still never regenerates its id per attempt.
+func (p *webhookProducer) ensureEventID(eventID string, payload []byte) string {
+	if eventID = strings.TrimSpace(eventID); eventID != "" {
+		return eventID
+	}
+	if id, err := webhooksign.NewEventID(); err == nil && id != "" {
+		return id
+	}
+	sum := sha256.Sum256(append([]byte(strconv.FormatInt(p.nowUnix(), 10)+":"), payload...))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (p *webhookProducer) nowUnix() int64 {
+	if p.now != nil {
+		return p.now().Unix()
+	}
+	return time.Now().Unix()
 }
 
 // Drain stops accepting new deliveries and waits for the accepted backlog to
@@ -314,13 +425,13 @@ func (p *webhookProducer) enqueue(d delivery) bool {
 
 	// A lone oversized event is still accepted: the byte budget exists to stop a
 	// backlog building up, not to make a large event undeliverable.
-	overBudget := ep.backlogBytes > 0 && ep.backlogBytes+len(d.payload) > maxEndpointQueueBytes
+	overBudget := ep.backlogBytes > 0 && ep.backlogBytes+d.payloadSize() > maxEndpointQueueBytes
 	if len(ep.backlog) >= endpointQueueSize || overBudget {
 		return false
 	}
 
 	ep.backlog = append(ep.backlog, d)
-	ep.backlogBytes += len(d.payload)
+	ep.backlogBytes += d.payloadSize()
 	p.pending.Add(1)
 
 	if ep.workers < endpointConcurrency {
@@ -338,7 +449,7 @@ func (p *webhookProducer) drain(url string, ep *endpoint) {
 		if !ok {
 			return
 		}
-		p.sendWebhookWithRetry(d.url, d.payload, d.userID, d.hmacKey)
+		p.sendDeliveryWithRetry(d)
 		p.pending.Add(-1)
 	}
 }
@@ -361,26 +472,73 @@ func (p *webhookProducer) next(url string, ep *endpoint) (delivery, bool) {
 	d := ep.backlog[0]
 	ep.backlog[0] = delivery{} // release the payload
 	ep.backlog = ep.backlog[1:]
-	ep.backlogBytes -= len(d.payload)
+	ep.backlogBytes -= d.payloadSize()
 	return d, true
 }
 
-func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID string, hmacKey []byte) {
+func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID string, hmacKey []byte, eventID string) {
+	p.sendDeliveryWithRetry(delivery{url: url, payload: body, userID: userID, hmacKey: hmacKey, eventID: eventID})
+}
+
+// sendDeliveryWithRetry runs one delivery to completion (success, permanent
+// refusal or retries exhausted). File-backed deliveries stream from the spool
+// file on every attempt and release their spool reference on return.
+func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
+	defer d.releaseSpool()
+	url, userID, hmacKey := d.url, d.userID, d.hmacKey
 	logger := p.loggerWrapper.GetLogger(userID)
 	delay := p.baseDelay
+	startedAt := time.Now()
+	if d.spool != nil {
+		d.eventID = p.ensureEventIDFile(d.eventID, d.spool)
+	} else {
+		d.eventID = p.ensureEventID(d.eventID, d.payload)
+	}
+	eventID := d.eventID
+	reportDelivery := func(result string) {
+		if p.observer != nil {
+			p.observer.ObserveEventDelivery("webhook", result, time.Since(startedAt))
+		}
+	}
+	deadLetterBody := func() []byte {
+		if d.spool == nil {
+			return d.payload
+		}
+		body, err := os.ReadFile(d.spool.path)
+		if err != nil {
+			logger.LogError("[%s] failed to read spooled webhook payload for dead-letter - url: %s: %v", userID, url, err)
+			return nil
+		}
+		return body
+	}
 
 	var lastStatus int
 	var lastResponse []byte
 	var lastErr error
+	var lastAttempt int
+	var lastTimestamp int64
 
 	for attempt := 1; attempt <= p.maxAttempts; attempt++ {
-		statusCode, responseBody, retryable, err := p.sendWebhook(url, body, hmacKey)
+		// The timestamp is resolved per attempt; retries refresh it while the
+		// event id stays identical and attempt increments.
+		timestamp := p.nowUnix()
+		lastAttempt, lastTimestamp = attempt, timestamp
+		var statusCode int
+		var responseBody []byte
+		var retryable bool
+		var err error
+		if d.spool != nil {
+			statusCode, responseBody, retryable, err = p.sendWebhookSpool(url, d.spool.path, d.spool.size, hmacKey, eventID, attempt, timestamp)
+		} else {
+			statusCode, responseBody, retryable, err = p.sendWebhook(url, d.payload, hmacKey, eventID, attempt, timestamp)
+		}
 		lastStatus, lastResponse, lastErr = statusCode, responseBody, err
 		if err == nil {
 			logger.LogInfo(
 				"[%s] webhook delivered - url: %s, status: %d, attempt: %d, response: %s",
 				userID, url, statusCode, attempt, string(responseBody),
 			)
+			reportDelivery("ok")
 			return
 		}
 
@@ -391,7 +549,10 @@ func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID s
 				"[%s] webhook rejected, not retrying - url: %s, status: %d, error: %v, response: %s",
 				userID, url, statusCode, err, string(responseBody),
 			)
-			p.publishDeadLetter(url, body, userID, lastStatus, lastResponse, lastErr)
+			reportDelivery("error")
+			p.publishDeadLetter(url, deadLetterBody(), userID, lastStatus, lastResponse, lastErr, deadLetterMetadata{
+				eventID: eventID, attempt: lastAttempt, timestamp: lastTimestamp,
+			})
 			return
 		}
 
@@ -414,14 +575,156 @@ func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID s
 	}
 
 	logger.LogError("[%s] webhook failed after %d attempts - url: %s", userID, p.maxAttempts, url)
-	p.publishDeadLetter(url, body, userID, lastStatus, lastResponse, lastErr)
+	reportDelivery("error")
+	p.publishDeadLetter(url, deadLetterBody(), userID, lastStatus, lastResponse, lastErr, deadLetterMetadata{
+		eventID: eventID, attempt: lastAttempt, timestamp: lastTimestamp,
+	})
+}
+
+// ProduceSignedEventFile delivers a payload that lives in a seekable spool file
+// (streamed base64 media payload) instead of a byte slice. The producer takes
+// ownership of filePath and removes it after the last endpoint attempt (or
+// immediately when there is nowhere to deliver).
+func (p *webhookProducer) ProduceSignedEventFile(
+	queueName string,
+	filePath string,
+	size int64,
+	webhookUrl string,
+	userID string,
+	hmacKey []byte,
+	eventID string,
+) error {
+	urls := make([]string, 0, 2)
+	if p.url != "" {
+		urls = append(urls, p.url)
+	}
+	for _, url := range splitWebhookURLs(webhookUrl) {
+		if url == p.url {
+			continue
+		}
+		urls = append(urls, url)
+	}
+	if len(urls) == 0 {
+		_ = os.Remove(filePath)
+		return nil
+	}
+	spool := &spoolPayload{path: filePath, size: size}
+	spool.remaining.Store(int64(len(urls)))
+	eventID = p.ensureEventIDFile(eventID, spool)
+	for _, url := range urls {
+		p.deliverEventFile(url, spool, userID, hmacKey, eventID)
+	}
+	return nil
+}
+
+func (p *webhookProducer) ensureEventIDFile(eventID string, spool *spoolPayload) string {
+	if eventID = strings.TrimSpace(eventID); eventID != "" {
+		return eventID
+	}
+	if id, err := webhooksign.NewEventID(); err == nil && id != "" {
+		return id
+	}
+	sum := sha256.Sum256([]byte(strconv.FormatInt(p.nowUnix(), 10) + ":" + spool.path))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (p *webhookProducer) deliverEventFile(url string, spool *spoolPayload, userID string, hmacKey []byte, eventID string) {
+	if p.closing.Load() {
+		p.loggerWrapper.GetLogger(userID).LogWarn(
+			"[%s] webhook produced during shutdown - url: %s", userID, url,
+		)
+		p.publishDeadLetterFile(url, spool, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+		spool.release()
+		return
+	}
+	if p.enqueue(delivery{url: url, spool: spool, userID: userID, hmacKey: hmacKey, eventID: eventID}) {
+		return
+	}
+	if p.closing.Load() {
+		p.publishDeadLetterFile(url, spool, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+		spool.release()
+		return
+	}
+	p.loggerWrapper.GetLogger(userID).LogError(
+		"[%s] webhook dropped, endpoint backlog is full - url: %s", userID, url,
+	)
+	p.publishDeadLetterFile(url, spool, userID, 0, nil, errQueueFull, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+	spool.release()
+}
+
+func (p *webhookProducer) publishDeadLetterFile(url string, spool *spoolPayload, userID string, statusCode int, responseBody []byte, err error, meta deadLetterMetadata) {
+	if p.deadLetter == nil || p.errorQueue == "" {
+		return
+	}
+	body, rerr := os.ReadFile(spool.path)
+	if rerr != nil {
+		p.loggerWrapper.GetLogger(userID).LogError("[%s] failed to read spooled webhook payload for dead-letter %s: %v", userID, url, rerr)
+		return
+	}
+	p.publishDeadLetter(url, body, userID, statusCode, responseBody, err, meta)
+}
+
+// sendWebhookSpool performs one attempt streaming the body from a spool file.
+// Signatures are computed over the streamed bytes so the headers match the
+// byte-for-byte contract of sendWebhook.
+func (p *webhookProducer) sendWebhookSpool(url, path string, size int64, hmacKey []byte, eventID string, attempt int, timestamp int64) (status int, response []byte, retryable bool, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, nil, false, err
+	}
+	defer f.Close()
+
+	req, err := http.NewRequest(http.MethodPost, url, f)
+	if err != nil {
+		return 0, nil, false, err
+	}
+	req.ContentLength = size
+	req.GetBody = func() (io.ReadCloser, error) { return os.Open(path) }
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "WaMux-Webhook/1.0")
+	req.Header.Set(webhooksign.EventIDHeader, eventID)
+	req.Header.Set(webhooksign.TimestampHeader, strconv.FormatInt(timestamp, 10))
+	req.Header.Set(webhooksign.AttemptHeader, strconv.Itoa(attempt))
+	if len(hmacKey) > 0 {
+		macBody := hmac.New(sha256.New, hmacKey)
+		macEvent := hmac.New(sha256.New, hmacKey)
+		prefix := strconv.FormatInt(timestamp, 10) + "." + eventID + "." + strconv.Itoa(attempt) + "."
+		_, _ = macEvent.Write([]byte(prefix))
+		if _, herr := io.Copy(io.MultiWriter(macBody, macEvent), io.LimitReader(f, size)); herr != nil {
+			return 0, nil, false, herr
+		}
+		req.Header.Set(webhooksign.SignatureHeader, hex.EncodeToString(macBody.Sum(nil)))
+		req.Header.Set(webhooksign.EventSignatureHeader, hex.EncodeToString(macEvent.Sum(nil)))
+		if _, serr := f.Seek(0, io.SeekStart); serr != nil {
+			return 0, nil, false, serr
+		}
+	}
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return 0, nil, true, err
+	}
+	defer resp.Body.Close()
+
+	responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if readErr != nil {
+		return resp.StatusCode, nil, true, fmt.Errorf("failed to read response: %w", readErr)
+	}
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return resp.StatusCode, responseBody, false, nil
+	}
+	retryable = resp.StatusCode >= 500 ||
+		resp.StatusCode == http.StatusRequestTimeout ||
+		resp.StatusCode == http.StatusTooManyRequests
+	return resp.StatusCode, responseBody, retryable, fmt.Errorf("received non-2xx response: %s", resp.Status)
 }
 
 // publishDeadLetter sends a permanently failed delivery to the configured
 // dead-letter queue. It is a no-op when no queue is configured, and never
 // fails the caller: the webhook has already failed, so a dead-letter failure
 // is only logged.
-func (p *webhookProducer) publishDeadLetter(url string, body []byte, userID string, statusCode int, responseBody []byte, err error) {
+func (p *webhookProducer) publishDeadLetter(url string, body []byte, userID string, statusCode int, responseBody []byte, err error, meta deadLetterMetadata) {
 	if p.deadLetter == nil || p.errorQueue == "" {
 		return
 	}
@@ -446,6 +749,11 @@ func (p *webhookProducer) publishDeadLetter(url string, body []byte, userID stri
 		"response":    string(responseBody),
 		"attemptTime": time.Now().UTC().Format(time.RFC3339),
 		"error":       errText,
+		// Additive metadata so a replay keeps the event identity and continues
+		// the attempt sequence with a fresh timestamp.
+		"eventId":   meta.eventID,
+		"attempt":   meta.attempt,
+		"timestamp": meta.timestamp,
 	})
 	if mErr != nil {
 		p.loggerWrapper.GetLogger(userID).LogError("[%s] failed to encode dead-letter payload for %s: %v", userID, url, mErr)
@@ -456,12 +764,24 @@ func (p *webhookProducer) publishDeadLetter(url string, body []byte, userID stri
 		p.loggerWrapper.GetLogger(userID).LogError("[%s] failed to publish webhook to dead-letter queue %s: %v", userID, p.errorQueue, perr)
 		return
 	}
+	if p.observer != nil {
+		reason := "delivery_failed"
+		switch {
+		case errors.Is(err, errQueueFull):
+			reason = "queue_full"
+		case errors.Is(err, errShuttingDown):
+			reason = "shutting_down"
+		}
+		p.observer.ObserveEventDeadLetter("webhook", reason)
+	}
 	p.loggerWrapper.GetLogger(userID).LogWarn("[%s] webhook moved to dead-letter queue %s - url: %s", userID, p.errorQueue, url)
 }
 
 // sendWebhook performs one attempt. retryable reports whether trying again could
 // plausibly succeed: network failures and 5xx yes, an outright refusal no.
-func (p *webhookProducer) sendWebhook(url string, body []byte, hmacKey []byte) (status int, response []byte, retryable bool, err error) {
+// eventID, attempt and timestamp are the exact metadata bound by the signature
+// headers; body is the exact byte slice handed to the request.
+func (p *webhookProducer) sendWebhook(url string, body []byte, hmacKey []byte, eventID string, attempt int, timestamp int64) (status int, response []byte, retryable bool, err error) {
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		// A malformed URL will not fix itself on the next attempt.
@@ -471,8 +791,14 @@ func (p *webhookProducer) sendWebhook(url string, body []byte, hmacKey []byte) (
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "WaMux-Webhook/1.0")
+	req.Header.Set(webhooksign.EventIDHeader, eventID)
+	req.Header.Set(webhooksign.TimestampHeader, strconv.FormatInt(timestamp, 10))
+	req.Header.Set(webhooksign.AttemptHeader, strconv.Itoa(attempt))
 	if len(hmacKey) > 0 {
+		// Legacy header stays byte-for-byte compatible: body-only HMAC.
 		req.Header.Set(webhooksign.SignatureHeader, webhooksign.Sign(hmacKey, body))
+		// New header binds metadata headers and the exact sent body.
+		req.Header.Set(webhooksign.EventSignatureHeader, webhooksign.SignEvent(hmacKey, timestamp, eventID, attempt, body))
 	}
 
 	resp, err := p.client.Do(req)

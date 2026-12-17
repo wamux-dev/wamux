@@ -23,12 +23,15 @@ import { deviceLabel } from "@/utils/device";
 import { prefetchRoute } from "@/utils/prefetch";
 import { useI18n } from "@/i18n/I18nContext";
 import '@/i18n/namespaces/instances';
+import '@/i18n/namespaces/bulk';
 
 type InstanceCardProps = {
   instance: Instance;
   overview?: InstanceOverview;
   isDeleting?: string | null;
   isConnecting?: boolean;
+  selected?: boolean;
+  onSelectChange?: (instance: Instance, selected: boolean) => void;
   onSettings: (instance: Instance) => void;
   onDelete: (instance: Instance) => void;
   onConnect: (instance: Instance) => void;
@@ -71,6 +74,8 @@ export default function InstanceCard({
   overview,
   isDeleting,
   isConnecting,
+  selected = false,
+  onSelectChange,
   onSettings,
   onDelete,
   onConnect,
@@ -94,6 +99,16 @@ export default function InstanceCard({
         {/* Header with avatar, name and status. The name is the keyboard path
             into this instance's messages; the rest of the card does the same. */}
         <div className="flex items-center gap-3 border-b border-sidebar-border p-4">
+          {onSelectChange && (
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={(e) => onSelectChange(instance, e.target.checked)}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={t("bulk.select", { name: displayName })}
+              className="h-4 w-4 shrink-0 cursor-pointer rounded border-sidebar-border accent-primary"
+            />
+          )}
           <Link
             to={messagesTo}
             onClick={(e) => e.stopPropagation()}

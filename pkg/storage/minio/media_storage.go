@@ -3,10 +3,12 @@ package minio_storage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -16,8 +18,31 @@ import (
 	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 )
 
+// ErrObjectConflict means an object already exists at the target key with
+// different metadata (size or content type). The store refuses to overwrite it
+// while reconciling an ambiguous PUT.
+var ErrObjectConflict = errors.New("an object already exists at the media key with different metadata")
+
+const (
+	// reconcileTimeout bounds the HEAD verification and URL signing after a PUT
+	// error so a lost response cannot hang the caller indefinitely.
+	reconcileTimeout = 10 * time.Second
+	// retryTimeout bounds a conditional retry when the request context itself
+	// already hit its deadline (the first attempt may still have committed).
+	retryTimeout = 2 * time.Minute
+)
+
+// objectClient is the subset of *minio.Client used by the store, allowing fake
+// S3 clients in tests without a MinIO server.
+type objectClient interface {
+	PutObject(ctx context.Context, bucketName, objectName string, reader io.Reader, objectSize int64, opts minio.PutObjectOptions) (minio.UploadInfo, error)
+	StatObject(ctx context.Context, bucketName, objectName string, opts minio.StatObjectOptions) (minio.ObjectInfo, error)
+	PresignedGetObject(ctx context.Context, bucketName, objectName string, expires time.Duration, reqParams url.Values) (*url.URL, error)
+	RemoveObject(ctx context.Context, bucketName, objectName string, opts minio.RemoveObjectOptions) error
+}
+
 type MinioMediaStorage struct {
-	client     *minio.Client
+	client     objectClient
 	bucketName string
 	baseURL    string
 	// publicURL, when set, is a CDN/public base URL returned instead of a
@@ -217,31 +242,219 @@ func (m *MinioMediaStorage) Store(ctx context.Context, data []byte, fileName str
 }
 
 func (m *MinioMediaStorage) StoreReader(ctx context.Context, r io.Reader, size int64, fileName string, contentType string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// Generate organized file path
 	filePath := generateFilePath(fileName)
 
-	_, err := m.client.PutObject(ctx, m.bucketName, filePath, r, size, minio.PutObjectOptions{
+	// Remember where the reader started so an ambiguous failure can retry a
+	// seekable stream (file/bytes.Reader) from the same position without
+	// buffering the whole upload in memory.
+	startOffset := int64(-1)
+	seeker, canSeek := r.(io.Seeker)
+	if canSeek {
+		if off, err := seeker.Seek(0, io.SeekCurrent); err == nil {
+			startOffset = off
+		} else {
+			canSeek = false
+		}
+	}
+
+	opts := minio.PutObjectOptions{
 		ContentType: contentType,
 		PartSize:    uploadPartSize,
 		NumThreads:  1,
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to store object: %w", err)
+	}
+	if _, err := m.client.PutObject(ctx, m.bucketName, filePath, r, size, opts); err != nil {
+		if recErr := m.reconcilePut(ctx, filePath, r, seeker, canSeek, startOffset, size, contentType, opts, err); recErr != nil {
+			return "", recErr
+		}
 	}
 
-	// A custom public URL (CDN) bypasses presigning.
+	// A custom public URL (CDN) bypasses presigning. A reconciled upload after a
+	// request timeout may have an already-canceled context; presigning is local,
+	// so detached context is safe there.
+	urlCtx := ctx
+	if urlCtx.Err() != nil {
+		urlCtx = context.WithoutCancel(ctx)
+	}
+	return m.urlFor(urlCtx, filePath)
+}
+
+// reconcilePut verifies an ambiguous PUT with HEAD. If the object committed
+// despite the lost response it succeeds without retrying; if a different
+// object already occupies the key it refuses to overwrite; and only when the
+// key is confirmed absent does it retry with If-None-Match: "*" so a race
+// cannot overwrite a concurrent writer.
+func (m *MinioMediaStorage) reconcilePut(
+	ctx context.Context,
+	filePath string,
+	r io.Reader,
+	seeker io.Seeker,
+	canSeek bool,
+	startOffset int64,
+	size int64,
+	contentType string,
+	opts minio.PutObjectOptions,
+	putErr error,
+) error {
+	info, statErr := m.statReconciled(ctx, filePath)
+	if statErr == nil {
+		if objectMatches(info, size, contentType) {
+			return nil
+		}
+		return fmt.Errorf("%w: %s (size %d, content-type %q)", ErrObjectConflict, filePath, info.Size, info.ContentType)
+	}
+	if !isObjectNotFound(statErr) {
+		return fmt.Errorf("failed to store object: %w (HEAD reconciliation failed: %v)", putErr, statErr)
+	}
+	if !isAmbiguousPutError(putErr) {
+		return fmt.Errorf("failed to store object: %w", putErr)
+	}
+	if !canSeek || startOffset < 0 {
+		return fmt.Errorf("failed to store object: %w (reader is not seekable; not retried after ambiguous failure)", putErr)
+	}
+
+	retryCtx := ctx
+	var cancel context.CancelFunc
+	if ctx.Err() != nil {
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("failed to store object: %w", putErr)
+		}
+		retryCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), retryTimeout)
+		defer cancel()
+	}
+	if _, err := seeker.Seek(startOffset, io.SeekStart); err != nil {
+		return fmt.Errorf("failed to store object: %w (could not rewind upload for retry: %v)", putErr, err)
+	}
+
+	retryOpts := opts
+	// S3 conditional write: the retry fails with 412 if another writer created
+	// the key in the meantime instead of silently overwriting it.
+	retryOpts.SetMatchETagExcept("*")
+	_, retryErr := m.client.PutObject(retryCtx, m.bucketName, filePath, r, size, retryOpts)
+	if retryErr == nil {
+		return nil
+	}
+
+	// A conditional conflict (or another ambiguous failure) still gets a final
+	// HEAD: a matching object is a recovered success, a differing one conflicts.
+	info, statErr = m.statReconciled(ctx, filePath)
+	if statErr == nil {
+		if objectMatches(info, size, contentType) {
+			return nil
+		}
+		return fmt.Errorf("%w: %s (size %d, content-type %q)", ErrObjectConflict, filePath, info.Size, info.ContentType)
+	}
+	if isObjectNotFound(statErr) {
+		return fmt.Errorf("failed to store object after retry: %w (first attempt: %v)", retryErr, putErr)
+	}
+	return fmt.Errorf("failed to store object after retry: %w (first attempt: %v; HEAD reconciliation failed: %v)", retryErr, putErr, statErr)
+}
+
+// statReconciled uses a context detached from request cancellation: the whole
+// point is to check whether an upload whose response timed out actually landed.
+func (m *MinioMediaStorage) statReconciled(ctx context.Context, filePath string) (minio.ObjectInfo, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	statCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reconcileTimeout)
+	defer cancel()
+	return m.client.StatObject(statCtx, m.bucketName, filePath, minio.StatObjectOptions{})
+}
+
+func (m *MinioMediaStorage) urlFor(ctx context.Context, filePath string) (string, error) {
 	if m.publicURL != "" {
 		return m.publicURL + "/" + filePath, nil
 	}
-
 	// Gerando URL assinada com validade de 7 dias
 	reqParams := make(url.Values)
 	presignedURL, err := m.client.PresignedGetObject(ctx, m.bucketName, filePath, time.Hour*24*7, reqParams)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate presigned URL: %w", err)
 	}
-
 	return presignedURL.String(), nil
+}
+
+// objectMatches decides whether an existing object at the target key is the
+// upload we attempted to store. ContentType is compared only when both sides
+// report one (some S3-compatible servers omit it on HEAD).
+func objectMatches(info minio.ObjectInfo, size int64, contentType string) bool {
+	if size >= 0 && info.Size != size {
+		return false
+	}
+	if info.ContentType != "" && contentType != "" &&
+		!strings.EqualFold(strings.TrimSpace(info.ContentType), strings.TrimSpace(contentType)) {
+		return false
+	}
+	return true
+}
+
+func isObjectNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	var resp minio.ErrorResponse
+	if errors.As(err, &resp) {
+		if resp.StatusCode == http.StatusNotFound {
+			return true
+		}
+		switch resp.Code {
+		case minio.NoSuchKey, "NoSuchObject", "NotFound":
+			return true
+		}
+	}
+	var ptr *minio.ErrorResponse
+	if errors.As(err, &ptr) && ptr != nil {
+		if ptr.StatusCode == http.StatusNotFound {
+			return true
+		}
+		switch ptr.Code {
+		case minio.NoSuchKey, "NoSuchObject", "NotFound":
+			return true
+		}
+	}
+	return false
+}
+
+// isAmbiguousPutError reports whether a failed PUT might still have committed
+// (timeout, network loss, 408/429/5xx). Explicit 4xx denials are definitive and
+// are not retried.
+func isAmbiguousPutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var resp minio.ErrorResponse
+	if errors.As(err, &resp) {
+		if resp.Code == minio.AccessDenied || resp.Code == minio.NoSuchBucket ||
+			resp.Code == minio.InvalidArgument || resp.Code == minio.InvalidBucketName ||
+			resp.Code == minio.InvalidAccessKeyID || resp.Code == minio.SignatureDoesNotMatch ||
+			resp.Code == minio.PreconditionFailed {
+			return false
+		}
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 &&
+			resp.StatusCode != http.StatusRequestTimeout && resp.StatusCode != http.StatusTooManyRequests {
+			return false
+		}
+	}
+	var ptr *minio.ErrorResponse
+	if errors.As(err, &ptr) && ptr != nil {
+		if ptr.Code == minio.AccessDenied || ptr.Code == minio.NoSuchBucket ||
+			ptr.Code == minio.InvalidArgument || ptr.Code == minio.InvalidBucketName ||
+			ptr.Code == minio.InvalidAccessKeyID || ptr.Code == minio.SignatureDoesNotMatch ||
+			ptr.Code == minio.PreconditionFailed {
+			return false
+		}
+		if ptr.StatusCode >= 400 && ptr.StatusCode < 500 &&
+			ptr.StatusCode != http.StatusRequestTimeout && ptr.StatusCode != http.StatusTooManyRequests {
+			return false
+		}
+	}
+	return true
 }
 
 // DeleteURL removes the object a public/presigned URL points at. It accepts a

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, MessageSquarePlus, Search, User, Users } from 'lucide-react';
 
 import {
@@ -50,6 +50,7 @@ export default function NewChatDialog({
   onSelect,
 }: NewChatDialogProps) {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [phone, setPhone] = useState('');
   const [tab, setTab] = useState<TabId>('all');
@@ -61,6 +62,26 @@ export default function NewChatDialog({
     staleTime: 60_000,
     retry: 0,
   });
+
+  // Group subjects arrive asynchronously; follow up once if the first picker
+  // response still had unnamed groups, so the list fills without a manual
+  // reopen (the background lookup is already running server-side).
+  const nameRefreshRef = useRef<{ key: string; attempts: number }>({ key: '', attempts: 0 });
+  useEffect(() => {
+    const data = contactsQuery.data;
+    if (!open || !data || !instanceId) return;
+    if (nameRefreshRef.current.key !== instanceId) {
+      nameRefreshRef.current = { key: instanceId, attempts: 0 };
+    }
+    const state = nameRefreshRef.current;
+    if (state.attempts >= 1) return;
+    if (!data.some((c) => c.is_group && (!c.name || c.name === c.jid))) return;
+    const timer = window.setTimeout(() => {
+      state.attempts += 1;
+      void queryClient.refetchQueries({ queryKey: ['chat-contacts', instanceId] });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [open, contactsQuery.data, instanceId, queryClient]);
 
   const contacts = useMemo(
     () => contactsQuery.data ?? [],

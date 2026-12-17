@@ -156,6 +156,11 @@ func (l *labelHandler) EditLabel(ctx *gin.Context) {
 		return
 	}
 
+	if data.Type != nil && (*data.Type < 0 || *data.Type > 17) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid type: use a WhatsApp label list type between 0 and 17"})
+		return
+	}
+
 	if !instance.IsPaired() {
 		ctx.JSON(http.StatusConflict, gin.H{"error": "instance is not paired with WhatsApp"})
 		return

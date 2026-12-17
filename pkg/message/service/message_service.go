@@ -612,10 +612,75 @@ func (m *messageService) MarkPlayed(data *MarkPlayedStruct, instance *instance_m
 	return ts.String(), nil
 }
 
+// DownloadMediaDataURLMaxBytes is the largest media returned inline as a
+// base64 data URL by POST /message/downloadmedia. Larger files are streamed
+// directly from the stored/spooled file instead (constant memory).
+const DownloadMediaDataURLMaxBytes = 1 << 20
+
+// DownloadedMedia is the result of a media download: either an inline data URL
+// (small media) or an open file the HTTP handler streams with ServeContent.
+type DownloadedMedia struct {
+	DataURL   *dataurl.DataURL
+	Timestamp string
+	File      *os.File
+	Info      fs.FileInfo
+	MimeType  string
+
+	removeOnClose bool
+}
+
+// Close closes an open streaming file (and removes the spool file when it is a
+// temporary download). It is safe on a data-URL result.
+func (d *DownloadedMedia) Close() error {
+	if d == nil || d.File == nil {
+		return nil
+	}
+	name := d.File.Name()
+	err := d.File.Close()
+	if d.removeOnClose {
+		_ = os.Remove(name)
+	}
+	d.File = nil
+	return err
+}
+
+// DownloadMedia keeps the historical data-URL-only contract for callers that
+// still expect it. The HTTP handler uses DownloadMediaStream so large media is
+// served without a giant read-back.
 func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *instance_model.Instance, request *http.Request) (*dataurl.DataURL, string, error) {
-	client, err := m.ensureClientConnected(instance.Id)
+	res, err := m.DownloadMediaStream(data, instance)
 	if err != nil {
 		return nil, "", err
+	}
+	defer res.Close()
+	if res.DataURL != nil {
+		return res.DataURL, res.Timestamp, nil
+	}
+	size := int64(2 << 30)
+	if res.Info != nil && res.Info.Size() >= 0 {
+		size = res.Info.Size()
+	}
+	dataBytes, rerr := io.ReadAll(io.LimitReader(res.File, size+1))
+	if rerr != nil {
+		return nil, "", rerr
+	}
+	if int64(len(dataBytes)) > size {
+		return nil, "", errors.New("media exceeds the download limit")
+	}
+	mimeType := res.MimeType
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	return dataurl.New(dataBytes, mimeType), res.Timestamp, nil
+}
+
+// DownloadMediaStream resolves and downloads a message's media. Media above
+// DownloadMediaDataURLMaxBytes is returned as an open file (spool temp or
+// stored local copy) instead of being read back into a data URL.
+func (m *messageService) DownloadMediaStream(data *DownloadMediaStruct, instance *instance_model.Instance) (*DownloadedMedia, error) {
+	client, err := m.ensureClientConnected(instance.Id)
+	if err != nil {
+		return nil, err
 	}
 
 	var ts time.Time
@@ -627,21 +692,21 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	// engines without the generated proto fields.
 	if data.Audio && data.Id != "" {
 		if f, info, mime, ferr := m.GetStoredAudioMedia(data.Id, instance); ferr == nil && f != nil {
-			defer f.Close()
+			if mime == "" {
+				mime = "audio/ogg"
+			}
+			if info != nil && info.Size() > DownloadMediaDataURLMaxBytes {
+				return &DownloadedMedia{Timestamp: ts.String(), File: f, Info: info, MimeType: mime}, nil
+			}
 			stored, rerr := io.ReadAll(io.LimitReader(f, 64<<20))
+			f.Close()
 			if rerr == nil && info != nil && info.Size() == int64(len(stored)) {
-				if mime == "" {
-					mime = "audio/ogg"
-				}
-				return dataurl.New(stored, mime), ts.String(), nil
+				return &DownloadedMedia{DataURL: dataurl.New(stored, mime), Timestamp: ts.String()}, nil
 			}
 		}
 	}
 
 	msg := data.Message
-
-	mimetype := ""
-	var mediaData []byte
 
 	img := msg.GetImageMessage()
 	audio := msg.GetAudioMessage()
@@ -655,7 +720,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	}
 
 	if img == nil && audio == nil && document == nil && video == nil && sticker == nil {
-		return nil, "", errors.New("invalid media type")
+		return nil, errors.New("invalid media type")
 	}
 
 	userDirectory := fmt.Sprintf(`files/user_%s`, instance.Id)
@@ -664,7 +729,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		errDir := os.MkdirAll(userDirectory, 0751)
 		if errDir != nil {
 			m.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Could not create user directory (%s)", instance.Id, userDirectory)
-			return nil, "", errDir
+			return nil, errDir
 		}
 	}
 
@@ -690,7 +755,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 				job = &mediaJob{"sticker audio", clip, clip.GetMimetype()}
 				break
 			}
-			return nil, "", errors.New("sticker has no embedded audio")
+			return nil, errors.New("sticker has no embedded audio")
 		}
 		job = &mediaJob{"sticker", sticker, sticker.GetMimetype()}
 	}
@@ -699,7 +764,7 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	if data.Id != "" {
 		if refreshed, ok := m.whatsmeowService.GetRetriedMedia(instance.Id, data.Id); ok {
 			m.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Serving %s from the media-retry cache", instance.Id, job.label)
-			return dataurl.New(refreshed, job.mime), ts.String(), nil
+			return &DownloadedMedia{DataURL: dataurl.New(refreshed, job.mime), Timestamp: ts.String()}, nil
 		}
 	}
 
@@ -713,34 +778,45 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 	// from WhatsApp — whose direct path may also have expired.
 	if data.Id != "" {
 		if f, info, ferr := localmedia.Open(instance.Id, data.Id); ferr == nil && f != nil {
-			stored, rerr := io.ReadAll(io.LimitReader(f, maxBytes+1))
-			f.Close()
-			if rerr == nil && info.Size() <= maxBytes && int64(len(stored)) == info.Size() {
-				m.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Serving %s from the local media store", instance.Id, job.label)
-				return dataurl.New(stored, job.mime), ts.String(), nil
+			if info != nil && info.Size() <= maxBytes {
+				if info.Size() > DownloadMediaDataURLMaxBytes {
+					m.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Streaming %s from the local media store", instance.Id, job.label)
+					return &DownloadedMedia{Timestamp: ts.String(), File: f, Info: info, MimeType: job.mime}, nil
+				}
+				stored, rerr := io.ReadAll(io.LimitReader(f, maxBytes+1))
+				f.Close()
+				if rerr == nil && int64(len(stored)) == info.Size() {
+					m.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Serving %s from the local media store", instance.Id, job.label)
+					return &DownloadedMedia{DataURL: dataurl.New(stored, job.mime), Timestamp: ts.String()}, nil
+				}
+			} else {
+				f.Close()
 			}
 		}
 	}
 
-	// Refuse oversize before fetching, then stream to a spool file: the
-	// download itself never holds the media in memory, only the capped
-	// read-back for the data URL does. Previously client.Download buffered
-	// the whole file (unbounded by any cap) before encoding.
+	// Refuse oversize before fetching, then stream to a spool file. Small files
+	// are read back once into a data URL; large files stay on disk and are
+	// streamed by the handler (constant memory).
 	declared := declaredMediaLength(job.media)
 	if declared > maxBytes {
-		return nil, "", fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
+		return nil, fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
 	}
 	if err := localmedia.EnsureFreeSpace("", declared); err != nil {
-		return nil, "", fmt.Errorf("failed to download %s: %w", job.label, err)
+		return nil, fmt.Errorf("failed to download %s: %w", job.label, err)
 	}
 	tmpFile, err := localmedia.CreateTemp()
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+		return nil, fmt.Errorf("failed to download %s: %v", job.label, err)
 	}
-	defer os.Remove(tmpFile.Name())
-	defer tmpFile.Close()
+	cleanup := func() {
+		name := tmpFile.Name()
+		tmpFile.Close()
+		os.Remove(name)
+	}
 
 	if err = client.DownloadToFile(context.Background(), job.media, tmpFile); err != nil {
+		cleanup()
 		m.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to download %s", instance.Id, job.label)
 		// An expired direct path (403/404/410) can be refreshed by asking the
 		// sender's phone to re-upload the media. This needs the message context
@@ -749,34 +825,39 @@ func (m *messageService) DownloadMedia(data *DownloadMediaStruct, instance *inst
 		if data.Id != "" && isMediaGoneError(err) {
 			if info := data.messageInfo(); info != nil {
 				if rerr := m.whatsmeowService.RequestMediaRetry(instance.Id, info, mediaKeyOf(msg, data.Audio), job.media); rerr == nil {
-					return nil, "", fmt.Errorf("%s is no longer available; a media retry was requested, try again in a few seconds", job.label)
+					return nil, fmt.Errorf("%s is no longer available; a media retry was requested, try again in a few seconds", job.label)
 				}
 			}
 		}
-		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+		return nil, fmt.Errorf("failed to download %s: %v", job.label, err)
 	}
 	info, err := tmpFile.Stat()
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+		cleanup()
+		return nil, fmt.Errorf("failed to download %s: %v", job.label, err)
 	}
 	if info.Size() > maxBytes {
-		return nil, "", fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
+		cleanup()
+		return nil, fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
 	}
 	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
-		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+		cleanup()
+		return nil, fmt.Errorf("failed to download %s: %v", job.label, err)
 	}
-	mediaData, err = io.ReadAll(io.LimitReader(tmpFile, maxBytes+1))
+	if info.Size() > DownloadMediaDataURLMaxBytes {
+		return &DownloadedMedia{Timestamp: ts.String(), File: tmpFile, Info: info, MimeType: job.mime, removeOnClose: true}, nil
+	}
+	mediaData, err := io.ReadAll(io.LimitReader(tmpFile, maxBytes+1))
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to download %s: %v", job.label, err)
+		cleanup()
+		return nil, fmt.Errorf("failed to download %s: %v", job.label, err)
 	}
+	cleanup()
 	if int64(len(mediaData)) > maxBytes {
-		return nil, "", fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
+		return nil, fmt.Errorf("failed to download %s: media exceeds the %d byte limit", job.label, maxBytes)
 	}
-	mimetype = job.mime
 
-	dataURL := dataurl.New(mediaData, mimetype)
-
-	return dataURL, ts.String(), nil
+	return &DownloadedMedia{DataURL: dataurl.New(mediaData, job.mime), Timestamp: ts.String()}, nil
 }
 
 // declaredMediaLength reads the sender-declared length off the media

@@ -249,6 +249,7 @@ func TestRemoveInstanceDeletesOnlyThatInstance(t *testing.T) {
 func resetStore() {
 	mu.Lock()
 	store = nil
+	tempDirOverride = ""
 	mu.Unlock()
 }
 
@@ -406,5 +407,56 @@ func TestObjectNameIsScopedAndStable(t *testing.T) {
 	evil := ObjectName("inst", "x", "../../x/y", "_../../etc/passwd")
 	if strings.Contains(evil, "/") || strings.Contains(evil, "..") {
 		t.Fatalf("unsafe name %q", evil)
+	}
+}
+
+// WAMUX_MEDIA_TMPDIR must drive every spool/work temp file, including the
+// pattern-based work files used by conversions, and clearing it must fall back
+// to the store root.
+func TestSetTempDirOverridesSpoolDir(t *testing.T) {
+	root := t.TempDir()
+	if err := Configure(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(resetStore)
+
+	override := filepath.Join(t.TempDir(), "spool")
+	if err := SetTempDir(override); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = SetTempDir("") })
+
+	if got := SpoolDir(); got != override {
+		t.Fatalf("SpoolDir = %q, want %q", got, override)
+	}
+
+	f, err := CreateTemp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if filepath.Dir(f.Name()) != override {
+		t.Fatalf("CreateTemp wrote to %q, want %q", filepath.Dir(f.Name()), override)
+	}
+
+	w, err := CreateTempPattern("wamux-video-out-*.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(w.Name())
+	defer w.Close()
+	if filepath.Dir(w.Name()) != override {
+		t.Fatalf("CreateTempPattern wrote to %q, want %q", filepath.Dir(w.Name()), override)
+	}
+	if !strings.HasPrefix(filepath.Base(w.Name()), "wamux-video-out-") {
+		t.Fatalf("pattern ignored: %q", w.Name())
+	}
+
+	if err := SetTempDir(""); err != nil {
+		t.Fatal(err)
+	}
+	if got := SpoolDir(); got != root {
+		t.Fatalf("cleared SpoolDir = %q, want store root %q", got, root)
 	}
 }

@@ -380,6 +380,26 @@ func TestListChatsReturnsNewestPerChat(t *testing.T) {
 	}
 }
 
+func TestListChatsWithRollupUsesMessageCounters(t *testing.T) {
+	repo, mock := newMockRepo(t, WithRollup(true))
+
+	mock.ExpectQuery(`FROM message_counters mc`).
+		WithArgs("inst-1", "inst-1", "inst-1", "inst-1", defaultHistoryLimit, "inst-1", "inst-1", "inst-1", "inst-1").
+		WillReturnRows(sqlmock.NewRows([]string{"chat_jid", "message_id", "timestamp", "message_count"}).
+			AddRow("a@s.whatsapp.net", "m1", "2026-05-09 11:00:00", 7))
+
+	chats, err := repo.ListChats("inst-1", 0)
+	if err != nil {
+		t.Fatalf("ListChats: %v", err)
+	}
+	if len(chats) != 1 || chats[0].MessageCount != 7 {
+		t.Fatalf("chats = %+v, want one with count 7", chats)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet expectations: %v", err)
+	}
+}
+
 func TestCountByInstanceScopesToTheInstance(t *testing.T) {
 	sqlDB, mock, err := sqlmock.New()
 	if err != nil {

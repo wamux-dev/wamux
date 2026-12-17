@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/polymorfa/hypermeow/appstate"
+	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waHistorySync"
 	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"github.com/polymorfa/hypermeow/types"
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/wamux-dev/wamux/pkg/killswitch"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
 func receipt(t *testing.T, kind types.ReceiptType, ids ...string) *events.Receipt {
@@ -50,6 +52,38 @@ func TestRepeatedReadReceiptIsStoredOnce(t *testing.T) {
 	h.one(t, receipt(t, types.ReceiptTypeRead, "A"))
 	if n := len(h.messages.stored()); n != 1 {
 		t.Errorf("stored %d times", n)
+	}
+}
+
+func TestReceiptIncludesOriginalMessageDirections(t *testing.T) {
+	h := newEventHarness(t)
+	h.messages.existing = map[string]message_model.Message{
+		"OUT": {
+			MessageID: "OUT", InstanceId: testInstanceID, MessageType: "text",
+			ChatJid: testContact, IsFromMe: true,
+		},
+		"IN": {
+			MessageID: "IN", InstanceId: testInstanceID, MessageType: "text",
+			ChatJid: testContact, IsFromMe: false,
+		},
+		"PLACEHOLDER": {
+			MessageID: "PLACEHOLDER", InstanceId: testInstanceID, Status: "Delivered",
+		},
+	}
+
+	got := h.one(t, receipt(t, types.ReceiptTypeRead, "OUT", "IN", "PLACEHOLDER", "UNKNOWN"))
+	wantField(t, got, true, "data", "MessageFromMe", "OUT")
+	wantField(t, got, false, "data", "MessageFromMe", "IN")
+
+	directions, ok := field(got, "data", "MessageFromMe").(map[string]interface{})
+	if !ok {
+		t.Fatalf("MessageFromMe = %#v", field(got, "data", "MessageFromMe"))
+	}
+	if _, ok := directions["PLACEHOLDER"]; ok {
+		t.Error("receipt-only placeholder row must not report a direction")
+	}
+	if _, ok := directions["UNKNOWN"]; ok {
+		t.Error("unknown message id must be omitted")
 	}
 }
 
@@ -308,6 +342,20 @@ func TestPairSuccessRecordsTheDevice(t *testing.T) {
 	if h.cli.passkeyCeremony.HasActiveByInstance(testInstanceID) {
 		t.Error("passkey ceremony survived pairing")
 	}
+	// First pairing via Connect -> StartClient has no cache entry yet; PairSuccess
+	// must seed it from the live instance instead of warning on every pairing.
+	info, ok := h.cli.userInfoCache.Get(testToken)
+	if !ok {
+		t.Fatal("pairing did not seed the user info cache")
+	}
+	if got := info.(Values).Get("Jid"); got != testOwnJID {
+		t.Errorf("cached Jid = %q, want %q", got, testOwnJID)
+	}
+}
+
+func TestBusinessNameEventIsIgnoredWithoutWebhook(t *testing.T) {
+	h := newEventHarness(t)
+	h.none(t, &events.BusinessName{JID: mustJID(t, testContact), OldBusinessName: "Old", NewBusinessName: "New"})
 }
 
 func TestPairError(t *testing.T) {
@@ -569,6 +617,29 @@ func TestLabelEditIsStored(t *testing.T) {
 	if l.InstanceID != testInstanceID || l.LabelID != "7" || l.LabelName != "VIP" || l.LabelColor != "3" || l.PredefinedId != "2" {
 		t.Errorf("label = %+v", l)
 	}
+	if l.Type != 0 || !l.IsActive {
+		t.Errorf("defaults: type=%d active=%v, want type=0 active=true", l.Type, l.IsActive)
+	}
+}
+
+func TestLabelEditStoresTypeAndActive(t *testing.T) {
+	h := newEventHarness(t)
+	h.one(t, &events.LabelEdit{
+		LabelID: "8",
+		Action: &waSyncAction.LabelEditAction{
+			Name:     proto.String("Favoritos"),
+			Color:    proto.Int32(1),
+			Type:     waSyncAction.LabelEditAction_FAVORITES.Enum(),
+			IsActive: proto.Bool(false),
+		},
+	})
+	if len(h.labels.labels) != 1 {
+		t.Fatalf("labels = %+v", h.labels.labels)
+	}
+	l := h.labels.labels[0]
+	if l.Type != int(waSyncAction.LabelEditAction_FAVORITES) || l.IsActive {
+		t.Errorf("label = %+v, want FAVORITES(3) inactive", l)
+	}
 }
 
 func TestArchiveCarriesTheChat(t *testing.T) {
@@ -697,6 +768,43 @@ func TestViewOnceUndecryptableIsForwardedAsMessage(t *testing.T) {
 	})
 	wantField(t, got, "Message", "event")
 	wantField(t, got, "ABC", "data", "Info", "ID")
+	wantField(t, got, "view_once_unavailable", "data", "messageType")
+	wantField(t, got, true, "data", "viewOnceUnavailable")
+	wantField(t, got, true, "data", "viewOnce")
+	if n := len(h.messages.stored()); n != 0 {
+		t.Fatalf("view_once_unavailable stored %d history rows, want 0", n)
+	}
+}
+
+func TestViewOnceUnavailableReceiptDoesNotStoreBlankHistoryRow(t *testing.T) {
+	h := newEventHarness(t)
+	h.one(t, &events.UndecryptableMessage{
+		Info:            types.MessageInfo{ID: "VIEWONCE_UNAVAILABLE_1"},
+		UnavailableType: "view_once",
+	})
+	h.one(t, receipt(t, types.ReceiptTypeRead, "VIEWONCE_UNAVAILABLE_1"))
+	if n := len(h.messages.stored()); n != 0 {
+		t.Fatalf("receipt for view_once_unavailable stored %d rows, want 0: %+v", n, h.messages.stored())
+	}
+}
+
+func TestDecryptableViewOnceUnwrapsInnerMediaAndMarksPayload(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inbound(t, "VIEWONCE_OK_1", "")
+	evt.Message = &waE2E.Message{ViewOnceMessageV2: &waE2E.FutureProofMessage{
+		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+			Mimetype: proto.String("image/jpeg"),
+			Caption:  proto.String("ephemeral photo"),
+		}},
+	}}
+
+	got := h.one(t, evt)
+	wantField(t, got, true, "data", "viewOnce")
+	wantField(t, got, "ephemeral photo", "data", "Message", "imageMessage", "caption")
+	stored := h.messages.stored()
+	if len(stored) != 1 || stored[0].MessageType != "image" || stored[0].TextContent != "ephemeral photo" {
+		t.Fatalf("stored %+v", stored)
+	}
 }
 
 // With a pre-pairing client there is a QR to show. The first code is enough here:

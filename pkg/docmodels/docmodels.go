@@ -432,6 +432,11 @@ type Label struct {
 	Color        int32  `json:"color" example:"1"`
 	PredefinedID string `json:"predefinedId" example:""`
 	Deleted      bool   `json:"deleted" example:"false"`
+	// Type is WhatsApp's label/list type (5 CUSTOM, 4 PREDEFINED, 16 LEAD,
+	// 0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES...).
+	Type int `json:"type" example:"5"`
+	// IsActive is false for built-in lists the user turned off.
+	IsActive bool `json:"isActive" example:"true"`
 }
 
 // -----------------------------------------------------------------------------

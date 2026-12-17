@@ -11,8 +11,8 @@ This directory is a full in-tree copy of
 wired in via a `replace` in the root `go.mod`. WaMux needs behavioural
 patches upstream does not have, and Go offers no way to patch a
 dependency's internals from the outside. Its `go.mod` hypermeow pin
-matches the root module's (see the engine audit note in the root
-`FORK_NOTES.md` for why the Dec 2026 hypermeow HEAD is not adopted yet).
+matches the root module's (`441faed86d3a`; see the engine audit note in
+the root `FORK_NOTES.md` for the guarded upgrade compatibility note).
 
 ## Patches vs upstream
 

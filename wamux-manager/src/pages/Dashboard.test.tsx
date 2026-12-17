@@ -21,6 +21,7 @@ vi.mock('@/services/api/instances', async (original) => ({
   ...(await original<typeof instancesApi>()),
   fetchInstances: vi.fn(),
   fetchInstanceOverview: vi.fn(),
+  fetchInstanceOverviews: vi.fn(),
   fetchInstanceLogs: vi.fn(),
 }));
 
@@ -131,6 +132,9 @@ describe('Dashboard page', () => {
     vi.mocked(instancesApi.fetchInstanceOverview)
       .mockReset()
       .mockResolvedValue({ connected: true, contactsCount: 42 } as InstanceOverview);
+    vi.mocked(instancesApi.fetchInstanceOverviews)
+      .mockReset()
+      .mockResolvedValue({ a: { connected: true, contactsCount: 42 } as InstanceOverview });
     logsApi().mockReset().mockResolvedValue([log('INFO', 'Connected'), log('ERROR', 'Boom')]);
 
     ui = mountUI();
@@ -221,7 +225,7 @@ describe('Dashboard page', () => {
     expect(rows[0].textContent).toContain('+5511999990000');
     expect(rows[0].textContent).toContain('42');
     expect(rows[1].textContent).toContain('logged out');
-    expect(instancesApi.fetchInstanceOverview).toHaveBeenCalledTimes(1);
+    expect(instancesApi.fetchInstanceOverviews).toHaveBeenCalledWith(['a']);
   });
 
   it('asks for no logs until an instance is selected', async () => {

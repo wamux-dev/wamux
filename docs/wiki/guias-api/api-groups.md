@@ -286,6 +286,7 @@ Adiciona, remove ou promove participantes do grupo.
 | `groupJid` | string | ✅ Sim | JID do grupo |
 | `action` | string | ✅ Sim | Ação a executar |
 | `participants` | array | ✅ Sim | Array de números |
+| `autoInvite` | bool | ❌ Não | Apenas para `action=add`; padrão `true`. Quando o WhatsApp bloqueia a adição direta e devolve um `AddRequest` (ex.: privacidade do participante), envia automaticamente um convite privado de grupo (`GroupInviteMessage`) ao participante. Use `false` para desativar o fallback |
 
 **Ações Disponíveis**:
 
@@ -302,6 +303,8 @@ Adiciona, remove ou promove participantes do grupo.
   "message": "success"
 }
 ```
+
+**Fallback de convite privado**: se a adição direta de um participante for bloqueada (ex.: privacidade “somente convite”) e o WhatsApp retornar um `AddRequest` com código, o WaMux envia automaticamente um convite privado desse grupo para o participante via mensagem direta (`GroupInviteMessage`), sem alterar o formato da resposta. Se o envio do convite falhar, o erro é registrado em log e a resposta de sucesso da chamada de adicionar permanece a mesma.
 
 **Resposta de Erro (500)**:
 ```json
@@ -353,6 +356,91 @@ curl -X POST http://localhost:8081/group/participant \
     "participants": ["5511999999999"]
   }'
 ```
+
+---
+
+## Member Tags (Etiquetas de Participante)
+
+Membros podem definir uma etiqueta curta para si mesmos em um grupo (ex.: `Manager`, `Suporte`), exibida abaixo do nome na lista de participantes. A tag é específica do grupo.
+
+### Listar tags do grupo
+
+**Endpoint**: `GET /group/participants/tags?groupJid=120363XXXXXXXXXX@g.us`
+
+Retorna apenas participantes que possuem tag.
+
+**Resposta de Sucesso (200)**:
+```json
+{
+  "message": "success",
+  "data": [
+    {
+      "id": "1234567890@lid",
+      "phoneNumber": "5511999999999@s.whatsapp.net",
+      "tag": "Manager",
+      "timestamp": 1767225600
+    }
+  ]
+}
+```
+
+### Definir/remover minha tag
+
+**Endpoint**: `PUT /group/participants/tags/my`
+
+**Body**:
+```json
+{
+  "groupJid": "120363XXXXXXXXXX@g.us",
+  "tag": "Manager"
+}
+```
+
+**Parâmetros**:
+
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `groupJid` | string | ✅ Sim | JID do grupo (`@g.us`) |
+| `tag` | string | ❌ Não | Tag do próprio número no grupo: 2 a 30 caracteres, sem `@ # $ % / ~ \`. Vazio ou `null` remove a tag |
+
+A mensagem é enviada ao grupo como `ProtocolMessage` (`GROUP_MEMBER_LABEL_CHANGE`) com os nós `meta` esperados pelo WhatsApp. Quando qualquer participante altera/remove sua tag, o WaMux emite o evento `GroupParticipantTag` (categoria `GROUP`) com `groupJid`, `participant`, `participantAlt`, `tag` (ou `null` ao remover), `timestamp` e `messageId`.
+
+## Compartilhamento de Histórico com Novos Membros
+
+Controla quem pode compartilhar o histórico recente de mensagens do grupo com membros recém-adicionados: todos os membros (`true`) ou apenas administradores (`false`).
+
+### Consultar configuração
+
+**Endpoint**: `GET /group/settings/security/member-share-history-mode?groupJid=120363XXXXXXXXXX@g.us`
+
+**Resposta de Sucesso (200)**:
+```json
+{
+  "message": "success",
+  "data": {
+    "membersCanShareHistory": true
+  }
+}
+```
+
+### Atualizar configuração
+
+**Endpoint**: `PUT /group/settings/security/member-share-history-mode`
+
+**Body**:
+```json
+{
+  "groupJid": "120363XXXXXXXXXX@g.us",
+  "membersCanShareHistory": true
+}
+```
+
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `groupJid` | string | ✅ Sim | JID do grupo (`@g.us`) |
+| `membersCanShareHistory` | bool | ✅ Sim | `true` = todos os membros podem compartilhar histórico; `false` = apenas administradores |
+
+Requer que a conta seja administradora do grupo. Internamente usa a mutação MEX `WAWebMexUpdateGroupPropertyJobMutation` do WhatsApp Web (`member_share_group_history_mode`: `ALL_MEMBER_SHARE`/`ADMIN_SHARE`).
 
 ---
 

@@ -101,7 +101,7 @@ func (s *sendService) SendAlbum(data *AlbumStruct, instance *instance_model.Inst
 		}
 	}
 
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (s *sendService) SendAlbum(data *AlbumStruct, instance *instance_model.Inst
 		ExpectedImageCount: proto.Uint32(uint32(imageCount)),
 		ExpectedVideoCount: proto.Uint32(uint32(videoCount)),
 	}}
-	resp, err := s.deliver(context.Background(), client, recipient, container, whatsmeow.SendRequestExtra{ID: containerID})
+	resp, err := s.deliverWithContext(context.Background(), instance.Id, client, recipient, container, whatsmeow.SendRequestExtra{ID: containerID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to send album container: %w", err)
 	}
@@ -216,7 +216,7 @@ func (s *sendService) rollbackAlbum(client *whatsmeow.Client, instance *instance
 			continue
 		}
 		revoke := client.BuildRevoke(chat, types.EmptyJID, id)
-		if _, err := s.deliver(context.Background(), client, chat, revoke, whatsmeow.SendRequestExtra{ID: client.GenerateMessageID()}); err != nil {
+		if _, err := s.deliverWithContext(context.Background(), instance.Id, client, chat, revoke, whatsmeow.SendRequestExtra{ID: client.GenerateMessageID()}); err != nil {
 			logger.LogError("[%s] album rollback could not revoke %s: %v", instance.Id, id, err)
 		}
 		whatsmeow_service.ForgetSentMessage(client, id, chat)

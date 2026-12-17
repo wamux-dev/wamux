@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as instancesApi from '@/services/api/instances';
 import type { Instance, InstanceOverview } from '@/types/instance';
 import queryClient from '@/lib/queryClient';
@@ -8,18 +8,34 @@ export const instanceKeys = {
   list: ['instances'] as const,
   detail: (id: string) => ['instance', id] as const,
   overview: (id: string) => ['instance-overview', id] as const,
+  overviews: (ids: readonly string[]) => ['instance-overviews', [...ids]] as const,
 };
+
+export interface UseInstancesOptions {
+  /**
+   * Fetch the per-instance overviews (profile picture, contact and message
+   * counts, health summary). They are one request per connected instance, so
+   * only pages that actually render them should opt in; other pages poll the
+   * list without triggering that N+1 fan-out.
+   */
+  withOverviews?: boolean;
+}
 
 // Instances change often (connect/disconnect, pairing) — poll centrally here so
 // no page needs its own interval.
 const POLL_MS = 30_000;
 const EMPTY: Instance[] = [];
+const EMPTY_OVERVIEWS: Record<string, InstanceOverview> = {};
 
 /**
- * The instances list and each connected instance's overview, from the shared query
- * cache. Pass `pollMs` to change how often the list refreshes, or 0 to stop.
+ * The instances list, and optionally each connected instance's overview, from
+ * the shared query cache. Pass `pollMs` to change how often the list refreshes,
+ * or 0 to stop.
  */
-export function useInstances(pollMs = POLL_MS) {
+export function useInstances(
+  pollMs = POLL_MS,
+  { withOverviews = false }: UseInstancesOptions = {}
+) {
   const qc = useQueryClient();
 
   const list = useQuery<Instance[], Error>({
@@ -34,23 +50,22 @@ export function useInstances(pollMs = POLL_MS) {
     [instances]
   );
 
-  const overviewResults = useQueries({
-    queries: connected.map((i) => ({
-      queryKey: instanceKeys.overview(i.id),
-      queryFn: () => instancesApi.fetchInstanceOverview(i.id),
-      staleTime: 60_000,
-      retry: 0,
-    })),
+  const connectedIds = useMemo(
+    () => connected.map((i) => i.id).sort(),
+    [connected]
+  );
+  const overviewQuery = useQuery<Record<string, InstanceOverview>, Error>({
+    queryKey: instanceKeys.overviews(connectedIds),
+    queryFn: () => instancesApi.fetchInstanceOverviews(connectedIds),
+    enabled: withOverviews && connectedIds.length > 0,
+    staleTime: 60_000,
+    retry: 0,
   });
 
-  const overviews = useMemo(() => {
-    const out: Record<string, InstanceOverview> = {};
-    connected.forEach((instance, index) => {
-      const data = overviewResults[index]?.data;
-      if (data) out[instance.id] = data;
-    });
-    return out;
-  }, [connected, overviewResults]);
+  const overviews = useMemo(
+    () => (withOverviews && overviewQuery.data ? overviewQuery.data : EMPTY_OVERVIEWS),
+    [withOverviews, overviewQuery.data]
+  );
 
   const fetchInstances = useCallback(
     async () => {

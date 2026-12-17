@@ -464,7 +464,7 @@ func TestSendRejectsAFileOfTheWrongType(t *testing.T) {
 			h := newSendHarness(t)
 
 			_, err := h.SendMediaFile(&MediaStruct{Number: testNumber, Type: kind, FormatJid: raw()}, []byte("plain text"), h.instance)
-			if err == nil || !strings.Contains(err.Error(), "Invalid file format") {
+			if err == nil || !strings.Contains(err.Error(), "invalid file format") {
 				t.Fatalf("err = %v", err)
 			}
 			if len(h.uploads) != 0 || len(h.sent) != 0 {
@@ -492,6 +492,21 @@ func TestSendMediaEventCarriesBase64UnderTheLimit(t *testing.T) {
 	over := message(t, 1)
 	if over["base64"] != nil || over["base64Omitted"] != true {
 		t.Errorf("over the limit: %v", over)
+	}
+}
+
+func TestSendMediaEventHonorsInstanceWebhookBase64Off(t *testing.T) {
+	file := testPNG(t)
+	h := newSendHarness(t)
+	h.config.WebhookFiles = true
+	off := false
+	h.instance.WebhookBase64 = &off
+	if _, err := h.SendMediaFile(&MediaStruct{Number: testNumber, Type: "image", FormatJid: raw()}, file, h.instance); err != nil {
+		t.Fatal(err)
+	}
+	got := h.event(t)["data"].(map[string]any)["Message"].(map[string]any)
+	if got["base64"] != nil {
+		t.Errorf("base64 present with instance override off: %v", got)
 	}
 }
 

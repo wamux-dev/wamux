@@ -49,8 +49,12 @@ func (s *recordingStorage) Store(_ context.Context, data []byte, name, mime stri
 	return "https://cdn.example/" + name, nil
 }
 
-func (s *recordingStorage) StoreReader(context.Context, io.Reader, int64, string, string) (string, error) {
-	return "", errors.New("not expected: the file is small")
+func (s *recordingStorage) StoreReader(_ context.Context, r io.Reader, _ int64, name, mime string) (string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", err
+	}
+	return s.Store(context.Background(), data, name, mime)
 }
 
 func (s *recordingStorage) Delete(context.Context, string) error { return nil }
@@ -197,6 +201,46 @@ func TestUndecodableStickerIsKeptAsWebp(t *testing.T) {
 	}
 }
 
+func TestPerInstanceWebhookBase64Override(t *testing.T) {
+	t.Run("off overrides global on", func(t *testing.T) {
+		h := mediaHarness(t, []byte("the file"))
+		off := false
+		h.cli.Instance.WebhookBase64 = &off
+		got := h.one(t, mediaMessage(t, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}))
+		if field(got, "data", "Message", "base64") != nil {
+			t.Error("base64 present with instance toggle off")
+		}
+	})
+
+	t.Run("on overrides global off", func(t *testing.T) {
+		h := newEventHarness(t)
+		h.cli.config.WebhookFiles = false
+		h.cli.mediaDownloader = func(context.Context, whatsmeow.DownloadableMessage) ([]byte, error) {
+			return []byte("the file"), nil
+		}
+		on := true
+		h.cli.Instance.WebhookBase64 = &on
+		got := h.one(t, mediaMessage(t, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}))
+		wantField(t, got, base64.StdEncoding.EncodeToString([]byte("the file")), "data", "Message", "base64")
+	})
+
+	t.Run("off still stores to S3 without embedding", func(t *testing.T) {
+		h := mediaHarness(t, []byte("the file"))
+		off := false
+		h.cli.Instance.WebhookBase64 = &off
+		h.cli.Instance.S3Enabled = true
+		storage := &recordingStorage{}
+		h.svc.storage, h.svc.deliveryMode = storage, "both"
+		got := h.one(t, mediaMessage(t, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}))
+		if field(got, "data", "Message", "mediaUrl") == nil {
+			t.Error("mediaUrl missing when base64 is off but S3 is enabled")
+		}
+		if field(got, "data", "Message", "base64") != nil {
+			t.Error("base64 present with instance toggle off")
+		}
+	})
+}
+
 func TestAutoReadUsesTheJIDsWhatsAppAddressed(t *testing.T) {
 	previous := autoReadDelay
 	autoReadDelay = time.Millisecond
@@ -259,6 +303,43 @@ func TestAutoReadSkipsOwnAndIgnoredMessages(t *testing.T) {
 			case <-time.After(30 * time.Millisecond):
 			}
 		})
+	}
+}
+
+func TestReadStatusOnlyMarksStatusBroadcasts(t *testing.T) {
+	previous := autoReadDelay
+	autoReadDelay = time.Millisecond
+	defer func() { autoReadDelay = previous }()
+
+	h := newEventHarness(t)
+	h.cli.Instance.ReadStatus = true
+	reads := make(chan string, 2)
+	h.cli.readMarker = func(_ context.Context, ids []types.MessageID, _ time.Time, _, _ types.JID) error {
+		if len(ids) > 0 {
+			reads <- ids[0]
+		}
+		return nil
+	}
+
+	status := inbound(t, "STATUS1", "meu status")
+	status.Info.Chat = mustJID(t, "status@broadcast")
+	status.Info.Sender = status.Info.Chat
+	h.cli.processEvent(status)
+	select {
+	case id := <-reads:
+		if id != "STATUS1" {
+			t.Fatalf("read id = %q", id)
+		}
+	case <-testTimeout():
+		t.Fatal("status broadcast was not marked read")
+	}
+
+	normal := inbound(t, "MSG1", "oi")
+	h.cli.processEvent(normal)
+	select {
+	case id := <-reads:
+		t.Fatalf("regular message %q was marked read by ReadStatus", id)
+	case <-time.After(30 * time.Millisecond):
 	}
 }
 

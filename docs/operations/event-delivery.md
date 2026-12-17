@@ -18,6 +18,30 @@ Look for these lines in `docker logs`:
 [SHUTDOWN] Event producers drained
 ```
 
+## Webhook request contract
+
+Every HTTP webhook POST carries the legacy body-only signature and the additive
+event metadata headers:
+
+| Header | Value |
+| --- | --- |
+| `X-Wamux-Event-Id` | Stable opaque UUID for the logical event. It is generated once when the event is dispatched and stays identical across every endpoint and retry of that event, and in dead-letter replays. |
+| `X-Wamux-Timestamp` | Unix timestamp in seconds of the current delivery attempt. Recomputed for each retry. |
+| `X-Wamux-Attempt` | Attempt number, starting at `1` and incrementing on each retry. |
+| `X-Wamux-Signature` | Lowercase hex HMAC-SHA256 over `timestamp + "." + eventId + "." + attempt + "." + rawBody`, using the instance's signing key (or the global key fallback). |
+| `x-hmac-signature` | Legacy signature kept unchanged: lowercase hex HMAC-SHA256 of the raw request body only, using the same key. |
+
+`timestamp`, `eventId` and `attempt` in the signed string are the ASCII header
+values and `rawBody` is the exact request body byte sequence. The metadata
+headers are sent even for unsigned instances; both signature headers are only
+sent when a per-instance or global HMAC key is configured.
+
+Retries preserve `X-Wamux-Event-Id`, increment `X-Wamux-Attempt` and refresh
+`X-Wamux-Timestamp`, while both signatures are recomputed for the exact attempt.
+Legacy consumers that only verify `x-hmac-signature` keep working unchanged;
+new consumers should verify `X-Wamux-Signature` so metadata cannot be replayed
+or altered independently of the body.
+
 ## Webhook dead-letter queue
 
 Permanently failed webhooks are published to RabbitMQ `WEBHOOK_ERROR_QUEUE_NAME`
@@ -31,9 +55,18 @@ Permanently failed webhooks are published to RabbitMQ `WEBHOOK_ERROR_QUEUE_NAME`
   "statusCode": 500,
   "response": "upstream body",
   "attemptTime": "2026-11-14T12:00:00Z",
-  "error": "..."
+  "error": "...",
+  "eventId": "5c1f0d6a-...",
+  "attempt": 5,
+  "timestamp": 1763121600
 }
 ```
+
+`eventId`, `attempt` and `timestamp` are additive: they record the logical
+event id, the final failed attempt number and its Unix timestamp so replay can
+send the same `X-Wamux-Event-Id` with the next `Attempt` and a fresh timestamp.
+Older envelopes without these fields replay with a stable payload-derived id
+and attempt `1`.
 
 Replay with the bundled CLI. Dry-run is the default and leaves the queue
 intact; `-apply` requires the exact plan hash from the dry run:
@@ -54,9 +87,10 @@ docker exec wamux /app/wamux-replay-webhook \
   -apply -confirm <planHash>
 ```
 
-The CLI signs replay with the instance's own key when it can read it. Pass
-`-postgres` (or `POSTGRES_USERS_DB`) and the same encryption secret the server
-uses (`-hmac-encryption-key`, `WEBHOOK_HMAC_ENCRYPTION_KEY`,
+The CLI sends the same `X-Wamux-*` metadata headers and signs both
+`x-hmac-signature` and `X-Wamux-Signature` with the instance's own key when it
+can read it. Pass `-postgres` (or `POSTGRES_USERS_DB`) and the same encryption
+secret the server uses (`-hmac-encryption-key`, `WEBHOOK_HMAC_ENCRYPTION_KEY`,
 `GLOBAL_ENCRYPTION_KEY`, or `-global-api-key` to derive it). The key is read
 from `instances.hmac_key`, decrypted, and never printed. `-hmac-key` is a
 global override; without any key source the replay is unsigned and the plan

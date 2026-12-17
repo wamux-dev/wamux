@@ -52,6 +52,11 @@ type ChatwootSink interface {
 	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 }
 
+// AISink dispatches inbound text to the AI agent integration.
+type AISink interface {
+	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+}
+
 // InstanceLookup hydrates a full instance row for event routing.
 type InstanceLookup interface {
 	GetInstanceByID(instanceID string) (*instance_model.Instance, error)
@@ -67,6 +72,9 @@ func (s *Service) SetTypebotSink(sink TypebotSink) { s.typebot = sink }
 // SetChatwootSink wires the Chatwoot integration after the send router exists.
 func (s *Service) SetChatwootSink(sink ChatwootSink) { s.chatwoot = sink }
 
+// SetAISink wires the AI agent integration after the send router exists.
+func (s *Service) SetAISink(sink AISink) { s.ai = sink }
+
 // Service owns Cloud credentials, sending, webhooks, templates and media jobs.
 type Service struct {
 	repo      *Repository
@@ -79,6 +87,7 @@ type Service struct {
 	media     MediaResolver
 	typebot   TypebotSink
 	chatwoot  ChatwootSink
+	ai        AISink
 	instances InstanceLookup
 
 	// mediaHTTP is guarded against SSRF; Graph media URLs are still validated.
@@ -1288,6 +1297,11 @@ func (s *Service) downloadMediaToFile(ctx context.Context, token, mediaID string
 		os.Remove(file.Name())
 		return nil, info, 0, err
 	}
+	release, err := localmedia.AcquireMedia(ctx)
+	if err != nil {
+		return cleanup(err)
+	}
+	defer release()
 	hasher := sha256.New()
 	written, err := io.Copy(file, io.LimitReader(io.TeeReader(rc, hasher), max+1))
 	if err != nil {
@@ -1362,9 +1376,14 @@ func (s *Service) storeInboundMedia(instance *instance_model.Instance, messageID
 			if instance != nil {
 				instanceID = instance.Id
 			}
-			url, err := storage.Store(context.Background(), data, localmedia.ObjectName(instanceID, "", messageID, "_"+filename), mime)
-			if err == nil {
-				return url, nil
+			if tmp, twErr := localmedia.WriteTempBytes(data); twErr == nil {
+				url, serr := storage.StoreReader(context.Background(), tmp, int64(len(data)), localmedia.ObjectName(instanceID, "", messageID, "_"+filename), mime)
+				tmpName := tmp.Name()
+				tmp.Close()
+				os.Remove(tmpName)
+				if serr == nil {
+					return url, nil
+				}
 			}
 		}
 	}

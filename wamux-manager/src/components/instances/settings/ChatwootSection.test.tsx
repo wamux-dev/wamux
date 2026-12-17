@@ -24,8 +24,14 @@ const EXISTING: chatwootApi.ChatwootConfigResponse = {
   baseUrl: 'https://cw.example.com',
   accountId: 2,
   inboxId: 7,
+  markAsReadOnPhoneReply: true,
   tokenConfigured: true,
   webhookSecretConfigured: false,
+  signMessages: false,
+  signDelimiter: "\n",
+  conversationPending: false,
+  reopenConversation: false,
+  ignoreJids: "",
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
@@ -125,8 +131,14 @@ describe('ChatwootSection', () => {
       baseUrl: 'https://cw.example.com',
       accountId: 2,
       inboxId: 7,
+      markAsReadOnPhoneReply: true,
       token: 'cw-token',
       webhookSecret: undefined,
+      signMessages: false,
+      signDelimiter: '\n',
+      conversationPending: false,
+      reopenConversation: false,
+      ignoreJids: '',
     });
     expect(chatwootApi.updateChatwootConfig).not.toHaveBeenCalled();
     // After save the token field is cleared and shows the "stored" hint.
@@ -168,10 +180,48 @@ describe('ChatwootSection', () => {
       baseUrl: 'https://cw.example.com',
       accountId: 2,
       inboxId: 7,
+      markAsReadOnPhoneReply: true,
       token: undefined,
       webhookSecret: undefined,
+      signMessages: false,
+      signDelimiter: '\n',
+      conversationPending: false,
+      reopenConversation: false,
+      ignoreJids: '',
     });
     expect(chatwootApi.createChatwootConfig).not.toHaveBeenCalled();
+  });
+
+  it('can turn off marking conversations read on phone replies', async () => {
+    vi.mocked(chatwootApi.getChatwootConfig).mockResolvedValue(EXISTING);
+    await render();
+    await flush();
+    await flush();
+
+    const markAsRead = document.querySelector<HTMLInputElement>('#markAsReadOnPhoneReply');
+    expect(markAsRead?.checked).toBe(true);
+    await act(async () => {
+      markAsRead?.click();
+    });
+    await act(async () => {
+      buttonByText('Save Chatwoot').click();
+    });
+    await flush();
+
+    expect(chatwootApi.updateChatwootConfig).toHaveBeenCalledWith('tok', 'cfg-1', {
+      enabled: true,
+      baseUrl: 'https://cw.example.com',
+      accountId: 2,
+      inboxId: 7,
+      markAsReadOnPhoneReply: false,
+      token: undefined,
+      webhookSecret: undefined,
+      signMessages: false,
+      signDelimiter: '\n',
+      conversationPending: false,
+      reopenConversation: false,
+      ignoreJids: '',
+    });
   });
 
   it('refuses to save an incomplete form', async () => {

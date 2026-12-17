@@ -37,9 +37,23 @@ func (p *signingProducer) ProduceSigned(queue string, _ []byte, _ string, _ stri
 	return p.err
 }
 
+// eventProducer also implements the optional EventProducer interface.
+type eventProducer struct {
+	signingProducer
+	eventIDs []string
+}
+
+func (p *eventProducer) ProduceSignedEvent(queue string, _ []byte, _ string, _ string, key []byte, eventID string) error {
+	p.queues = append(p.queues, queue)
+	p.keys = append(p.keys, string(key))
+	p.eventIDs = append(p.eventIDs, eventID)
+	return p.err
+}
+
 type routingFixture struct {
 	svc                       *whatsmeowService
 	rabbit, nats, ws, webhook *recordingProducer
+	kafka, sqs                *recordingProducer
 }
 
 func newRoutingFixture(t *testing.T) *routingFixture {
@@ -49,6 +63,7 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 	f := &routingFixture{
 		rabbit: &recordingProducer{}, nats: &recordingProducer{},
 		ws: &recordingProducer{}, webhook: &recordingProducer{},
+		kafka: &recordingProducer{}, sqs: &recordingProducer{},
 	}
 	f.svc = &whatsmeowService{
 		config:            &config.Config{},
@@ -58,6 +73,8 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 		natsProducer:      f.nats,
 		websocketProducer: f.ws,
 		webhookProducer:   f.webhook,
+		kafkaProducer:     f.kafka,
+		sqsProducer:       f.sqs,
 	}
 	return f
 }
@@ -113,6 +130,7 @@ var eventSubscriptions = map[string][]string{
 	"UserAbout":               {"USER_ABOUT"},
 	"GroupInfo":               {"GROUP"},
 	"JoinedGroup":             {"GROUP"},
+	"GroupParticipantTag":     {"GROUP"},
 	"NewsletterJoin":          {"NEWSLETTER"},
 	"NewsletterLeave":         {"NEWSLETTER"},
 	"NewsletterLiveUpdate":    {"NEWSLETTER"},
@@ -318,6 +336,35 @@ func TestWebhookIsSignedWhenAKeyExists(t *testing.T) {
 	f.svc.sendToQueueOrWebhook(instance, "q", []byte(`{}`))
 	if len(signer.keys) != 1 || signer.keys[0] != "signing-key" {
 		t.Fatalf("keys = %v", signer.keys)
+	}
+}
+
+// When the producer supports stable event identity, the dispatcher generates one
+// logical event id per event and passes the resolved signing key along.
+func TestWebhookPassesStableEventIDToEventProducer(t *testing.T) {
+	f := newRoutingFixture(t)
+	producer := &eventProducer{}
+	f.svc.webhookProducer = producer
+	instance := &instance_model.Instance{Id: testInstanceID, Webhook: "https://hook.example"}
+
+	f.svc.sendToQueueOrWebhook(instance, "q", []byte(`{}`))
+	if len(producer.eventIDs) != 1 || producer.eventIDs[0] == "" {
+		t.Fatalf("unsigned event id = %v, want one non-empty id", producer.eventIDs)
+	}
+	if got := producer.keys[0]; got != "" {
+		t.Fatalf("unsigned key = %q, want empty", got)
+	}
+
+	f.svc.SetWebhookHmacKey(testInstanceID, "signing-key")
+	f.svc.sendToQueueOrWebhook(instance, "q", []byte(`{}`))
+	if len(producer.eventIDs) != 2 || producer.eventIDs[1] == "" {
+		t.Fatalf("signed event ids = %v, want two non-empty ids", producer.eventIDs)
+	}
+	if producer.eventIDs[0] == producer.eventIDs[1] {
+		t.Fatalf("separate events shared event id %q", producer.eventIDs[0])
+	}
+	if got := producer.keys[1]; got != "signing-key" {
+		t.Fatalf("signed key = %q, want signing-key", got)
 	}
 }
 

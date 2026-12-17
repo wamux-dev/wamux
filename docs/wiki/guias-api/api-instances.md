@@ -18,6 +18,7 @@ Uma **instância** representa uma conexão individual com o WhatsApp. Cada inst�
 
 ### Conexão (usa token da instância)
 - `POST /instance/connect` - Conectar via QR Code
+- `PUT /instance/settings` - Atualizar webhook, eventos e produtores sem conectar
 - `GET /instance/qr` - Obter QR Code
 - `POST /instance/pair` - Conectar via código de pareamento
 - `GET /instance/status` - Status da conexão
@@ -28,6 +29,9 @@ Uma **instância** representa uma conexão individual com o WhatsApp. Cada inst�
 ### Gerenciamento Avançado (Administrativo - usa GLOBAL_API_KEY)
 - `POST /instance/proxy/:instanceId` - Configurar proxy
 - `DELETE /instance/proxy/:instanceId` - Remover proxy
+- `GET|POST /instance/proxy-pool` - Listar/adicionar proxies do pool
+- `PUT|DELETE /instance/proxy-pool/:id` - Editar/remover proxy do pool
+- `POST /instance/proxy-pool/release/:instanceId` - Liberar o slot do pool de uma instância
 - `POST /instance/forcereconnect/:instanceId` - Forçar reconexão
 - `GET /instance/logs/:instanceId` - Obter logs
 - `GET /instance/:instanceId/advanced-settings` - Configurações avançadas
@@ -238,6 +242,49 @@ curl -X POST http://localhost:8081/instance/pair \
   -H "Content-Type: application/json" \
   -H "apikey: token-da-instancia-vendas" \
   -d '{"phone": "5511999999999"}'
+```
+
+---
+
+## Atualizar Configurações Sem Conectar
+
+Persiste `webhookUrl`, `subscribe`, produtores e delays de envio sem iniciar,
+reiniciar ou reconectar o cliente WhatsApp. Se a instância já estiver rodando,
+as configurações são aplicadas ao cliente em memória; caso contrário, ficam
+salvas para o próximo `POST /instance/connect`.
+
+### Endpoint
+```
+PUT /instance/settings
+```
+
+### Headers
+```
+Content-Type: application/json
+apikey: TOKEN-DA-INSTANCIA
+```
+
+### Body
+```json
+{
+  "webhookUrl": "https://seu-servidor.com/webhook",
+  "subscribe": ["MESSAGE", "READ_RECEIPT", "PRESENCE", "CONNECTION"]
+}
+```
+
+Campos omitidos preservam o valor atual; `webhookUrl: ""` limpa a URL e
+`webhookUrl: "disabled"` desativa a entrega. Enviar `subscribe` vazio mantém os
+eventos existentes (ou usa `MESSAGE` quando ainda não há nenhum configurado).
+
+### Exemplo cURL
+```bash
+curl -X PUT http://localhost:8081/instance/settings \
+  -H "Content-Type: application/json" \
+  -H "apikey: token-da-instancia-vendas" \
+  -d '{
+    "webhookUrl": "https://seu-servidor.com/webhook",
+    "subscribe": ["MESSAGE", "READ_RECEIPT", "PRESENCE", "CONNECTION"]
+  }'
 ```
 
 ---
@@ -851,3 +898,38 @@ curl "http://localhost:8081/instance/status" \
 ---
 
 **Dica**: Use o Swagger em `http://localhost:8081/swagger/index.html` para testar os endpoints interativamente!
+
+
+---
+
+## Pool de Proxies (Administrativo)
+
+O pool entrega proxies automaticamente para instâncias que não têm proxy
+próprio. A senha fica criptografada em repouso e é sempre mascarada como
+`xxxxx` nas respostas.
+
+### Endpoints (usam `GLOBAL_API_KEY`)
+
+- `GET /instance/proxy-pool` — Lista entradas com `max_devices`, `enabled` e `assigned_count`
+- `POST /instance/proxy-pool` — Adiciona um proxy (`proxy_url` ou `host`/`port`/`protocol`/`username`/`password`; `max_devices` padrão 1)
+- `PUT /instance/proxy-pool/:id` — Edita campos omitidos preservados; trocar o endereço atualiza as instâncias atribuídas
+- `DELETE /instance/proxy-pool/:id` — Remove uma entrada sem instâncias atribuídas (`409` enquanto houver atribuições)
+- `POST /instance/proxy-pool/release/:instanceId` — Libera o slot e limpa o proxy salvo da instância
+
+`proxy_url` aceita `http://`, `https://` e `socks5://` com host e porta. A
+capacidade `max_devices` não pode ficar abaixo de `assigned_count`.
+
+### Atribuição e fallback
+
+- Na criação e no connect, uma instância sem proxy explícito recebe o proxy
+  habilitado com menos atribuições que ainda tenha capacidade.
+- A escolha é persistida e **sticky**: a mesma instância/sessão reutiliza o
+  proxy em reconexões e reinícios até liberar o slot, definir um proxy
+  explícito ou ser removida.
+- Proxy explícito por instância e o proxy global de ambiente (`PROXY_HOST`)
+  continuam com prioridade e não são alterados pelo pool.
+- Se existirem proxies habilitados, mas todos estiverem cheios, o padrão
+  `PROXY_POOL_FALLBACK=block` responde `503 PROXY_POOL_EXHAUSTED`. Com
+  `PROXY_POOL_FALLBACK=direct` a instância conecta direta sem salvar nada, e
+  tenta o pool novamente no próximo connect. Pool vazio ou só com entradas
+  desabilitadas não bloqueia.

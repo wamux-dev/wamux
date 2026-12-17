@@ -2,11 +2,15 @@ package server_handler
 
 import (
 	"math"
+	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	call_service "github.com/wamux-dev/wamux/pkg/call/service"
 	cloud_service "github.com/wamux-dev/wamux/pkg/cloud"
+	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	"github.com/wamux-dev/wamux/pkg/metrics"
 	"github.com/wamux-dev/wamux/pkg/procstats"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
@@ -80,6 +84,29 @@ type Observability struct {
 	cloudMediaDepth     *metrics.Gauge
 	cloudRateLimit      *metrics.GaugeVec
 
+	// HTTP request metrics by method, route template and status.
+	httpRequests *metrics.CounterVec3
+	httpDuration *metrics.HistogramVec
+
+	// Event dispatch metrics by broker.
+	eventsTotal       *metrics.CounterVec2
+	eventsDelivery    *metrics.CounterVec2
+	eventsDuration    *metrics.HistogramVec
+	eventsDLQ         *metrics.CounterVec2
+	eventsLastAge     *metrics.GaugeVec
+	eventLastDelivery sync.Map // broker -> *atomic.Int64 (unix seconds)
+
+	// Call lifecycle and media bridge metrics.
+	callsActive      *metrics.GaugeVec
+	callsTotal       *metrics.CounterVec2
+	callSetup        *metrics.HistogramVec
+	callDuration     *metrics.HistogramVec
+	callBridgeFrames *metrics.CounterVec
+	callBridgeDrops  *metrics.CounterVec
+	callKeyframes    *metrics.Counter
+	callMediaErrors  *metrics.CounterVec
+	callRecordings   *metrics.CounterVec
+
 	startedAt atomic.Int64
 }
 
@@ -116,6 +143,22 @@ func NewObservability(provider MetricsProvider, webhook MetricsSource) *Observab
 		cloudUnknownOutcome:   reg.Counter("wamux_cloud_send_outcome_unknown_total", "Cloud sends whose Graph outcome is unknown (timeout/network)"),
 		cloudMediaDepth:       reg.Gauge("wamux_cloud_media_queue_depth", "Inbound media jobs waiting for a worker"),
 		cloudRateLimit:        reg.GaugeVec("wamux_cloud_rate_limit_rps", "Effective Cloud send rate, by scope", "scope"),
+		httpRequests:          reg.CounterVec3("http_requests_total", "HTTP requests by method, route and status", "method", "route", "status"),
+		httpDuration:          reg.HistogramVec("http_request_duration_seconds", "HTTP request duration in seconds", metrics.DurationBuckets, "method", "route", "status"),
+		eventsTotal:           reg.CounterVec2("wamux_events_total", "Event dispatches by broker and result", "broker", "result"),
+		eventsDelivery:        reg.CounterVec2("wamux_events_delivery_total", "Asynchronous event delivery outcomes by broker and result", "broker", "result"),
+		eventsDuration:        reg.HistogramVec("wamux_events_delivery_duration_seconds", "Event dispatch duration in seconds by broker", metrics.DurationBuckets, "broker"),
+		eventsDLQ:             reg.CounterVec2("wamux_events_dlq_total", "Events permanently failed to deliver, by broker and reason", "broker", "reason"),
+		eventsLastAge:         reg.GaugeVec("wamux_events_last_delivery_age_seconds", "Seconds since the last successful event dispatch, by broker", "broker"),
+		callsActive:           reg.GaugeVec("wamux_calls_active", "Active calls per instance", "instance"),
+		callsTotal:            reg.CounterVec2("wamux_calls_total", "Calls by direction and result", "direction", "result"),
+		callSetup:             reg.HistogramVec("wamux_call_setup_duration_seconds", "Time from call offer to answer in seconds", []float64{0.25, 0.5, 1, 2, 5, 10, 30}),
+		callDuration:          reg.HistogramVec("wamux_call_duration_seconds", "Call duration in seconds", []float64{1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600}),
+		callBridgeFrames:      reg.CounterVec("wamux_call_bridge_frames_total", "Call media bridge frames by kind", "kind"),
+		callBridgeDrops:       reg.CounterVec("wamux_call_bridge_drops_total", "Call media bridge frames dropped by kind", "kind"),
+		callKeyframes:         reg.Counter("wamux_call_video_keyframes_total", "Video keyframe requests (PLI/FIR) handled for calls"),
+		callMediaErrors:       reg.CounterVec("wamux_call_media_errors_total", "Call media errors by stage", "stage"),
+		callRecordings:        reg.CounterVec("wamux_call_recordings_total", "Call recordings by outcome", "result"),
 	}
 	o.startedAt.Store(time.Now().Unix())
 	return o
@@ -201,9 +244,138 @@ func (o *Observability) SetCloudMediaQueueDepth(depth int) {
 	}
 }
 
-// Compile-time check that the server observability registry implements the
-// Cloud observer without a heap adapter.
-var _ cloud_service.Observer = (*Observability)(nil)
+// ObserveHTTP records one HTTP request by method, route template and status.
+// route is the matched Gin route pattern ("unmatched" for 404s), keeping label
+// cardinality bounded.
+func (o *Observability) ObserveHTTP(method, route string, status int, d time.Duration) {
+	if o == nil || o.httpRequests == nil {
+		return
+	}
+	if route == "" {
+		route = "unmatched"
+	}
+	st := strconv.Itoa(status)
+	o.httpRequests.Inc(method, route, st)
+	o.httpDuration.Observe(d.Seconds(), method, route, st)
+}
+
+// ObserveEvent implements producer_interfaces.Observer.
+func (o *Observability) ObserveEvent(broker, result string, d time.Duration) {
+	if o == nil || o.eventsTotal == nil {
+		return
+	}
+	o.eventsTotal.Inc(broker, result)
+	o.eventsDuration.Observe(d.Seconds(), broker)
+	if result == "ok" {
+		o.markEventDelivered(broker)
+	}
+}
+
+// ObserveEventDelivery implements producer_interfaces.Observer.
+func (o *Observability) ObserveEventDelivery(broker, result string, d time.Duration) {
+	if o == nil || o.eventsDelivery == nil {
+		return
+	}
+	o.eventsDelivery.Inc(broker, result)
+	o.eventsDuration.Observe(d.Seconds(), broker)
+	if result == "ok" {
+		o.markEventDelivered(broker)
+	}
+}
+
+func (o *Observability) markEventDelivered(broker string) {
+	v, _ := o.eventLastDelivery.LoadOrStore(broker, &atomic.Int64{})
+	v.(*atomic.Int64).Store(time.Now().Unix())
+}
+
+// ObserveEventDeadLetter implements producer_interfaces.Observer.
+func (o *Observability) ObserveEventDeadLetter(broker, reason string) {
+	if o == nil || o.eventsDLQ == nil {
+		return
+	}
+	if reason == "" {
+		reason = "unknown"
+	}
+	o.eventsDLQ.Inc(broker, reason)
+}
+
+// ObserveCallStarted implements call_service.Observer.
+func (o *Observability) ObserveCallStarted(instanceID string, incoming bool) {
+	if o == nil || o.callsActive == nil {
+		return
+	}
+	o.callsActive.Add(instanceID, 1)
+	o.callsTotal.Inc(callDirection(incoming), "started")
+}
+
+// ObserveCallAnswered implements call_service.Observer.
+func (o *Observability) ObserveCallAnswered(instanceID string, incoming bool, setup time.Duration) {
+	if o == nil || o.callsTotal == nil {
+		return
+	}
+	o.callsTotal.Inc(callDirection(incoming), "answered")
+	o.callSetup.Observe(setup.Seconds())
+}
+
+// ObserveCallEnded implements call_service.Observer.
+func (o *Observability) ObserveCallEnded(instanceID string, incoming bool, duration time.Duration, result string) {
+	if o == nil || o.callsTotal == nil {
+		return
+	}
+	o.callsActive.Add(instanceID, -1)
+	o.callsTotal.Inc(callDirection(incoming), result)
+	o.callDuration.Observe(duration.Seconds())
+}
+
+// ObserveCallBridgeFrame implements call_service.Observer.
+func (o *Observability) ObserveCallBridgeFrame(kind string) {
+	if o != nil && o.callBridgeFrames != nil {
+		o.callBridgeFrames.WithLabelInc(kind)
+	}
+}
+
+// ObserveCallBridgeDrop implements call_service.Observer.
+func (o *Observability) ObserveCallBridgeDrop(kind string) {
+	if o != nil && o.callBridgeDrops != nil {
+		o.callBridgeDrops.WithLabelInc(kind)
+	}
+}
+
+// ObserveCallVideoKeyframeRequest implements call_service.Observer.
+func (o *Observability) ObserveCallVideoKeyframeRequest() {
+	if o != nil && o.callKeyframes != nil {
+		o.callKeyframes.Inc()
+	}
+}
+
+// ObserveCallMediaError implements call_service.Observer.
+func (o *Observability) ObserveCallMediaError(stage string) {
+	if o != nil && o.callMediaErrors != nil {
+		o.callMediaErrors.WithLabelInc(stage)
+	}
+}
+
+// ObserveCallRecording implements call_service.Observer.
+func (o *Observability) ObserveCallRecording(result string) {
+	if o != nil && o.callRecordings != nil {
+		o.callRecordings.WithLabelInc(result)
+	}
+}
+
+func callDirection(incoming bool) string {
+	if incoming {
+		return "incoming"
+	}
+	return "outgoing"
+}
+
+// Compile-time checks that the server observability registry implements the
+// observers without heap adapters.
+var (
+	_ cloud_service.Observer       = (*Observability)(nil)
+	_ producer_interfaces.Observer = (*Observability)(nil)
+	_ call_service.Observer        = (*Observability)(nil)
+)
 
 // AddCleanupDeleted records rows removed by the retention job. Called from the
 // cleanup goroutine; the gauge vector is lock-protected and atomic.
@@ -261,6 +433,23 @@ func (o *Observability) Render() string {
 
 	if o.webhook != nil {
 		setGauge(o.registry, "evo_webhook_inflight", "Webhook deliveries currently in flight", int64(o.webhook.QueueDepth()))
+	}
+
+	if o.eventsLastAge != nil {
+		now := time.Now().Unix()
+		o.eventLastDelivery.Range(func(k, v any) bool {
+			broker := k.(string)
+			at := v.(*atomic.Int64).Load()
+			age := int64(0)
+			if at > 0 {
+				age = now - at
+				if age < 0 {
+					age = 0
+				}
+			}
+			o.eventsLastAge.Set(broker, age)
+			return true
+		})
 	}
 
 	// Process resources. These are per-process, not host values, so they stay
@@ -338,65 +527,4 @@ func gaugeInt64(v uint64) int64 {
 func (s *serverHandler) MetricsHandler(ctx *gin.Context) {
 	ctx.Header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	ctx.String(200, s.observability.Render())
-}
-
-// HealthHandler serves GET /server/health: a compact liveness/readiness summary
-// that is cheap for an orchestrator or uptime check to poll. Unlike /metrics it
-// is human-oriented JSON.
-// @Summary Health check
-// @Description Public readiness summary in JSON (counts only), cheap enough for an orchestrator to poll.
-// @Tags Server
-// @Produce json
-// @Success 200 {object} object "status and counts; always 200, read the status field"
-// @Router /server/health [get]
-func (s *serverHandler) HealthHandler(ctx *gin.Context) {
-	body := gin.H{
-		"status":  "ok",
-		"version": s.version,
-		"uptime":  int64(time.Since(s.startTime).Seconds()),
-	}
-
-	if s.overview != nil {
-		if mp, ok := s.overview.(MetricsProvider); ok {
-			rs := mp.RuntimeStats()
-			body["instances"] = gin.H{
-				"total":     rs.InstancesTotal,
-				"connected": rs.InstancesConnected,
-			}
-			body["persist"] = gin.H{
-				"queueDepth": rs.PersistQueueDepth,
-				"capacity":   rs.PersistQueueCapacity,
-				"dropped":    rs.PersistDropped,
-			}
-			// A process with known instances but none connected is degraded, not
-			// healthy — surface that so a check can act on it.
-			if rs.InstancesTotal > 0 && rs.InstancesConnected == 0 {
-				body["status"] = "degraded"
-				body["reason"] = "no connected instances"
-			}
-		}
-	}
-
-	if s.configError != "" {
-		body["status"] = "degraded"
-		body["error"] = s.configError
-	}
-
-	if s.observability != nil && s.observability.cloud != nil {
-		snap := s.observability.cloud.CloudHealth()
-		cloudBody := gin.H{
-			"credentials": snap.Credentials,
-			"registered":  snap.Registered,
-			"verified":    snap.Verified,
-			"contacts":    snap.Contacts,
-			"templates":   snap.Templates,
-		}
-		if !snap.LastWebhookAt.IsZero() {
-			cloudBody["lastWebhookAt"] = snap.LastWebhookAt.UTC().Format(time.RFC3339)
-			cloudBody["lastWebhookAgeSeconds"] = int64(time.Since(snap.LastWebhookAt).Seconds())
-		}
-		body["cloud"] = cloudBody
-	}
-
-	ctx.JSON(200, body)
 }

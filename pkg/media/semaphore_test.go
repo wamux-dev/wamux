@@ -66,3 +66,26 @@ func TestSemaphoreNonPositiveLimitIsOne(t *testing.T) {
 		t.Fatal("limit 0 should behave as limit 1")
 	}
 }
+
+func TestConfigureConcurrencyBoundsGlobalGate(t *testing.T) {
+	ConfigureConcurrency(2)
+	t.Cleanup(func() { ConfigureConcurrency(DefaultMediaConcurrency) })
+
+	ctx := context.Background()
+	r1, err := AcquireMedia(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := AcquireMedia(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r1()
+	defer r2()
+
+	waitCtx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	if _, err := AcquireMedia(waitCtx); err == nil {
+		t.Fatal("third AcquireMedia should block while the configured limit of 2 is held")
+	}
+}

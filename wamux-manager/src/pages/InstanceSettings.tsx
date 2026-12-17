@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Save, Trash2, Power, Eye, EyeOff, Copy, Check, RefreshCw, Pencil, X, KeyRound } from "lucide-react";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { ArrowLeft, Save, Trash2, Power, Eye, EyeOff, Copy, Check, RefreshCw, Pencil, X, KeyRound, FileText } from "lucide-react";
+import { Button, ConfirmDialog, Switch } from "@/components/ui";
 import { InstanceSettingsSkeleton } from "@/components/base/PageSkeleton";
 import { CloudSettingsCard } from "@/components/instances";
+import InstanceLogs from "@/components/dashboard/InstanceLogs";
+import EventToggles from "@/components/instances/settings/EventToggles";
 import ProxySection from "@/components/instances/settings/ProxySection";
 import StorageSection from "@/components/instances/settings/StorageSection";
 import ChatwootSection from "@/components/instances/settings/ChatwootSection";
 import TypebotSection from "@/components/instances/settings/TypebotSection";
+import AISection from "@/components/instances/settings/AISection";
 import SecuritySection from "@/components/instances/settings/SecuritySection";
 import { sectionClass, UnsavedMark } from "@/components/instances/settings/shared";
 import { toast } from "sonner";
@@ -27,12 +30,14 @@ import '@/i18n/namespaces/instanceSettings';
 
 const webhookSchema = z.object({
   webhookUrl: z.string().url("instanceSettings.validation.invalidUrl").optional().or(z.literal("")),
-  subscribe: z.array(z.string()).optional(),
-  rabbitmqEnable: z.string().optional(),
-  websocketEnable: z.string().optional(),
-  natsEnable: z.string().optional(),
-  kafkaEnable: z.string().optional(),
-  sqsEnable: z.string().optional(),
+  webhookEnabled: z.boolean().optional(),
+  webhookByEvents: z.boolean().optional(),
+  webhookBase64: z.boolean().optional(),
+  websocketEnabled: z.boolean().optional(),
+  rabbitmqEnabled: z.boolean().optional(),
+  natsEnabled: z.boolean().optional(),
+  kafkaEnabled: z.boolean().optional(),
+  sqsEnabled: z.boolean().optional(),
   sendDelayMs: z.number().int("instanceSettings.validation.pacingInvalid").min(0, "instanceSettings.validation.pacingInvalid").max(60000, "instanceSettings.validation.pacingInvalid").optional(),
   sendJitterMs: z.number().int("instanceSettings.validation.pacingInvalid").min(0, "instanceSettings.validation.pacingInvalid").max(60000, "instanceSettings.validation.pacingInvalid").optional(),
 });
@@ -40,13 +45,69 @@ const webhookSchema = z.object({
 const advancedSchema = z.object({
   alwaysOnline: z.boolean().optional(),
   rejectCall: z.boolean().optional(),
+  msgRejectCall: z.string().max(500).optional(),
   readMessages: z.boolean().optional(),
   ignoreGroups: z.boolean().optional(),
   ignoreStatus: z.boolean().optional(),
+  readStatus: z.boolean().optional(),
+  syncFullHistory: z.boolean().optional(),
 });
 
 type WebhookFormData = z.infer<typeof webhookSchema>;
 type AdvancedFormData = z.infer<typeof advancedSchema>;
+type ProducerKey = "websocket" | "rabbitmq" | "nats" | "kafka" | "sqs";
+type ChannelKey = "webhook" | ProducerKey;
+type ChannelEvents = Record<ChannelKey, string[]>;
+type ProducerEnableField =
+  | "websocketEnabled"
+  | "rabbitmqEnabled"
+  | "natsEnabled"
+  | "kafkaEnabled"
+  | "sqsEnabled";
+
+const PRODUCERS: {
+  key: ProducerKey;
+  labelKey: string;
+  helpKey: string;
+  enableField: ProducerEnableField;
+  inputId: string;
+}[] = [
+  {
+    key: "websocket",
+    labelKey: "instanceSettings.channels.websocket",
+    helpKey: "instanceSettings.channels.websocketHelp",
+    enableField: "websocketEnabled",
+    inputId: "websocketEnable",
+  },
+  {
+    key: "rabbitmq",
+    labelKey: "instanceSettings.channels.rabbitmq",
+    helpKey: "instanceSettings.channels.rabbitmqHelp",
+    enableField: "rabbitmqEnabled",
+    inputId: "rabbitmqEnable",
+  },
+  {
+    key: "nats",
+    labelKey: "instanceSettings.channels.nats",
+    helpKey: "instanceSettings.channels.natsHelp",
+    enableField: "natsEnabled",
+    inputId: "natsEnable",
+  },
+  {
+    key: "kafka",
+    labelKey: "instanceSettings.channels.kafka",
+    helpKey: "instanceSettings.channels.kafkaHelp",
+    enableField: "kafkaEnabled",
+    inputId: "kafkaEnable",
+  },
+  {
+    key: "sqs",
+    labelKey: "instanceSettings.channels.sqs",
+    helpKey: "instanceSettings.channels.sqsHelp",
+    enableField: "sqsEnabled",
+    inputId: "sqsEnable",
+  },
+];
 
 // Parse the events string ("MESSAGE,QRCODE,CONNECTION") into an array. Declared
 // outside the component so the parse is a pure function of the string.
@@ -57,6 +118,52 @@ function parseEvents(events: string): string[] {
     .filter(Boolean);
 }
 
+function parseChannelEvents(value?: string): string[] {
+  if (!value || value === "NONE") return [];
+  return parseEvents(value);
+}
+
+function isChannelEnabled(value?: string): boolean {
+  return value === "enabled" || value === "true" || value === "global";
+}
+
+// An empty per-channel field means "inherit the instance Events list" for
+// backwards compatibility; NONE is the explicit empty selection.
+function inheritedChannelEvents(value: string | undefined, fallback: string[]): string[] {
+  if (value === undefined || value === "") return fallback;
+  return parseChannelEvents(value);
+}
+
+function buildInitialChannelEvents(instance: Instance | null | undefined): ChannelEvents {
+  const webhook = parseChannelEvents(instance?.events);
+  return {
+    webhook,
+    websocket: inheritedChannelEvents(instance?.websocketEvents, webhook),
+    rabbitmq: inheritedChannelEvents(instance?.rabbitmqEvents, webhook),
+    nats: inheritedChannelEvents(instance?.natsEvents, webhook),
+    kafka: inheritedChannelEvents(instance?.kafkaEvents, webhook),
+    sqs: inheritedChannelEvents(instance?.sqsEvents, webhook),
+  };
+}
+
+function initialWebhookFormValues(instance: Instance): WebhookFormData {
+  return {
+    webhookUrl: instance.webhook || "",
+    // New/empty instances start with the toggle off; an existing URL comes on
+    // unless it was explicitly disabled in the backend.
+    webhookEnabled: Boolean(instance.webhook) && instance.webhookEnabled !== false,
+    webhookByEvents: Boolean(instance.webhookByEvents),
+    webhookBase64: instance.webhookBase64 ?? true,
+    websocketEnabled: isChannelEnabled(instance.websocketEnable),
+    rabbitmqEnabled: isChannelEnabled(instance.rabbitmqEnable),
+    natsEnabled: isChannelEnabled(instance.natsEnable),
+    kafkaEnabled: isChannelEnabled(instance.kafkaEnable),
+    sqsEnabled: isChannelEnabled(instance.sqsEnable),
+    sendDelayMs: instance.sendDelayMs ?? 0,
+    sendJitterMs: instance.sendJitterMs ?? 0,
+  };
+}
+
 const SECTIONS = [
   { id: "connection", labelKey: "instanceSettings.nav.connection" },
   { id: "webhooks", labelKey: "instanceSettings.nav.webhooks" },
@@ -65,29 +172,12 @@ const SECTIONS = [
   { id: "storage", labelKey: "instanceSettings.nav.storage" },
   { id: "chatwoot", labelKey: "instanceSettings.nav.chatwoot" },
   { id: "typebot", labelKey: "instanceSettings.nav.typebot" },
+  { id: "ai", labelKey: "instanceSettings.nav.ai" },
   { id: "security", labelKey: "instanceSettings.nav.security" },
   { id: "behavior", labelKey: "instanceSettings.nav.behavior" },
+  { id: "logs", labelKey: "instanceSettings.nav.logs" },
   { id: "danger", labelKey: "instanceSettings.nav.danger" },
 ] as const;
-
-const availableEvents = [
-  "ALL",
-  "MESSAGE",
-  "READ_RECEIPT",
-  "PRESENCE",
-  "HISTORY_SYNC",
-  "CHAT_PRESENCE",
-  "CALL",
-  "CONNECTION",
-  "QRCODE",
-  "LABEL",
-  "CONTACT",
-  "GROUP",
-  "NEWSLETTER",
-  "TEMPLATE",
-  "CLOUD_ACCOUNT",
-  "IDENTITY",
-];
 
 export default function InstanceSettings() {
   const { t } = useI18n();
@@ -107,7 +197,8 @@ export default function InstanceSettings() {
   const setInstance = (next: Instance) =>
     queryClient.setQueryData(instanceKeys.detail(instanceId ?? ''), next);
   const [overview, setOverview] = useState<InstanceOverview | null>(null);
-  const [editedEvents, setEditedEvents] = useState<string[] | null>(null);
+  const [editedChannelEvents, setEditedChannelEvents] = useState<ChannelEvents | null>(null);
+  const [activeProducer, setActiveProducer] = useState<ProducerKey>("websocket");
   const [savingSection, setSavingSection] = useState<null | "webhook" | "behavior">(null);
   const [activeSection, setActiveSection] = useState<string>(SECTIONS[0].id);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -131,8 +222,9 @@ export default function InstanceSettings() {
   const {
     register: registerWebhook,
     handleSubmit: handleSubmitWebhook,
-    formState: { errors: webhookErrors, isDirty: webhookFormDirty },
+    formState: { errors: webhookErrors, isDirty: webhookFormAnyDirty, dirtyFields: webhookDirtyFields },
     reset: resetWebhook,
+    watch: watchWebhook,
   } = useForm<WebhookFormData>({
     resolver: zodResolver(webhookSchema),
   });
@@ -142,6 +234,7 @@ export default function InstanceSettings() {
     handleSubmit: handleSubmitAdvanced,
     formState: { isDirty: behaviorDirty },
     reset: resetAdvanced,
+    watch: watchAdvanced,
   } = useForm<AdvancedFormData>({
     resolver: zodResolver(advancedSchema),
   });
@@ -171,24 +264,18 @@ export default function InstanceSettings() {
     if (!instance || isInitialized.current) return;
 
     // Populate webhook form
-    resetWebhook({
-      webhookUrl: instance.webhook || "",
-      rabbitmqEnable: instance.rabbitmqEnable || "",
-      websocketEnable: instance.websocketEnable || "",
-      natsEnable: instance.natsEnable || "",
-      kafkaEnable: instance.kafkaEnable || "",
-      sqsEnable: instance.sqsEnable || "",
-      sendDelayMs: instance.sendDelayMs ?? 0,
-      sendJitterMs: instance.sendJitterMs ?? 0,
-    });
+    resetWebhook(initialWebhookFormValues(instance));
 
     // Populate advanced settings form
     resetAdvanced({
       alwaysOnline: instance.alwaysOnline || false,
       rejectCall: instance.rejectCall || false,
+      msgRejectCall: instance.msgRejectCall || '',
       readMessages: instance.readMessages || false,
       ignoreGroups: instance.ignoreGroups || false,
       ignoreStatus: instance.ignoreStatus || false,
+      readStatus: instance.readStatus || false,
+      syncFullHistory: instance.syncFullHistory !== false,
     });
 
     isInitialized.current = true;
@@ -219,35 +306,47 @@ export default function InstanceSettings() {
     Boolean(pairingCode && instanceId && !instance?.connected)
   );
 
-  // Derive the event checkboxes from the instance. parseEvents returns a new
-  // array each render, so it is memoized; setEditedEvents still records the
-  // user's edits. This avoids setting state in an effect.
-  const parsedEvents = useMemo(
-    () => (instance?.events ? parseEvents(instance.events) : []),
+  // Derive per-channel event switches from the instance; edits are kept in one
+  // map so "unmark all" and per-channel independence work without fighting the
+  // single form's default values.
+  const initialChannelEvents = useMemo(
+    () => buildInitialChannelEvents(instance),
     [instance]
   );
-  const selectedEvents = editedEvents ?? parsedEvents;
-
-  const toggleEvent = (event: string) => {
-    setEditedEvents((prev) => {
-      const current = prev ?? parsedEvents;
-      if (event === "ALL") {
-        if (current.includes("ALL")) {
-          return [];
-        }
-        return ["ALL"];
-      }
-
-      if (current.includes("ALL")) {
-        return [event];
-      }
-
-      if (current.includes(event)) {
-        return current.filter((e) => e !== event);
-      }
-      return [...current, event];
-    });
+  const channelEvents = editedChannelEvents ?? initialChannelEvents;
+  const updateChannelEvents = (channel: ChannelKey, next: string[]) => {
+    setEditedChannelEvents((prev) => ({
+      ...(prev ?? initialChannelEvents),
+      [channel]: next,
+    }));
   };
+
+  const webhookChannelEventsDirty = !sameMembers(
+    channelEvents.webhook,
+    initialChannelEvents.webhook
+  );
+  const producerChannels = PRODUCERS.map((producer) => producer.key);
+  const producerChannelEventsDirty = producerChannels.some(
+    (key) => !sameMembers(channelEvents[key], initialChannelEvents[key])
+  );
+  const webhookFieldsDirty = Boolean(
+    webhookDirtyFields.webhookUrl ||
+      webhookDirtyFields.webhookEnabled ||
+      webhookDirtyFields.webhookByEvents ||
+      webhookDirtyFields.webhookBase64 ||
+      webhookDirtyFields.sendDelayMs ||
+      webhookDirtyFields.sendJitterMs
+  );
+  const producerFieldsDirty = Boolean(
+    webhookDirtyFields.websocketEnabled ||
+      webhookDirtyFields.rabbitmqEnabled ||
+      webhookDirtyFields.natsEnabled ||
+      webhookDirtyFields.kafkaEnabled ||
+      webhookDirtyFields.sqsEnabled
+  );
+  const webhookDirty = webhookFieldsDirty || webhookChannelEventsDirty;
+  const eventsDirty = producerFieldsDirty || producerChannelEventsDirty;
+  const webhookFormDirty = webhookFormAnyDirty || webhookChannelEventsDirty || producerChannelEventsDirty;
 
   const onSubmitWebhook = async (data: WebhookFormData) => {
     if (!instance?.apikey || !instanceId) {
@@ -259,28 +358,32 @@ export default function InstanceSettings() {
       setSavingSection("webhook");
       const config = {
         webhookUrl: data.webhookUrl || "",
-        subscribe: selectedEvents,
-        rabbitmqEnable: data.rabbitmqEnable || "",
-        websocketEnable: data.websocketEnable || "",
-        natsEnable: data.natsEnable || "",
-        kafkaEnable: data.kafkaEnable || "",
-        sqsEnable: data.sqsEnable || "",
+        webhookEnabled: Boolean(data.webhookEnabled),
+        webhookByEvents: Boolean(data.webhookByEvents),
+        webhookBase64: Boolean(data.webhookBase64),
+        subscribe: channelEvents.webhook,
+        rabbitmqEnable: data.rabbitmqEnabled ? "enabled" : "disabled",
+        websocketEnable: data.websocketEnabled ? "enabled" : "disabled",
+        natsEnable: data.natsEnabled ? "enabled" : "disabled",
+        kafkaEnable: data.kafkaEnabled ? "enabled" : "disabled",
+        sqsEnable: data.sqsEnabled ? "enabled" : "disabled",
+        websocketEvents: channelEvents.websocket,
+        rabbitmqEvents: channelEvents.rabbitmq,
+        natsEvents: channelEvents.nats,
+        kafkaEvents: channelEvents.kafka,
+        sqsEvents: channelEvents.sqs,
         sendDelayMs: data.sendDelayMs ?? 0,
         sendJitterMs: data.sendJitterMs ?? 0,
       };
 
       await instancesApi.connectInstance(instance.apikey, config);
       resetWebhook({
+        ...data,
         webhookUrl: data.webhookUrl || "",
-        rabbitmqEnable: data.rabbitmqEnable || "",
-        websocketEnable: data.websocketEnable || "",
-        natsEnable: data.natsEnable || "",
-        kafkaEnable: data.kafkaEnable || "",
-        sqsEnable: data.sqsEnable || "",
         sendDelayMs: data.sendDelayMs ?? 0,
         sendJitterMs: data.sendJitterMs ?? 0,
       });
-      setEditedEvents(null);
+      setEditedChannelEvents(null);
       toast.success(t('instanceSettings.toast.webhookUpdated'));
 
       // Refetch instance data
@@ -311,9 +414,12 @@ export default function InstanceSettings() {
       resetAdvanced({
         alwaysOnline: Boolean(data.alwaysOnline),
         rejectCall: Boolean(data.rejectCall),
+        msgRejectCall: data.msgRejectCall || '',
         readMessages: Boolean(data.readMessages),
         ignoreGroups: Boolean(data.ignoreGroups),
         ignoreStatus: Boolean(data.ignoreStatus),
+        readStatus: Boolean(data.readStatus),
+        syncFullHistory: data.syncFullHistory !== false,
       });
       toast.success(t('instanceSettings.toast.advancedUpdated'));
 
@@ -529,7 +635,6 @@ export default function InstanceSettings() {
   );
   }
 
-  const eventsDirty = editedEvents !== null && !sameMembers(editedEvents, parsedEvents);
   const webhookBusy = savingSection === "webhook";
   const behaviorBusy = savingSection === "behavior";
   const saving = savingSection !== null;
@@ -540,43 +645,38 @@ export default function InstanceSettings() {
   };
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="border-b border-sidebar-border bg-sidebar p-4 sm:p-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate("/manager/instances")}
-              title={t('instanceSettings.backToInstances')}
-              aria-label={t('instanceSettings.backToInstances')}
-              className="text-sidebar-foreground hover:bg-sidebar-accent"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">
-                {t('instanceSettings.pageTitle')}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {instance.instanceName}
-              </p>
-            </div>
-          </div>
+    <div className="flex h-full min-h-0 flex-col lg:flex-row">
+      {/* Desktop settings sidebar: uses the spare horizontal space instead of
+          stacking a page header and a pinned nav above the form. */}
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/40 lg:flex">
+        <div className="border-b border-sidebar-border p-4">
+          <button
+            type="button"
+            onClick={() => navigate("/manager/instances")}
+            title={t('instanceSettings.backToInstances')}
+            className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {t('instanceSettings.backToInstances')}
+          </button>
+          <h1 className="text-lg font-bold leading-tight text-foreground">
+            {t('instanceSettings.pageTitle')}
+          </h1>
+          <p
+            className="mt-0.5 truncate text-xs text-muted-foreground"
+            title={instance.instanceName}
+          >
+            {instance.instanceName}
+          </p>
         </div>
-      </div>
-
-      {/* Content */}
-      <div ref={scrollerRef} className="flex-1 overflow-y-auto">
         <nav
           aria-label={t("instanceSettings.nav.label")}
-          className="sticky top-0 z-10 border-b border-sidebar-border bg-background"
+          className="min-h-0 flex-1 overflow-y-auto p-2"
         >
-          <div className="mx-auto flex max-w-4xl gap-1 overflow-x-auto px-4 py-2 sm:px-6">
+          <div className="space-y-0.5">
             {SECTIONS.map((section) => {
               const dirty =
-                (section.id === "webhooks" && webhookFormDirty) ||
+                (section.id === "webhooks" && webhookDirty) ||
                 (section.id === "events" && eventsDirty) ||
                 (section.id === "proxy" && proxyDirty) ||
                 (section.id === "behavior" && behaviorDirty);
@@ -590,23 +690,62 @@ export default function InstanceSettings() {
                   aria-current={active ? "true" : undefined}
                   onClick={() => showSection(section.id)}
                   className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors",
+                    "flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors",
                     active
                       ? "bg-primary/10 font-medium text-primary"
                       : "text-muted-foreground hover:bg-accent hover:text-foreground"
                   )}
                 >
-                  {t(section.labelKey)}
+                  <span className="truncate">{t(section.labelKey)}</span>
                   {dirty && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
                   )}
                 </button>
               );
             })}
           </div>
         </nav>
-        <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-          {/* Instance Info Card */}
+      </aside>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Compact mobile toolbar replaces the old big header + horizontal chips. */}
+        <div className="flex items-center gap-2 border-b border-sidebar-border bg-background/95 px-3 py-2 lg:hidden">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate("/manager/instances")}
+            title={t('instanceSettings.backToInstances')}
+            aria-label={t('instanceSettings.backToInstances')}
+            className="h-8 w-8 shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {t('instanceSettings.pageTitle')}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {instance.instanceName}
+            </p>
+          </div>
+          <select
+            aria-label={t('instanceSettings.nav.label')}
+            value={activeSection}
+            onChange={(event) => showSection(event.target.value)}
+            className="max-w-[48vw] rounded-md border border-input bg-background px-2 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            {SECTIONS.map((section) => (
+              <option key={section.id} value={section.id}>
+                {t(section.labelKey)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Content */}
+        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+            {/* Instance Info Card */}
           <div className="rounded-lg border border-sidebar-border bg-card p-6">
             <h2 className="text-lg font-semibold text-foreground mb-4">
               {t('instanceSettings.info.title')}
@@ -855,16 +994,30 @@ export default function InstanceSettings() {
 
           {/* Webhook and events share one save: the API writes them together. */}
           <form onSubmit={handleSubmitWebhook(onSubmitWebhook)} className="space-y-6">
-            <section id="webhooks" className={sectionClass(webhookFormDirty)}>
-              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-foreground">
-                {t('instanceSettings.webhook.title')}
-                {webhookFormDirty && <UnsavedMark label={unsavedLabel} />}
-              </h2>
+            <section id="webhooks" className={sectionClass(webhookDirty)}>
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+                    {t('instanceSettings.webhook.title')}
+                    {webhookDirty && <UnsavedMark label={unsavedLabel} />}
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t('instanceSettings.webhook.description')}
+                  </p>
+                </div>
+                <label
+                  htmlFor="webhookEnabled"
+                  className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground"
+                >
+                  {t('instanceSettings.webhook.enabled')}
+                  <Switch id="webhookEnabled" {...registerWebhook("webhookEnabled")} />
+                </label>
+              </div>
               <div className="space-y-4">
                 <div>
                   <label
                     htmlFor="webhookUrl"
-                    className="block text-sm font-medium text-foreground mb-1"
+                    className="mb-1 block text-sm font-medium text-foreground"
                   >
                     {t('instanceSettings.webhook.url')}
                   </label>
@@ -885,107 +1038,56 @@ export default function InstanceSettings() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-                  <div>
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3">
+                  <div className="min-w-0">
                     <label
-                      htmlFor="rabbitmqEnable"
-                      className="block text-sm font-medium text-foreground mb-1"
+                      htmlFor="webhookByEvents"
+                      className="block cursor-pointer text-sm font-medium text-foreground"
                     >
-                      RabbitMQ
+                      {t('instanceSettings.webhook.byEvents')}
                     </label>
-                    <select
-                      id="rabbitmqEnable"
-                      {...registerWebhook("rabbitmqEnable")}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="">{t('instanceSettings.option.default')}</option>
-                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
-                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
-                    </select>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t('instanceSettings.webhook.byEventsHelp')}
+                    </p>
                   </div>
+                  <Switch id="webhookByEvents" {...registerWebhook("webhookByEvents")} />
+                </div>
 
-                  <div>
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3">
+                  <div className="min-w-0">
                     <label
-                      htmlFor="websocketEnable"
-                      className="block text-sm font-medium text-foreground mb-1"
+                      htmlFor="webhookBase64"
+                      className="block cursor-pointer text-sm font-medium text-foreground"
                     >
-                      WebSocket
+                      {t('instanceSettings.webhook.base64')}
                     </label>
-                    <select
-                      id="websocketEnable"
-                      {...registerWebhook("websocketEnable")}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="">{t('instanceSettings.option.default')}</option>
-                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
-                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
-                    </select>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t('instanceSettings.webhook.base64Help')}
+                    </p>
                   </div>
+                  <Switch id="webhookBase64" {...registerWebhook("webhookBase64")} />
+                </div>
 
-                  <div>
-                    <label
-                      htmlFor="natsEnable"
-                      className="block text-sm font-medium text-foreground mb-1"
-                    >
-                      NATS
-                    </label>
-                    <select
-                      id="natsEnable"
-                      {...registerWebhook("natsEnable")}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="">{t('instanceSettings.option.default')}</option>
-                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
-                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="kafkaEnable"
-                      className="block text-sm font-medium text-foreground mb-1"
-                    >
-                      Kafka
-                    </label>
-                    <select
-                      id="kafkaEnable"
-                      {...registerWebhook("kafkaEnable")}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="">{t('instanceSettings.option.default')}</option>
-                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
-                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="sqsEnable"
-                      className="block text-sm font-medium text-foreground mb-1"
-                    >
-                      SQS
-                    </label>
-                    <select
-                      id="sqsEnable"
-                      {...registerWebhook("sqsEnable")}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="">{t('instanceSettings.option.default')}</option>
-                      <option value="enabled">{t('instanceSettings.option.enabled')}</option>
-                      <option value="disabled">{t('instanceSettings.option.disabled')}</option>
-                    </select>
-                  </div>
+                <div className="rounded-lg border border-input/60 bg-background/40 p-4">
+                  <h3 className="mb-3 text-sm font-semibold text-foreground">
+                    {t('instanceSettings.webhook.events')}
+                  </h3>
+                  <EventToggles
+                    idPrefix="events-webhook"
+                    events={channelEvents.webhook}
+                    onChange={(next) => updateChannelEvents("webhook", next)}
+                  />
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-medium text-foreground mb-1">
+                  <h3 className="mb-1 text-sm font-medium text-foreground">
                     {t('instanceSettings.webhook.pacingTitle')}
                   </h3>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label
                         htmlFor="sendDelayMs"
-                        className="block text-sm font-medium text-foreground mb-1"
+                        className="mb-1 block text-sm font-medium text-foreground"
                       >
                         {t('instanceSettings.webhook.pacingDelay')}
                       </label>
@@ -1007,7 +1109,7 @@ export default function InstanceSettings() {
                     <div>
                       <label
                         htmlFor="sendJitterMs"
-                        className="block text-sm font-medium text-foreground mb-1"
+                        className="mb-1 block text-sm font-medium text-foreground"
                       >
                         {t('instanceSettings.webhook.pacingJitter')}
                       </label>
@@ -1043,66 +1145,97 @@ export default function InstanceSettings() {
 
             <section id="events" className={sectionClass(eventsDirty)}>
               <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-foreground">
-                {t('instanceSettings.nav.events')}
+                {t('instanceSettings.channels.title')}
                 {eventsDirty && <UnsavedMark label={unsavedLabel} />}
               </h2>
               <p className="mb-4 text-xs text-muted-foreground">
-                {t('instanceSettings.events.savedWithWebhook')}
+                {t('instanceSettings.channels.description')}
               </p>
               <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    {t('instanceSettings.webhook.events')}
-                  </label>
-                  <div className="space-y-2 rounded-md border border-input p-3 max-h-60 overflow-y-auto">
-                    {/* ALL Option */}
-                    <div className="p-2 rounded-md bg-primary/10 border border-primary/20">
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={selectedEvents.includes("ALL")}
-                          onChange={() => toggleEvent("ALL")}
-                          className="rounded border-input w-4 h-4"
+                <div
+                  role="tablist"
+                  aria-label={t('instanceSettings.channels.title')}
+                  className="flex flex-wrap gap-1 rounded-lg border border-input/60 bg-background/40 p-1"
+                >
+                  {PRODUCERS.map((producer) => {
+                    const enabled = Boolean(watchWebhook(producer.enableField));
+                    const selected = activeProducer === producer.key;
+                    const channelDirty =
+                      Boolean(webhookDirtyFields[producer.enableField]) ||
+                      !sameMembers(
+                        channelEvents[producer.key],
+                        initialChannelEvents[producer.key]
+                      );
+                    return (
+                      <button
+                        key={producer.key}
+                        type="button"
+                        role="tab"
+                        id={`producer-tab-${producer.key}`}
+                        aria-selected={selected}
+                        aria-controls={`producer-panel-${producer.key}`}
+                        onClick={() => setActiveProducer(producer.key)}
+                        className={cn(
+                          "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+                          selected
+                            ? "bg-primary/10 font-medium text-primary"
+                            : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full",
+                            enabled ? "bg-green-500" : "bg-muted-foreground/40"
+                          )}
+                          aria-hidden="true"
                         />
-                        <span className="text-sm font-semibold text-primary">
-                          {t('instanceSettings.events.ALL')}
-                        </span>
-                      </label>
-                    </div>
-
-                    {/* Individual Events */}
-                    <div className="grid grid-cols-2 gap-2">
-                      {availableEvents
-                        .filter((e) => e !== "ALL")
-                        .map((event) => (
-                        <label
-                          key={event}
-                          className="flex items-center gap-2 text-sm cursor-pointer hover:bg-accent p-2 rounded"
-                        >
-                          <input
-                            type="checkbox"
-                              checked={
-                                selectedEvents.includes(event) ||
-                                selectedEvents.includes("ALL")
-                              }
-                            onChange={() => toggleEvent(event)}
-                              disabled={selectedEvents.includes("ALL")}
-                            className="rounded border-input"
+                        {t(producer.labelKey)}
+                        {channelDirty && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                            aria-hidden="true"
                           />
-                            <span
-                              className={
-                                selectedEvents.includes("ALL")
-                                  ? "text-muted-foreground"
-                                  : "text-foreground"
-                              }
-                            >
-                            {t(`instanceSettings.events.${event}`)}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+
+                {PRODUCERS.filter((producer) => producer.key === activeProducer).map(
+                  (producer) => (
+                    <div
+                      key={producer.key}
+                      role="tabpanel"
+                      id={`producer-panel-${producer.key}`}
+                      aria-labelledby={`producer-tab-${producer.key}`}
+                      className="space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3">
+                        <div className="min-w-0">
+                          <label
+                            htmlFor={producer.inputId}
+                            className="block cursor-pointer text-sm font-medium text-foreground"
+                          >
+                            {t('instanceSettings.channels.enabled')} · {t(producer.labelKey)}
+                          </label>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {t(producer.helpKey)}
+                          </p>
+                        </div>
+                        <Switch
+                          id={producer.inputId}
+                          {...registerWebhook(producer.enableField)}
+                        />
+                      </div>
+
+                      <EventToggles
+                        idPrefix={`events-${producer.key}`}
+                        events={channelEvents[producer.key]}
+                        onChange={(next) => updateChannelEvents(producer.key, next)}
+                      />
+                    </div>
+                  )
+                )}
 
                 <div className="flex justify-end">
                   <Button type="submit" disabled={saving || !eventsDirty} className="gap-2">
@@ -1121,6 +1254,7 @@ export default function InstanceSettings() {
           <StorageSection token={instance.apikey || ""} />
           <ChatwootSection token={instance.apikey || ""} instanceId={instanceId ?? ""} />
           <TypebotSection token={instance.apikey || ""} />
+          <AISection token={instance.apikey || ""} />
           <SecuritySection token={instance.apikey || ""} health={health} />
           {/* Advanced Settings Card */}
           <form onSubmit={handleSubmitAdvanced(onSubmitAdvanced)}>
@@ -1142,12 +1276,7 @@ export default function InstanceSettings() {
                       {t('instanceSettings.advanced.alwaysOnlineHelp')}
                     </p>
                   </div>
-                  <input
-                    id="alwaysOnline"
-                    type="checkbox"
-                    {...registerAdvanced("alwaysOnline")}
-                    className="rounded border-input w-4 h-4"
-                  />
+                  <Switch id="alwaysOnline" {...registerAdvanced("alwaysOnline")} />
                 </div>
 
                 <div className="flex items-center justify-between">
@@ -1162,13 +1291,30 @@ export default function InstanceSettings() {
                       {t('instanceSettings.advanced.rejectCallHelp')}
                     </p>
                   </div>
-                  <input
-                    id="rejectCall"
-                    type="checkbox"
-                    {...registerAdvanced("rejectCall")}
-                    className="rounded border-input w-4 h-4"
-                  />
+                  <Switch id="rejectCall" {...registerAdvanced("rejectCall")} />
                 </div>
+
+                {Boolean(watchAdvanced("rejectCall")) && (
+                  <div>
+                    <label
+                      htmlFor="msgRejectCall"
+                      className="mb-1 block text-sm font-medium text-foreground"
+                    >
+                      {t('instanceSettings.advanced.msgRejectCall')}
+                    </label>
+                    <input
+                      id="msgRejectCall"
+                      type="text"
+                      maxLength={500}
+                      placeholder={t('instanceSettings.advanced.msgRejectCallPlaceholder')}
+                      {...registerAdvanced("msgRejectCall")}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {t('instanceSettings.advanced.msgRejectCallHelp')}
+                    </p>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between">
                   <div>
@@ -1182,12 +1328,22 @@ export default function InstanceSettings() {
                       {t('instanceSettings.advanced.readMessagesHelp')}
                     </p>
                   </div>
-                  <input
-                    id="readMessages"
-                    type="checkbox"
-                    {...registerAdvanced("readMessages")}
-                    className="rounded border-input w-4 h-4"
-                  />
+                  <Switch id="readMessages" {...registerAdvanced("readMessages")} />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label
+                      htmlFor="readStatus"
+                      className="text-sm font-medium text-foreground cursor-pointer"
+                    >
+                      {t('instanceSettings.advanced.readStatus')}
+                    </label>
+                    <p className="text-xs text-muted-foreground">
+                      {t('instanceSettings.advanced.readStatusHelp')}
+                    </p>
+                  </div>
+                  <Switch id="readStatus" {...registerAdvanced("readStatus")} />
                 </div>
 
                 <div className="flex items-center justify-between">
@@ -1202,12 +1358,7 @@ export default function InstanceSettings() {
                       {t('instanceSettings.advanced.ignoreGroupsHelp')}
                     </p>
                   </div>
-                  <input
-                    id="ignoreGroups"
-                    type="checkbox"
-                    {...registerAdvanced("ignoreGroups")}
-                    className="rounded border-input w-4 h-4"
-                  />
+                  <Switch id="ignoreGroups" {...registerAdvanced("ignoreGroups")} />
                 </div>
 
                 <div className="flex items-center justify-between">
@@ -1222,12 +1373,22 @@ export default function InstanceSettings() {
                       {t('instanceSettings.advanced.ignoreStatusHelp')}
                     </p>
                   </div>
-                  <input
-                    id="ignoreStatus"
-                    type="checkbox"
-                    {...registerAdvanced("ignoreStatus")}
-                    className="rounded border-input w-4 h-4"
-                  />
+                  <Switch id="ignoreStatus" {...registerAdvanced("ignoreStatus")} />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label
+                      htmlFor="syncFullHistory"
+                      className="text-sm font-medium text-foreground cursor-pointer"
+                    >
+                      {t('instanceSettings.advanced.syncFullHistory')}
+                    </label>
+                    <p className="text-xs text-muted-foreground">
+                      {t('instanceSettings.advanced.syncFullHistoryHelp')}
+                    </p>
+                  </div>
+                  <Switch id="syncFullHistory" {...registerAdvanced("syncFullHistory")} />
                 </div>
 
                 <div className="flex justify-end">
@@ -1240,8 +1401,24 @@ export default function InstanceSettings() {
             </section>
           </form>
 
+          {/* Instance Logs */}
+          <section id="logs" className={sectionClass(false)}>
+            <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-foreground">
+              <FileText className="h-5 w-5" />
+              {t("instanceSettings.logs.title")}
+            </h2>
+            <p className="mb-4 text-xs text-muted-foreground">
+              {t("instanceSettings.logs.description")}
+            </p>
+            <InstanceLogs
+              instanceId={instance.id}
+              instanceName={instance.instanceName}
+              embedded
+            />
+          </section>
+
           {/* Danger Zone Card */}
-          <section id="danger" className="scroll-mt-16 rounded-lg border border-destructive/50 bg-destructive/10 p-6">
+          <section id="danger" className="scroll-mt-4 rounded-lg border border-destructive/50 bg-destructive/10 p-6">
             <h2 className="text-lg font-semibold text-destructive mb-4">
               {t('instanceSettings.danger.title')}
             </h2>
@@ -1284,6 +1461,7 @@ export default function InstanceSettings() {
               </div>
             </div>
           </section>
+          </div>
         </div>
       </div>
 

@@ -2,6 +2,7 @@ package routes
 
 import (
 	"github.com/gin-gonic/gin"
+	aiagent_handler "github.com/wamux-dev/wamux/pkg/aiagent/handler"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
@@ -16,6 +17,7 @@ import (
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
@@ -46,10 +48,14 @@ type (
 	noopNewsletterHandler struct {
 		newsletter_handler.NewsletterHandler
 	}
-	noopServerHandler   struct{ server_handler.ServerHandler }
-	noopTypebotHandler  struct{ typebot_handler.TypebotHandler }
-	noopChatwootHandler struct {
+	noopServerHandler    struct{ server_handler.ServerHandler }
+	noopTypebotHandler   struct{ typebot_handler.TypebotHandler }
+	noopProxyPoolHandler struct{ proxy_pool_handler.Handler }
+	noopChatwootHandler  struct {
 		chatwoot_handler.ChatwootHandler
+	}
+	noopAIHandler struct {
+		aiagent_handler.AIHandler
 	}
 )
 
@@ -89,7 +95,10 @@ func NewTestRouter(cfg *config.Config, authMiddleware auth_middleware.Middleware
 		typebotHandler:  noopTypebotHandler{},
 		cloudHandler:    cloud_handler.New(nil, cfg),
 		chatwootHandler: noopChatwootHandler{},
-		sendGuard:       httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
+		aiHandler:       noopAIHandler{},
+		proxyPool:       noopProxyPoolHandler{},
+
+		sendGuard: httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
 	}
 
 	r.AssignRoutes(eng)

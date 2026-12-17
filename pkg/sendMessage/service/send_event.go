@@ -84,7 +84,7 @@ type EventStruct struct {
 }
 
 func (s *sendService) SendEvent(data *EventStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	_, err := s.ensureClientConnected(instance.Id)
+	_, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}

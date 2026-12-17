@@ -33,10 +33,28 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 
 - `GET /` — Informações básicas (pública)
 - `GET /server/ok` — Verificação simples (pública)
-- `GET /server/health` — Prontidão em JSON, só contagens (pública)
+- `GET /server/health` — Prontidão em JSON, só contagens (pública); 503 quando um check crítico falha (banco, disco abaixo de `MIN_FREE_DISK_*`, erro de config)
+- `GET /server/ready` — Alias explícito de prontidão (mesmo JSON/503 de `/server/health`)
 - `GET /metrics` — Métricas Prometheus (global por padrão; veja `METRICS_AUTH`)
 - `GET /server/stats` — Métricas de mensagens e sistema do painel (global)
 - `GET /server/audit` — Trilha de auditoria (global)
+
+### Acesso (RBAC, global)
+
+Além da `GLOBAL_API_KEY`, o servidor aceita **tokens RBAC** (`wmx_...`) emitidos
+pela página **Acesso** do manager ou pelas rotas abaixo (todas exigem admin):
+
+- `POST /rbac/login` — login público por `email` + `password` (bcrypt) que emite um token RBAC de 24h
+- `GET/POST /rbac/users` — listar/criar usuários (`name`, `email`, `role`, `password` opcional ≥ 8 chars)
+- `PUT/DELETE /rbac/users/{id}` — atualizar/excluir usuário (revoga tokens)
+- `GET/POST /rbac/tokens` — listar/criar tokens (`userId`, `name`, `instanceIds[]`, `expiresAt`); o segredo é retornado **uma única vez**
+- `DELETE /rbac/tokens/{id}` — revogar token
+
+Papéis: `admin` (rotas admin + instância, como a chave global), `operator`
+(somente rotas de instância, leitura/escrita) e `viewer` (somente leitura —
+GET/HEAD/OPTIONS). Um token com `instanceIds` não vazio só acessa essas
+instâncias; para rotas de instância, envie `X-Instance-Id` (ou `?instanceId=`)
+quando o escopo não tiver exatamente uma instância.
 
 ## Instâncias
 
@@ -54,9 +72,13 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `GET|POST|DELETE /instance/proxy/:instanceId` — Proxy da instância
 - `POST /instance/proxy/:instanceId/test` — Testar o proxy
 - `POST /instance/proxy/:instanceId/reconnect` — Reconectar pelo proxy
+- `GET|POST /instance/proxy-pool` — Listar/adicionar proxies do pool (admin)
+- `PUT|DELETE /instance/proxy-pool/:id` — Editar/remover proxy do pool (admin)
+- `POST /instance/proxy-pool/release/:instanceId` — Liberar o slot do pool de uma instância
 
 **Operações (instância):**
 - `POST /instance/connect` — Conectar e escolher eventos
+- `PUT /instance/settings` — Atualizar webhook, eventos e produtores sem conectar/reiniciar
 - `GET /instance/status` — Status, saúde e capacidades do canal
 - `GET /instance/qr` — QR Code (WA Web)
 - `POST /instance/pair` — Pareamento por código (WA Web)
@@ -75,6 +97,9 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `POST /send/text` — Texto
 - `POST /send/link` — Link com preview
 - `POST /send/media` — Imagem, vídeo, áudio ou documento (JSON com URL ou multipart)
+- `POST /send/poll`, `POST /send/poll/vote` — Criar enquete (`hideVoters`/`endTime`) e votar
+- `GET /group/participants/tags`, `PUT /group/participants/tags/my` — Member tags de participantes do grupo
+- `GET|PUT /group/settings/security/member-share-history-mode` — Quem pode compartilhar histórico do grupo com novos membros
 - `POST /send/album` — Álbum de mídias (WA Web)
 - `POST /send/sticker` — Sticker
 - `POST /send/location` — Localização
@@ -94,7 +119,7 @@ Veja [Rotas numa instância Cloud](../guias-api/api-cloud.md#routes-on-a-cloud-i
 - `POST /send/template` — Template aprovado (Cloud; `marketingMessages` usa a Marketing Messages API)
 - `POST /send/status/text` — Status em texto (WA Web)
 - `POST /send/status/media` — Status com mídia (WA Web)
-- `GET /send/operations` e `GET /send/operations/:operationId` — Envios com `Idempotency-Key` (quando habilitado)
+- `GET /send/operations` e `GET /send/operations/:operationId` — Envios com `Idempotency-Key` (quando habilitado; estados `pending`, `sent`, `failed` e `ambiguous`)
 
 [API de Mensagens](../guias-api/api-messages.md) ·
 [Mensagens Interativas](../guias-api/api-interactive.md)
@@ -182,6 +207,10 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `GET /call/active` — Chamadas ativas
 - `GET /call/media/:callId` — Ponte de mídia WebSocket (PCM/H.264)
 - `POST /call/reject` — Rejeitar chamada
+- `POST /call/group/start`, `GET /call/group/state` — Chamada em grupo e roster
+- `POST /call/group/add`, `/call/group/ring`, `/call/group/admit`, `/call/group/deny`, `/call/group/hand` — Controle de participantes da chamada em grupo
+- `POST /call/recording/start`, `/call/recording/stop`, `GET /call/recordings` — Gravação 1:1 (WAV/H.264) e metadados persistidos
+- `GET /call/recordings/:id/download` — Baixa o WAV mixado (ou H.264 com `?kind=video`) escopado à instância
 
 [Labels](../guias-api/api-labels.md) · [Comunidades](../guias-api/api-community.md) ·
 [Newsletters](../guias-api/api-newsletter.md) · [Chamadas](../guias-api/api-call.md)
@@ -202,6 +231,17 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `GET /typebot/sessions` — Sessões
 - `PUT /typebot/sessions/:id/status`, `POST /typebot/changeStatus` — Pausar/retomar sessão
 - `DELETE /typebot/sessions/:id` — Remover sessão
+
+## AI agents (instância)
+
+- `GET|POST /ai` — Ler/criar a configuração do agente (segredo nunca retorna)
+- `PUT|DELETE /ai/:id` — Editar/remover a configuração
+- `GET /ai/sessions` — Sessões de conversa (histórico local ou conversation id do Dify)
+- `DELETE /ai/sessions/:id` — Limpar uma sessão
+
+Provedores: `openai` (qualquer API compatível com `/chat/completions`), `dify`
+(chat app `blocking`) e `webhook` (n8n/HTTP). Veja o
+[guia do agente de IA](../recursos-avancados/ai-agent.md).
 
 ## Cloud API (instância, Cloud)
 

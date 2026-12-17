@@ -20,6 +20,7 @@ import (
 
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	"github.com/wamux-dev/wamux/pkg/ssrf"
 )
 
@@ -176,7 +177,7 @@ func (c *Client) UploadMedia(ctx context.Context, token, phoneNumberID string, d
 // messaging_product field and a file part whose Content-Type is the media
 // MIME type; CreateFormFile would label the part application/octet-stream.
 func (c *Client) UploadMediaReader(ctx context.Context, token, phoneNumberID string, r io.Reader, mime, filename string) (string, error) {
-	tmp, err := os.CreateTemp("", "wamux-cloud-upload-*")
+	tmp, err := localmedia.CreateTempPattern("wamux-cloud-upload-*")
 	if err != nil {
 		return "", err
 	}

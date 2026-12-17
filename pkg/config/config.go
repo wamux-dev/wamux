@@ -3,6 +3,7 @@ package config
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 
 	config_env "github.com/wamux-dev/wamux/pkg/config/env"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
@@ -34,33 +36,36 @@ type Config struct {
 	WebhookFiles            bool
 	// MediaLocalStore keeps attachment copies under <dataDir>/media for manager
 	// previews. Defaults to true; set MEDIA_LOCAL_STORE=false to disable.
-	MediaLocalStore      bool
-	ConnectOnStartup     bool
-	RerequestFromPhone   bool
-	OsName               string
-	AmqpUrl              string
-	AmqpGlobalEnabled    bool
-	WebhookUrl           string
-	ClientName           string
-	ApiAudioConverter    string
-	ApiAudioConverterKey string
-	MinioEndpoint        string
-	MinioAccessKey       string
-	MinioSecretKey       string
-	MinioBucket          string
-	MinioUseSSL          bool
-	MinioEnabled         bool
-	MinioRegion          string
-	WhatsappVersionMajor int
-	WhatsappVersionMinor int
-	WhatsappVersionPatch int
-	ProxyProtocol        string
-	ProxyHost            string
-	ProxyPort            string
-	ProxyUsername        string
-	ProxyPassword        string
-	AmqpGlobalEvents     []string
-	AmqpSpecificEvents   []string
+	MediaLocalStore           bool
+	ConnectOnStartup          bool
+	StartupConnectConcurrency int
+	StartupConnectJitterMs    int
+	RerequestFromPhone        bool
+	OsName                    string
+	AmqpUrl                   string
+	AmqpGlobalEnabled         bool
+	WebhookUrl                string
+	ClientName                string
+	ApiAudioConverter         string
+	ApiAudioConverterKey      string
+	MinioEndpoint             string
+	MinioAccessKey            string
+	MinioSecretKey            string
+	MinioBucket               string
+	MinioUseSSL               bool
+	MinioEnabled              bool
+	MinioRegion               string
+	WhatsappVersionMajor      int
+	WhatsappVersionMinor      int
+	WhatsappVersionPatch      int
+	ProxyProtocol             string
+	ProxyHost                 string
+	ProxyPort                 string
+	ProxyUsername             string
+	ProxyPassword             string
+	ProxyPoolFallback         string
+	AmqpGlobalEvents          []string
+	AmqpSpecificEvents        []string
 	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
 	KafkaBrokers string
 	// Kafka SASL/TLS for managed clusters (KAFKA_SASL_*, KAFKA_TLS_*).
@@ -192,10 +197,33 @@ type Config struct {
 	MediaConcurrency int
 	// MediaTmpDir is the temp dir for media work files ("" = OS default).
 	MediaTmpDir string
+	// MinFreeDiskBytes / MinFreeDiskPercent make /server/ready (and
+	// /server/health) return 503 when the data filesystem drops below the
+	// threshold. Zero disables the corresponding check.
+	MinFreeDiskBytes   int64
+	MinFreeDiskPercent float64
+	// TracingEnabled turns on OpenTelemetry OTLP/gRPC trace export.
+	// TracingEndpoint is the collector endpoint (host:port or
+	// http(s)://host:port); empty defaults to localhost:4317 when enabled.
+	TracingEnabled  bool
+	TracingEndpoint string
+	// CallRecordingEnabled enables the /call/recording/* endpoints; files are
+	// written under CallRecordingDir (default <dataDir>/call-recordings).
+	CallRecordingEnabled bool
+	CallRecordingDir     string
 	// SendDelayMs/SendJitterMs are the deployment-wide send-pacing defaults
 	// (per-instance values win when set). See the envio-seguro guide.
 	SendDelayMs  int
 	SendJitterMs int
+	// SendTimeout bounds one synchronous message delivery attempt (including
+	// waiting for a reconnect and queuing for the engine send). Zero uses the
+	// default 60s. SendReconnectWait is how long a send waits for a
+	// disconnected/reconnecting instance before failing; zero uses 45s.
+	SendTimeout       time.Duration
+	SendReconnectWait time.Duration
+	// AuthStoreUpgradeTimeout bounds the shared whatsmeow sqlstore schema
+	// upgrade while the process-wide auth store mutex is held. Zero uses 60s.
+	AuthStoreUpgradeTimeout time.Duration
 	// OpenAI*: optional transcription endpoint (POST /send/transcribe).
 	OpenAIAPIKey          string
 	OpenAIBaseURL         string
@@ -365,6 +393,24 @@ func extractDBNameAndAdminDSN(dsn string) (string, string, error) {
 	return dbName, strings.Join(adminParts, " "), nil
 }
 
+// gormLoggerConfig keeps SQL logging useful without the default logger's two
+// expensive failure modes: logging expected "record not found" lookups as
+// errors, and dumping full multi-thousand-row batch SQL values on slow syncs.
+// Parameterized queries also keep message/token values out of stdout logs.
+func gormLoggerConfig() gormlogger.Config {
+	return gormlogger.Config{
+		SlowThreshold:             2 * time.Second,
+		LogLevel:                  gormlogger.Warn,
+		IgnoreRecordNotFoundError: true,
+		ParameterizedQueries:      true,
+		Colorful:                  false,
+	}
+}
+
+func newGormLogger() gormlogger.Interface {
+	return gormlogger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), gormLoggerConfig())
+}
+
 func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	applog.Logger.LogDebug("Connecting to database on: %s", c.postgresUsersDB)
 
@@ -380,7 +426,7 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 
 	db, err := gorm.Open(
 		postgres.Open(dbDSN),
-		&gorm.Config{},
+		&gorm.Config{Logger: newGormLogger()},
 	)
 	if err != nil {
 		return nil, err
@@ -440,6 +486,8 @@ func Load() *Config {
 	// Instances deliberately disconnected through the API persist
 	// auto_reconnect=false and are left down (see ConnectOnStartup).
 	connectOnStartup := config_env.Bool(config_env.CONNECT_ON_STARTUP, true)
+	startupConnectConcurrency := nonNegativeIntEnv(os.Getenv(config_env.STARTUP_CONNECT_CONCURRENCY))
+	startupConnectJitterMs := nonNegativeIntEnv(os.Getenv(config_env.STARTUP_CONNECT_JITTER_MS))
 
 	osName := envOr(config_env.OS_NAME, "WaMux")
 
@@ -466,6 +514,14 @@ func Load() *Config {
 	proxyPort := os.Getenv(config_env.PROXY_PORT)
 	proxyUsername := os.Getenv(config_env.PROXY_USERNAME)
 	proxyPassword := os.Getenv(config_env.PROXY_PASSWORD)
+	proxyPoolFallback := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.PROXY_POOL_FALLBACK)))
+	if proxyPoolFallback == "" {
+		proxyPoolFallback = "block"
+	}
+	if proxyPoolFallback != "block" && proxyPoolFallback != "direct" {
+		applog.Logger.LogWarn("[CONFIG] invalid PROXY_POOL_FALLBACK %q; using block", proxyPoolFallback)
+		proxyPoolFallback = "block"
+	}
 
 	eventIgnoreGroup := config_env.Bool(config_env.EVENT_IGNORE_GROUP, false)
 	eventIgnoreStatus := config_env.Bool(config_env.EVENT_IGNORE_STATUS, false)
@@ -807,6 +863,8 @@ func Load() *Config {
 		WebhookFiles:                webhookFiles,
 		MediaLocalStore:             mediaLocalStore,
 		ConnectOnStartup:            connectOnStartup,
+		StartupConnectConcurrency:   startupConnectConcurrency,
+		StartupConnectJitterMs:      startupConnectJitterMs,
 		OsName:                      osName,
 		AmqpUrl:                     amqpUrl,
 		AmqpGlobalEnabled:           amqpGlobalEnabled,
@@ -827,6 +885,7 @@ func Load() *Config {
 		ProxyPort:                   proxyPort,
 		ProxyUsername:               proxyUsername,
 		ProxyPassword:               proxyPassword,
+		ProxyPoolFallback:           proxyPoolFallback,
 		EventIgnoreGroup:            eventIgnoreGroup,
 		EventIgnoreStatus:           eventIgnoreStatus,
 		QrcodeMaxCount:              qrMaxCount,
@@ -892,8 +951,17 @@ func Load() *Config {
 		MaxUploadBytes:              maxUploadBytes(),
 		MediaConcurrency:            mediaConcurrency(),
 		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
+		MinFreeDiskBytes:            minFreeDiskBytesEnv(),
+		MinFreeDiskPercent:          minFreeDiskPercentEnv(),
+		TracingEnabled:              config_env.Bool(config_env.OTEL_TRACING_ENABLED, false),
+		TracingEndpoint:             tracingEndpoint(),
+		CallRecordingEnabled:        config_env.Bool(config_env.CALL_RECORDING_ENABLED, false),
+		CallRecordingDir:            strings.TrimSpace(os.Getenv(config_env.CALL_RECORDING_DIR)),
 		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
 		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
+		SendTimeout:                 time.Duration(positiveIntOr(os.Getenv(config_env.SEND_TIMEOUT_SECONDS), 60)) * time.Second,
+		SendReconnectWait:           time.Duration(positiveIntOr(os.Getenv(config_env.SEND_RECONNECT_WAIT_SECONDS), 45)) * time.Second,
+		AuthStoreUpgradeTimeout:     time.Duration(positiveIntOr(os.Getenv(config_env.AUTH_STORE_UPGRADE_TIMEOUT_SECONDS), 60)) * time.Second,
 		OutboxWorkers:               positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_WORKERS), 2),
 		OutboxPollMs:                positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_POLL_MS), 1000),
 		OpenAIAPIKey:                strings.TrimSpace(os.Getenv(config_env.OPENAI_API_KEY)),
@@ -1101,13 +1169,51 @@ func openAITranscribeModel() string {
 	return "whisper-1"
 }
 
-// mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 4 so a
-// burst of large attachments cannot monopolise the process.
+// mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 2 so a
+// burst of large attachments cannot monopolise the process (matches the WuzAPI
+// default; operators can raise it explicitly).
 func mediaConcurrency() int {
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_CONCURRENCY))); err == nil && n > 0 {
 		return n
 	}
-	return 4
+	return 2
+}
+
+// minFreeDiskBytesEnv parses MIN_FREE_DISK_BYTES (0 = disabled). Invalid or
+// negative values warn and disable the check rather than aborting boot.
+func minFreeDiskBytesEnv() int64 {
+	raw := strings.TrimSpace(os.Getenv(config_env.MIN_FREE_DISK_BYTES))
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q, disk readiness check disabled", config_env.MIN_FREE_DISK_BYTES, raw)
+		return 0
+	}
+	return n
+}
+
+// minFreeDiskPercentEnv parses MIN_FREE_DISK_PERCENT (0..100, 0 = disabled).
+func minFreeDiskPercentEnv() float64 {
+	raw := strings.TrimSpace(os.Getenv(config_env.MIN_FREE_DISK_PERCENT))
+	if raw == "" {
+		return 0
+	}
+	pct, err := strconv.ParseFloat(raw, 64)
+	if err != nil || pct < 0 || pct > 100 {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q, disk readiness check disabled", config_env.MIN_FREE_DISK_PERCENT, raw)
+		return 0
+	}
+	return pct
+}
+
+func tracingEndpoint() string {
+	ep := strings.TrimSpace(os.Getenv(config_env.OTEL_EXPORTER_OTLP_ENDPOINT))
+	if ep == "" && config_env.Bool(config_env.OTEL_TRACING_ENABLED, false) {
+		return "localhost:4317"
+	}
+	return ep
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,

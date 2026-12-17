@@ -12,11 +12,19 @@ export interface RawInstance {
   integration?: 'WHATSAPP-BAILEYS' | 'WHATSAPP-BUSINESS' | string;
   token: string;
   webhook: string;
+  webhookEnabled?: boolean;
+  webhookByEvents?: boolean;
+  webhookBase64?: boolean;
   rabbitmqEnable: string;
   websocketEnable: string;
   natsEnable: string;
   kafkaEnable?: string;
   sqsEnable?: string;
+  websocketEvents?: string;
+  rabbitmqEvents?: string;
+  natsEvents?: string;
+  kafkaEvents?: string;
+  sqsEvents?: string;
   sendDelayMs?: number;
   sendJitterMs?: number;
   jid: string;
@@ -31,10 +39,12 @@ export interface RawInstance {
   createdAt: string;
   alwaysOnline: boolean;
   rejectCall: boolean;
-  msgRejectCall: string;
+  msgRejectCall?: string;
   readMessages: boolean;
   ignoreGroups: boolean;
   ignoreStatus: boolean;
+  readStatus?: boolean;
+  syncFullHistory?: boolean;
 }
 
 // Normalized instance for our app
@@ -55,11 +65,19 @@ export interface Instance {
   };
   integration?: string;
   webhook?: string;
+  webhookEnabled?: boolean;
+  webhookByEvents?: boolean;
+  webhookBase64?: boolean;
   rabbitmqEnable?: string;
   websocketEnable?: string;
   natsEnable?: string;
   kafkaEnable?: string;
   sqsEnable?: string;
+  websocketEvents?: string;
+  rabbitmqEvents?: string;
+  natsEvents?: string;
+  kafkaEvents?: string;
+  sqsEvents?: string;
   sendDelayMs?: number;
   sendJitterMs?: number;
   events?: string;
@@ -73,9 +91,12 @@ export interface Instance {
   osName?: string;
   alwaysOnline?: boolean;
   rejectCall?: boolean;
+  msgRejectCall?: string;
   readMessages?: boolean;
   ignoreGroups?: boolean;
   ignoreStatus?: boolean;
+  readStatus?: boolean;
+  syncFullHistory?: boolean;
 }
 
 export interface CloudCredentialsInput {

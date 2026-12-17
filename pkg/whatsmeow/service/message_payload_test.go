@@ -98,6 +98,9 @@ func buildLegacy(evt *events.Message, x extras) map[string]any {
 	case "revoke":
 		dataMap["IsRevoke"], dataMap["messageType"] = true, "revoke"
 	}
+	if evt.IsViewOnce {
+		dataMap["viewOnce"] = true
+	}
 	if x.stanzaID != "" && x.quoted != nil {
 		dataMap["quoted"] = map[string]any{"stanzaID": x.stanzaID, "quotedMessage": x.quoted}
 		dataMap["isQuoted"] = true

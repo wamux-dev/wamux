@@ -20,7 +20,7 @@
 
 services:
   wamux:
-    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.4.1}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.5.0}
     restart: unless-stopped
     init: true
     security_opt:
@@ -48,15 +48,16 @@ services:
 
   # Only the app can reach it: no port is published.
   wamux-database:
-    image: postgres:18-alpine
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-wamux_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wamux_pass}
       POSTGRES_DB: wamux_auth
     volumes:
-      # The path for PostgreSQL 18. /var/lib/postgresql/data would lose data.
-      - wamux_database:/var/lib/postgresql
+      # Overridable for automated major upgrades (wamux/scripts/pg-upgrade.sh):
+      # 18+ uses /var/lib/postgresql (18 path); older majors used /var/lib/postgresql/data.
+      - wamux_database:${POSTGRES_VOLUME_PATH:-/var/lib/postgresql}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wamux_user} -d wamux_auth"]
       interval: 5s

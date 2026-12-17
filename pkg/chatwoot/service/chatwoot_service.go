@@ -178,7 +178,7 @@ func (s *chatwootService) ensureSession(cfg *chatwoot_model.ChatwootConfig, clie
 	if cfg.InboxID == 0 {
 		return nil, errors.New("chatwoot inboxId not configured")
 	}
-	conversationID, err := client.createConversation(contactID, cfg.InboxID)
+	conversationID, err := client.createConversation(contactID, cfg.InboxID, cfg.ConversationPending)
 	if err != nil {
 		return nil, err
 	}
@@ -200,11 +200,53 @@ func (s *chatwootService) ensureSession(cfg *chatwoot_model.ChatwootConfig, clie
 	return stored, nil
 }
 
+// markReadOnPhoneReply marks the Chatwoot conversation as seen by the agent
+// when the reply came from the phone (or another linked device) instead of
+// from Chatwoot itself, clearing its unread count.
+func (s *chatwootService) markReadOnPhoneReply(instance *instance_model.Instance, remoteJid string) {
+	if instance == nil || !s.supportedChat(remoteJid) {
+		return
+	}
+	cfg, err := s.repo.GetActiveConfig(instance.Id)
+	if err != nil {
+		s.log(instance.Id).LogWarn("[%s] chatwoot config lookup: %v", instance.Id, err)
+		return
+	}
+	if cfg == nil || !cfg.MarkAsReadOnPhoneReply {
+		return
+	}
+	client, err := s.clientFor(cfg)
+	if err != nil {
+		s.log(instance.Id).LogError("[%s] chatwoot client: %v", instance.Id, err)
+		return
+	}
+	sess, err := s.repo.GetSessionByRemoteJid(instance.Id, remoteJid)
+	if err != nil {
+		s.log(instance.Id).LogWarn("[%s] chatwoot session lookup for %s: %v", instance.Id, remoteJid, err)
+		return
+	}
+	if sess == nil || sess.ConversationID == 0 || sess.ConfigID != cfg.Id {
+		return
+	}
+	if err := client.markConversationSeenByAgent(sess.ConversationID); err != nil {
+		s.log(instance.Id).LogError("[%s] chatwoot mark conversation %d read: %v", instance.Id, sess.ConversationID, err)
+	}
+}
+
 // ProcessMessage forwards one inbound WhatsApp text message to Chatwoot.
 // Fire-and-forget from the event pipeline: failures are logged, never
-// propagated into message processing.
+// propagated into message processing. A fromMe message is a reply sent from
+// the phone/linked device; it is not mirrored, but it marks the conversation
+// as read when markAsReadOnPhoneReply is enabled.
 func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
-	if instance == nil || fromMe || content == "" || !s.supportedChat(remoteJid) {
+	if instance == nil || !s.supportedChat(remoteJid) {
+		return
+	}
+	if fromMe {
+		s.markReadOnPhoneReply(instance, remoteJid)
+		return
+	}
+	if content == "" {
 		return
 	}
 	cfg, err := s.repo.GetActiveConfig(instance.Id)
@@ -212,6 +254,9 @@ func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remo
 		if err != nil {
 			s.log(instance.Id).LogWarn("[%s] chatwoot config lookup: %v", instance.Id, err)
 		}
+		return
+	}
+	if cfg.IgnoresJID(remoteJid) {
 		return
 	}
 	client, err := s.clientFor(cfg)
@@ -224,6 +269,11 @@ func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remo
 		s.log(instance.Id).LogError("[%s] chatwoot session for %s: %v", instance.Id, remoteJid, err)
 		return
 	}
+	if cfg.ReopenConversation {
+		if err := client.reopenConversationIfResolved(sess.ConversationID); err != nil {
+			s.log(instance.Id).LogWarn("[%s] chatwoot reopen conversation %d: %v", instance.Id, sess.ConversationID, err)
+		}
+	}
 	if err := client.createMessage(sess.ConversationID, content); err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot message to conversation %d: %v", instance.Id, sess.ConversationID, err)
 	}
@@ -232,7 +282,11 @@ func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remo
 // ProcessMedia forwards one inbound media message (bytes already
 // downloaded by the whatsmeow pipeline) as a Chatwoot attachment.
 func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool) {
-	if instance == nil || fromMe || !s.supportedChat(remoteJid) {
+	if instance == nil || !s.supportedChat(remoteJid) {
+		return
+	}
+	if fromMe {
+		s.markReadOnPhoneReply(instance, remoteJid)
 		return
 	}
 	if len(data) == 0 {
@@ -245,6 +299,9 @@ func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remote
 	if err != nil || cfg == nil {
 		return
 	}
+	if cfg.IgnoresJID(remoteJid) {
+		return
+	}
 	client, err := s.clientFor(cfg)
 	if err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot client: %v", instance.Id, err)
@@ -255,17 +312,25 @@ func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remote
 		s.log(instance.Id).LogError("[%s] chatwoot session for %s: %v", instance.Id, remoteJid, err)
 		return
 	}
+	if cfg.ReopenConversation {
+		if err := client.reopenConversationIfResolved(sess.ConversationID); err != nil {
+			s.log(instance.Id).LogWarn("[%s] chatwoot reopen conversation %d: %v", instance.Id, sess.ConversationID, err)
+		}
+	}
 	if err := client.createMessageWithFile(sess.ConversationID, caption, fileName, mimeType, data); err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot media to conversation %d: %v", instance.Id, sess.ConversationID, err)
 	}
 }
 
 type chatwootWebhookPayload struct {
-	ID           int64  `json:"id"`
-	Event        string `json:"event"`
-	MessageType  string `json:"message_type"`
-	Private      bool   `json:"private"`
-	Content      string `json:"content"`
+	ID          int64  `json:"id"`
+	Event       string `json:"event"`
+	MessageType string `json:"message_type"`
+	Private     bool   `json:"private"`
+	Content     string `json:"content"`
+	Sender      struct {
+		Name string `json:"name"`
+	} `json:"sender"`
 	Conversation struct {
 		ID int64 `json:"id"`
 	} `json:"conversation"`
@@ -273,6 +338,23 @@ type chatwootWebhookPayload struct {
 		DataURL  string `json:"data_url"`
 		FileType string `json:"file_type"`
 	} `json:"attachments"`
+}
+
+// signedContent applies the optional Chatwoot agent signature to an outgoing
+// agent reply before it is forwarded to WhatsApp.
+func signedContent(content, senderName string, cfg *chatwoot_model.ChatwootConfig) string {
+	if cfg == nil || !cfg.SignMessages {
+		return content
+	}
+	name := strings.TrimSpace(senderName)
+	if name == "" {
+		return content
+	}
+	delimiter := cfg.SignDelimiter
+	if delimiter == "" {
+		delimiter = "\n"
+	}
+	return fmt.Sprintf("*%s*%s%s", name, delimiter, content)
 }
 
 // webhookMaxSkew is how far X-Chatwoot-Timestamp may be from this server's
@@ -413,7 +495,7 @@ func (s *chatwootService) HandleWebhook(_ context.Context, instanceID string, pa
 			Number:  number,
 			Url:     att.DataURL,
 			Type:    mediaType,
-			Caption: p.Content,
+			Caption: signedContent(p.Content, p.Sender.Name, cfg),
 		}, instance)
 		return err
 	}
@@ -422,7 +504,7 @@ func (s *chatwootService) HandleWebhook(_ context.Context, instanceID string, pa
 	}
 	_, err = s.sendService.SendText(&send_service.TextStruct{
 		Number: number,
-		Text:   p.Content,
+		Text:   signedContent(p.Content, p.Sender.Name, cfg),
 	}, instance)
 	return err
 }
@@ -449,19 +531,47 @@ func (s *chatwootService) CreateConfig(instanceID string, req *chatwoot_model.Co
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
-	cfg := &chatwoot_model.ChatwootConfig{
-		InstanceID:    instanceID,
-		Enabled:       enabled,
-		BaseURL:       strings.TrimSpace(req.BaseURL),
-		AccountID:     req.AccountID,
-		InboxID:       req.InboxID,
-		Token:         token,
-		WebhookSecret: secret,
+	markOnPhoneReply := true
+	if req.MarkAsReadOnPhoneReply != nil {
+		markOnPhoneReply = *req.MarkAsReadOnPhoneReply
 	}
+	cfg := &chatwoot_model.ChatwootConfig{
+		InstanceID:             instanceID,
+		Enabled:                enabled,
+		BaseURL:                strings.TrimSpace(req.BaseURL),
+		AccountID:              req.AccountID,
+		InboxID:                req.InboxID,
+		MarkAsReadOnPhoneReply: markOnPhoneReply,
+		Token:                  token,
+		WebhookSecret:          secret,
+	}
+	applyChatwootRequestOptions(cfg, req)
 	if err := s.repo.CreateConfig(cfg); err != nil {
 		return nil, err
 	}
 	return chatwoot_model.ToResponse(cfg), nil
+}
+
+// applyChatwootRequestOptions sets the optional behavior fields present in req.
+func applyChatwootRequestOptions(cfg *chatwoot_model.ChatwootConfig, req *chatwoot_model.ConfigRequest) {
+	if req == nil {
+		return
+	}
+	if req.SignMessages != nil {
+		cfg.SignMessages = *req.SignMessages
+	}
+	if req.SignDelimiter != nil {
+		cfg.SignDelimiter = *req.SignDelimiter
+	}
+	if req.ConversationPending != nil {
+		cfg.ConversationPending = *req.ConversationPending
+	}
+	if req.ReopenConversation != nil {
+		cfg.ReopenConversation = *req.ReopenConversation
+	}
+	if req.IgnoreJids != nil {
+		cfg.IgnoreJids = strings.TrimSpace(*req.IgnoreJids)
+	}
 }
 
 func (s *chatwootService) GetConfig(instanceID string) (*chatwoot_model.ConfigResponse, error) {
@@ -496,6 +606,9 @@ func (s *chatwootService) UpdateConfig(instanceID, id string, req *chatwoot_mode
 	if req.InboxID != 0 {
 		updates["inbox_id"] = req.InboxID
 	}
+	if req.MarkAsReadOnPhoneReply != nil {
+		updates["mark_as_read_on_phone_reply"] = *req.MarkAsReadOnPhoneReply
+	}
 	if req.Token != "" {
 		enc, err := s.encrypt(req.Token)
 		if err != nil {
@@ -509,6 +622,21 @@ func (s *chatwootService) UpdateConfig(instanceID, id string, req *chatwoot_mode
 			return nil, err
 		}
 		updates["webhook_secret"] = enc
+	}
+	if req.SignMessages != nil {
+		updates["sign_messages"] = *req.SignMessages
+	}
+	if req.SignDelimiter != nil {
+		updates["sign_delimiter"] = *req.SignDelimiter
+	}
+	if req.ConversationPending != nil {
+		updates["conversation_pending"] = *req.ConversationPending
+	}
+	if req.ReopenConversation != nil {
+		updates["reopen_conversation"] = *req.ReopenConversation
+	}
+	if req.IgnoreJids != nil {
+		updates["ignore_jids"] = strings.TrimSpace(*req.IgnoreJids)
 	}
 	if len(updates) > 0 {
 		if err := s.repo.UpdateConfig(id, updates); err != nil {

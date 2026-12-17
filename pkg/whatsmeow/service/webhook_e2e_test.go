@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -24,8 +25,12 @@ import (
 // posts it to a receiver. The receiver checks what an integration would.
 
 type received struct {
-	body      []byte
-	signature string
+	body           []byte
+	signature      string
+	eventSignature string
+	eventID        string
+	timestamp      string
+	attempt        string
 }
 
 // liveService is the harness service with CallWebhook going to the real one.
@@ -38,6 +43,10 @@ func (s liveService) CallWebhook(instance *instance_model.Instance, queue string
 	s.real.CallWebhook(instance, queue, payload)
 }
 
+func (s liveService) CallWebhookStream(instance *instance_model.Instance, queue, spoolPath string, size int64, metaJSON []byte) {
+	s.real.CallWebhookStream(instance, queue, spoolPath, size, metaJSON)
+}
+
 const e2eSigningKey = "e2e-signing-key"
 
 func liveHarness(t *testing.T, events string) (*eventHarness, <-chan received) {
@@ -45,7 +54,14 @@ func liveHarness(t *testing.T, events string) (*eventHarness, <-chan received) {
 	got := make(chan received, 16)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		got <- received{body: body, signature: r.Header.Get(webhooksign.SignatureHeader)}
+		got <- received{
+			body:           body,
+			signature:      r.Header.Get(webhooksign.SignatureHeader),
+			eventSignature: r.Header.Get(webhooksign.EventSignatureHeader),
+			eventID:        r.Header.Get(webhooksign.EventIDHeader),
+			timestamp:      r.Header.Get(webhooksign.TimestampHeader),
+			attempt:        r.Header.Get(webhooksign.AttemptHeader),
+		}
 	}))
 	t.Cleanup(srv.Close)
 
@@ -72,8 +88,22 @@ func receive(t *testing.T, got <-chan received) map[string]any {
 	t.Helper()
 	select {
 	case r := <-got:
-		if !webhooksign.Verify([]byte(e2eSigningKey), r.body, r.signature) {
-			t.Fatalf("signature does not verify for %s", r.body)
+		key := []byte(e2eSigningKey)
+		if !webhooksign.Verify(key, r.body, r.signature) {
+			t.Fatalf("legacy signature does not verify for %s", r.body)
+		}
+		if r.eventID == "" {
+			t.Fatal("delivery is missing " + webhooksign.EventIDHeader)
+		}
+		if r.attempt != "1" {
+			t.Fatalf("%s = %q, want 1", webhooksign.AttemptHeader, r.attempt)
+		}
+		ts, err := strconv.ParseInt(r.timestamp, 10, 64)
+		if err != nil {
+			t.Fatalf("%s = %q, not Unix seconds: %v", webhooksign.TimestampHeader, r.timestamp, err)
+		}
+		if !webhooksign.VerifyEvent(key, ts, r.eventID, 1, r.body, r.eventSignature) {
+			t.Fatalf("event signature does not verify for %s", r.body)
 		}
 		return delivery{payload: r.body}.event(t)
 	case <-time.After(5 * time.Second):

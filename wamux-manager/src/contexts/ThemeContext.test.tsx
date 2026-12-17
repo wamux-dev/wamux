@@ -74,6 +74,15 @@ describe('DarkModeProvider appearance preferences', () => {
     expect(localStorage.getItem('wamux-density')).toBe('compact');
   });
 
+  it('adds the temporary color-transition class when changing accent or theme', async () => {
+    await render();
+    const violet = [...document.querySelectorAll('button')].find((b) => b.textContent === 'violet');
+    await act(async () => {
+      violet?.click();
+    });
+    expect(document.documentElement.classList.contains('theme-transition')).toBe(true);
+  });
+
   it('restores saved choices on mount', async () => {
     localStorage.setItem('wamux-accent', 'blue');
     localStorage.setItem('wamux-density', 'compact');

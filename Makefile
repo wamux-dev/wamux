@@ -10,7 +10,9 @@ GO=go
 # used to grep CHANGELOG.md, which started matching unrelated text like
 # "amqp091-go" and produced a broken -X main.version.)
 VERSION=$(shell cat VERSION 2>/dev/null | tr -d '[:space:]')
-LDFLAGS=-ldflags "-X main.version=$(VERSION)"
+COMMIT_SHA=$(shell git rev-parse HEAD 2>/dev/null || echo unknown)
+COMMIT_DATE=$(shell git log -1 --format=%cI 2>/dev/null || echo unknown)
+LDFLAGS=-ldflags "-X main.version=$(VERSION) -X main.commit=$(COMMIT_SHA) -X main.buildDate=$(COMMIT_DATE)"
 GOFLAGS=-v
 COMPOSE_FILE=docker/examples/docker-compose.yml
 
@@ -251,7 +253,7 @@ migrate-down: ## Reverte migrations do banco de dados
 
 docker-build: ## Build da imagem Docker
 	@echo "$(GREEN)🐳 Construindo imagem Docker...$(NC)"
-	docker build --build-arg VERSION=$(VERSION) -t $(APP_NAME):latest .
+	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT_SHA=$(COMMIT_SHA) --build-arg COMMIT_DATE=$(COMMIT_DATE) -t $(APP_NAME):latest .
 	@echo "$(GREEN)✅ Imagem Docker construída$(NC)"
 
 docker-run: ## Roda container Docker
@@ -268,6 +270,9 @@ docker-compose-down: ## Para os serviços da stack de exemplo
 
 docker-compose-logs: ## Logs da stack de exemplo
 	docker compose -f $(COMPOSE_FILE) logs -f
+
+pg-upgrade: ## Upgrade de major do PostgreSQL automatizado (ARGS="--new-image postgres:18-alpine")
+	./scripts/pg-upgrade.sh -f $(COMPOSE_FILE) $(ARGS)
 
 ##@ Linting e Formatação
 

@@ -37,6 +37,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
 	"github.com/polymorfa/hypermeow/types"
@@ -82,15 +83,19 @@ type WhatsmeowService interface {
 	// package — importing it directly would close a cycle.
 	SetTypebotService(processor TypebotProcessor)
 	SetChatwootService(processor ChatwootProcessor)
+	SetAIService(processor AIProcessor)
 	// CallClientFor returns the meowcaller (VoIP) client bound to the
 	// instance's WhatsApp client at creation time, or nil when none exists.
 	CallClientFor(instanceId string) *meowcaller.Client
 	// SetIncomingCallHandler registers the hook fired for each inbound call
 	// offer on every instance's meowcaller client.
 	SetIncomingCallHandler(fn func(instanceID string, call *meowcaller.Call))
+	// SetEventObserver wires the event dispatch metrics observer.
+	SetEventObserver(observer producer_interfaces.Observer)
 	DispatchToTypebot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
+	DispatchToAI(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	// SendOperationalEvent publishes an operational event (today only the
 	// Typebot auto-pause) WITHOUT going through CallWebhook's subscription
 	// filter: a protection alert must not depend on the instance having
@@ -252,6 +257,21 @@ type ChatwootProcessor interface {
 	ProcessMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
 }
 
+// AIProcessor is the slice of the AI agent service this package consumes.
+type AIProcessor interface {
+	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+}
+
+// isStatusMessage reports whether an inbound message is a WhatsApp Status
+// broadcast, used by the ignore-status and read-status behavior toggles.
+func isStatusMessage(evt *events.Message) bool {
+	if evt == nil {
+		return false
+	}
+	return strings.Contains(evt.Info.Chat.String(), "@broadcast") ||
+		strings.Contains(evt.Info.ID, "@broadcast")
+}
+
 type clientVersion struct {
 	Major int
 	Minor int
@@ -280,6 +300,7 @@ type whatsmeowService struct {
 	authDB             *sql.DB
 	typebotProcessor   TypebotProcessor
 	chatwootProcessor  ChatwootProcessor
+	aiProcessor        AIProcessor
 	messageRepository  message_repository.MessageRepository
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
@@ -287,6 +308,7 @@ type whatsmeowService struct {
 	killChannel        *safemap.Map[*killswitch.Switch]
 	userInfoCache      *cache.Cache
 	chatNameCache      *cache.Cache
+	joinedGroupsCache  *cache.Cache
 	groupInfoCache     *cache.Cache
 	clientPointer      *safemap.Map[*whatsmeow.Client]
 	myClientPointer    *safemap.Map[*MyClient]
@@ -304,6 +326,7 @@ type whatsmeowService struct {
 	natsProducer       producer_interfaces.Producer
 	kafkaProducer      producer_interfaces.Producer
 	sqsProducer        producer_interfaces.Producer
+	eventObserver      producer_interfaces.Observer
 	loggerWrapper      *logger_wrapper.LoggerManager
 	passkeyCeremony    *ceremony.Store
 	persistPool        *persistPool
@@ -370,6 +393,8 @@ type MyClient struct {
 	// so a signal can never reach a replacement client by mistake.
 	kill              *killswitch.Switch
 	userInfoCache     *cache.Cache
+	chatNameCache     *cache.Cache
+	joinedGroupsCache *cache.Cache
 	config            *config.Config
 	groupInfoCache    *cache.Cache
 	historySyncID     int32
@@ -575,6 +600,23 @@ func (mycli *MyClient) handleAppStateSyncError(evt *events.AppStateSyncError) {
 		)
 	}
 	mycli.bgPool.Go(recoverAppState)
+}
+
+const viewOnceUnavailableCachePrefix = "view_once_unavailable:"
+
+func (mycli *MyClient) markViewOnceUnavailable(messageID string) {
+	if mycli == nil || mycli.processedMessages == nil || strings.TrimSpace(messageID) == "" {
+		return
+	}
+	mycli.processedMessages.Set(viewOnceUnavailableCachePrefix+messageID, true, 30*time.Minute)
+}
+
+func (mycli *MyClient) isViewOnceUnavailable(messageID string) bool {
+	if mycli == nil || mycli.processedMessages == nil || strings.TrimSpace(messageID) == "" {
+		return false
+	}
+	_, found := mycli.processedMessages.Get(viewOnceUnavailableCachePrefix + messageID)
+	return found
 }
 
 func (mycli *MyClient) persistMessageAsync(message message_model.Message) {
@@ -841,6 +883,10 @@ type ClientData struct {
 	IsProxy       bool
 	// QRCount carries the codes already shown across a restart.
 	QRCount int
+	// startupReady is invoked once the initial connection attempt finishes
+	// (connected or failed). ConnectOnStartup uses it to release a startup
+	// concurrency slot without holding it for the client's whole lifetime.
+	startupReady func()
 }
 
 type Values struct {
@@ -851,16 +897,22 @@ func (v Values) Get(key string) string {
 	return v.m[key]
 }
 
+func (v Values) Set(key, value string) Values {
+	v.m[key] = value
+	return v
+}
+
 type UserCollection struct {
 	Users map[types.JID]types.UserInfo
 }
 
 type ProxyConfig struct {
-	Protocol string `json:"protocol,omitempty"`
-	Host     string `json:"host"`
-	Password string `json:"password"`
-	Port     string `json:"port"`
-	Username string `json:"username"`
+	Protocol    string `json:"protocol,omitempty"`
+	Host        string `json:"host"`
+	Password    string `json:"password"`
+	Port        string `json:"port"`
+	Username    string `json:"username"`
+	PasswordEnc string `json:"password_enc,omitempty"`
 }
 
 func (w whatsmeowService) ReconnectClient(instanceId string) error {
@@ -1061,16 +1113,26 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	if w.config.WaDebug != "" {
 		dbLog = waLog.Stdout("Database", w.config.WaDebug, true)
 	}
-	ctx := context.Background()
+	upgradeTimeout := 60 * time.Second
+	if w.config != nil && w.config.AuthStoreUpgradeTimeout > 0 {
+		upgradeTimeout = w.config.AuthStoreUpgradeTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), upgradeTimeout)
+	defer cancel()
 	if w.config.PostgresAuthDB != "" {
 		if w.authDB == nil {
 			h.err = fmt.Errorf("postgres auth DB handle is nil")
 			return nil, h.err
 		}
-		container := sqlstore.NewWithDB(w.authDB, "postgres", dbLog)
+		container, err := newSQLStoreContainer(w.authDB, "postgres", dbLog)
+		if err != nil {
+			h.err = fmt.Errorf("failed to create auth container: %w", err)
+			return nil, h.err
+		}
 		if err := container.Upgrade(ctx); err != nil {
-			// Do not Close authDB — owned by main.
-			h.err = fmt.Errorf("failed to upgrade database: %w", err)
+			// Do not Close authDB — owned by main: the bigger pool and GORM
+			// layer share it, and the next StartClient retries the upgrade.
+			h.err = fmt.Errorf("failed to upgrade database within %s: %w", upgradeTimeout, err)
 			return nil, h.err
 		}
 		h.container = container
@@ -1097,10 +1159,15 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	db.SetMaxIdleConns(poolIdle)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	db.SetConnMaxIdleTime(1 * time.Minute)
-	container := sqlstore.NewWithDB(db, "sqlite", dbLog)
+	container, err := newSQLStoreContainer(db, "sqlite", dbLog)
+	if err != nil {
+		_ = db.Close()
+		h.err = fmt.Errorf("failed to create sqlite auth container: %w", err)
+		return nil, h.err
+	}
 	if err := container.Upgrade(ctx); err != nil {
 		_ = db.Close()
-		h.err = fmt.Errorf("failed to upgrade database: %w", err)
+		h.err = fmt.Errorf("failed to upgrade database within %s: %w", upgradeTimeout, err)
 		return nil, h.err
 	}
 	h.sqliteDB = db
@@ -1322,6 +1389,15 @@ func (w whatsmeowService) replaceKillSwitch(instanceID string) *killswitch.Switc
 }
 
 func (w whatsmeowService) StartClient(cd *ClientData) {
+	var readyOnce sync.Once
+	markReady := func() {
+		if cd != nil && cd.startupReady != nil {
+			readyOnce.Do(cd.startupReady)
+		}
+	}
+	// Covers early returns and errors: the caller waiting on startup progress
+	// must still be released.
+	defer markReady()
 	if cd != nil && cd.Instance != nil && channel.Normalize(cd.Instance.Integration) == channel.KindCloud {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Not starting a WhatsApp Web client for a Cloud API instance", cd.Instance.Id)
 		return
@@ -1381,27 +1457,34 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	}
 
 	store.DeviceProps.Os = &cd.Instance.OsName
-	store.DeviceProps.RequireFullSync = proto.Bool(true)
-	// RequireFullSync alone still yields a shallow/uneven backfill because the phone falls back to
-	// conservative defaults. Explicitly request a deep on-link HistorySync window so newly linked
-	// devices receive the full available message history. The defaults are generous; operators can
-	// tune them with HISTORY_SYNC_DAYS / HISTORY_SYNC_MAX_MB / HISTORY_STORAGE_QUOTA_MB.
-	historyDays := w.config.HistorySyncDays
-	if historyDays <= 0 {
-		historyDays = 3650
-	}
-	historyMaxMB := w.config.HistorySyncMaxMB
-	if historyMaxMB <= 0 {
-		historyMaxMB = 10240
-	}
-	historyQuotaMB := w.config.HistoryStorageQuotaMB
-	if historyQuotaMB <= 0 {
-		historyQuotaMB = 10240
-	}
-	store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
-		FullSyncDaysLimit:   proto.Uint32(clampUint32(historyDays)),
-		FullSyncSizeMbLimit: proto.Uint32(clampUint32(historyMaxMB)),
-		StorageQuotaMb:      proto.Uint32(clampUint32(historyQuotaMB)),
+	if cd.Instance.SyncFullHistoryEnabled() {
+		store.DeviceProps.RequireFullSync = proto.Bool(true)
+		// RequireFullSync alone still yields a shallow/uneven backfill because the phone falls back to
+		// conservative defaults. Explicitly request a deep on-link HistorySync window so newly linked
+		// devices receive the full available message history. The defaults are generous; operators can
+		// tune them with HISTORY_SYNC_DAYS / HISTORY_SYNC_MAX_MB / HISTORY_STORAGE_QUOTA_MB.
+		historyDays := w.config.HistorySyncDays
+		if historyDays <= 0 {
+			historyDays = 3650
+		}
+		historyMaxMB := w.config.HistorySyncMaxMB
+		if historyMaxMB <= 0 {
+			historyMaxMB = 10240
+		}
+		historyQuotaMB := w.config.HistoryStorageQuotaMB
+		if historyQuotaMB <= 0 {
+			historyQuotaMB = 10240
+		}
+		store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
+			FullSyncDaysLimit:   proto.Uint32(clampUint32(historyDays)),
+			FullSyncSizeMbLimit: proto.Uint32(clampUint32(historyMaxMB)),
+			StorageQuotaMb:      proto.Uint32(clampUint32(historyQuotaMB)),
+		}
+	} else {
+		// Per-instance "Sync Full History" off: do not ask for the full backfill
+		// when linking; the phone may still send WhatsApp's default recent batch.
+		store.DeviceProps.RequireFullSync = proto.Bool(false)
+		store.DeviceProps.HistorySyncConfig = nil
 	}
 
 	if w.config.WhatsappVersionMajor != 0 && w.config.WhatsappVersionMinor != 0 && w.config.WhatsappVersionPatch != 0 {
@@ -1548,7 +1631,20 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			proxyUsername = w.config.ProxyUsername
 		}
 
-		if proxyConfig.Password == "" {
+		if proxyConfig.Password == "" && proxyConfig.PasswordEnc != "" {
+			key := w.config.DataEncryptionKey
+			if len(key) == 0 && strings.TrimSpace(w.config.GlobalApiKey) != "" {
+				if derived, derr := webhooksign.DeriveWebhookHMACEncryptionKey("", w.config.GlobalApiKey); derr == nil {
+					key = derived
+				}
+			}
+			if plain, derr := webhooksign.Decrypt(key, proxyConfig.PasswordEnc); derr == nil {
+				proxyPassword = plain
+			} else {
+				w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Failed to decrypt stored proxy password: %v", cd.Instance.Id, derr)
+			}
+		}
+		if proxyConfig.Password == "" && proxyConfig.PasswordEnc == "" {
 			proxyPassword = w.config.ProxyPassword
 		}
 
@@ -1588,6 +1684,8 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		labelRepository:    w.labelRepository,
 		pollService:        w.pollService, // NOVO: Serviço de enquetes
 		userInfoCache:      w.userInfoCache,
+		chatNameCache:      w.chatNameCache,
+		joinedGroupsCache:  w.joinedGroupsCache,
 		groupInfoCache:     w.groupInfoCache,
 		clientPointer:      w.clientPointer,
 		myClientPointer:    w.myClientPointer,
@@ -1683,6 +1781,11 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		}
 
 	}
+
+	// The initial connection attempt is complete (connected or failed): let a
+	// startup coordinator release its concurrency slot before this client
+	// blocks for its whole lifetime on kill.Done().
+	markReady()
 
 	// Removed auto-reconnect logic to prevent infinite loops
 
@@ -2216,10 +2319,36 @@ func (mycli *MyClient) routeEvent(rawEvt interface{}, process func(interface{}))
 	})
 }
 
+// webhookBase64Enabled resolves the per-instance Webhook Base64 toggle,
+// falling back to the global WEBHOOK_FILES setting when the instance left it
+// unset (inherit).
+func (mycli *MyClient) webhookBase64Enabled() bool {
+	if mycli == nil || mycli.config == nil {
+		return false
+	}
+	return mycli.Instance.WebhookBase64Enabled(mycli.config.WebhookFiles)
+}
+
+// mediaProcessingEnabled reports whether inbound media should be downloaded at
+// all. Base64 webhooks need the bytes, and so do object storage / local media
+// previews even when base64 embedding is off for the instance.
+func (mycli *MyClient) mediaProcessingEnabled() bool {
+	if mycli == nil || mycli.config == nil {
+		return false
+	}
+	if mycli.webhookBase64Enabled() {
+		return true
+	}
+	if mycli.Instance != nil && mycli.Instance.S3Enabled {
+		return true
+	}
+	return mycli.config.MinioEnabled && mycli.mediaStorage != nil
+}
+
 // willDownloadMedia reports whether processEvent will fetch this message's media.
 func (mycli *MyClient) willDownloadMedia(evt *events.Message) bool {
 	keepMedia := mycli.config.DatabaseSaveMessages || mycli.config.MediaLocalStore
-	return mycli.config.WebhookFiles && keepMedia && hasDownloadableMedia(evt.Message)
+	return mycli.mediaProcessingEnabled() && keepMedia && hasDownloadableMedia(evt.Message)
 }
 
 // hasDownloadableMedia reports whether a message carries media, directly or in an
@@ -2339,6 +2468,9 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 	postMap := make(map[string]interface{})
 	postMap["data"] = rawEvt
 	doWebhook := false
+	// streamBase64Data holds inbound media bytes whose base64 is streamed into
+	// a spooled JSON payload at dispatch time instead of an in-memory string.
+	var streamBase64Data []byte
 
 	switch evt := rawEvt.(type) {
 	case *events.QR:
@@ -2375,6 +2507,15 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// timelock) in the background so /instance/limits does not have to pay
 		// the slow MEX query per request.
 		mycli.logAccountLimits()
+		// Warm the group-name cache in the background so the first Messages or
+		// New Chat request has subjects without waiting on WhatsApp.
+		if mycli.bgPool != nil {
+			mycli.bgPool.Go(func() {
+				prefetchJoinedGroups(mycli.userID, mycli.WAClient, mycli.chatNameCache, mycli.joinedGroupsCache)
+			})
+		} else {
+			prefetchJoinedGroups(mycli.userID, mycli.WAClient, mycli.chatNameCache, mycli.joinedGroupsCache)
+		}
 		// Backfill the NCT salt for instances paired before v0.7.2, otherwise
 		// cold 1:1 sends keep failing with error 463 (issue #124). No-op when a
 		// salt is already stored; rate-limited per instance internally.
@@ -2475,17 +2616,39 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		}
 
 		myUserInfo, found := mycli.userInfoCache.Get(mycli.token)
+		if !found && mycli.Instance != nil {
+			// Connect -> StartClient seeds the runtime without going through
+			// startInstance, so the cache entry may not exist yet. Rebuild it from
+			// the live instance instead of warning on every first pairing.
+			token := mycli.token
+			if token == "" {
+				token = mycli.Instance.Token
+			}
+			if token != "" {
+				mycli.userInfoCache.Set(token, Values{map[string]string{
+					"Id":     mycli.Instance.Id,
+					"Jid":    evt.ID.String(),
+					"Token":  token,
+					"Events": mycli.Instance.Events,
+					"osName": mycli.Instance.OsName,
+					"Proxy":  mycli.Instance.Proxy,
+				}}, cache.NoExpiration)
+				mycli.token = token
+				myUserInfo, _ = mycli.userInfoCache.Get(token)
+			}
+		}
 
-		if !found {
-			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] No user info cached on pairing?", mycli.userID)
-		} else {
-			txtid := myUserInfo.(Values).Get("Id")
-			token := myUserInfo.(Values).Get("Token")
+		if values, ok := myUserInfo.(Values); ok {
+			txtid := values.Get("Id")
+			token := values.Get("Token")
+			values = values.Set("Jid", evt.ID.String())
 
-			updatedUserInfo := utils.UpdateUserInfo(myUserInfo, "Jid", evt.ID.String())
-
-			mycli.userInfoCache.Set(token, updatedUserInfo, cache.NoExpiration)
+			if token != "" {
+				mycli.userInfoCache.Set(token, values, cache.NoExpiration)
+			}
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] User information set for user '%s'", mycli.userID, txtid)
+		} else {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogDebug("[%s] User info cache unavailable on pairing; continuing without cache update", mycli.userID)
 		}
 
 		if !mycli.normalizeEventData(postMap) {
@@ -2653,6 +2816,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message %s already handled, ignoring the repeat", mycli.userID, evt.Info.ID)
 			return
 		}
+		isStatusUpdate := isStatusMessage(evt)
 		if !evt.Info.IsFromMe {
 			mycli.health.markInbound(time.Now())
 		}
@@ -2687,7 +2851,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] ===== MESSAGE RECEIVED ===== ID: %s, From: %s, Type: %s, Size: %s", mycli.userID, evt.Info.ID, evt.Info.Chat.String(), evt.Info.Type, messageSize)
 
 		// se ignoreStatus for true e o chat for broadcast ou o id for broadcast retorna
-		if mycli.Instance.IgnoreStatus && (strings.Contains(evt.Info.Chat.String(), "@broadcast") || strings.Contains(evt.Info.ID, "@broadcast")) {
+		if mycli.Instance.IgnoreStatus && isStatusUpdate {
 			return
 		}
 
@@ -2696,15 +2860,35 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			return
 		}
 
+		// A reply sent from the phone (IsFromMe) is not mirrored to Chatwoot,
+		// but it marks the mapped conversation as seen by the agent when
+		// configured. The event's Chat is our own JID for multi-device sends;
+		// the recipient is in DeviceSentMeta.DestinationJID.
+		if evt.Info.IsFromMe {
+			replyChat := evt.Info.Chat.String()
+			if !evt.Info.IsGroup && evt.Info.DeviceSentMeta != nil && evt.Info.DeviceSentMeta.DestinationJID != "" {
+				if dest, derr := types.ParseJID(evt.Info.DeviceSentMeta.DestinationJID); derr == nil && !dest.IsEmpty() {
+					replyChat = dest.String()
+				}
+			}
+			mycli.service.DispatchToChatwoot(mycli.Instance, replyChat, evt.Info.PushName, "", true)
+		}
+
 		// Typebot. Runs after the broadcast/group checks so it respects the same
 		// exclusions, and only handles text -- media does not open or advance a
 		// conversation.
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, false)
+			}
+			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, false)
+			}
+			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 		}
 
 		// Verifica advanced settings para ignorar grupos
@@ -2713,8 +2897,33 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		}
 
 		// Verifica advanced settings para ignorar status/broadcast
-		if (mycli.config.EventIgnoreStatus || mycli.Instance.IgnoreStatus) && (strings.Contains(evt.Info.Chat.String(), "@broadcast") || strings.Contains(evt.Info.ID, "@broadcast")) {
+		if (mycli.config.EventIgnoreStatus || mycli.Instance.IgnoreStatus) && isStatusUpdate {
 			return
+		}
+
+		// Group member tag changes travel as GROUP_MEMBER_LABEL_CHANGE protocol
+		// messages sent by the tagged member in the group. Surface them as their
+		// own event instead of treating the protocol message as a chat message.
+		if memberLabel, ok := groupMemberTagChange(evt.Message); ok {
+			tagValue := any(nil)
+			if memberLabel.GetLabel() != "" {
+				tagValue = memberLabel.GetLabel()
+			}
+			ts := memberLabel.GetLabelTimestamp()
+			if ts <= 0 {
+				ts = evt.Info.Timestamp.Unix()
+			}
+			postMap["event"] = "GroupParticipantTag"
+			postMap["data"] = map[string]interface{}{
+				"groupJid":       evt.Info.Chat.String(),
+				"participant":    evt.Info.Sender.String(),
+				"participantAlt": evt.Info.SenderAlt.String(),
+				"tag":            tagValue,
+				"timestamp":      ts,
+				"messageId":      evt.Info.ID,
+			}
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Group member tag updated in %s by %s", mycli.userID, evt.Info.Chat.String(), evt.Info.Sender.String())
+			break
 		}
 
 		// Poll vote decryption must run BEFORE the JID swap below mutates the
@@ -2783,6 +2992,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		var validDestJID *types.JID
 		if evt.Info.IsFromMe && evt.Info.DeviceSentMeta != nil && evt.Info.DeviceSentMeta.DestinationJID != "" {
 			if destJID, err := types.ParseJID(evt.Info.DeviceSentMeta.DestinationJID); err == nil && !destJID.IsEmpty() {
+				// LID-addressed 1:1 chats must carry the phone-number JID in the
+				// webhook as well as in history, otherwise consumers create a
+				// second contact for the same conversation.
+				destJID = CanonicalChatJID(context.Background(), mycli.WAClient, destJID)
 				validDestJID = &destJID
 				if !evt.Info.IsGroup {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Outbound multi-device message detected - routing Chat from %s to DestinationJID %s",
@@ -2793,6 +3006,13 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to parse DestinationJID '%s': %v",
 					mycli.userID, evt.Info.DeviceSentMeta.DestinationJID, err)
 			}
+		}
+
+		// Canonicalize LID-addressed direct chats/senders for the payload too when
+		// the local LID store knows the phone-number JID.
+		if !evt.Info.IsGroup {
+			evt.Info.Chat = CanonicalChatJID(context.Background(), mycli.WAClient, evt.Info.Chat)
+			evt.Info.Sender = CanonicalChatJID(context.Background(), mycli.WAClient, evt.Info.Sender)
 		}
 
 		// Presence/chatstate from this peer is only delivered while we are
@@ -2812,7 +3032,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		// Auto-marca mensagens como lidas se configurado. The delay runs on a timer
 		// so it holds no pool worker, and the network call stays off dispatch.
-		if mycli.Instance.ReadMessages && !evt.Info.IsFromMe {
+		if (mycli.Instance.ReadMessages || (mycli.Instance.ReadStatus && isStatusUpdate)) && !evt.Info.IsFromMe {
 			messageID, timestamp := evt.Info.ID, evt.Info.Timestamp
 			time.AfterFunc(autoReadDelay, func() {
 				mycli.bgPool.Go(func() {
@@ -2824,6 +3044,32 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					}
 				})
 			})
+		}
+
+		// whatsmeow unwraps view-once containers on live events, but raw or
+		// synthesized events may still carry the wrapper; extract the inner
+		// media and mark the payload as view-once either way.
+		if evt.Message != nil {
+			if inner, isV2, isV2Extension := unwrapViewOnceMessage(evt.Message); inner != nil {
+				evt.Message = inner
+				evt.IsViewOnce = true
+				if isV2 {
+					evt.IsViewOnceV2 = true
+				}
+				if isV2Extension {
+					evt.IsViewOnceV2Extension = true
+				}
+			}
+		}
+		// Group statuses (WhatsApp's "post to group") arrive as regular group
+		// messages carrying a wrapper and/or ContextInfo.isGroupStatus. Unwrap
+		// to normal content and flag the payload additively.
+		isGroupStatus := false
+		if evt.Message != nil {
+			if inner, flagged := unwrapGroupStatusMessage(evt.Message); flagged {
+				evt.Message = inner
+				isGroupStatus = true
+			}
 		}
 
 		parsedMessageType := utils.GetMessageType(evt.Message)
@@ -2839,6 +3085,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		// Typed, so the payload is encoded once (see message_payload.go).
 		payload := newMessagePayload(evt)
+		payload.IsGroupStatus = isGroupStatus
 
 		if validDestJID != nil {
 			payload.setDestination(validDestJID.String(), evt.Info.IsGroup)
@@ -2897,7 +3144,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		var storedLocalMedia bool
 		keepMedia := mycli.config.DatabaseSaveMessages || mycli.config.MediaLocalStore
 
-		if mycli.config.WebhookFiles && keepMedia {
+		if mycli.mediaProcessingEnabled() && keepMedia {
 			isMedia := false
 
 			img := evt.Message.GetImageMessage()
@@ -3213,7 +3460,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 				// already in hand on this path; streamed files have none here).
 
-				if err == nil && len(data) > 0 {
+				if err == nil && len(data) > 0 && !evt.Info.IsFromMe {
 
 					caption := ""
 
@@ -3243,7 +3490,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 					}
 
-					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, evt.Info.IsFromMe)
+					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, false)
 
 				}
 
@@ -3274,7 +3521,16 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Uploading to S3/Minio - ID: %s, FileName: %s, Size: %d bytes", mycli.userID, evt.Info.ID, fileName, len(data))
 
-						mediaURL, storeErr := storage.Store(context.Background(), data, fileName, mimeType)
+						var mediaURL string
+						var storeErr error
+						if tmp, twErr := localmedia.WriteTempBytes(data); twErr == nil {
+							mediaURL, storeErr = storage.StoreReader(context.Background(), tmp, int64(len(data)), fileName, mimeType)
+							tmpName := tmp.Name()
+							tmp.Close()
+							os.Remove(tmpName)
+						} else {
+							storeErr = twErr
+						}
 						storageDuration := time.Since(storageStart)
 
 						if storeErr != nil {
@@ -3298,15 +3554,13 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					// A file with no declared size can still turn out too large.
 					if int64(len(data)) > mycli.config.WebhookBase64MaxBytes {
 						mediaBody.Base64Omitted = true
-					} else if delivery == "base64" || delivery == "both" {
-						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Encoding to base64 - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, len(data))
-						encodeStart := time.Now()
-
-						encodeData := base64.StdEncoding.EncodeToString(data)
-						encodeDuration := time.Since(encodeStart)
-
-						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Base64 encoding completed - ID: %s, Original: %d bytes, Encoded: %d chars, Duration: %v", mycli.userID, evt.Info.ID, len(data), len(encodeData), encodeDuration)
-						mediaBody.Base64 = encodeData
+					} else if mycli.webhookBase64Enabled() && (delivery == "base64" || delivery == "both") {
+						// Streaming encode: leave a placeholder here and stream the
+						// base64 from the media bytes into a spooled JSON payload at
+						// dispatch time (no giant encoded string or JSON copy in RAM).
+						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Deferring base64 encoding to streamed payload - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, len(data))
+						mediaBody.Base64 = localmedia.Base64Placeholder
+						streamBase64Data = data
 					}
 				} else {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Skipping media storage due to download failure - ID: %s", mycli.userID, evt.Info.ID)
@@ -3537,6 +3791,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Receipt received with ID: %s from %s with type %s", mycli.userID, evt.MessageIDs[0], evt.SourceString(), evt.Type)
 
 		if evt.Type == types.ReceiptTypeRead || evt.Type == types.ReceiptTypeReadSelf {
+			mycli.attachReceiptDirections(postMap, evt.MessageIDs)
 
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message was read by %s", mycli.userID, evt.SourceString())
 			if evt.Type == types.ReceiptTypeRead {
@@ -3550,6 +3805,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.chatReadBySelf(evt)
 				}
 				for _, v := range evt.MessageIDs {
+					if mycli.isViewOnceUnavailable(v) {
+						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Skipping receipt history for view_once_unavailable message: %s", mycli.userID, v)
+						continue
+					}
 					messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Read")
 					if _, found := mycli.processedMessages.Get(messageKey); found {
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message duplicated ignored: %s", mycli.userID, v)
@@ -3586,6 +3845,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 			fresh := false
 			for _, v := range evt.MessageIDs {
+				if mycli.isViewOnceUnavailable(v) {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Skipping receipt history for view_once_unavailable message: %s", mycli.userID, v)
+					continue
+				}
 				messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Played")
 				if _, found := mycli.processedMessages.Get(messageKey); found {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message duplicated ignored: %s", mycli.userID, v)
@@ -3608,6 +3871,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			if !fresh {
 				return
 			}
+			mycli.attachReceiptDirections(postMap, evt.MessageIDs)
 
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message played by %s", mycli.userID, evt.SourceString())
 		} else if evt.Type == types.ReceiptTypeDelivered {
@@ -3617,6 +3881,10 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			// there is nothing new to report.
 			fresh := false
 			for _, v := range evt.MessageIDs {
+				if mycli.isViewOnceUnavailable(v) {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Skipping receipt history for view_once_unavailable message: %s", mycli.userID, v)
+					continue
+				}
 				messageKey := fmt.Sprintf("%s_%s_%s", mycli.userID, v, "Delivered")
 				if _, found := mycli.processedMessages.Get(messageKey); found {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message duplicated ignored: %s", mycli.userID, v)
@@ -3639,6 +3907,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			if !fresh {
 				return
 			}
+			mycli.attachReceiptDirections(postMap, evt.MessageIDs)
 
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message delivered to %s", mycli.userID, evt.SourceString())
 		} else {
@@ -4005,12 +4274,22 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		postMap["event"] = "LabelEdit"
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Got label edit %s", mycli.userID, evt.LabelID)
 
+		labelType := int(waSyncAction.LabelEditAction_NONE)
+		if evt.Action.Type != nil {
+			labelType = int(evt.Action.GetType())
+		}
+		isActive := true
+		if evt.Action.IsActive != nil {
+			isActive = evt.Action.GetIsActive()
+		}
 		label := label_model.Label{
 			InstanceID:   mycli.userID,
 			LabelID:      evt.LabelID,
 			LabelName:    utils.GetStringValue(evt.Action.Name),
 			LabelColor:   fmt.Sprintf("%d", evt.Action.GetColor()),
 			PredefinedId: fmt.Sprintf("%d", evt.Action.GetPredefinedID()),
+			Type:         labelType,
+			IsActive:     isActive,
 		}
 
 		err := mycli.labelRepository.UpsertLabel(label)
@@ -4060,11 +4339,12 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		if evt.UnavailableType == "view_once" {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Undecryptable message received view_once: %s", mycli.userID, evt.Info.ID)
+			mycli.markViewOnceUnavailable(evt.Info.ID)
 
 			doWebhook = true
 			postMap["event"] = "Message"
 
-			postMap["data"] = evt
+			postMap["data"] = newViewOnceUnavailablePayload(evt)
 		} else if strings.HasPrefix(evt.Info.ID, "66") || strings.HasPrefix(evt.Info.ID, "67") {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] ID 66 or 67 found, reconnecting client", mycli.userID)
 			// Off the dispatch path and through the backoff: reconnecting inline held
@@ -4074,6 +4354,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		} else {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] ID is not 66 or 67 or view_once, skipping", mycli.userID)
 		}
+	case *events.BusinessName:
+		// hypermeow persists verified business names in the contact store and
+		// emits this notification when a cached value changes. There is no
+		// webhook payload for it; ignore it without an Unhandled-event warning.
+		return
 	default:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Unhandled event %T", mycli.userID, evt)
 		return
@@ -4087,8 +4372,23 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 	if doWebhook {
 		mycli.addInstanceIdentity(postMap)
 
-		values, err := json.Marshal(postMap)
+		var values []byte
+		var metaJSON []byte
+		var spoolPath string
+		var spoolSize int64
+		var err error
+		if streamBase64Data != nil {
+			metaJSON, err = json.Marshal(postMap)
+			if err == nil {
+				spoolPath, spoolSize, err = localmedia.SpoolBase64JSON(metaJSON, localmedia.Base64Placeholder, bytes.NewReader(streamBase64Data))
+			}
+		} else {
+			values, err = json.Marshal(postMap)
+		}
 		if err != nil {
+			if spoolPath != "" {
+				_ = os.Remove(spoolPath)
+			}
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to marshal JSON for queue", mycli.userID)
 			return
 		}
@@ -4105,13 +4405,33 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		}
 
 		dataSize := len(values)
+		if spoolPath != "" {
+			dataSize = int(spoolSize)
+		}
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] ===== DISPATCHING WEBHOOK ===== Event: %s, Queue: %s, DataSize: %d bytes", mycli.userID, eventType, queueName, dataSize)
 
-		go mycli.service.CallWebhook(mycli.Instance, queueName, values)
-
-		if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
-			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Sending to global queues - Event: %s, AMQP: %v, NATS: %v", mycli.userID, eventType, mycli.config.AmqpGlobalEnabled, mycli.config.NatsGlobalEnabled)
-			go mycli.service.SendToGlobalQueues(postMap["event"].(string), values, mycli.userID)
+		globalQueues := mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled
+		if spoolPath != "" {
+			if streamer, ok := mycli.service.(StreamWebhookService); ok {
+				go streamer.CallWebhookStream(mycli.Instance, queueName, spoolPath, spoolSize, metaJSON)
+			} else {
+				spoolBytes, rerr := os.ReadFile(spoolPath)
+				_ = os.Remove(spoolPath)
+				if rerr != nil {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to read spooled webhook payload: %v", mycli.userID, rerr)
+					return
+				}
+				go mycli.service.CallWebhook(mycli.Instance, queueName, spoolBytes)
+				if globalQueues {
+					go mycli.service.SendToGlobalQueues(eventType, spoolBytes, mycli.userID)
+				}
+			}
+		} else {
+			go mycli.service.CallWebhook(mycli.Instance, queueName, values)
+			if globalQueues {
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Sending to global queues - Event: %s, AMQP: %v, NATS: %v", mycli.userID, eventType, mycli.config.AmqpGlobalEnabled, mycli.config.NatsGlobalEnabled)
+				go mycli.service.SendToGlobalQueues(eventType, values, mycli.userID)
+			}
 		}
 	} else {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogDebug("[%s] ===== WEBHOOK SKIPPED ===== doWebhook=false", mycli.userID)
@@ -4131,8 +4451,32 @@ func (mycli *MyClient) anyoneWants(postMap map[string]interface{}) bool {
 	if !ok {
 		return true
 	}
-	subscriptions, _ := parseSubscriptions(mycli.Instance.Events)
-	return webhookMayWant(subscriptions, event)
+	inst := mycli.Instance
+	webhookSubs, _ := parseSubscriptions(inst.Events)
+	if webhookMayWant(webhookSubs, event) {
+		return true
+	}
+	if sinkEnabled(inst.WebSocketEnable) &&
+		webhookMayWant(channelSubscriptions(inst.WebsocketEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.RabbitmqEnable) &&
+		webhookMayWant(channelSubscriptions(inst.RabbitmqEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.NatsEnable) &&
+		webhookMayWant(channelSubscriptions(inst.NatsEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.KafkaEnable) &&
+		webhookMayWant(channelSubscriptions(inst.KafkaEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.SqsEnable) &&
+		webhookMayWant(channelSubscriptions(inst.SqsEvents, inst.Events), event) {
+		return true
+	}
+	return false
 }
 
 // webhookEventMeta is the minimal view of an event payload CallWebhook needs in
@@ -4171,24 +4515,120 @@ func parseWebhookEvent(jsonData []byte) (eventType, dataChat, infoChat string, o
 	return "", "", "", false
 }
 
+// sinkEnabled reports whether a producer's per-instance enable string turns it on.
+func sinkEnabled(value string) bool {
+	return value == "enabled" || value == "true"
+}
+
+// channelSubscriptions resolves a channel's own event list, falling back to the
+// instance-level Events list when the channel has no override stored.
+func channelSubscriptions(override, fallback string) []string {
+	events := strings.TrimSpace(override)
+	if events == "" {
+		events = fallback
+	}
+	subs, _ := parseSubscriptions(events)
+	return subs
+}
+
+func webhookEnabled(instance *instance_model.Instance) bool {
+	if instance == nil || instance.Webhook == "disabled" {
+		return false
+	}
+	return instance.WebhookEnabled == nil || *instance.WebhookEnabled
+}
+
+func (w *whatsmeowService) webhookDeliveryPossible(instance *instance_model.Instance) bool {
+	if !webhookEnabled(instance) {
+		return false
+	}
+	if instance.Webhook != "" {
+		return true
+	}
+	return w.config != nil && w.config.WebhookUrl != ""
+}
+
+// eventSinks says which delivery channels accepted one event. Every sink has
+// its own event filter, like Evolution API's per-integration events list.
+type eventSinks struct {
+	webhook, websocket, rabbitmq, nats, kafka, sqs bool
+}
+
+func (s eventSinks) any() bool {
+	return s.webhook || s.websocket || s.rabbitmq || s.nats || s.kafka || s.sqs
+}
+
+// enabledSinks is the set of enabled channels without event filtering; used for
+// operational alerts that bypass CallWebhook's subscription routing.
+func (w *whatsmeowService) enabledSinks(instance *instance_model.Instance) eventSinks {
+	if instance == nil {
+		return eventSinks{}
+	}
+	return eventSinks{
+		webhook:   w.webhookDeliveryPossible(instance),
+		websocket: sinkEnabled(instance.WebSocketEnable),
+		rabbitmq:  sinkEnabled(instance.RabbitmqEnable),
+		nats:      sinkEnabled(instance.NatsEnable),
+		kafka:     sinkEnabled(instance.KafkaEnable),
+		sqs:       sinkEnabled(instance.SqsEnable),
+	}
+}
+
+// wantedEventSinks filters enabled channels by each channel's event list.
+func (w *whatsmeowService) wantedEventSinks(instance *instance_model.Instance, eventType, dataChat, infoChat string) eventSinks {
+	var s eventSinks
+	if instance == nil {
+		return s
+	}
+	webhookSubs, _ := parseSubscriptions(instance.Events)
+	s.webhook = w.webhookDeliveryPossible(instance) &&
+		webhookWanted(webhookSubs, eventType, dataChat, infoChat)
+	if sinkEnabled(instance.WebSocketEnable) {
+		s.websocket = webhookWanted(
+			channelSubscriptions(instance.WebsocketEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.RabbitmqEnable) {
+		s.rabbitmq = webhookWanted(
+			channelSubscriptions(instance.RabbitmqEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.NatsEnable) {
+		s.nats = webhookWanted(
+			channelSubscriptions(instance.NatsEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.KafkaEnable) {
+		s.kafka = webhookWanted(
+			channelSubscriptions(instance.KafkaEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.SqsEnable) {
+		s.sqs = webhookWanted(
+			channelSubscriptions(instance.SqsEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	return s
+}
+
 func (w *whatsmeowService) CallWebhook(instance *instance_model.Instance, queueName string, jsonData []byte) {
 	eventType, dataChat, infoChat, ok := parseWebhookEvent(jsonData)
 	if !ok {
 		return
 	}
 
-	subscriptions, discarded := parseSubscriptions(instance.Events)
-	for _, arg := range discarded {
-		w.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Message type discarded: %s", instance.Id, arg)
-	}
-	if !contains(subscriptions, "ALL") {
-		w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] subscriptions %s eventType %s", instance.Id, subscriptions, eventType)
-	}
-	if !webhookWanted(subscriptions, eventType, dataChat, infoChat) {
+	sinks := w.wantedEventSinks(instance, eventType, dataChat, infoChat)
+	if !sinks.any() {
+		w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Event %s dropped: no channel subscribed", instance.Id, eventType)
 		return
 	}
 	w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Event received of type %s", instance.Id, eventType)
-	w.sendToQueueOrWebhook(instance, queueName, jsonData)
+	w.sendToEventSinks(instance, queueName, jsonData, eventType, sinks)
 }
 
 // parseSubscriptions turns an instance's comma-separated event list into the
@@ -4250,7 +4690,7 @@ func webhookWanted(subscriptions []string, eventType, dataChat, infoChat string)
 		return has("PICTURE")
 	case "UserAbout":
 		return has("USER_ABOUT")
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return has("GROUP")
 	case "NewsletterJoin", "NewsletterLeave", "NewsletterLiveUpdate", "NewsletterMuteChange":
 		return has("NEWSLETTER")
@@ -4326,6 +4766,21 @@ func (w *whatsmeowService) SetChatwootService(processor ChatwootProcessor) {
 	w.chatwootProcessor = processor
 }
 
+// SetAIService wires the AI agent processor. Same boot-time, lock-free
+// contract as SetTypebotService.
+func (w *whatsmeowService) SetAIService(processor AIProcessor) {
+	w.aiProcessor = processor
+}
+
+// DispatchToAI forwards a received text message to the AI agent service in its
+// own goroutine so HTTP calls never hold the whatsmeow event dispatch.
+func (w whatsmeowService) DispatchToAI(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
+	if w.aiProcessor == nil || instance == nil {
+		return
+	}
+	go w.aiProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+}
+
 // DispatchToChatwoot forwards a received text message to Chatwoot in its
 // own goroutine (the API calls must not hold the event dispatch).
 func (w whatsmeowService) DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
@@ -4373,10 +4828,67 @@ func (w *whatsmeowService) SendOperationalEvent(instance *instance_model.Instanc
 }
 
 func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instance, queueName string, jsonData []byte) {
+	w.sendToEventSinks(instance, queueName, jsonData, "", w.enabledSinks(instance))
+}
+
+// appendEventToWebhookURLs adds "/<event>" to each configured webhook URL when
+// "webhook by events" is enabled, so consumers can route per event like
+// Evolution API. Multiple URLs keep the same accepted formats as the producer.
+func appendEventToWebhookURLs(raw, event string) string {
+	raw = strings.TrimSpace(raw)
+	event = strings.TrimSpace(event)
+	if raw == "" || raw == "disabled" || event == "" {
+		return raw
+	}
+	suffix := "/" + strings.ToLower(event)
+	var urls []string
+	if strings.HasPrefix(raw, "[") {
+		if err := json.Unmarshal([]byte(raw), &urls); err != nil {
+			urls = nil
+		}
+	}
+	if urls == nil {
+		urls = strings.FieldsFunc(raw, func(r rune) bool {
+			return r == '\n' || r == '\r' || r == ',' || r == ';'
+		})
+	}
+	out := make([]string, 0, len(urls))
+	for _, u := range urls {
+		u = strings.TrimSpace(u)
+		if u == "" || u == "disabled" {
+			continue
+		}
+		out = append(out, strings.TrimRight(u, "/")+suffix)
+	}
+	if len(out) == 0 {
+		return raw
+	}
+	return strings.Join(out, ",")
+}
+
+// SetEventObserver wires the event dispatch metrics observer.
+func (w *whatsmeowService) SetEventObserver(observer producer_interfaces.Observer) {
+	w.eventObserver = observer
+}
+
+func (w *whatsmeowService) observeEvent(broker string, err error, start time.Time) {
+	if w.eventObserver == nil {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = "error"
+	}
+	w.eventObserver.ObserveEvent(broker, result, time.Since(start))
+}
+
+func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, queueName string, jsonData []byte, eventType string, sinks eventSinks) {
 	// Each sink is independent: a transient failure in one (e.g. RabbitMQ down)
 	// must not skip delivery to the others, so errors are logged and we continue.
-	if instance.RabbitmqEnable == "enabled" || instance.RabbitmqEnable == "true" {
+	if sinks.rabbitmq {
+		start := time.Now()
 		err := w.rabbitmqProducer.Produce(queueName, jsonData, instance.RabbitmqEnable, instance.Id)
+		w.observeEvent("rabbitmq", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to rabbitmq: %s", instance.Id, err)
 		} else {
@@ -4384,8 +4896,10 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 		}
 	}
 
-	if instance.NatsEnable == "enabled" || instance.NatsEnable == "true" {
+	if sinks.nats {
+		start := time.Now()
 		err := w.natsProducer.Produce(queueName, jsonData, instance.NatsEnable, instance.Id)
+		w.observeEvent("nats", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to nats: %s", instance.Id, err)
 		} else {
@@ -4393,16 +4907,20 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 		}
 	}
 
-	if instance.KafkaEnable == "enabled" || instance.KafkaEnable == "true" {
+	if sinks.kafka {
+		start := time.Now()
 		err := w.kafkaProducer.Produce(queueName, jsonData, instance.KafkaEnable, instance.Id)
+		w.observeEvent("kafka", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to kafka: %s", instance.Id, err)
 		} else {
 			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to kafka successfully", instance.Id)
 		}
 	}
-	if instance.SqsEnable == "enabled" || instance.SqsEnable == "true" {
+	if sinks.sqs {
+		start := time.Now()
 		err := w.sqsProducer.Produce(queueName, jsonData, instance.SqsEnable, instance.Id)
+		w.observeEvent("sqs", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to sqs: %s", instance.Id, err)
 		} else {
@@ -4410,8 +4928,10 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 		}
 	}
 
-	if instance.WebSocketEnable == "enabled" || instance.WebSocketEnable == "true" {
+	if sinks.websocket {
+		start := time.Now()
 		err := w.websocketProducer.Produce(queueName, jsonData, instance.Id, instance.Token)
+		w.observeEvent("websocket", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to websocket: %s", instance.Id, err)
 		} else {
@@ -4421,14 +4941,29 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 
 	// The producer sends to the global WEBHOOK_URL itself, so a global URL alone is
 	// reason enough to call it. "disabled" opts the instance out of both.
-	if instance.Webhook != "disabled" && (instance.Webhook != "" || w.config.WebhookUrl != "") {
-		key := w.webhookSigningKey(instance)
-		var err error
-		if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
-			err = signer.ProduceSigned(queueName, jsonData, instance.Webhook, instance.Id, key)
-		} else {
-			err = w.webhookProducer.Produce(queueName, jsonData, instance.Webhook, instance.Id)
+	if sinks.webhook && w.webhookDeliveryPossible(instance) {
+		webhookURL := instance.Webhook
+		if instance.WebhookByEvents && eventType != "" && webhookURL != "" && webhookURL != "disabled" {
+			webhookURL = appendEventToWebhookURLs(webhookURL, eventType)
 		}
+		key := w.webhookSigningKey(instance)
+		start := time.Now()
+		var err error
+		if eventProducer, ok := w.webhookProducer.(producer_interfaces.EventProducer); ok {
+			// Generate the logical event id once here so every endpoint and
+			// retry of this event shares it. The producer falls back to its own
+			// id if generation fails or a caller uses the older methods.
+			eventID, idErr := webhooksign.NewEventID()
+			if idErr != nil {
+				w.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] could not generate webhook event id: %v", instance.Id, idErr)
+			}
+			err = eventProducer.ProduceSignedEvent(queueName, jsonData, webhookURL, instance.Id, key, eventID)
+		} else if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
+			err = signer.ProduceSigned(queueName, jsonData, webhookURL, instance.Id, key)
+		} else {
+			err = w.webhookProducer.Produce(queueName, jsonData, webhookURL, instance.Id)
+		}
+		w.observeEvent("webhook", err, start)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to webhook: %s", instance.Id, err)
 		} else {
@@ -4665,6 +5200,14 @@ func (w *whatsmeowService) claimInstance(instanceID string) (ownership.Held, *ow
 }
 
 func (w whatsmeowService) StartInstance(instanceId string) error {
+	return w.startInstance(instanceId, nil)
+}
+
+// startInstance is StartInstance with a completion callback fired once the
+// initial connect attempt finishes (or the startup aborts before connecting).
+// Ownership is claimed only inside the goroutine that starts the connection,
+// so callers waiting on jitter or a startup concurrency slot never hold a lease.
+func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 	instance, err := w.instanceRepository.GetInstanceByID(instanceId)
 	if err != nil {
 		return err
@@ -4752,6 +5295,14 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 		}
 	}
 
+	var readyOnce sync.Once
+	notifyReady := func() {
+		if ready != nil {
+			readyOnce.Do(ready)
+		}
+	}
+	clientData.startupReady = notifyReady
+
 	// The single-writer claim and the connection both run in the background:
 	// StartInstance must return promptly (ConnectOnStartup starts many instances
 	// in a loop), and the ownership retry can block for a while when another node
@@ -4764,10 +5315,12 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 			held, holder, err := w.claimInstance(instance.Id)
 			if err != nil {
 				w.loggerWrapper.GetLogger(instanceId).LogError("[%s] Ownership check failed: %v", instanceId, err)
+				notifyReady()
 				return
 			}
 			if !held.Held {
 				w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Instance is owned by another node; not connecting", instanceId)
+				notifyReady()
 				return
 			}
 			w.ownershipHolders.Set(instance.Id, holder)
@@ -4803,15 +5356,35 @@ func (w whatsmeowService) ConnectOnStartup(clientName string) {
 	}
 
 	w.loggerWrapper.GetLogger(clientName).LogInfo("[%s] Found %d paired instances", clientName, len(instances))
+	if len(instances) == 0 {
+		return
+	}
 
-	for _, instance := range instances {
-		w.loggerWrapper.GetLogger(clientName).LogInfo("[%s] Starting client for user '%s'", clientName, instance.Id)
-
-		err := w.StartInstance(instance.Id)
-		if err != nil {
-			w.loggerWrapper.GetLogger(clientName).LogError("[%s] Error starting client: %s", clientName, err)
+	concurrency := 0
+	jitter := time.Duration(0)
+	if w.config != nil {
+		concurrency = w.config.StartupConnectConcurrency
+		if w.config.StartupConnectJitterMs > 0 {
+			jitter = time.Duration(w.config.StartupConnectJitterMs) * time.Millisecond
 		}
 	}
+	logger := w.loggerWrapper.GetLogger(clientName)
+	runner := startupConnectRunner{
+		concurrency: concurrency,
+		jitter:      jitter,
+		start: func(instanceID string, ready func()) error {
+			return w.startInstance(instanceID, ready)
+		},
+		sleep:     time.Sleep,
+		randFloat: rand.Float64,
+		logInfo: func(instanceID, message string) {
+			logger.LogInfo("[%s] %s", clientName, message)
+		},
+		logError: func(instanceID string, err error) {
+			logger.LogError("[%s] Error starting client %s: %s", clientName, instanceID, err)
+		},
+	}
+	runner.run(instances)
 }
 
 func getExtensionFromMimeType(mimeType string) string {
@@ -4879,7 +5452,7 @@ func globalEventTypeFor(eventType string) (string, bool) {
 		return "USER_ABOUT", true
 	case "ButtonClick":
 		return "BUTTON_CLICK", true
-	case "GroupInfo", "JoinedGroup":
+	case "GroupInfo", "JoinedGroup", "GroupParticipantTag":
 		return "GROUP", true
 	case "NewsletterJoin", "NewsletterLeave":
 		return "NEWSLETTER", true
@@ -4911,9 +5484,12 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 
 		if shouldSendToAmqp {
 			w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Sending to AMQP queue: %s", userId, amqpQueueName)
+			start := time.Now()
 			if err := w.rabbitmqProducer.Produce(amqpQueueName, payload, "global", userId); err != nil {
+				w.observeEvent("rabbitmq", err, start)
 				w.loggerWrapper.GetLogger(userId).LogError("[%s] Failed to send message to RabbitMQ global queue %s: %v", userId, amqpQueueName, err)
 			} else {
+				w.observeEvent("rabbitmq", nil, start)
 				w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Successfully sent message to RabbitMQ global queue %s", userId, amqpQueueName)
 			}
 		} else {
@@ -4926,9 +5502,12 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 		if mapped && utils.Find(w.config.NatsGlobalEvents, globalEventType) {
 			queueName := strings.ToLower(eventType)
 			w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Sending to NATS subject: %s", userId, queueName)
+			start := time.Now()
 			if err := w.natsProducer.Produce(queueName, payload, "global", userId); err != nil {
+				w.observeEvent("nats", err, start)
 				w.loggerWrapper.GetLogger(userId).LogError("[%s] Failed to send message to NATS global subject %s: %v", userId, queueName, err)
 			} else {
+				w.observeEvent("nats", nil, start)
 				w.loggerWrapper.GetLogger(userId).LogInfo("[%s] Successfully sent message to NATS global subject %s", userId, queueName)
 			}
 		} else {
@@ -4940,13 +5519,23 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 var (
 	cachedWebVersion   *clientVersion
 	cachedWebVersionAt time.Time
-	cachedWebVersionMu sync.Mutex
+	// lastGoodWebVersion survives cache expiry and fetch failures, so a
+	// transient WhatsApp sw.js/network/429 problem never drops reconnects back
+	// to an obsolete hardcoded revision.
+	lastGoodWebVersion *clientVersion
+	// webVersionNegativeUntil suppresses repeated outbound fetches after a
+	// failure for a short window (negative cache), avoiding stampedes.
+	webVersionNegativeUntil time.Time
+	webVersionLastErr       error
+	webVersionNow           = time.Now
+	cachedWebVersionMu      sync.Mutex
 
 	// webVersionFetchMu serialises the actual fetch. It is distinct from the
 	// cache lock so the HTTP request (and its 10s timeout) is never performed
 	// while holding cachedWebVersionMu, which would block every reader.
-	webVersionFetchMu  sync.Mutex
-	webVersionCacheTTL = 1 * time.Hour
+	webVersionFetchMu     sync.Mutex
+	webVersionCacheTTL    = 1 * time.Hour
+	webVersionNegativeTTL = 30 * time.Second
 )
 
 // whatsAppWebVersionClient bounds the WhatsApp Web version lookup.
@@ -4964,14 +5553,33 @@ var webVersionRevisionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`["']client_revision["'][\s]*:[\s]*(\d+)`), // Com aspas variadas
 }
 
+func cloneClientVersion(v *clientVersion) *clientVersion {
+	if v == nil {
+		return nil
+	}
+	out := *v
+	return &out
+}
+
 // getCachedWebVersion returns the cached version when it is still fresh.
 func getCachedWebVersion() *clientVersion {
 	cachedWebVersionMu.Lock()
 	defer cachedWebVersionMu.Unlock()
-	if cachedWebVersion != nil && time.Since(cachedWebVersionAt) < webVersionCacheTTL {
-		return cachedWebVersion
+	if cachedWebVersion != nil && webVersionNow().Sub(cachedWebVersionAt) < webVersionCacheTTL {
+		return cloneClientVersion(cachedWebVersion)
 	}
 	return nil
+}
+
+// getBestWebVersion returns the fresh cached version, otherwise the last
+// known-good version (even after the freshness TTL or a failed fetch).
+func getBestWebVersion() *clientVersion {
+	cachedWebVersionMu.Lock()
+	defer cachedWebVersionMu.Unlock()
+	if cachedWebVersion != nil && webVersionNow().Sub(cachedWebVersionAt) < webVersionCacheTTL {
+		return cloneClientVersion(cachedWebVersion)
+	}
+	return cloneClientVersion(lastGoodWebVersion)
 }
 
 func fetchWhatsAppWebVersion() (*clientVersion, error) {
@@ -4989,23 +5597,54 @@ func fetchWhatsAppWebVersion() (*clientVersion, error) {
 		return v, nil
 	}
 
+	now := webVersionNow()
+	cachedWebVersionMu.Lock()
+	lastGood := cloneClientVersion(lastGoodWebVersion)
+	negativeUntil := webVersionNegativeUntil
+	lastErr := webVersionLastErr
+	cachedWebVersionMu.Unlock()
+
+	// A recent failure suppresses outbound requests; serve last-good when one
+	// exists, otherwise return the cached failure without retrying immediately.
+	if !negativeUntil.IsZero() && now.Before(negativeUntil) {
+		if lastGood != nil {
+			return lastGood, nil
+		}
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, fmt.Errorf("WhatsApp Web version fetch is in negative cache until %s", negativeUntil.Format(time.RFC3339))
+	}
+
 	version, err := fetchWhatsAppWebVersionUncached()
 	if err != nil {
+		cachedWebVersionMu.Lock()
+		webVersionNegativeUntil = now.Add(webVersionNegativeTTL)
+		webVersionLastErr = err
+		lastGood = cloneClientVersion(lastGoodWebVersion)
+		cachedWebVersionMu.Unlock()
+		if lastGood != nil {
+			return lastGood, nil
+		}
 		return nil, err
 	}
 
 	cachedWebVersionMu.Lock()
-	cachedWebVersion = version
-	cachedWebVersionAt = time.Now()
+	cachedWebVersion = cloneClientVersion(version)
+	cachedWebVersionAt = now
+	lastGoodWebVersion = cloneClientVersion(version)
+	webVersionNegativeUntil = time.Time{}
+	webVersionLastErr = nil
 	cachedWebVersionMu.Unlock()
 
-	return version, nil
+	return cloneClientVersion(version), nil
 }
 
-// WhatsAppWebVersion returns the cached WhatsApp Web client version as a string
-// (e.g. "2.3000.1048977937"), or "" when it has never been fetched.
+// WhatsAppWebVersion returns the cached or last known-good WhatsApp Web client
+// version as a string (e.g. "2.3000.1048977937"), or "" when it has never been
+// fetched.
 func (w whatsmeowService) WhatsAppWebVersion() string {
-	v := getCachedWebVersion()
+	v := getBestWebVersion()
 	if v == nil {
 		return ""
 	}
@@ -5146,6 +5785,9 @@ func fetchWhatsAppWebVersionUncached() (*clientVersion, error) {
 		return nil, fmt.Errorf("failed to fetch WhatsApp Web version: %v", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch WhatsApp Web version: HTTP %d", resp.StatusCode)
+	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
@@ -5192,10 +5834,12 @@ func (w whatsmeowService) UpdateInstanceSettings(instanceId string) error {
 		return err
 	}
 
-	// Verifica se o MyClient existe
+	// Verifica se o MyClient existe. A disconnected/unstarted instance has no
+	// runtime client yet; callers persist settings before starting it, so this
+	// expected state must not look like a warning in the instance log.
 	myClient, exists := w.myClientPointer.Lookup(instanceId)
 	if !exists {
-		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] MyClient not found in runtime, instance may not be connected", instanceId)
+		w.loggerWrapper.GetLogger(instanceId).LogDebug("[%s] Runtime client not active yet; settings apply on next connect", instanceId)
 		return fmt.Errorf("instance %s not found in runtime", instanceId)
 	}
 
@@ -5251,10 +5895,12 @@ func (w whatsmeowService) UpdateInstanceAdvancedSettings(instanceId string) erro
 		return err
 	}
 
-	// Verifica se o MyClient existe
+	// Verifica se o MyClient existe. A disconnected/unstarted instance has no
+	// runtime client yet; callers persist settings before starting it, so this
+	// expected state must not look like a warning in the instance log.
 	myClient, exists := w.myClientPointer.Lookup(instanceId)
 	if !exists {
-		w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] MyClient not found in runtime, instance may not be connected", instanceId)
+		w.loggerWrapper.GetLogger(instanceId).LogDebug("[%s] Runtime client not active yet; settings apply on next connect", instanceId)
 		return fmt.Errorf("instance %s not found in runtime", instanceId)
 	}
 
@@ -5291,6 +5937,9 @@ func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) er
 
 	// Limpar userInfoCache
 	w.userInfoCache.Delete(token)
+	if w.joinedGroupsCache != nil {
+		w.joinedGroupsCache.Delete(instanceId)
+	}
 
 	// Limpar myClientPointer se existir
 	if _, exists := w.myClientPointer.Lookup(instanceId); exists {
@@ -5361,6 +6010,7 @@ func NewWhatsmeowService(
 		ownershipStore:     ownershipStore,
 		userInfoCache:      cache.New(5*time.Minute, 10*time.Minute),
 		chatNameCache:      cache.New(10*time.Minute, 15*time.Minute),
+		joinedGroupsCache:  cache.New(chatJoinedGroupsTTL, 2*chatJoinedGroupsTTL),
 		groupInfoCache:     cache.New(5*time.Minute, 10*time.Minute),
 		clientPointer:      clientPointer,
 		myClientPointer:    safemap.New[*MyClient](),
@@ -5568,12 +6218,7 @@ func (w *whatsmeowService) GetInstanceOverview(instanceId string) (*InstanceOver
 
 	overview.ProfileName = client.Store.PushName
 	if client.Store.ID != nil {
-		jid := client.Store.ID.ToNonAD()
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		if pic, err := client.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: true}); err == nil && pic != nil {
-			overview.ProfilePicURL = pic.URL
-		}
-		cancel()
+		overview.ProfilePicURL = ownProfilePictureURL(instanceId, client, client.Store.ID.ToNonAD())
 	}
 	if client.Store.Contacts != nil {
 		if contacts, err := client.Store.Contacts.GetAllContacts(context.Background()); err == nil {
@@ -5606,35 +6251,31 @@ func (w *whatsmeowService) ResolveChats(users []string) map[string]ChatIdentity 
 		return map[string]ChatIdentity{}
 	}
 
-	clients := make([]*whatsmeow.Client, 0, w.clientPointer.Len())
-	for _, c := range w.clientPointer.Snapshot() {
+	groups := make([]chatGroupClient, 0, w.clientPointer.Len())
+	for instanceID, c := range w.clientPointer.Snapshot() {
 		if c != nil && c.Store != nil && c.IsConnected() {
-			clients = append(clients, c)
+			groups = append(groups, chatGroupClient{instanceID: instanceID, client: c})
 		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	return w.resolveChats(ctx, clients, users)
+	return w.resolveChats(ctx, groups, users)
 }
 
-// resolveChats is the shared cache-or-resolve loop behind ResolveChats and the
-// per-instance resolvers.
-func (w *whatsmeowService) resolveChats(ctx context.Context, clients []*whatsmeow.Client, users []string) map[string]ChatIdentity {
-	out := make(map[string]ChatIdentity, len(users))
-	if len(users) == 0 {
-		return out
-	}
-
-	for _, user := range users {
-		if w.chatNameCache != nil {
-			if id, ok := w.chatNameCache.Get(user); ok {
-				out[user] = id.(ChatIdentity)
-				continue
-			}
+// resolveChats is the shared cache-or-resolve path behind ResolveChats and the
+// per-instance resolvers. Local contact/LID lookups stay inline; group subjects
+// are fetched in bulk (see resolveSources).
+func (w *whatsmeowService) resolveChats(ctx context.Context, groups []chatGroupClient, users []string) map[string]ChatIdentity {
+	clients := make([]*whatsmeow.Client, 0, len(groups))
+	for _, group := range groups {
+		if group.client != nil {
+			clients = append(clients, group.client)
 		}
-		id := resolveChatIdentity(ctx, clients, user)
+	}
+	return w.resolveSources(ctx, users, func(ctx context.Context, user string) ChatIdentity {
+		id := resolveChatLocalIdentity(ctx, clients, user)
 		// Connected clients are not always available (the dashboard is global
 		// and may show conversations from offline instances). Fall back to the
 		// shared auth/contact stores so a LID still resolves to its phone and
@@ -5642,63 +6283,17 @@ func (w *whatsmeowService) resolveChats(ctx context.Context, clients []*whatsmeo
 		if id.Name == "" && id.Phone == "" {
 			id = w.resolveChatFromSharedStores(ctx, user)
 		}
-		if w.chatNameCache != nil {
-			w.chatNameCache.Set(user, id, cache.DefaultExpiration)
-		}
-		out[user] = id
-	}
-	return out
+		return id
+	}, groups)
 }
 
-// resolveChatIdentity resolves a single bare source string. Order matters: a
-// phone number that is a saved contact wins, then a LID mapped back to its phone
-// number (contact or just the number), then a group subject. An unresolved source
-// yields an empty identity and the caller falls back to the raw key.
+// resolveChatIdentity resolves a single bare source string. It is retained for
+// direct callers/tests; batch callers go through resolveSources.
 func resolveChatIdentity(ctx context.Context, clients []*whatsmeow.Client, user string) ChatIdentity {
-	if user == "" {
-		return ChatIdentity{}
+	if needsGroupLookup(user) {
+		return resolveGroupIdentity(ctx, clients, user)
 	}
-	switch user {
-	case "status", "0":
-		return ChatIdentity{Name: "Status"}
-	}
-	if strings.Contains(user, "broadcast") {
-		return ChatIdentity{Name: "Transmissão"}
-	}
-
-	var lidPhone string
-	for _, cli := range clients {
-		// 1) The source is a phone number.
-		if name := contactDisplayName(ctx, cli.Store.Contacts, types.NewJID(user, types.DefaultUserServer)); name != "" {
-			return ChatIdentity{Name: name, Phone: user}
-		}
-		// 2) The source is a LID: map it back to the phone number.
-		if cli.Store.LIDs != nil {
-			if pn, err := cli.Store.LIDs.GetPNForLID(ctx, types.NewJID(user, types.HiddenUserServer)); err == nil && !pn.IsEmpty() {
-				lidPhone = pn.User
-				if name := contactDisplayName(ctx, cli.Store.Contacts, pn.ToNonAD()); name != "" {
-					return ChatIdentity{Name: name, Phone: pn.User}
-				}
-			}
-		}
-	}
-	// A LID that mapped to a phone but has no saved contact: the phone alone is
-	// enough to both label and merge it.
-	if lidPhone != "" {
-		return ChatIdentity{Phone: lidPhone}
-	}
-
-	// 3) The source is a group id (groups store the group's user part).
-	for _, cli := range clients {
-		gctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		info, err := cli.GetGroupInfo(gctx, types.NewJID(user, types.GroupServer))
-		cancel()
-		if err == nil && info != nil && info.Name != "" {
-			return ChatIdentity{Name: info.Name}
-		}
-	}
-
-	return ChatIdentity{}
+	return resolveChatLocalIdentity(ctx, clients, user)
 }
 
 // resolveChatFromSharedStores resolves a source when no connected client can.
@@ -5748,11 +6343,6 @@ func (w *whatsmeowService) contactNameFromDevices(ctx context.Context, container
 	return ""
 }
 
-// chatResolutionTimeout bounds a whole per-instance name-resolution pass. Each
-// group lookup is a network round trip; without a shared deadline a busy
-// instance could hold the request open for seconds per group.
-const chatResolutionTimeout = 6 * time.Second
-
 // liveClient returns the connected whatsmeow client for one instance, if any.
 func (w *whatsmeowService) liveClient(instanceId string) *whatsmeow.Client {
 	c, ok := w.clientPointer.Lookup(instanceId)
@@ -5770,9 +6360,7 @@ func (w *whatsmeowService) ResolveContacts(instanceId string, jids []string) map
 	if cli == nil || len(jids) == 0 {
 		return map[string]ChatIdentity{}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), chatResolutionTimeout)
-	defer cancel()
-	return w.resolveInstanceChats(ctx, cli, jids)
+	return w.resolveInstanceChats(instanceId, context.Background(), cli, jids)
 }
 
 // ResolveSenders resolves the authors of one conversation to display names, so a
@@ -5782,73 +6370,18 @@ func (w *whatsmeowService) ResolveSenders(instanceId, chatJid string, senders []
 	if cli == nil || len(senders) == 0 {
 		return map[string]ChatIdentity{}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), chatResolutionTimeout)
-	defer cancel()
-	return w.resolveInstanceChats(ctx, cli, senders)
+	return w.resolveInstanceChats(instanceId, context.Background(), cli, senders)
 }
 
-// resolveInstanceChats is the shared, cross-request-cached resolution loop. The
+// resolveInstanceChats is the shared, cross-request-cached resolution path. The
 // chatNameCache is keyed by the full source string, which is unambiguous (a LID
 // and a phone number with the same user bytes do not collide), so unlike the
 // dashboard's bare-source path nothing here needs to avoid the shared cache.
-func (w *whatsmeowService) resolveInstanceChats(ctx context.Context, cli *whatsmeow.Client, sources []string) map[string]ChatIdentity {
-	out := make(map[string]ChatIdentity, len(sources))
-	for _, source := range sources {
-		if source == "" {
-			continue
-		}
-		if id, ok := w.chatNameCache.Get(source); ok {
-			out[source] = id.(ChatIdentity)
-			continue
-		}
-		id := resolveInstanceChatIdentity(ctx, cli, source)
-		w.chatNameCache.Set(source, id, cache.DefaultExpiration)
-		out[source] = id
-	}
-	return out
-}
-
-// resolveInstanceChatIdentity resolves one stored JID against a single instance's
-// client. The server part of the JID decides the lookup: a group JID asks for the
-// group subject; anything else is a phone number or LID resolved to a saved
-// contact (and, for a LID, the phone behind it). A bare all-digit source — as
-// persisted in messages.source for a group — is treated as a group id.
-func resolveInstanceChatIdentity(ctx context.Context, cli *whatsmeow.Client, source string) ChatIdentity {
-	user, server := splitSource(source)
-	if user == "" {
-		return ChatIdentity{}
-	}
-	switch user {
-	case "status", "0":
-		return ChatIdentity{Name: "Status"}
-	}
-	if strings.Contains(source, "broadcast") {
-		return ChatIdentity{Name: "Transmissão"}
-	}
-
-	if server == types.GroupServer || (server == "" && isAllDigits(user)) {
-		if info, err := cli.GetGroupInfo(ctx, types.NewJID(user, types.GroupServer)); err == nil && info != nil && info.Name != "" {
-			return ChatIdentity{Name: info.Name}
-		}
-		return ChatIdentity{}
-	}
-
-	jid := types.NewJID(user, types.DefaultUserServer)
-	if server != "" && server != types.DefaultUserServer {
-		jid = types.NewJID(user, server)
-	}
-	if name := contactDisplayName(ctx, cli.Store.Contacts, jid.ToNonAD()); name != "" {
-		return ChatIdentity{Name: name, Phone: user}
-	}
-
-	// A LID with no saved contact: map it back to the phone number so the row is
-	// still labelled with something human-readable.
-	if jid.Server == types.HiddenUserServer && cli.Store.LIDs != nil {
-		if pn, err := cli.Store.LIDs.GetPNForLID(ctx, jid.ToNonAD()); err == nil && !pn.IsEmpty() {
-			return ChatIdentity{Phone: pn.User, Name: contactDisplayName(ctx, cli.Store.Contacts, pn.ToNonAD())}
-		}
-	}
-	return ChatIdentity{}
+func (w *whatsmeowService) resolveInstanceChats(instanceId string, ctx context.Context, cli *whatsmeow.Client, sources []string) map[string]ChatIdentity {
+	groups := []chatGroupClient{{instanceID: instanceId, client: cli}}
+	return w.resolveSources(ctx, sources, func(ctx context.Context, source string) ChatIdentity {
+		return resolveInstanceChatLocalIdentity(ctx, cli, source)
+	}, groups)
 }
 
 // splitSource splits a stored source/JID into its user part and server, dropping

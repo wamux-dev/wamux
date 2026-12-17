@@ -118,6 +118,15 @@ curl -X POST http://localhost:8081/instance/connect \
 
 > **Nota**: A instância é identificada pelo token no header `apikey`, não por `instanceName` no body.
 
+Para atualizar o webhook ou os eventos de uma instância **sem** conectar,
+reiniciar ou reconectar o cliente, use `PUT /instance/settings` com o mesmo
+body (`webhookUrl`, `subscribe` etc.).
+
+Nos webhooks `Receipt`, quando a mensagem original está salva no histórico
+(`DATABASE_SAVE_MESSAGES=true`), o payload inclui `data.MessageFromMe`: um mapa
+de ID de mensagem para booleano indicando se a mensagem original saiu desta
+instância. IDs sem direção conhecida são omitidos.
+
 ### Funcionamento
 
 Quando um evento ocorre no WhatsApp:
@@ -135,6 +144,46 @@ Quando um evento ocorre no WhatsApp:
 POST /webhook HTTP/1.1
 Host: meu-servidor.com
 Content-Type: application/json
+Accept: application/json
+X-Wamux-Event-Id: 5c1f0d6a-3e2b-4c1d-9a8f-7b6e5d4c3b2a
+X-Wamux-Timestamp: 1763121600
+X-Wamux-Attempt: 1
+X-Wamux-Signature: <hmac-sha256 hexadecimal minúsculo>
+x-hmac-signature: <hmac-sha256 hexadecimal minúsculo do corpo>
+```
+
+| Header | Significado |
+|--------|-------------|
+| `X-Wamux-Event-Id` | Identidade estável do evento lógico (UUID). É igual em todos os endpoints e retries do mesmo evento e também no replay da DLQ. |
+| `X-Wamux-Timestamp` | Timestamp Unix em segundos da tentativa atual (atualizado a cada retry). |
+| `X-Wamux-Attempt` | Número da tentativa, começando em `1` e incrementando a cada retry. |
+| `X-Wamux-Signature` | HMAC-SHA256 em hexadecimal minúsculo, com a mesma chave da instância (ou global), sobre `timestamp + "." + eventId + "." + attempt + "." + corpoCru`. |
+| `x-hmac-signature` | Assinatura legada, mantida sem mudanças: HMAC-SHA256 em hexadecimal minúsculo apenas do corpo cru, com a mesma chave. |
+
+Os três headers de metadados (`Event-Id`, `Timestamp`, `Attempt`) são enviados
+sempre, mesmo sem chave configurada; as duas assinaturas só são enviadas quando
+há chave HMAC da instância ou global. Em retries o `Event-Id` é preservado, o
+`Attempt` incrementa e o `Timestamp` é renovado; as duas assinaturas são
+recalculadas para os bytes exatos daquela tentativa. Consumidores antigos que só
+verificam `x-hmac-signature` continuam funcionando; os novos devem verificar
+`X-Wamux-Signature` para vincular metadados e corpo.
+
+Exemplo de verificação (Node.js, corpo cru antes do `JSON.parse`):
+```javascript
+const crypto = require('crypto');
+
+function verifyWebhook(rawBody, headers, key) {
+  const timestamp = headers['x-wamux-timestamp'];
+  const eventId = headers['x-wamux-event-id'];
+  const attempt = headers['x-wamux-attempt'];
+  const expected = crypto
+    .createHmac('sha256', key)
+    .update(`${timestamp}.${eventId}.${attempt}.${rawBody}`)
+    .digest();
+  const received = Buffer.from(headers['x-wamux-signature'] || '', 'hex');
+  return received.length === expected.length &&
+    crypto.timingSafeEqual(received, expected);
+}
 ```
 
 **Body**:
@@ -676,6 +725,11 @@ curl -X POST http://localhost:8081/instance/connect \
 - `webhookUrl` - URL específica para esta instância
 - `subscribe` - Array com categorias de eventos: `MESSAGE`, `SEND_MESSAGE`, `READ_RECEIPT`, `PRESENCE`, `HISTORY_SYNC`, `CHAT_PRESENCE`, `CALL`, `CONNECTION`, `QRCODE`, `PASSKEY`, `LABEL`, `CONTACT`, `PICTURE`, `USER_ABOUT`, `GROUP`, `NEWSLETTER`, `BUTTON_CLICK`, `TEMPLATE`, `CLOUD_ACCOUNT`, `IDENTITY`, ou `ALL`
 - `subscribe` vazio equivale a `["MESSAGE", "SEND_MESSAGE"]`. Um nome desconhecido é descartado com um aviso no log da instância.
+- `webhookEnabled` - booleano que liga/desliga o webhook desta instância sem apagar a URL salva.
+- `webhookByEvents` - booleano que acrescenta o nome do evento ao final da URL do webhook (ex.: `https://meu-servidor.com/webhook/message`).
+- `webhookBase64` - booleano opcional que sobrescreve o `WEBHOOK_FILES` global para esta instância (inclui ou não mídia em base64 no payload). Quando ausente, herda o padrão do servidor.
+- `websocketEvents`, `rabbitmqEvents`, `natsEvents`, `kafkaEvents`, `sqsEvents` - listas de eventos independentes por canal, no mesmo formato de `subscribe`. Campo omitido herda `events`/`subscribe` (compatível com instâncias antigas); lista vazia é gravada como `NONE` e não entrega nenhum evento àquele canal.
+- Nas configurações avançadas (`GET|PUT /instance/:instanceId/advanced-settings`), `readStatus` marca apenas broadcasts de Status como lidos e `syncFullHistory` controla o pedido de histórico completo ao conectar um novo dispositivo (padrão ligado).
 - Um evento que nenhuma categoria assinada recebe não é nem serializado: recibos, presença e "digitando" de uma instância que só assina `MESSAGE` não custam nada. Filas globais (`AMQP_GLOBAL_ENABLED`/`NATS_GLOBAL_ENABLED`) continuam recebendo todos os eventos.
 
 ---
@@ -741,6 +795,9 @@ O WaMux usa dois níveis de classificação de eventos:
 **Categoria**: `MESSAGE` e `SEND_MESSAGE`
 
 - `Message` - Mensagem recebida
+  - Status postado em grupo (`Group Status`) chega como um `Message` normal do
+    grupo, com o conteúdo desembrulhado (texto/imagem/vídeo etc.) e o campo
+    adicional `data.isGroupStatus: true`. Mensagens comuns não carregam esse campo.
 - `SendMessage` - Mensagem enviada
 - `Receipt` - Confirmação de leitura (`READ_RECEIPT`)
 - Reações, edições, deleções de mensagens
@@ -751,6 +808,7 @@ O WaMux usa dois níveis de classificação de eventos:
 
 - `GroupInfo` - Informações do grupo atualizadas (nome, descrição, participantes)
 - `JoinedGroup` - Bot adicionado a um grupo
+- `GroupParticipantTag` - Um participante alterou/removeu sua member tag no grupo (`data.groupJid`, `data.participant`, `data.participantAlt`, `data.tag`, `data.timestamp`, `data.messageId`)
 
 ### Eventos de Chamadas
 

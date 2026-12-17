@@ -50,12 +50,21 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     profileName: raw.name,
     connected: raw.connected,
     qrcode,
-    webhook: raw.webhook || undefined,
+    webhook: raw.webhook === 'disabled' ? undefined : raw.webhook || undefined,
+    webhookEnabled:
+      raw.webhookEnabled ?? (Boolean(raw.webhook) && raw.webhook !== 'disabled'),
+    webhookByEvents: raw.webhookByEvents ?? false,
+    webhookBase64: raw.webhookBase64,
     rabbitmqEnable: raw.rabbitmqEnable || undefined,
     websocketEnable: raw.websocketEnable || undefined,
     natsEnable: raw.natsEnable || undefined,
     kafkaEnable: raw.kafkaEnable || undefined,
     sqsEnable: raw.sqsEnable || undefined,
+    websocketEvents: raw.websocketEvents || undefined,
+    rabbitmqEvents: raw.rabbitmqEvents || undefined,
+    natsEvents: raw.natsEvents || undefined,
+    kafkaEvents: raw.kafkaEvents || undefined,
+    sqsEvents: raw.sqsEvents || undefined,
     sendDelayMs: raw.sendDelayMs ?? undefined,
     sendJitterMs: raw.sendJitterMs ?? undefined,
     events: raw.events || undefined,
@@ -65,9 +74,12 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     osName: raw.os_name || undefined,
     alwaysOnline: raw.alwaysOnline,
     rejectCall: raw.rejectCall,
+    msgRejectCall: raw.msgRejectCall || undefined,
     readMessages: raw.readMessages,
     ignoreGroups: raw.ignoreGroups,
     ignoreStatus: raw.ignoreStatus,
+    readStatus: raw.readStatus ?? false,
+    syncFullHistory: raw.syncFullHistory ?? true,
   };
 };
 
@@ -126,6 +138,21 @@ export const fetchInstanceOverview = async (
 };
 
 /**
+ * Fetch overviews for several connected instances in one request.
+ * GET /instance/overviews?ids=a,b
+ */
+export const fetchInstanceOverviews = async (
+  instanceIds: string[]
+): Promise<Record<string, InstanceOverview>> => {
+  if (instanceIds.length === 0) return {};
+  const response = await apiClient.get<{
+    message: string;
+    data: Record<string, InstanceOverview>;
+  }>('/instance/overviews', { params: { ids: instanceIds.join(',') } });
+  return response.data.data ?? {};
+};
+
+/**
  * Rename an instance (display name only; id and token stay the same)
  * PUT /instance/name/:instanceId
  * Uses the admin apikey (default header)
@@ -154,6 +181,9 @@ export const createInstance = async (
 
 export interface ConnectConfig {
   webhookUrl?: string;
+  webhookEnabled?: boolean;
+  webhookByEvents?: boolean;
+  webhookBase64?: boolean;
   subscribe?: string[];
   phone?: string;
   rabbitmqEnable?: string;
@@ -161,6 +191,11 @@ export interface ConnectConfig {
   natsEnable?: string;
   kafkaEnable?: string;
   sqsEnable?: string;
+  websocketEvents?: string[];
+  rabbitmqEvents?: string[];
+  natsEvents?: string[];
+  kafkaEvents?: string[];
+  sqsEvents?: string[];
   sendDelayMs?: number;
   sendJitterMs?: number;
   alwaysOnline?: boolean;
@@ -178,9 +213,12 @@ export interface PairConfig {
 export interface AdvancedSettings {
   alwaysOnline?: boolean;
   rejectCall?: boolean;
+  msgRejectCall?: string;
   readMessages?: boolean;
   ignoreGroups?: boolean;
   ignoreStatus?: boolean;
+  readStatus?: boolean;
+  syncFullHistory?: boolean;
 }
 
 /**
@@ -199,12 +237,20 @@ export const connectInstance = async (
   // every persisted setting untouched).
   const payload: Record<string, unknown> = {};
   if (config?.webhookUrl !== undefined) payload.webhookUrl = config.webhookUrl;
+  if (config?.webhookEnabled !== undefined) payload.webhookEnabled = config.webhookEnabled;
+  if (config?.webhookByEvents !== undefined) payload.webhookByEvents = config.webhookByEvents;
+  if (config?.webhookBase64 !== undefined) payload.webhookBase64 = config.webhookBase64;
   if (config?.subscribe !== undefined) payload.subscribe = config.subscribe;
   if (config?.rabbitmqEnable !== undefined) payload.rabbitmqEnable = config.rabbitmqEnable;
   if (config?.websocketEnable !== undefined) payload.websocketEnable = config.websocketEnable;
   if (config?.natsEnable !== undefined) payload.natsEnable = config.natsEnable;
   if (config?.kafkaEnable !== undefined) payload.kafkaEnable = config.kafkaEnable;
   if (config?.sqsEnable !== undefined) payload.sqsEnable = config.sqsEnable;
+  if (config?.websocketEvents !== undefined) payload.websocketEvents = config.websocketEvents;
+  if (config?.rabbitmqEvents !== undefined) payload.rabbitmqEvents = config.rabbitmqEvents;
+  if (config?.natsEvents !== undefined) payload.natsEvents = config.natsEvents;
+  if (config?.kafkaEvents !== undefined) payload.kafkaEvents = config.kafkaEvents;
+  if (config?.sqsEvents !== undefined) payload.sqsEvents = config.sqsEvents;
   if (config?.sendDelayMs !== undefined) payload.sendDelayMs = config.sendDelayMs;
   if (config?.sendJitterMs !== undefined) payload.sendJitterMs = config.sendJitterMs;
 
@@ -572,6 +618,7 @@ export default {
   fetchInstances,
   fetchInstance,
   fetchInstanceOverview,
+  fetchInstanceOverviews,
   renameInstance,
   createInstance,
   connectInstance,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
   Cpu,
@@ -117,15 +117,11 @@ export default function Dashboard() {
     isLoading: instancesLoading,
     fetchInstances,
     overviews,
-  } = useInstances(refreshSeconds * 1000);
+  } = useInstances(refreshSeconds * 1000, { withOverviews: true });
   const { t, locale } = useI18n();
   const fmtNumber = (n?: number) =>
     n === undefined || n === null ? '—' : n.toLocaleString(locale);
   const selected = instances.find((i) => i.id === selectedId);
-
-  useEffect(() => {
-    fetchInstances();
-  }, [fetchInstances]);
 
   const connected = instances.filter((i) => i.connected).length;
   const total = instances.length;

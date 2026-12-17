@@ -1,7 +1,11 @@
 package event_types
 
 const (
-	ALL           = "ALL"
+	ALL = "ALL"
+	// NONE is the explicit "no events" marker stored when an operator unchecks
+	// every event for a channel. An empty string keeps its legacy meaning
+	// (inherit/default), so "none" needs its own value.
+	NONE          = "NONE"
 	MESSAGE       = "MESSAGE"
 	SEND_MESSAGE  = "SEND_MESSAGE"
 	READ_RECEIPT  = "READ_RECEIPT"
@@ -49,6 +53,7 @@ var AllEventTypes = []string{
 
 var validEventTypes = map[string]bool{
 	ALL:           true,
+	NONE:          true,
 	MESSAGE:       true,
 	SEND_MESSAGE:  true,
 	READ_RECEIPT:  true,

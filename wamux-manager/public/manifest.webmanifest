@@ -1,7 +1,7 @@
 {
   "name": "WaMux Manager",
   "short_name": "WaMux",
-  "description": "Painel auto-hospedado para gerenciar instâncias WhatsApp, mensagens e webhooks.",
+  "description": "Self-hosted panel to manage WhatsApp instances, messages and webhooks.",
   "start_url": "/manager/",
   "scope": "/manager/",
   "display": "standalone",

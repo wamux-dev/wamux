@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { useMemo, useState, useCallback, useRef } from 'react';
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -10,7 +11,8 @@ import {
   Input,
 } from '@/components/ui';
 import { InstanceCardsSkeleton } from '@/components/base/PageSkeleton';
-import { Trash2, Layers, PowerOff } from 'lucide-react';
+import type { HeaderAction } from '@/components/base/BaseHeader';
+import { Trash2, Layers, Power, PowerOff } from 'lucide-react';
 import { toast } from 'sonner';
 
 import useInstances from '@/hooks/useInstances';
@@ -22,6 +24,7 @@ import * as instancesApi from '@/services/api/instances';
 import { useNavigate } from 'react-router-dom';
 import { useI18n } from '@/i18n/I18nContext';
 import '@/i18n/namespaces/instances';
+import '@/i18n/namespaces/bulk';
 
 const wait = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,7 +58,7 @@ export default function Instances() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { instances, isLoading, fetchInstances, refreshInstances, isRefreshing, removeInstance, updateInstance, overviews } =
-    useInstances();
+    useInstances(undefined, { withOverviews: true });
   const [query, setQuery] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [qrcodeModal, setQrcodeModal] = useState<{
@@ -105,20 +108,8 @@ export default function Instances() {
     isOpen: false,
     instance: null,
   });
-
-  // Ref to track if initial fetch was done
-  const initialFetchDone = useRef(false);
-
-  useEffect(() => {
-    // Only fetch once on mount
-    if (!initialFetchDone.current) {
-      fetchInstances();
-      initialFetchDone.current = true;
-    }
-
-    // Polling is handled centrally by the useInstances query (refetchInterval),
-    // so the page no longer needs its own interval.
-  }, [fetchInstances]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<'disconnect' | 'delete' | null>(null);
 
   const filteredInstances = useMemo(() => {
     if (!query) return instances;
@@ -131,6 +122,22 @@ export default function Instances() {
     );
   }, [instances, query]);
   const totalCount = filteredInstances.length;
+
+  const selectedInstances = useMemo(
+    () => instances.filter((i: Instance) => selectedIds.has(i.id)),
+    [instances, selectedIds]
+  );
+
+  const handleSelectChange = useCallback((instance: Instance, selected: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (selected) next.add(instance.id);
+      else next.delete(instance.id);
+      return next;
+    });
+  }, []);
+
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
 
   const handleNewInstance = useCallback(() => {
     setCreateModalOpen(true);
@@ -456,6 +463,82 @@ export default function Instances() {
   const isDeleteConfirmationValid =
     deleteModal.confirmationText === deleteModal.instance?.instanceName;
 
+  const runBulkAction = useCallback(
+    async (action: 'connect' | 'disconnect' | 'delete') => {
+      const targets = selectedInstances;
+      if (targets.length === 0) return;
+      setBulkConfirm(null);
+
+      if (action === 'delete') {
+        targets.forEach((i) => removeInstance(i.instanceName));
+      } else if (action === 'disconnect') {
+        targets.forEach((i) =>
+          updateInstance(i.instanceName, { connected: false, status: 'close' })
+        );
+      }
+
+      let missing = 0;
+      const eligible = targets.filter((i) => {
+        if ((action === 'connect' || action === 'disconnect') && !i.apikey) {
+          missing += 1;
+          return false;
+        }
+        return true;
+      });
+
+      const results = await Promise.allSettled(
+        eligible.map((i) => {
+          if (action === 'delete') return instancesApi.deleteInstance(i.id);
+          const token = i.apikey ?? '';
+          if (action === 'disconnect') return instancesApi.logoutInstance(token);
+          if (i.integration === 'WHATSAPP-BUSINESS') {
+            return instancesApi.verifyCloud(token);
+          }
+          return instancesApi.connectInstance(token, {});
+        })
+      );
+
+      const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+      const failed = results.length - succeeded;
+
+      if (succeeded > 0) {
+        toast.success(t('bulk.successSummary', { count: succeeded, total: eligible.length }));
+      }
+      if (failed > 0) {
+        toast.error(t('bulk.failureSummary', { count: failed }));
+      }
+      if (missing > 0) {
+        toast.info(t('bulk.missingToken', { count: missing }));
+      }
+
+      setSelectedIds(new Set());
+      await fetchInstances();
+    },
+    [selectedInstances, removeInstance, updateInstance, fetchInstances, t]
+  );
+
+  const bulkActions = useMemo<HeaderAction[]>(
+    () => [
+      {
+        label: t('bulk.connectSelected'),
+        icon: <Power className="h-3.5 w-3.5" />,
+        onClick: () => void runBulkAction('connect'),
+      },
+      {
+        label: t('bulk.disconnectSelected'),
+        icon: <PowerOff className="h-3.5 w-3.5" />,
+        onClick: () => setBulkConfirm('disconnect'),
+      },
+      {
+        label: t('bulk.deleteSelected'),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        variant: 'destructive',
+        onClick: () => setBulkConfirm('delete'),
+      },
+    ],
+    [t, runBulkAction]
+  );
+
   // Keep the open QR dialog in sync with the live instance list. The dialog
   // stores its own snapshot (it also carries the generated QR/pairing code),
   // but connection status comes from the shared query cache, so any poll or
@@ -485,13 +568,14 @@ export default function Instances() {
     <div className="h-full flex flex-col p-4">
       <InstancesHeader
         totalCount={totalCount}
-        selectedCount={0}
+        selectedCount={selectedInstances.length}
         searchValue={query}
         onSearchChange={setQuery}
         onNewInstance={handleNewInstance}
         onRefresh={refreshInstances}
         isRefreshing={isRefreshing}
-        onClearSelection={() => {}}
+        onClearSelection={clearSelection}
+        bulkActions={bulkActions}
       />
 
       {/* View Mode Toggle (removed for now, only cards view) */}
@@ -516,6 +600,8 @@ export default function Instances() {
                 overview={overviews[instance.id]}
                 isDeleting={isDeleting}
                 isConnecting={connectingInstance === instance.instanceName}
+                selected={selectedIds.has(instance.id)}
+                onSelectChange={handleSelectChange}
                 onOpen={handleOpen}
                 onSettings={handleSettings}
                 onDelete={openDeleteModal}
@@ -595,6 +681,25 @@ export default function Instances() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Bulk action confirmation (disconnect / delete) */}
+      <ConfirmDialog
+        open={bulkConfirm !== null}
+        title={t(bulkConfirm === 'delete' ? 'bulk.deleteTitle' : 'bulk.disconnectTitle')}
+        description={t(
+          bulkConfirm === 'delete' ? 'bulk.deleteDescription' : 'bulk.disconnectDescription',
+          { count: selectedInstances.length }
+        )}
+        confirmLabel={t(
+          bulkConfirm === 'delete' ? 'bulk.confirmDelete' : 'bulk.confirmDisconnect'
+        )}
+        cancelLabel={t('common.cancel')}
+        destructive={bulkConfirm === 'delete'}
+        onConfirm={() => {
+          if (bulkConfirm) void runBulkAction(bulkConfirm);
+        }}
+        onCancel={() => setBulkConfirm(null)}
+      />
 
       {/* Delete Confirmation Modal */}
       <Dialog open={deleteModal.isOpen} onOpenChange={closeDeleteModal}>

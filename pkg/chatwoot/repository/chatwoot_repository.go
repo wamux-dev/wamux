@@ -1,10 +1,17 @@
 package chatwoot_repository
 
 import (
+	"time"
+
+	"github.com/patrickmn/go-cache"
 	chatwoot_model "github.com/wamux-dev/wamux/pkg/chatwoot/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// activeConfigCacheTTL bounds stale reads if the table changes out of band;
+// every repository write invalidates the cache immediately.
+const activeConfigCacheTTL = 30 * time.Second
 
 type ChatwootRepository interface {
 	GetConfigByInstance(instanceID string) (*chatwoot_model.ChatwootConfig, error)
@@ -22,10 +29,23 @@ type ChatwootRepository interface {
 
 type chatwootRepository struct {
 	db *gorm.DB
+	// activeConfigCache memoizes GetActiveConfig per instance. ProcessMessage
+	// calls it for every inbound text; a nil result is cached too so instances
+	// without Chatwoot stop querying on every message.
+	activeConfigCache *cache.Cache
 }
 
 func NewChatwootRepository(db *gorm.DB) ChatwootRepository {
-	return &chatwootRepository{db: db}
+	return &chatwootRepository{
+		db:                db,
+		activeConfigCache: cache.New(activeConfigCacheTTL, 2*activeConfigCacheTTL),
+	}
+}
+
+func (r *chatwootRepository) invalidateActiveConfig() {
+	if r.activeConfigCache != nil {
+		r.activeConfigCache.Flush()
+	}
 }
 
 func (r *chatwootRepository) GetConfigByInstance(instanceID string) (*chatwoot_model.ChatwootConfig, error) {
@@ -41,32 +61,63 @@ func (r *chatwootRepository) GetConfigByInstance(instanceID string) (*chatwoot_m
 }
 
 func (r *chatwootRepository) GetActiveConfig(instanceID string) (*chatwoot_model.ChatwootConfig, error) {
+	if r.activeConfigCache != nil {
+		if v, ok := r.activeConfigCache.Get(instanceID); ok {
+			if cachedCfg, ok := v.(*chatwoot_model.ChatwootConfig); ok && cachedCfg != nil {
+				copied := *cachedCfg
+				return &copied, nil
+			}
+			return nil, nil
+		}
+	}
+
 	var cfg chatwoot_model.ChatwootConfig
 	err := r.db.Where("instance_id = ? AND enabled = ?", instanceID, true).Order("created_at asc").First(&cfg).Error
 	if err == gorm.ErrRecordNotFound {
+		if r.activeConfigCache != nil {
+			r.activeConfigCache.Set(instanceID, (*chatwoot_model.ChatwootConfig)(nil), cache.DefaultExpiration)
+		}
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	if r.activeConfigCache != nil {
+		cachedCfg := cfg
+		r.activeConfigCache.Set(instanceID, &cachedCfg, cache.DefaultExpiration)
+	}
 	return &cfg, nil
 }
 
 func (r *chatwootRepository) CreateConfig(cfg *chatwoot_model.ChatwootConfig) error {
-	return r.db.Create(cfg).Error
+	err := r.db.Create(cfg).Error
+	if err == nil {
+		r.invalidateActiveConfig()
+	}
+	return err
 }
 
 func (r *chatwootRepository) UpdateConfig(id string, updates map[string]interface{}) error {
-	return r.db.Model(&chatwoot_model.ChatwootConfig{}).Where("id = ?", id).Updates(updates).Error
+	err := r.db.Model(&chatwoot_model.ChatwootConfig{}).Where("id = ?", id).Updates(updates).Error
+	if err == nil {
+		// Updates are addressed by config id, so flush all instance entries;
+		// config writes are rare and this avoids a lookup before every update.
+		r.invalidateActiveConfig()
+	}
+	return err
 }
 
 func (r *chatwootRepository) DeleteConfig(id string) error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
+	err := r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("config_id = ?", id).Delete(&chatwoot_model.ChatwootSession{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(&chatwoot_model.ChatwootConfig{}, "id = ?", id).Error
 	})
+	if err == nil {
+		r.invalidateActiveConfig()
+	}
+	return err
 }
 
 func (r *chatwootRepository) GetSessionByRemoteJid(instanceID, remoteJid string) (*chatwoot_model.ChatwootSession, error) {

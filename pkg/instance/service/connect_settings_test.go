@@ -144,6 +144,86 @@ func TestApplyConnectSettings(t *testing.T) {
 	}
 }
 
+func TestApplyConnectSettingsPerChannelEventsAndToggles(t *testing.T) {
+	inst := instance_model.Instance{
+		Events: "MESSAGE",
+	}
+	disabled := false
+	byEvents := true
+	custom := []string{"CONNECTION", "MESSAGE"}
+	none := []string{}
+	all := []string{"MESSAGE", "ALL"}
+	updates := applyConnectSettings(&inst, &ConnectStruct{
+		WebhookEnabled:  &disabled,
+		WebhookByEvents: &byEvents,
+		WebsocketEvents: &custom,
+		RabbitmqEvents:  &none,
+		NatsEvents:      &all,
+		KafkaEvents:     &[]string{"BAD_NAME"},
+		SqsEvents:       &[]string{"READ_RECEIPT", "READ_RECEIPT"},
+	})
+
+	if updates["webhook_enabled"] != false || updates["webhook_by_events"] != true {
+		t.Fatalf("webhook flag updates = %#v", updates)
+	}
+	if inst.WebsocketEvents != "CONNECTION,MESSAGE" || updates["websocket_events"] != "CONNECTION,MESSAGE" {
+		t.Fatalf("websocket events = %q updates=%#v", inst.WebsocketEvents, updates)
+	}
+	if inst.RabbitmqEvents != event_types.NONE || updates["rabbitmq_events"] != event_types.NONE {
+		t.Fatalf("rabbitmq events = %q", inst.RabbitmqEvents)
+	}
+	if inst.NatsEvents != event_types.ALL || updates["nats_events"] != event_types.ALL {
+		t.Fatalf("nats events = %q", inst.NatsEvents)
+	}
+	if inst.KafkaEvents != event_types.NONE {
+		t.Fatalf("unknown-only kafka events = %q, want NONE", inst.KafkaEvents)
+	}
+	if inst.SqsEvents != "READ_RECEIPT" {
+		t.Fatalf("deduped sqs events = %q", inst.SqsEvents)
+	}
+	// Events untouched when subscribe is omitted (nil).
+	if inst.Events != "MESSAGE" {
+		t.Fatalf("events changed without subscribe: %q", inst.Events)
+	}
+}
+
+func TestApplyConnectSettingsExplicitEmptySubscribeStoresNone(t *testing.T) {
+	inst := instance_model.Instance{Events: "MESSAGE"}
+	updates := applyConnectSettings(&inst, &ConnectStruct{Subscribe: []string{}})
+	if inst.Events != event_types.NONE || updates["events"] != event_types.NONE {
+		t.Fatalf("events = %q updates=%#v, want NONE", inst.Events, updates)
+	}
+}
+
+func TestApplyConnectSettingsWebhookBase64(t *testing.T) {
+	inst := instance_model.Instance{Events: "MESSAGE"}
+	off := false
+	updates := applyConnectSettings(&inst, &ConnectStruct{WebhookBase64: &off})
+	if inst.WebhookBase64 == nil || *inst.WebhookBase64 || updates["webhook_base64"] != false {
+		t.Fatalf("webhook base64 = %v updates=%#v", inst.WebhookBase64, updates)
+	}
+	on := true
+	updates = applyConnectSettings(&inst, &ConnectStruct{WebhookBase64: &on})
+	if inst.WebhookBase64 == nil || !*inst.WebhookBase64 || updates["webhook_base64"] != true {
+		t.Fatalf("webhook base64 = %v updates=%#v", inst.WebhookBase64, updates)
+	}
+}
+
+func TestApplyConnectSettingsLegacyDisabledWebhookDisablesToggle(t *testing.T) {
+	inst := instance_model.Instance{Events: "MESSAGE", Webhook: "https://hook.example"}
+	disabled := "disabled"
+	updates := applyConnectSettings(&inst, &ConnectStruct{WebhookUrl: &disabled})
+	if inst.Webhook != "disabled" || updates["webhook"] != "disabled" {
+		t.Fatalf("webhook = %q updates=%#v", inst.Webhook, updates)
+	}
+	if inst.WebhookEnabled == nil || *inst.WebhookEnabled {
+		t.Fatalf("WebhookEnabled = %v, want false", inst.WebhookEnabled)
+	}
+	if updates["webhook_enabled"] != false {
+		t.Fatalf("webhook_enabled update = %#v", updates["webhook_enabled"])
+	}
+}
+
 type createRepo struct {
 	instance_repository.InstanceRepository
 	created instance_model.Instance

@@ -11,8 +11,14 @@ export interface ChatwootConfigResponse {
   baseUrl: string;
   accountId: number;
   inboxId: number;
+  markAsReadOnPhoneReply: boolean;
   tokenConfigured: boolean;
   webhookSecretConfigured: boolean;
+  signMessages: boolean;
+  signDelimiter: string;
+  conversationPending: boolean;
+  reopenConversation: boolean;
+  ignoreJids: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -22,9 +28,15 @@ export interface ChatwootConfigRequest {
   baseUrl: string;
   accountId: number;
   inboxId: number;
+  markAsReadOnPhoneReply?: boolean;
   // Empty/omitted on update means "keep the stored secret".
   token?: string;
   webhookSecret?: string;
+  signMessages?: boolean;
+  signDelimiter?: string;
+  conversationPending?: boolean;
+  reopenConversation?: boolean;
+  ignoreJids?: string;
 }
 
 export interface ChatwootSession {

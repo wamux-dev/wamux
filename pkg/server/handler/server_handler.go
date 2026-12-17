@@ -2,15 +2,18 @@ package server_handler
 
 import (
 	"bufio"
+	"context"
 	"net/http"
 	"os"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/config"
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/wamux-dev/wamux/pkg/procstats"
@@ -26,9 +29,15 @@ type ServerHandler interface {
 	Root(ctx *gin.Context)
 	Stats(ctx *gin.Context)
 	InstanceOverview(ctx *gin.Context)
+	InstanceOverviews(ctx *gin.Context)
 	MetricsHandler(ctx *gin.Context)
 	HealthHandler(ctx *gin.Context)
+	ReadyHandler(ctx *gin.Context)
+	SetReadinessCheck(fn func(context.Context) error)
+	SetDiskThresholds(minBytes int64, minPercent float64)
 	Audit(ctx *gin.Context)
+	SetBuildInfo(commit, buildDate string)
+	SetConfigSnapshot(items []config.PublicValue)
 }
 
 // OverviewProvider is the slice of the whatsmeow service the dashboard needs to
@@ -61,6 +70,27 @@ type serverHandler struct {
 	mediaLocal     bool
 	webhookFiles   bool
 	maxUploadBytes int64
+	// Build provenance and allowlisted non-sensitive settings for the About page.
+	buildCommit    string
+	buildDate      string
+	configSnapshot []config.PublicValue
+	// Readiness checks: optional dependency ping and disk thresholds.
+	readyCheck         func(context.Context) error
+	minFreeDiskBytes   int64
+	minFreeDiskPercent float64
+}
+
+// SetBuildInfo records the VCS commit/date stamped at build time for display on
+// the manager's About page.
+func (s *serverHandler) SetBuildInfo(commit, buildDate string) {
+	s.buildCommit = commit
+	s.buildDate = buildDate
+}
+
+// SetConfigSnapshot records the allowlisted public settings to return from
+// /server/stats. Callers pass only config.PublicValues(), never raw env data.
+func (s *serverHandler) SetConfigSnapshot(items []config.PublicValue) {
+	s.configSnapshot = items
 }
 
 // ServerOk implements ServerHandler.
@@ -106,6 +136,12 @@ func (s *serverHandler) Root(ctx *gin.Context) {
 	if s.configError != "" {
 		info["error"] = s.configError
 	}
+	if s.buildCommit != "" {
+		info["build"] = gin.H{
+			"commit":     s.buildCommit,
+			"commitDate": s.buildDate,
+		}
+	}
 	ctx.JSON(200, info)
 }
 
@@ -124,6 +160,7 @@ func (s *serverHandler) Stats(ctx *gin.Context) {
 	const mb = 1024.0 * 1024.0
 	system := gin.H{
 		"version":       s.version,
+		"clientName":    s.clientName,
 		"goroutines":    runtime.NumGoroutine(),
 		"numCpu":        runtime.NumCPU(),
 		"goVersion":     runtime.Version(),
@@ -169,7 +206,27 @@ func (s *serverHandler) Stats(ctx *gin.Context) {
 		}
 	}
 
-	ctx.JSON(200, gin.H{"system": system, "messages": messages, "storage": s.storageStats()})
+	build := gin.H{
+		"commit":     s.buildCommit,
+		"commitDate": s.buildDate,
+	}
+	if build["commit"] == "" {
+		build["commit"] = "unknown"
+	}
+	if build["commitDate"] == "" {
+		build["commitDate"] = "unknown"
+	}
+	configItems := s.configSnapshot
+	if configItems == nil {
+		configItems = []config.PublicValue{}
+	}
+	ctx.JSON(200, gin.H{
+		"system":   system,
+		"messages": messages,
+		"storage":  s.storageStats(),
+		"build":    build,
+		"config":   configItems,
+	})
 }
 
 // processStats reports THIS service's own memory/CPU, so the dashboard is useful
@@ -348,6 +405,95 @@ func (s *serverHandler) InstanceOverview(ctx *gin.Context) {
 		}
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": overview})
+}
+
+// maxBatchOverviews caps the ids accepted by the batch endpoint.
+const maxBatchOverviews = 100
+
+// InstanceOverviews returns the same summaries as InstanceOverview for several
+// instances in one request. The manager polls one record per connected card;
+// doing that with N parallel HTTP requests queues behind the browser's
+// per-origin connection limit and multiplies auth/DB overhead. This handler
+// resolves a bounded batch concurrently and answers with an id -> overview map.
+// Per-instance failures are omitted (best effort), matching a failed retry: 0
+// query on the single endpoint.
+// @Summary Per-instance overviews (batch)
+// @Description Map of instance id -> per-instance overview. Unknown ids or failed lookups are omitted.
+// @Tags Instance
+// @Produce json
+// @Param ids query string true "Comma-separated instance ids"
+// @Success 200 {object} docmodels.Envelope{data=object} "overviews"
+// @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
+// @Failure 503 {object} docmodels.ErrorResponse "Instance overview unavailable"
+// @Router /instance/overviews [get]
+func (s *serverHandler) InstanceOverviews(ctx *gin.Context) {
+	if s.overview == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "instance overview unavailable"})
+		return
+	}
+	seen := make(map[string]struct{})
+	ids := make([]string, 0)
+	for _, raw := range ctx.QueryArray("ids") {
+		for _, part := range strings.Split(raw, ",") {
+			id := strings.TrimSpace(part)
+			if id == "" {
+				continue
+			}
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "ids is required"})
+		return
+	}
+	if len(ids) > maxBatchOverviews {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "at most 100 instance ids per request"})
+		return
+	}
+
+	type result struct {
+		id       string
+		overview *whatsmeow_service.InstanceOverview
+	}
+	results := make(chan result, len(ids))
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			overview, err := s.overview.GetInstanceOverview(id)
+			if err != nil || overview == nil {
+				return
+			}
+			// Copy before filling the local counts: a provider may reuse the
+			// value between ids, and these goroutines run concurrently.
+			out := *overview
+			if s.messageRepo != nil {
+				if total, merr := s.messageRepo.CountByInstance(id); merr == nil {
+					out.MessagesCount = total
+				}
+				if chats, cerr := s.messageRepo.CountChatsByInstance(id); cerr == nil {
+					out.ChatsCount = chats
+				}
+			}
+			results <- result{id: id, overview: &out}
+		}(id)
+	}
+	wg.Wait()
+	close(results)
+
+	data := make(map[string]*whatsmeow_service.InstanceOverview, len(ids))
+	for res := range results {
+		data[res.id] = res.overview
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": data})
 }
 
 // readLoadAvg reads /proc/loadavg (Linux). Returns the 1/5/15 min averages.

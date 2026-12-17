@@ -28,6 +28,19 @@ humano em vez de um fluxo de bot.
 - `enabled`: padrão `true`. Remova com `DELETE /chatwoot/:id`;
   `GET /chatwoot` lê a configuração (sem segredos); `PUT /chatwoot/:id`
   atualiza campos enviados (token/segredo vazios mantêm os atuais).
+- Opções extras: `signMessages` + `signDelimiter` (assina respostas de agentes
+  com `*Nome do atendente*` antes do texto), `conversationPending` (conversa
+  nova já nasce pendente), `reopenConversation` (reabre conversa `resolved`
+  antes da próxima mensagem) e `ignoreJids` (números/JIDs separados por
+  vírgula/espaço que não são espelhados).
+- `markAsReadOnPhoneReply`: padrão `true`. Quando você responde pelo
+  WhatsApp no celular (ou outro dispositivo conectado) numa conversa 1:1
+  já mapeada, o WaMux marca a conversa correspondente como lida/vista pelo
+  agente no Chatwoot, limpando o contador de não lidas. Envie `false` no
+  `POST /chatwoot` ou `PUT /chatwoot/:id` para desligar. Mensagens de
+  celular continuam não sendo espelhadas no Chatwoot (só a leitura é
+  atualizada).
+
 - Destinos em rede privada (Chatwoot self-hosted no mesmo Docker)
   exigem `INTEGRATIONS_ALLOW_PRIVATE=true`, igual ao Typebot.
 
@@ -60,7 +73,8 @@ mídia.
 ## Manager
 
 As configurações da instância (URL, conta, inbox, token, segredo do
-webhook, URL pública do webhook para copiar e sessões vinculadas) ficam
+webhook, opções extras de assinatura/pendência/reabertura/JIDs ignorados,
+URL pública do webhook para copiar e sessões vinculadas) ficam
 em **Instâncias → Chatwoot** na seção de configurações da instância.
 Os segredos são write-only: os campos começam vazios e deixam em branco
 para manter o valor salvo.
@@ -69,6 +83,7 @@ para manter o valor salvo.
 
 - Apenas conversas **1:1**: grupos, canais e status são ignorados.
 - Mensagens **enviadas pelo próprio número** (painel do WhatsApp) não
-  são espelhadas (`fromMe` é ignorado) — o agente atende só pelo
-  Chatwoot.
-- Sem sincronização de ticks/leituras.
+  são espelhadas (`fromMe` não é espelhado) — o agente atende só pelo
+  Chatwoot. Elas são usadas apenas para marcar a conversa como lida quando
+  `markAsReadOnPhoneReply` está habilitado.
+- Sem sincronização de ticks/leituras de volta ao WhatsApp.

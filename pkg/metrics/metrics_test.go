@@ -107,3 +107,46 @@ func TestCounterVec2RendersSeparateLabels(t *testing.T) {
 		t.Fatalf("combined labels leaked into output:\n%s", out)
 	}
 }
+
+func TestCounterVec3RendersThreeLabels(t *testing.T) {
+	r := NewRegistry()
+	c := r.CounterVec3("http_requests_total", "requests", "method", "route", "status")
+	c.Inc("GET", "/server/health", "200")
+	c.Inc("GET", "/server/health", "200")
+	out := r.Render()
+	if !strings.Contains(out, `http_requests_total{method="GET",route="/server/health",status="200"} 2`) {
+		t.Fatalf("three-label counter missing:\n%s", out)
+	}
+}
+
+func TestHistogramVecRendersBucketsSumCount(t *testing.T) {
+	r := NewRegistry()
+	h := r.HistogramVec("http_request_duration_seconds", "HTTP duration", []float64{0.1, 1}, "method")
+	h.Observe(0.05, "GET")
+	h.Observe(0.5, "GET")
+	h.Observe(2, "POST")
+
+	out := r.Render()
+	for _, want := range []string{
+		"# TYPE http_request_duration_seconds histogram",
+		`http_request_duration_seconds_bucket{method="GET",le="0.1"} 1`,
+		`http_request_duration_seconds_bucket{method="GET",le="1"} 2`,
+		`http_request_duration_seconds_bucket{method="GET",le="+Inf"} 2`,
+		`http_request_duration_seconds_bucket{method="POST",le="0.1"} 0`,
+		`http_request_duration_seconds_bucket{method="POST",le="1"} 0`,
+		`http_request_duration_seconds_bucket{method="POST",le="+Inf"} 1`,
+		`http_request_duration_seconds_count{method="GET"} 2`,
+		`http_request_duration_seconds_count{method="POST"} 1`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("histogram render missing %q in:\n%s", want, out)
+		}
+	}
+	// Sums should be 0.55 and 2.0 seconds.
+	if !strings.Contains(out, `http_request_duration_seconds_sum{method="GET"} 0.550000`) {
+		t.Fatalf("GET sum wrong:\n%s", out)
+	}
+	if !strings.Contains(out, `http_request_duration_seconds_sum{method="POST"} 2.000000`) {
+		t.Fatalf("POST sum wrong:\n%s", out)
+	}
+}

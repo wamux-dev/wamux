@@ -44,6 +44,8 @@ func TestRemoveStaleTempsOnlyRemovesOldTopLevelTemps(t *testing.T) {
 
 	staleTemp := write(".incoming-123456", old)
 	freshTemp := write(".incoming-789012", now)
+	staleWebhookSpool := write("wamux-webhook-987654.json", old)
+	freshWebhookSpool := write("wamux-webhook-112233.json", now)
 	staleOther := write("keep.txt", old)
 	storedMedia := write(filepath.Join("inst-1", "msg1.jpg"), old)
 
@@ -51,14 +53,16 @@ func TestRemoveStaleTempsOnlyRemovesOldTopLevelTemps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RemoveStaleTemps: %v", err)
 	}
-	if removed != 1 {
-		t.Fatalf("removed = %d, want 1", removed)
+	if removed != 2 {
+		t.Fatalf("removed = %d, want 2", removed)
 	}
 	for path, want := range map[string]bool{
-		staleTemp:   false,
-		freshTemp:   true,
-		staleOther:  true,
-		storedMedia: true,
+		staleTemp:         false,
+		freshTemp:         true,
+		staleWebhookSpool: false,
+		freshWebhookSpool: true,
+		staleOther:        true,
+		storedMedia:       true,
 	} {
 		if _, err := os.Stat(path); (err == nil) != want {
 			t.Fatalf("%s exists=%v, want exists=%v (err %v)", path, err == nil, want, err)

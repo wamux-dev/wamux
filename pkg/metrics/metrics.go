@@ -20,6 +20,7 @@ package metrics
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,104 @@ type Registry struct {
 
 	// labelled families: name -> *labelledFamily
 	families sync.Map // string -> *labelledFamily
+
+	// histogram families: name -> *histogramFamily
+	histograms sync.Map // string -> *histogramFamily
+}
+
+// DurationBuckets is the default bucket set for latency histograms in seconds.
+// Bounds keep the bucket count bounded and useful for both fast HTTP handlers
+// and multi-second media/call operations.
+var DurationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
+
+// CounterVec3 is a counter partitioned by three labels.
+type CounterVec3 struct{ fam *labelledFamily }
+
+func (r *Registry) CounterVec3(name, help, label1, label2, label3 string) *CounterVec3 {
+	return &CounterVec3{fam: r.family(name, help, kindCounter, label1, label2, label3)}
+}
+
+func (c *CounterVec3) Inc(label1, label2, label3 string) {
+	c.fam.value(label1, label2, label3).Add(1)
+}
+
+type histogramFamily struct {
+	name       string
+	help       string
+	labelNames []string
+	bounds     []float64
+	mu         sync.RWMutex
+	series     map[string]*histogramSeries
+}
+
+type histogramSeries struct {
+	buckets  []atomic.Uint64 // cumulative: index i counts observations <= bounds[i]
+	count    atomic.Uint64
+	sumNanos atomic.Uint64 // sum of observations in nanoseconds (float seconds rendered)
+}
+
+// HistogramVec is a histogram partitioned by labels. It keeps the same
+// dependency-free design as the rest of the registry: observations are lock-free
+// atomics, labels are fixed at registration time.
+type HistogramVec struct {
+	fam *histogramFamily
+}
+
+// HistogramVec registers a histogram family with the given upper bounds (in
+// seconds). The bounds are copied, so callers may pass a shared slice.
+func (r *Registry) HistogramVec(name, help string, buckets []float64, labelNames ...string) *HistogramVec {
+	if existing, ok := r.histograms.Load(name); ok {
+		return &HistogramVec{fam: existing.(*histogramFamily)}
+	}
+	bounds := append([]float64(nil), buckets...)
+	sort.Float64s(bounds)
+	f := &histogramFamily{
+		name:       name,
+		help:       help,
+		labelNames: labelNames,
+		bounds:     bounds,
+		series:     map[string]*histogramSeries{},
+	}
+	actual, _ := r.histograms.LoadOrStore(name, f)
+	return &HistogramVec{fam: actual.(*histogramFamily)}
+}
+
+// Observe records one observation (seconds) for the given label values.
+// Missing label values are rendered as empty strings; extra ones are ignored.
+func (h *HistogramVec) Observe(v float64, labelValues ...string) {
+	if h == nil || h.fam == nil {
+		return
+	}
+	if v < 0 {
+		v = 0
+	}
+	s := h.fam.seriesFor(labelValues...)
+	ns := uint64(v * 1e9)
+	for i, bound := range h.fam.bounds {
+		if v <= bound {
+			s.buckets[i].Add(1)
+		}
+	}
+	s.count.Add(1)
+	s.sumNanos.Add(ns)
+}
+
+func (f *histogramFamily) seriesFor(labelValues ...string) *histogramSeries {
+	key := strings.Join(labelValues, labelSep)
+	f.mu.RLock()
+	s, ok := f.series[key]
+	f.mu.RUnlock()
+	if ok {
+		return s
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s, ok = f.series[key]; ok {
+		return s
+	}
+	s = &histogramSeries{buckets: make([]atomic.Uint64, len(f.bounds))}
+	f.series[key] = s
+	return s
 }
 
 type scalarKind int
@@ -224,11 +323,13 @@ func (r *Registry) Render() string {
 
 	// Collect and sort names so the output is stable (scrape-diff friendly and
 	// easy to eyeball).
-	var scalarNames, familyNames []string
+	var scalarNames, familyNames, histogramNames []string
 	r.scalars.Range(func(k, _ any) bool { scalarNames = append(scalarNames, k.(string)); return true })
 	r.families.Range(func(k, _ any) bool { familyNames = append(familyNames, k.(string)); return true })
+	r.histograms.Range(func(k, _ any) bool { histogramNames = append(histogramNames, k.(string)); return true })
 	sort.Strings(scalarNames)
 	sort.Strings(familyNames)
+	sort.Strings(histogramNames)
 
 	for _, name := range scalarNames {
 		v, _ := r.scalars.Load(name)
@@ -264,6 +365,57 @@ func (r *Registry) Render() string {
 			fmt.Fprintf(&b, "} %d\n", f.series[k].Load())
 		}
 		f.mu.RUnlock()
+	}
+
+	for _, name := range histogramNames {
+		v, _ := r.histograms.Load(name)
+		h := v.(*histogramFamily)
+		if h.help != "" {
+			fmt.Fprintf(&b, "# HELP %s %s\n", h.name, h.help)
+		}
+		fmt.Fprintf(&b, "# TYPE %s histogram\n", h.name)
+
+		h.mu.RLock()
+		keys := make([]string, 0, len(h.series))
+		for k := range h.series {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			s := h.series[k]
+			parts := strings.Split(k, labelSep)
+			labels := func(extraName, extraValue string) string {
+				var lb strings.Builder
+				lb.WriteByte('{')
+				wrote := false
+				for i, label := range h.labelNames {
+					value := ""
+					if i < len(parts) {
+						value = parts[i]
+					}
+					if wrote {
+						lb.WriteByte(',')
+					}
+					fmt.Fprintf(&lb, "%s=\"%s\"", label, escape(value))
+					wrote = true
+				}
+				if extraName != "" {
+					if wrote {
+						lb.WriteByte(',')
+					}
+					fmt.Fprintf(&lb, "%s=\"%s\"", extraName, extraValue)
+				}
+				lb.WriteByte('}')
+				return lb.String()
+			}
+			for i, bound := range h.bounds {
+				fmt.Fprintf(&b, "%s_bucket%s %d\n", h.name, labels("le", strconv.FormatFloat(bound, 'g', -1, 64)), s.buckets[i].Load())
+			}
+			fmt.Fprintf(&b, "%s_bucket%s %d\n", h.name, labels("le", "+Inf"), s.count.Load())
+			fmt.Fprintf(&b, "%s_sum%s %s\n", h.name, labels("", ""), strconv.FormatFloat(float64(s.sumNanos.Load())/1e9, 'f', 6, 64))
+			fmt.Fprintf(&b, "%s_count%s %d\n", h.name, labels("", ""), s.count.Load())
+		}
+		h.mu.RUnlock()
 	}
 
 	return b.String()

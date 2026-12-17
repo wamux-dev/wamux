@@ -41,6 +41,22 @@ func New(service message_service.MessageService, cloud *cloud_service.Service) *
 	return r
 }
 
+// DownloadMediaStream forwards the streaming download API to the underlying
+// service when it exposes it, falling back to the data-URL method for test
+// doubles/older wrappers.
+func (r *Router) DownloadMediaStream(data *message_service.DownloadMediaStruct, inst *instance_model.Instance) (*message_service.DownloadedMedia, error) {
+	if streamer, ok := r.MessageService.(interface {
+		DownloadMediaStream(data *message_service.DownloadMediaStruct, instance *instance_model.Instance) (*message_service.DownloadedMedia, error)
+	}); ok {
+		return streamer.DownloadMediaStream(data, inst)
+	}
+	u, ts, err := r.MessageService.DownloadMedia(data, inst, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &message_service.DownloadedMedia{DataURL: u, Timestamp: ts}, nil
+}
+
 func isCloud(inst *instance_model.Instance) bool {
 	return inst != nil && channel.Normalize(inst.Integration) == channel.KindCloud
 }

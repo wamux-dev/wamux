@@ -1,6 +1,223 @@
 # WaMux - Changelog
 
-## Unreleased
+## 1.5.0 — RBAC, realtime calls, telemetry, and safer delivery
+
+Read [the release notes](.github/release-notes/1.5.0.md) first: this cycle adds RBAC users and scoped tokens, group calls and recording downloads, OpenTelemetry/metrics/readiness, stable signed webhook headers, idempotent multipart sends, and a much faster manager.
+
+### 🐛 Fixes
+- **Instance log noise on onboarding and harmless events is gone.** Expected
+  settings sync before a runtime client exists no longer logs a `WARN`
+  (`MyClient not found in runtime`); first pairing seeds or reuses the user-info
+  cache instead of warning/erroring when `Connect -> StartClient` bypasses
+  `startInstance`; and hypermeow `BusinessName` notifications (persisted in the
+  contact store, no webhook payload) are consumed without an
+  `Unhandled event` warning.
+- **Single avatar lookups skip broadcasts, newsletters and placeholder JIDs.**
+  `/user/avatar` now settles `status@broadcast`, newsletter and
+  `0@s.whatsapp.net` targets immediately as "no picture" instead of timing out
+  in the profile-picture IQ and logging an ERROR; batch `/user/avatars` matches.
+- **Docs corrected for the current calls and media implementation.** `FORK_NOTES.md`, the fork history and the calls wiki no longer claim only `/call/reject` exists or that the manager has no calls UI: they document the six `/call/*` routes, the WebSocket media bridge including the `0x03` PLI/FIR and `0x04` orientation frames, and the Calls page. `alternativas.md` now reflects `1.4.1`, the branding conditions retained in `LICENSE`, and the file-backed media pipeline with its residual memory hot spots; the Cloud calling plan marks the 1:1 engine as implemented while WABA media remains control-plane only.
+- **Auth store upgrade has a deadline and releases its mutex on timeout.**
+  The one-time whatsmeow sqlstore schema upgrade now runs under
+  `AUTH_STORE_UPGRADE_TIMEOUT_SECONDS` (default 60s) instead of
+  `context.Background()`, so a Postgres connection that stalls mid-upgrade
+  cannot block every `StartClient`/reconnect forever; the shared auth-store
+  mutex is released and the next attempt retries.
+- **WhatsApp Web version lookup keeps the last known-good revision and
+  negative-caches failures.** After one successful fetch, an expired cache or a
+  failed/429 `sw.js` lookup serves the last-good version instead of falling
+  back to an obsolete hardcoded revision; failures are negative-cached for 30s
+  so reconnects do not stampede the endpoint.
+- **Synchronous sends have a deadline, a bounded reconnect wait and no blind retries.**
+  `SEND_TIMEOUT_SECONDS` (default 60) bounds each delivery attempt — reconnect
+  wait, per-instance send queue and the engine response wait — and
+  `SEND_RECONNECT_WAIT_SECONDS` (default 45) bounds how long a send waits for a
+  disconnected/reconnecting instance to publish a connected client, refreshing
+  the client pointer after reconnection. Timeouts, cancellations and ambiguous
+  socket/response errors are never retried, so a message that may have been
+  delivered is not duplicated; only pre-send socket failures are retried, with
+  backoff bounded by the deadline. A context-aware per-instance send gate also
+  keeps a cancelled caller from entering hypermeow's unguarded
+  `messageSendLock` wait.
+- **hypermeow updated to `441faed86d3a` without startup failures on pre-existing schema columns.**
+  The engine bump brings typed sticker-with-sound fields and additive webhook
+  payload fields (existing keys unchanged); webhook goldens were regenerated.
+  Auth-store upgrades v19–v21 are now guarded by column checks in WaMux for
+  Postgres and SQLite, so databases that already have `wasa_root_secret_id`,
+  `is_hosted` or `group_status` (upstream issue #82) upgrade to v22 instead of
+  aborting with 42701 or a duplicate-column error. The vendored meowcaller
+  `go.mod` pin was aligned with the engine.
+- **Deleting large instances no longer pays the rollup trigger cost per message.**
+  Instance deletion sets a transaction-local guard so the `message_counters_sync`
+  trigger skips per-row counter updates, then removes that instance's rollup rows
+  in one statement. Deleting an instance with ~115k messages dropped from ~10s
+  to tens of milliseconds while keeping the rollup consistent for other writers.
+- **View-once handling is explicit.** Undecryptable `view_once` events are
+  forwarded as `messageType: "view_once_unavailable"` with
+  `viewOnceUnavailable: true` instead of an empty/unknown message, and their
+  receipts no longer create blank history rows. Readable `viewOnceMessage` /
+  `V2` containers unwrap their inner media and carry `viewOnce: true` in the
+  Message webhook payload.
+- **Phone-sent messages to LID-addressed chats keep their phone-number JID in webhook payloads.**
+  The multi-device destination and direct-message `Info.Chat`/`Info.Sender`
+  JIDs are resolved through the local LID store before building the webhook,
+  matching history storage (`CanonicalChatJID`). Integrations no longer create
+  a duplicate LID contact/conversation for the same WhatsApp chat.
+- **Large JSON media uploads no longer hit the 4 MiB JID-validation cap.**
+  `/send/media`, `/send/album` and `/send/async/media` JSON bodies with base64
+  media above the middleware's small-body limit are now passed through untouched
+  to the route's `MAX_UPLOAD_BYTES` guard (chunked bodies are restored without
+  fully buffering them), instead of returning `413 request body exceeds 4194304
+  bytes`.
+
+### ⚡ Performance
+- **`WAMUX_MEDIA_TMPDIR` drives every media spool/work file and the global media gate defaults to 2.** `localmedia.SetTempDir` is wired at boot so incoming downloads, albums, transcription, GIF/video conversion and Cloud uploads all use the configured temp dir instead of scattered `os.CreateTemp` calls. One process-wide semaphore now bounds outbound sends, inbound WhatsApp downloads and Cloud media downloads; `WAMUX_MEDIA_CONCURRENCY` defaults to `2` (WuzAPI's default) and can still be raised. New `benchmarks/media_memory_test.go` measures allocated bytes per operation at 1/25/100 MiB: spooling is flat (~tens of KB), while base64 webhook encoding (~100x) and `/message/downloadmedia` read-back (~113x) are recorded as the baseline to close next.
+- **Boot-time reconnects can be capped and jittered.** `STARTUP_CONNECT_CONCURRENCY`
+  limits how many paired instances are actually connecting at once during
+  `ConnectOnStartup` (`0` keeps the previous unlimited launch), and
+  `STARTUP_CONNECT_JITTER_MS` applies a per-instance random `0..N` ms delay. The
+  ownership lease is claimed only when the connection actually starts, never
+  while waiting on jitter or a concurrency slot.
+- **Lower idle CPU, database and log overhead.** GORM no longer logs expected
+  `record not found` lookups and logs parameterized SQL only for errors or
+  queries slower than 2s; Chatwoot caches the active config (including negative
+  results) per instance with write invalidation; the outbox throttles its
+  `ResetStuck` sweep to once per 30s instead of every poll per worker; the Cloud
+  media worker does not start when `CLOUD_API_ENABLED=false`; `LatestWebhookAt`
+  handles the empty-table `MAX()` NULL without a scan error on health checks.
+
+### ✨ Features
+- **Streaming webhook media base64 and automated PostgreSQL major upgrades.** Media event payloads with embedded base64 now put a placeholder in the event map and stream the base64 from the media bytes into a temp JSON spool file (`media.SpoolBase64JSON`); the webhook producer gained `ProduceSignedEventFile` which delivers the spooled JSON over HTTP without materializing it in memory, computing both HMAC signatures in the same streaming pass, retrying per attempt and deleting the spool file after the last endpoint attempt (webhook-only routing never reads the whole body into RAM; other enabled brokers read the spool once). The media memory benchmark shows `webhook-base64-stream` flat at 1/25/100 MiB. For databases, `wamux/scripts/pg-upgrade.sh` automates major upgrades for Docker Compose stacks: dumps globals + every database (gzip, verified), copies the old data volume to a timestamped backup volume, swaps image/mount path via `POSTGRES_IMAGE`/`POSTGRES_VOLUME_PATH` (compose files interpolate both), boots a fresh cluster, recreates databases with their owners, restores with `ON_ERROR_STOP=1`, verifies table counts, and rolls back automatically to the old volume/image/env on failure; `--dry-run`, `--yes`, custom compose/env/db/app service options and a `make pg-upgrade` target are included.
+- **Instance settings now include the detailed logs viewer.** Each instance's
+  settings page has a **Logs** section (also linked in the desktop/mobile
+  section navigation) with the same level filters (ERROR/WARN/INFO/DEBUG), text
+  search, line limit (100/500/1000), live refresh toggle and refresh button as
+  the Dashboard, without a dismiss button or auto-scroll on open.
+- **Follow-up: group video grid, RBAC password login, recording downloads, document streaming.** The manager renders a per-participant video grid for group calls (WebCodecs decoder per participant from `0x05` frames, up to 9 tiles, with orientation). RBAC users can have a bcrypt password (migration `0051_rbac_user_password`) and obtain a 24h session token via public `POST /rbac/login`; the manager Login page gains an "Email & password" tab (admin users) alongside API key. Finalized recordings can be downloaded per instance via `GET /call/recordings/{id}/download` (mixed WAV, or `?kind=video` for raw H.264). `SendMediaBase64` now streams documents from the spool at any size (flat memory; the media memory benchmark shows PASS for the document path).
+- **RBAC users and scoped API tokens.** New `rbac_users` / `rbac_tokens` tables (migration `0050_rbac`) and admin routes `/rbac/users` + `/rbac/tokens` manage named users with roles (`admin`, `operator`, `viewer`) and `wmx_...` tokens (SHA-256 hashed at rest, returned once, optional expiry and comma-separated `instanceIds` scope). The auth middleware resolves RBAC tokens: admin tokens work on admin routes like the global key, operator tokens on instance routes (with `X-Instance-Id`/`?instanceId=` when the scope is not a single instance), viewer tokens are read-only (GET/HEAD/OPTIONS); revoked/expired tokens are rejected with 401 and out-of-scope instances with 403. The manager gains an **Access** page (users, token creation showing the secret once, revoke, copy) in pt/en/es/fr.
+- **Group calls (WhatsApp Web).** New routes `POST /call/group/start` (group roster by JID or 2+ ad-hoc targets; optional video), `GET /call/group/state`, and `POST /call/group/add|ring|admit|deny|hand` expose the vendored meowcaller group-call control plane. The media bridge receives server-mixed group audio as `0x01` and per-participant group video as new `0x05` frames (`uint16` participant-id length + id + orientation byte + H.264 Annex-B). The Calls page can start a group call, shows a roster panel and raises/lowers the hand.
+- **Memory pipeline completion.** `readOrSpool` now always spools first regardless of declared `Content-Length` (chunked/unknown bodies no longer allocate a 64 MiB head); `POST /message/downloadmedia` streams files above 1 MiB directly via `http.ServeContent` (`DownloadedMedia`) while keeping the JSON data URL for small media; the legacy S3 `Store([]byte)` call sites now spool to a temp file and use `StoreReader`; the webhook media base64 field is now streamed from a spool file (replacing the earlier single-allocation `EncodeBase64String` step). The media memory benchmark now measures the streaming path instead of the old read-back (flat PASS).
+- **Recording metadata catalog.** Finalized call recordings persist metadata in the new `call_recordings` table (migration `0049_call_recordings`: id, instance, call, start/end, duration, audio/video bytes and file names) and are listed by `GET /call/recordings`.
+- **AI provider Flowise + Chatwoot deep link.** The AI agent now supports `provider: "flowise"` (base URL + chatflow ID in the model field, or a full `/prediction/...` URL; optional API key; sessionId override from context messages) alongside OpenAI-compatible, Dify and webhook/n8n. Chatwoot session rows gain an "Open conversation" link to `${baseUrl}/app/accounts/${accountId}/conversations/${conversationId}`.
+- **OpenTelemetry tracing.** `OTEL_TRACING_ENABLED=true` installs an OTLP/gRPC tracer provider (`OTEL_EXPORTER_OTLP_ENDPOINT`, default `localhost:4317`, service name/version resource, batch export) and a `Tracing` Gin middleware creates a `METHOD route` server span per request, extracts the inbound W3C `traceparent`, echoes the trace context on the response, records HTTP status/errors, and injects `trace_id`/`span_id` into request context so applog and instance logs correlate. The W3C propagator is always installed; tracing off leaves spans as no-ops.
+- **Readiness with thresholds and `/server/ready`.** `/server/health` and the new `/server/ready` return 503 when a critical check fails: the database ping (users + auth DBs), disk free space below `MIN_FREE_DISK_BYTES` / `MIN_FREE_DISK_PERCENT` (both 0 = off), or a boot config error. Responses carry `ready` and a `checks` map (`postgres`, `disk` with free bytes/percent); soft degraded signals (no connected instances) stay HTTP 200.
+- **HTTP, event and call metrics.** The dependency-free registry gained histograms and a three-label counter. New series: `http_requests_total{method,route,status}` / `http_request_duration_seconds` (matched route template, 404s as `unmatched`), `wamux_events_total{broker,result}`, `wamux_events_delivery_total{broker,result}` (real webhook delivery outcomes), `wamux_events_dlq_total{broker,reason}`, `wamux_events_last_delivery_age_seconds{broker}`, and call series `wamux_calls_active{instance}`, `wamux_calls_total{direction,result}`, `wamux_call_duration_seconds`, `wamux_call_setup_duration_seconds`, `wamux_call_bridge_frames_total{kind}`, `wamux_call_bridge_drops_total{kind}`, `wamux_call_video_keyframes_total`, `wamux_call_media_errors_total{stage}`, `wamux_call_recordings_total{result}`.
+- **1:1 call recording.** `CALL_RECORDING_ENABLED=true` enables `POST /call/recording/start|stop`: a new `pkg/call/recording` recorder mixes peer + local PCM16 into a mono 16 kHz WAV and stores peer H.264 Annex-B access units per call under `CALL_RECORDING_DIR` (default `<dataDir>/call-recordings/<instanceId>/`), with per-call size caps and automatic finalization when the call ends. The Calls page shows Record/Stop recording buttons and the API returns file metadata.
+- **Call media stability.** Browser audio capture now uses an AudioWorklet (resampling to 16 kHz and emitting 60 ms frames) with the legacy ScriptProcessor fallback, an adaptive jitter buffer (grows after underruns, drops frames when the horizon exceeds 250 ms), echoCancellation/noiseSuppression/autoGainControl constraints and mute propagation to the worklet. Outbound video adapts across 350/700/1200 kbps tiers from the encoder queue depth and debounces PLI/FIR keyframe requests (200 ms).
+- **Reusable sessions panel and multi-bot Typebot.** Extracted `SessionsPanel` (search, status filter, multi-select bulk delete with confirmation, per-row toggle/delete) and used it in Typebot and Chatwoot settings. Typebot settings now list all configured bots with edit/duplicate/new actions (first enabled still answers at runtime) instead of editing only the active one.
+- **API Tester: cancel, history, copy as cURL.** Executions use an `AbortController` with a Cancel button; the last 20 requests persist in localStorage (method/url/status/duration, clickable to reselect the endpoint, clearable); responses expose Copy cURL for the exact request sent.
+- **Bulk instance actions in the manager.** Instance cards gain a selection checkbox and the header exposes bulk connect, disconnect and delete (with confirmation for destructive actions). Operations run in parallel with `Promise.allSettled` and report completed/failed/skipped-without-token counts; actions optimistically update the list and refetch to reconcile. New `bulk` i18n namespace in pt/en/es/fr.
+- **Request ID and correlated structured logs.** A `RequestID` middleware accepts a safe inbound `X-Request-ID` (<=128 chars, bounded charset) or generates a UUID, echoes it, and carries it in the request context so logs attach `request_id`. The process logger now uses zerolog with `trace_id`/`span_id`/`request_id`/`instance_id` fields (and additive fields in the optional log webhook payload), per-instance JSON log entries gained optional `trace_id`/`span_id`/`request_id`, and context-aware `LogInfoCtx/LogWarnCtx/LogErrorCtx/LogDebugCtx` helpers were added. `trace_id`/`span_id` are ready for the OpenTelemetry phase.
+- **I18n parity gate and tooling.** `bun run i18n:check` validates pt/en/es/fr keys, placeholders and empty values; `namespaces.test.ts` now checks every namespace per language, placeholder parity and non-empty values; `I18nContext.test.tsx` covers `<html lang>`/locale switching; static index/manifest descriptions use neutral English.
+- **Manager navigation and About diagnostics.** The language picker is a native-language dropdown in the top bar (without a redundant heading); the sidebar keeps the collapse control beside the product name, the message-notification toggle, and a compact footer with only version, client name and GitHub; appearance (accent color and density) moved into the About page, which also now shows the build version, commit hash and commit date stamped via `COMMIT_SHA`/`COMMIT_DATE` build args plus an explicit server-side allowlist of non-sensitive runtime settings and their current values — built from typed `config.Config` fields only, never reading `os.Environ` or secret fields. Signing out now asks for confirmation first. Spanish and French join Portuguese and English (4 locales, matching Evolution Manager v2).
+- **Webhook deliveries now carry stable event identity and metadata-bound signatures.**
+  Every HTTP webhook attempt adds `X-Wamux-Event-Id` (a UUID fixed per logical
+  event across endpoints, retries and dead-letter replay), `X-Wamux-Timestamp`
+  (Unix seconds of the attempt), `X-Wamux-Attempt` (1, 2, ... on retries) and
+  `X-Wamux-Signature` (HMAC-SHA256 over
+  `timestamp + "." + eventId + "." + attempt + "." + rawBody` using the same
+  per-instance/global key). Retries preserve the event id, increment the attempt
+  and refresh the timestamp and signatures. The legacy `x-hmac-signature`
+  header (HMAC of the raw body only) and its unsigned fallback are unchanged, so
+  existing consumers keep working; the dead-letter envelope now also records
+  `eventId`, `attempt` and `timestamp`, and `wamux-replay-webhook` sends the same
+  headers and dual signatures.
+- **Idempotent multipart media sends and explicit ambiguous outcomes.**
+  `/send/media` and `/send/status/media` now accept `Idempotency-Key` on
+  multipart uploads: the upload guard runs first and the middleware hashes
+  form fields plus each file's filename/size/SHA-256 by streaming the spooled
+  part, replaying the first response without resending. Responses that may
+  have left the server (408, 5xx, request deadline) are recorded as
+  `ambiguous` instead of `failed`; `GET /send/operations` exposes and filters
+  that state, same-key retries return `409 IDEMPOTENCY_OPERATION_AMBIGUOUS`
+  without rerunning the handler, and reconciliation against the planned
+  message id still promotes a proven `pending`/`ambiguous` operation to `sent`.
+- **Admin proxy pool with sticky least-loaded assignment.** Migration
+  `0048_proxy_pool` adds the pool entries (`max_devices`, encrypted password)
+  and sticky instance assignments. `/instance/create` and `/instance/connect`
+  assign the least-loaded enabled proxy when the instance has no explicit
+  proxy, keeping explicit per-instance/global `PROXY_HOST` proxies untouched;
+  passwords are masked as `xxxxx` in responses and encrypted at rest (pool slot
+  assignments store only the ciphertext). Pool fallback is configurable with
+  `PROXY_POOL_FALLBACK=block` (default `503`) or `direct`, and admin routes
+  under `/instance/proxy-pool` list/create/update/delete entries and release an
+  instance's slot. Existing instance proxy routes and behavior are unchanged.
+- **S3/MinIO uploads reconcile lost responses instead of duplicating or
+  overwriting.** After an ambiguous `PutObject` failure the store checks the key
+  with `HEAD`, recovers committed uploads as success, refuses to overwrite a
+  conflicting object (`ErrObjectConflict`), and retries only when the key is
+  confirmed absent using a conditional `If-None-Match: *` write after rewinding
+  a seekable reader. Definitive 4xx errors are not retried and non-seekable
+  readers never blind-retry.
+- **Group member-share-history mode.** New
+  `GET /group/settings/security/member-share-history-mode?groupJid=...` and
+  `PUT /group/settings/security/member-share-history-mode`
+  (`membersCanShareHistory`) expose WhatsApp's group setting for whether all
+  members or admins only may share message history with new members, matching
+  WAHA's `member-share-history-mode` API via the MEX group property mutation.
+- **Group member tags.** New `GET /group/participants/tags?groupJid=...`
+  lists the member tags participants set for themselves in a group, and
+  `PUT /group/participants/tags/my` sets/clears this account's own tag (2–30
+  chars, sent as a `GROUP_MEMBER_LABEL_CHANGE` protocol message with the
+  WhatsApp `member_tag` meta node). Incoming tag changes are emitted as the
+  additive `GroupParticipantTag` event (delivered to `GROUP` subscribers) with
+  `groupJid`, `participant`, `participantAlt`, `tag` (`null` when removed),
+  `timestamp` and `messageId`, and are no longer treated as persistence chat
+  messages.
+- **Automatic private invite fallback when adding a group participant is
+  blocked.** `POST /group/participant` with `action: "add"` now inspects the
+  per-participant `AddRequest` codes returned by WhatsApp when a direct add is
+  refused and best-effort sends a private `GroupInviteMessage` to each blocked
+  participant, preserving the existing success/error response. Pass
+  `autoInvite: false` to disable the fallback.
+- **Polls support `hideVoters`/`endTime` and casting votes.** `POST /send/poll`
+  accepts optional `hideVoters` (WhatsApp `hideParticipantName`) and `endTime`
+  (Unix milliseconds) while keeping the existing payload unchanged by default.
+  New `POST /send/poll/vote` casts encrypted votes on an existing poll (for a
+  poll created by this instance, or with `pollFromMe:false` + `pollSender` for
+  another participant's poll).
+- **Group Status arrives as a normal group `Message` event.** Statuses posted
+  to a group (`groupStatusMessage` / `groupStatusMessageV2` wrappers or a
+  `contextInfo.isGroupStatus` marker) are unwrapped to their normal content
+  (text/image/video/etc.) and flagged with `data.isGroupStatus: true` in the
+  Message webhook payload, while ordinary messages keep their exact payload.
+- **Chatwoot marks conversations read on phone replies.** New config field
+  `markAsReadOnPhoneReply` (default `true`, accepted by `POST /chatwoot` and
+  `PUT /chatwoot/:id`, added by migration `0047`) marks the mapped Chatwoot
+  conversation as seen by the agent (`POST .../update_last_seen`) when a reply
+  is sent from the WhatsApp phone or another linked device, clearing its unread
+  count without mirroring the message. Set it to `false` to keep the old
+  behaviour.
+- **Labels expose `type` and `isActive`.** `GET /label/list` now returns the
+  WhatsApp label/list type (`type`: `5` CUSTOM, `4` PREDEFINED, `16` LEAD, `0`
+  NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, etc.) and whether a built-in
+  list is active (`isActive`); existing rows default to type `0` and active.
+  `POST /label/edit` accepts optional `type` (0–17, validated) and `isActive`
+  fields, which are forwarded in the label edit app-state action. Migration
+  `0047_labels_type_active_chatwoot_phone_reply` adds the columns.
+- **Outbound video transcoding to MP4 H.264/AAC.** `/send/media` now converts
+  non-MP4 videos (WebM, MOV/MKV, etc.) and MP4s carrying incompatible codecs
+  (e.g. VP9/HEVC/Opus) to WhatsApp-friendly MP4 (H.264 video, AAC audio when
+  present) automatically, both in memory and through the disk-spooled streaming
+  path for large files. Conversion is bounded by `WAMUX_MEDIA_CONCURRENCY` and
+  the media timeouts, respects `MAX_UPLOAD_BYTES` on the output, and can be
+  disabled with `convert: false` (JSON) or multipart `convert=false`, in which
+  case such videos are rejected with a clear error. Valid MP4s (H.264/AAC) are
+  still sent unchanged, and GIF-to-MP4 conversion now asks ffmpeg for H.264
+  explicitly.
+- **AI agent per instance (OpenAI-compatible, Dify and webhook/n8n).** New `/ai` routes and `ai_configs` / `ai_sessions` tables (migration `0046_ai_agent`) store one agent config per instance with encrypted API key, system prompt, context window, temperature/max tokens and timeout. OpenAI-compatible providers keep per-contact history, Dify stores `conversation_id`, and webhook/n8n receives a JSON payload and accepts plain text or common JSON reply fields. Manager gained the **IA / Bots** section with provider tabs and session cleanup; Baileys and Cloud inbound paths both dispatch text messages. See `docs/wiki/recursos-avancados/ai-agent.md`.
+- **Chatwoot parity options.** Added `signMessages` + `signDelimiter`, `conversationPending`, `reopenConversation` and `ignoreJids` to Chatwoot configs/API/Manager (migration `0045_chatwoot_options`). Pending conversations call `toggle_status`, resolved conversations are reopened before forwarding, ignored JIDs are skipped for text/media, and agent replies can be signed with the sender name.
+- **Per-instance Webhook Base64 and behavior toggles.** New `webhookBase64` override (null inherits global `WEBHOOK_FILES`) controls base64 embedding per instance while still allowing S3/local media processing when disabled; `readStatus` marks only Status broadcasts as read; `syncFullHistory` controls the full history request on device link (migration `0044_instance_webhook_base64_behavior`). All three are exposed in the Manager.
+- **Webhook and event settings match Evolution API's per-channel model.** Instance settings now have an explicit webhook enable toggle, `webhookByEvents` (appends the event name to the webhook URL), and independent event subscriptions for Webhook, WebSocket, RabbitMQ, NATS, Kafka and SQS — stored in new `*_events` columns (migration `0043_instance_channel_events`). Each channel filters only the events selected for it; an empty channel list inherits the instance `events` for backwards compatibility, while `NONE` means explicitly no events (unmark all). The manager replaces the tri-state producer selects with switches (off by default), groups events per channel in tabs, adds Mark All / Unmark All and renders every backend-supported event as a switch, including `SEND_MESSAGE` (message sent), `BUTTON_CLICK`, `PICTURE`, `USER_ABOUT` and `PASSKEY` (pairing) which were previously missing from the UI. Chatwoot, Typebot and S3 options also use the same switches, and the advanced settings expose the existing reject-call message field.
+- **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
+  accepts the same `webhookUrl`, `subscribe`, producer and send-delay fields as
+  `POST /instance/connect`, persists them, and updates a running client in place
+  without starting, restarting or reconnecting it. This removes the connect side
+  effect from webhook sync workflows.
+- **Receipt webhooks include original message direction.** When message history
+  is stored, `Receipt` payloads add `data.MessageFromMe` (a map of message ID to
+  boolean) derived from the stored message's `IsFromMe`. Ids with no known
+  direction are omitted so consumers can still fall back.
 
 ## 1.4.1 — file-backed media, SDK, and browser video
 

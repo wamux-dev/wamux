@@ -7,10 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/wamux-dev/wamux/pkg/config"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
@@ -218,6 +221,81 @@ func TestRootSurfacesConfigError(t *testing.T) {
 	}
 }
 
+func TestInstanceOverviewsHandlerReturnsMap(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &serverHandler{
+		overview: fakeOverview{ov: &whatsmeow_service.InstanceOverview{
+			Connected:     true,
+			ProfileName:   "Numero CLARO",
+			ProfilePicURL: "https://pps.whatsapp.net/x.jpg",
+			ContactsCount: 346,
+		}},
+		messageRepo: fakeMessageRepo{byInstance: 42, chats: 9},
+	}
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/instance/overviews?ids=abc,def,abc", nil)
+	h.InstanceOverviews(c)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", w.Code, w.Body.String())
+	}
+	var body struct {
+		Data map[string]whatsmeow_service.InstanceOverview `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(body.Data) != 2 {
+		t.Fatalf("data len = %d, want 2 (deduped): %s", len(body.Data), w.Body.String())
+	}
+	for _, id := range []string{"abc", "def"} {
+		got := body.Data[id]
+		if got.ContactsCount != 346 || !got.Connected || got.ProfilePicURL == "" {
+			t.Fatalf("%s: unexpected payload: %+v", id, got)
+		}
+		if got.MessagesCount != 42 || got.ChatsCount != 9 {
+			t.Fatalf("%s: counts = %d/%d, want 42/9", id, got.MessagesCount, got.ChatsCount)
+		}
+	}
+}
+
+func TestInstanceOverviewsHandlerValidation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	// Missing ids -> 400.
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/instance/overviews", nil)
+	(&serverHandler{overview: fakeOverview{}}).InstanceOverviews(c)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("missing ids: status = %d, want 400", w.Code)
+	}
+
+	// No provider wired -> 503.
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/instance/overviews?ids=abc", nil)
+	(&serverHandler{}).InstanceOverviews(c)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no provider: status = %d, want 503", w.Code)
+	}
+
+	// More than the cap -> 400.
+	ids := make([]string, 0, maxBatchOverviews+1)
+	for i := 0; i <= maxBatchOverviews; i++ {
+		ids = append(ids, "id"+strconv.Itoa(i))
+	}
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/instance/overviews?ids="+strings.Join(ids, ","), nil)
+	(&serverHandler{overview: fakeOverview{}}).InstanceOverviews(c)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("too many ids: status = %d, want 400", w.Code)
+	}
+}
+
 func TestInstanceOverviewHandlerValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -391,6 +469,39 @@ func TestStatsTopSourcesWithoutProvider(t *testing.T) {
 	}
 	if body.Messages.TopSources[0].Name != "" {
 		t.Fatalf("name = %q, want empty without provider", body.Messages.TopSources[0].Name)
+	}
+}
+
+func TestStatsIncludesBuildInfoAndSafeConfig(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &serverHandler{version: "1.4.2", startTime: time.Now()}
+	h.SetBuildInfo("abc1234def", "2026-12-17T02:00:00Z")
+	h.SetConfigSnapshot([]config.PublicValue{
+		{Key: "DATABASE_SAVE_MESSAGES", Value: "true"},
+		{Key: "HISTORY_SYNC_DAYS", Value: "3650"},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	h.Stats(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	var body struct {
+		Build struct {
+			Commit     string `json:"commit"`
+			CommitDate string `json:"commitDate"`
+		} `json:"build"`
+		Config []config.PublicValue `json:"config"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Build.Commit != "abc1234def" || body.Build.CommitDate != "2026-12-17T02:00:00Z" {
+		t.Fatalf("build = %+v", body.Build)
+	}
+	if len(body.Config) != 2 || body.Config[0].Key != "DATABASE_SAVE_MESSAGES" {
+		t.Fatalf("config = %+v", body.Config)
 	}
 }
 

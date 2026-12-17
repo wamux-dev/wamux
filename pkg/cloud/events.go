@@ -251,7 +251,12 @@ func (s *Service) emit(inst *instance_model.Instance, queueSuffix string, payloa
 }
 
 // RunMediaWorker starts the configured number of media download workers.
+// When Cloud API is disabled there can be no cloud media jobs, so avoid the
+// idle polling (two workers querying Postgres every 3s) entirely.
 func (s *Service) RunMediaWorker(ctx context.Context) {
+	if s == nil || s.cfg == nil || !s.cfg.CloudAPIEnabled {
+		return
+	}
 	workers := 2
 	if s.cfg != nil && s.cfg.CloudAPIMediaWorkers > 0 {
 		workers = s.cfg.CloudAPIMediaWorkers

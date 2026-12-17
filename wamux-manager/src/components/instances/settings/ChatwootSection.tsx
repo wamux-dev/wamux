@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { Button, ConfirmDialog, Switch } from "@/components/ui";
 import * as chatwootApi from "@/services/api/chatwoot";
 import { useI18n } from "@/i18n/I18nContext";
 import useAuth from "@/hooks/useAuth";
 import { useMountLoad } from "@/hooks/useMountLoad";
+import SessionsPanel from "./SessionsPanel";
 import { sectionClass } from "./shared";
 import '@/i18n/namespaces/instanceSettings';
 
@@ -14,8 +15,14 @@ interface ChatwootFormValues {
   baseUrl: string;
   accountId: number;
   inboxId: number;
+  markAsReadOnPhoneReply: boolean;
   token: string;
   webhookSecret: string;
+  signMessages: boolean;
+  signDelimiter: string;
+  conversationPending: boolean;
+  reopenConversation: boolean;
+  ignoreJids: string;
 }
 
 const EMPTY_FORM: ChatwootFormValues = {
@@ -23,8 +30,14 @@ const EMPTY_FORM: ChatwootFormValues = {
   baseUrl: "",
   accountId: 0,
   inboxId: 0,
+  markAsReadOnPhoneReply: true,
   token: "",
   webhookSecret: "",
+  signMessages: false,
+  signDelimiter: "\n",
+  conversationPending: false,
+  reopenConversation: false,
+  ignoreJids: "",
 };
 
 function toForm(config: chatwootApi.ChatwootConfigResponse): ChatwootFormValues {
@@ -33,9 +46,15 @@ function toForm(config: chatwootApi.ChatwootConfigResponse): ChatwootFormValues 
     baseUrl: config.baseUrl,
     accountId: config.accountId,
     inboxId: config.inboxId,
+    markAsReadOnPhoneReply: config.markAsReadOnPhoneReply ?? true,
     // Secrets are write-only: fields start empty ("keep stored" on save).
     token: "",
     webhookSecret: "",
+    signMessages: config.signMessages ?? false,
+    signDelimiter: config.signDelimiter || "\n",
+    conversationPending: config.conversationPending ?? false,
+    reopenConversation: config.reopenConversation ?? false,
+    ignoreJids: config.ignoreJids ?? "",
   };
 }
 
@@ -105,9 +124,15 @@ export default function ChatwootSection({
       baseUrl: form.baseUrl.trim(),
       accountId,
       inboxId,
+      markAsReadOnPhoneReply: form.markAsReadOnPhoneReply,
       // Empty means "keep the stored secret" on the backend.
       token: form.token || undefined,
       webhookSecret: form.webhookSecret || undefined,
+      signMessages: Boolean(form.signMessages),
+      signDelimiter: form.signDelimiter || "\n",
+      conversationPending: Boolean(form.conversationPending),
+      reopenConversation: Boolean(form.reopenConversation),
+      ignoreJids: form.ignoreJids.trim(),
     };
     setBusy("save");
     try {
@@ -150,6 +175,26 @@ export default function ChatwootSection({
     }
   };
 
+  const handleDeleteManySessions = async (rows: { id: string }[]) => {
+    setBusy("session");
+    try {
+      const results = await Promise.allSettled(
+        rows.map((row) => chatwootApi.deleteChatwootSession(token, row.id))
+      );
+      const okIds = new Set(
+        rows.filter((_, i) => results[i].status === "fulfilled").map((row) => row.id)
+      );
+      setSessions((prev) => prev.filter((s) => !okIds.has(s.id)));
+      if (results.length - okIds.size > 0) {
+        toast.error(t("instanceSettings.toast.chatwootSessionRemoveError"));
+      } else {
+        toast.success(t("instanceSettings.toast.chatwootSessionRemoved"));
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const publicBase = (apiUrl || window.location.origin).replace(/\/+$/, "");
   const webhookUrl = `${publicBase}/chatwoot/webhook/${instanceId}`;
 
@@ -175,9 +220,17 @@ export default function ChatwootSection({
           {t("instanceSettings.chatwoot.description")}
         </p>
         <div className="space-y-4">
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" {...register("enabled")} />
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
             {t("instanceSettings.chatwoot.enabled")}
+            <Switch {...register("enabled")} />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input
+              id="markAsReadOnPhoneReply"
+              type="checkbox"
+              {...register("markAsReadOnPhoneReply")}
+            />
+            {t("instanceSettings.chatwoot.markAsReadOnPhoneReply")}
           </label>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">
@@ -233,6 +286,43 @@ export default function ChatwootSection({
             </label>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
+              {t("instanceSettings.chatwoot.signMessages")}
+              <Switch {...register("signMessages")} />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium">{t("instanceSettings.chatwoot.signDelimiter")}</span>
+              <input
+                className={inputClass}
+                {...register("signDelimiter")}
+                placeholder="\n"
+              />
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {t("instanceSettings.chatwoot.signDelimiterHint")}
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
+              {t("instanceSettings.chatwoot.conversationPending")}
+              <Switch {...register("conversationPending")} />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
+              {t("instanceSettings.chatwoot.reopenConversation")}
+              <Switch {...register("reopenConversation")} />
+            </label>
+            <label className="text-sm sm:col-span-2">
+              <span className="font-medium">{t("instanceSettings.chatwoot.ignoreJids")}</span>
+              <input
+                className={inputClass}
+                {...register("ignoreJids")}
+                placeholder="5511999999999, 123456789@lid"
+              />
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {t("instanceSettings.chatwoot.ignoreJidsHint")}
+              </span>
+            </label>
+          </div>
+
           <div>
             <span className="text-sm font-medium">{t("instanceSettings.chatwoot.webhookUrl")}</span>
             <div className="mt-1 flex gap-2">
@@ -267,37 +357,30 @@ export default function ChatwootSection({
             )}
           </div>
 
-          {configId && sessions.length > 0 && (
-            <div>
-              <h3 className="mb-2 text-sm font-medium text-foreground">
-                {t("instanceSettings.chatwoot.sessions")}
-              </h3>
-              <ul className="divide-y divide-border rounded-md border border-border">
-                {sessions.map((session) => (
-                  <li
-                    key={session.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">
-                        {session.pushName || session.remoteJid}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {session.remoteJid} · #{session.conversationId}
-                      </span>
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={busy !== null}
-                      onClick={() => handleDeleteSession(session.id)}
-                    >
-                      {t("instanceSettings.chatwoot.removeSession")}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          {configId && (
+            <SessionsPanel
+              title={t("instanceSettings.chatwoot.sessions")}
+              busy={busy !== null}
+              sessions={sessions.map((session) => ({
+                id: session.id,
+                title: session.pushName || session.remoteJid,
+                subtitle: `${session.remoteJid} · #${session.conversationId}`,
+              }))}
+              deleteLabel={t("instanceSettings.chatwoot.removeSession")}
+              onDelete={(row) => void handleDeleteSession(row.id)}
+              openLabel={t("instanceSettings.chatwoot.openConversation")}
+              onOpen={(row) => {
+                const session = sessions.find((s) => s.id === row.id);
+                if (!session) return;
+                const values = getValues();
+                const base = (values.baseUrl || "").trim().replace(/\/+$/, "");
+                const accountId = Number(values.accountId) || 0;
+                if (!base || accountId <= 0) return;
+                const url = `${base}/app/accounts/${accountId}/conversations/${session.conversationId}`;
+                window.open(url, "_blank", "noopener,noreferrer");
+              }}
+              onDeleteMany={handleDeleteManySessions}
+            />
           )}
         </div>
       </section>

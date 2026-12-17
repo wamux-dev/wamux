@@ -2,9 +2,9 @@ package applog
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,22 +12,15 @@ import (
 	"time"
 )
 
-// captureStdLog redirects the standard library logger (which this package writes
-// through) into a buffer for the duration of the test.
+// captureStdLog redirects the process logger output (zerolog console writer)
+// into a buffer for the duration of the test. NewLogger reads the package-level
+// output variable, so call this before constructing the logger under test.
 func captureStdLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
-	prevOut := log.Writer()
-	prevFlags := log.Flags()
-	prevPrefix := log.Prefix()
-	log.SetOutput(&buf)
-	log.SetFlags(0)
-	log.SetPrefix("")
-	t.Cleanup(func() {
-		log.SetOutput(prevOut)
-		log.SetFlags(prevFlags)
-		log.SetPrefix(prevPrefix)
-	})
+	prevOut := output
+	output = &buf
+	t.Cleanup(func() { output = prevOut })
 	return &buf
 }
 
@@ -181,4 +174,55 @@ func TestNoPanicOnOddFormatting(t *testing.T) {
 	format, extra := "plain message", "unused"
 	l.LogError(format, extra)
 	l.LogDebug("")
+}
+
+// Context correlation fields must reach both the console line and the
+// additive webhook payload fields.
+func TestCorrelationFieldsInLogAndWebhook(t *testing.T) {
+	buf := captureStdLog(t)
+
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &got)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	cfg := WebhookConfig{URL: srv.URL, SendError: true}.WithWebhookClient(srv.Client())
+	l := NewLogger("wamux", "app", false, cfg)
+
+	ctx := context.Background()
+	ctx = WithRequestID(ctx, "req-123")
+	ctx = WithTraceIDs(ctx, "trace-abc", "span-def")
+	ctx = WithInstanceID(ctx, "inst-1")
+
+	l.LogErrorCtx(ctx, "boom")
+
+	line := buf.String()
+	// zerolog's console writer colours field names, so check keys and values
+	// independently rather than a literal "key=value" substring.
+	for _, want := range []string{"request_id", "req-123", "trace_id", "trace-abc", "span_id", "span-def", "instance_id", "inst-1"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("console line missing %q: %q", want, line)
+		}
+	}
+	if got["request_id"] != "req-123" || got["trace_id"] != "trace-abc" ||
+		got["span_id"] != "span-def" || got["instance_id"] != "inst-1" {
+		t.Fatalf("webhook payload missing correlation fields: %+v", got)
+	}
+	// Existing contract fields must remain present.
+	if got["serviceName"] != "wamux" || got["level"] != "ERR" || got["message"] != "boom" {
+		t.Fatalf("existing webhook contract changed: %+v", got)
+	}
+}
+
+// FromContext returns a logger carrying the correlation identifiers.
+func TestFromContext(t *testing.T) {
+	l := NewLogger("svc", "app", false, WebhookConfig{})
+	ctx := WithRequestID(context.Background(), "r-1")
+	lg := l.FromContext(ctx)
+	if lg == nil {
+		t.Fatal("FromContext returned nil")
+	}
 }

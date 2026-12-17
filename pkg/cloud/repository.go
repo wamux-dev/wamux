@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"database/sql"
 	"errors"
 	"time"
 
@@ -602,13 +603,20 @@ func (r *Repository) GetAccountEvent(instanceID, eventID string) (*cloud_model.A
 }
 
 func (r *Repository) LatestWebhookAt(instanceID string) (time.Time, error) {
-	var latest *time.Time
+	// MAX() over an empty table returns SQL NULL. Scanning into *time.Time
+	// makes database/sql report an "unsupported Scan, storing driver.Value
+	// type <nil>" error on every health check; sql.NullTime represents the
+	// empty case cleanly.
+	var latest sql.NullTime
 	q := r.db.Model(&cloud_model.WebhookEvent{}).Select("MAX(processed_at)")
 	if instanceID != "" {
 		q = q.Where("instance_id = ?", instanceID)
 	}
-	if err := q.Scan(&latest).Error; err != nil || latest == nil {
+	if err := q.Scan(&latest).Error; err != nil {
 		return time.Time{}, err
 	}
-	return *latest, nil
+	if !latest.Valid {
+		return time.Time{}, nil
+	}
+	return latest.Time, nil
 }

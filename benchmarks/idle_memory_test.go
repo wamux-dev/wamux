@@ -129,6 +129,9 @@ func TestGOMEMLIMITBoundsHeap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("allocates ~400 MiB transiently")
 	}
+	if raceEnabled {
+		t.Skip("GOMEMLIMIT heap bound is measured without the race detector's allocation overhead")
+	}
 	// Retain a realistic baseline of live data.
 	hold := make([]byte, 32<<20)
 	for i := 0; i < len(hold); i += 4096 {

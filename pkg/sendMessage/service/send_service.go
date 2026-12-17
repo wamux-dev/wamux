@@ -59,6 +59,7 @@ type SendService interface {
 	SendMediaBase64(data *MediaStruct, encoded string, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendAlbum(data *AlbumStruct, instance *instance_model.Instance) (*AlbumSendResult, error)
 	SendPoll(data *PollStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
+	SendPollVote(data *PollVoteStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendSticker(data *StickerStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendLocation(data *LocationStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
 	SendContact(data *ContactStruct, instance *instance_model.Instance) (*MessageSendStruct, error)
@@ -131,6 +132,11 @@ type sendService struct {
 	// observer receives send-outcome events for /metrics. Optional (nil-safe):
 	// the service works without it, tests leave it unset.
 	observer SendObserver
+
+	// deliverGates holds one buffered channel per instance, acquired
+	// context-aware before calling the engine's SendMessage. See
+	// deliverWithContext / acquireSendGate.
+	deliverGates sync.Map
 }
 
 // SendObserver is notified of every send attempt's outcome, for observability.
@@ -246,16 +252,12 @@ var (
 	pdftoppmBin = lookPathOrEmpty("pdftoppm")
 )
 
-// Media concurrency: bounds heavy downloads/uploads/conversions so a burst
-// of large attachments cannot crowd out everything else. Reconfigured from
-// WAMUX_MEDIA_CONCURRENCY at service construction.
-var (
-	mediaSem    = localmedia.NewSemaphore(4)
-	mediaTmpDir string
-)
-
+// acquireMedia takes one slot from the process-wide media gate (configured
+// from WAMUX_MEDIA_CONCURRENCY at service construction, default 2). The same
+// gate bounds inbound WhatsApp downloads and Cloud media operations, so it is
+// the global cap on heavy media work in flight.
 func acquireMedia(ctx context.Context) (func(), error) {
-	release, err := mediaSem.Acquire(ctx)
+	release, err := localmedia.AcquireMedia(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("media busy: %w", err)
 	}
@@ -342,6 +344,10 @@ type MediaStruct struct {
 	// (GIPHY, TENOR, KLIPY; case-insensitive). Only meaningful with
 	// gifPlayback/type "gif". Empty or NONE sends no attribution.
 	GifAttribution string `json:"gifAttribution,omitempty" example:"GIPHY"`
+	// Convert controls automatic media conversion for videos/GIFs. Defaults to
+	// true. When false, non-MP4 videos and incompatible codecs are rejected
+	// instead of being transcoded to H.264/AAC MP4.
+	Convert *bool `json:"convert,omitempty" example:"true"`
 
 	// AlbumParentKey/AlbumIndex are set by SendAlbum and are not part of the
 	// public wire format.
@@ -360,6 +366,26 @@ type PollStruct struct {
 	MentionAll   bool         `json:"mentionAll" example:"false"`
 	FormatJid    *bool        `json:"formatJid,omitempty" example:"true"`
 	Quoted       QuotedStruct `json:"quoted"`
+	// HideVoters hides the names of voters in the poll (WhatsApp's
+	// hideParticipantName / "hide voter names" option).
+	HideVoters bool `json:"hideVoters,omitempty" example:"false"`
+	// EndTime closes the poll at this Unix timestamp in milliseconds.
+	EndTime int64 `json:"endTime,omitempty" example:"1767225600000"`
+}
+
+// PollVoteStruct is the body of POST /send/poll/vote: it casts a vote on an
+// existing poll. By default it targets a poll created by this account in the
+// given chat; for a poll authored by someone else set pollFromMe=false and (in
+// groups) pollSender to the author's participant JID.
+type PollVoteStruct struct {
+	Id            string   `json:"id,omitempty" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Number        string   `json:"number" example:"5511999999999"`
+	PollMessageID string   `json:"pollMessageId" example:"3EB0A1B2C3D4E5F6A7B8C9"`
+	Votes         []string `json:"votes" example:"Sim"`
+	PollFromMe    *bool    `json:"pollFromMe,omitempty" example:"true"`
+	PollSender    string   `json:"pollSender,omitempty" example:"5511999999999@s.whatsapp.net"`
+	Delay         int32    `json:"delay,omitempty" example:"0"`
+	FormatJid     *bool    `json:"formatJid,omitempty" example:"true"`
 }
 
 type StickerStruct struct {
@@ -661,46 +687,6 @@ func (s *sendService) ensureClientConnected(instanceId string) (*whatsmeow.Clien
 	return whatsmeow_service.EnsureClientConnected(context.Background(), s.clientPointer, s.whatsmeowService, s.loggerWrapper, instanceId, s.isConnected)
 }
 
-// ensureClientConnectedWithRetry attempts to ensure client connection with automatic reconnection and retry
-func (s *sendService) ensureClientConnectedWithRetry(instanceId string, maxRetries int) (*whatsmeow.Client, error) {
-	for attempt := 1; attempt <= maxRetries; attempt++ {
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Connection attempt %d/%d", instanceId, attempt, maxRetries)
-
-		client, err := s.ensureClientConnected(instanceId)
-		if err == nil {
-			return client, nil
-		}
-
-		// Check if it's a disconnection error that we can retry
-		if errors.Is(err, whatsmeow_service.ErrNoActiveSession) || errors.Is(err, whatsmeow_service.ErrClientDisconnected) {
-			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Client disconnected on attempt %d/%d, attempting reconnection...", instanceId, attempt, maxRetries)
-
-			// Attempt to reconnect the client
-			reconnectErr := s.whatsmeowService.ReconnectClient(instanceId)
-			if reconnectErr != nil {
-				s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to reconnect client on attempt %d: %v", instanceId, attempt, reconnectErr)
-			} else {
-				s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Reconnection initiated on attempt %d, waiting 3 seconds...", instanceId, attempt)
-				time.Sleep(3 * time.Second)
-			}
-
-			// If this is not the last attempt, continue to retry
-			if attempt < maxRetries {
-				waitTime := time.Duration(attempt*2) * time.Second // Progressive backoff
-				s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Waiting %v before retry attempt %d", instanceId, waitTime, attempt+1)
-				time.Sleep(waitTime)
-				continue
-			}
-		}
-
-		// If it's the last attempt or a non-retryable error, return the error
-		s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to ensure client connection after %d attempts: %v", instanceId, attempt, err)
-		return nil, err
-	}
-
-	return nil, fmt.Errorf("failed to connect client after %d attempts", maxRetries)
-}
-
 // isBareNumber reports whether phone is only digits, in the length of a phone number.
 // CreateJID reads 18 or more digits as a group id.
 func isBareNumber(phone string) bool {
@@ -769,6 +755,10 @@ func validateMessageFields(phone string, formatJid *bool, messageID *string, par
 // validateAndCheckUserExists validates message fields and checks if the user exists on WhatsApp
 // Now uses the new approach: CheckUser with formatJid=false by default, and uses remoteJID for messaging
 func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, messageID *string, participant *string, instance *instance_model.Instance) (types.JID, error) {
+	return s.validateAndCheckUserExistsContext(context.Background(), phone, formatJid, messageID, participant, instance)
+}
+
+func (s *sendService) validateAndCheckUserExistsContext(ctx context.Context, phone string, formatJid *bool, messageID *string, participant *string, instance *instance_model.Instance) (types.JID, error) {
 	// Skip WhatsApp check if disabled in config
 	if !s.config.CheckUserExists {
 		s.loggerWrapper.GetLogger(instance.Id).LogDebug("[%s] User existence check disabled by configuration", instance.Id)
@@ -796,16 +786,16 @@ func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, 
 	}
 
 	// Get the client to check if user exists on WhatsApp
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClientContext(ctx, instance.Id)
 	if err != nil {
-		return types.NewJID("", types.DefaultUserServer), fmt.Errorf("failed to connect client: %v", err)
+		return types.NewJID("", types.DefaultUserServer), fmt.Errorf("failed to connect client: %w", err)
 	}
 
 	// Use CheckUser approach: formatJid=false by default
 	formatJidForCheck := false
 
 	// First attempt with formatJid=false
-	remoteJID, found, err := s.checkSingleUserExists(client, phone, formatJidForCheck, instance.Id)
+	remoteJID, found, err := s.checkSingleUserExistsContext(ctx, client, phone, formatJidForCheck, instance.Id)
 	if err != nil {
 		s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Failed to check user existence: %v", instance.Id, err)
 		// Continue with sending even if check fails (network issues, etc.)
@@ -815,7 +805,7 @@ func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, 
 	// If not found with formatJid=false, try with formatJid=true as fallback
 	if !found {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] User not found with formatJid=false, trying with formatJid=true", instance.Id)
-		remoteJIDRetry, foundRetry, errRetry := s.checkSingleUserExists(client, phone, true, instance.Id)
+		remoteJIDRetry, foundRetry, errRetry := s.checkSingleUserExistsContext(ctx, client, phone, true, instance.Id)
 		if errRetry == nil && foundRetry {
 			remoteJID = remoteJIDRetry
 			found = foundRetry
@@ -842,14 +832,14 @@ func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, 
 
 // checkSingleUserExists checks if a single user exists on WhatsApp with the specified formatJid setting
 // Returns: remoteJID, found, error
-func (s *sendService) checkSingleUserExists(client *whatsmeow.Client, phone string, formatJid bool, instanceId string) (string, bool, error) {
+func (s *sendService) checkSingleUserExistsContext(ctx context.Context, client *whatsmeow.Client, phone string, formatJid bool, instanceId string) (string, bool, error) {
 	phoneNumbers, err := utils.PrepareNumbersForWhatsAppCheck([]string{phone}, &formatJid)
 	if err != nil {
 		return "", false, fmt.Errorf("failed to prepare number for WhatsApp check: %v", err)
 	}
 
 	// Check if the number exists on WhatsApp
-	resp, err := s.isOnWhatsApp(context.Background(), client, phoneNumbers)
+	resp, err := s.isOnWhatsApp(ctx, client, phoneNumbers)
 	if err != nil {
 		return "", false, fmt.Errorf("failed to check if number %s exists on WhatsApp: %v", phoneNumbers[0], err)
 	}
@@ -882,15 +872,13 @@ func (s *sendService) SendText(data *TextStruct, instance *instance_model.Instan
 }
 
 func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendText attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		_, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
-		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+		if _, err := s.ensureSendClientContext(ctx, instance.Id); err != nil {
+			return nil, err
 		}
 
 		msg := &waE2E.Message{
@@ -899,7 +887,7 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 			},
 		}
 
-		message, err := s.SendMessage(instance, msg, "ExtendedTextMessage", &SendDataStruct{
+		message, err := s.sendMessageContext(ctx, instance, msg, "ExtendedTextMessage", &SendDataStruct{
 			Id:              data.Id,
 			Number:          data.Number,
 			Quoted:          data.Quoted,
@@ -911,15 +899,12 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 		})
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session") {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendText failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendText safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -932,7 +917,14 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 }
 
 func fetchLinkMetadata(url string) (string, string, string, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	return fetchLinkMetadataContext(context.Background(), url)
+}
+
+func fetchLinkMetadataContext(ctx context.Context, url string) (string, string, string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -1002,24 +994,26 @@ func (s *sendService) SendLink(data *LinkStruct, instance *instance_model.Instan
 }
 
 func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendLink attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		matchedText := findURL(data.Text)
 
 		if matchedText != "" {
-			title, description, imgUrl, err := fetchLinkMetadata(matchedText)
+			title, description, imgUrl, err := fetchLinkMetadataContext(ctx, matchedText)
 			if err != nil {
-				if attempt == maxRetries {
+				if attempt == maxRetries || ctx.Err() != nil {
 					return nil, err
+				}
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
 				continue
 			}
@@ -1055,7 +1049,7 @@ func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_mod
 			// Upload the thumbnail so clients can render the larger preview. The
 			// inline JPEGThumbnail alone is only a small low-res hint; on failure
 			// the link still goes out with the inline preview.
-			if uploaded, upErr := s.upload(context.Background(), client, thumbJPEG, whatsmeow.MediaImage); upErr == nil {
+			if uploaded, upErr := s.upload(ctx, client, thumbJPEG, whatsmeow.MediaImage); upErr == nil {
 				ext.ThumbnailDirectPath = proto.String(uploaded.DirectPath)
 				ext.ThumbnailSHA256 = uploaded.FileSHA256
 				ext.ThumbnailEncSHA256 = uploaded.FileEncSHA256
@@ -1069,7 +1063,7 @@ func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_mod
 
 		msg := &waE2E.Message{ExtendedTextMessage: ext}
 
-		message, err := s.SendMessage(instance, msg, "ExtendedTextMessage", &SendDataStruct{
+		message, err := s.sendMessageContext(ctx, instance, msg, "ExtendedTextMessage", &SendDataStruct{
 			Id:           data.Id,
 			Number:       data.Number,
 			Quoted:       data.Quoted,
@@ -1080,15 +1074,12 @@ func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_mod
 		})
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session") {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendLink failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendLink safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1262,32 +1253,30 @@ func (s *sendService) SendMediaFile(data *MediaStruct, fileData []byte, instance
 }
 
 func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMediaFile attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		mime, _ := mimetype.DetectReader(bytes.NewReader(fileData))
 		mimeType := mime.String()
 
+		// deliverMedia uploads with its own request context and sends through
+		// SendMessage, which applies a fresh delivery deadline after upload.
 		message, err := s.deliverMedia(client, data, fileData, mimeType, instance, false)
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if clientGone(err) {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaFile failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaFile safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1304,16 +1293,15 @@ func (s *sendService) SendMediaUrl(data *MediaStruct, instance *instance_model.I
 }
 
 func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMediaUrl attempt %d/%d for URL: %s", instance.Id, attempt, maxRetries, data.Url)
 		startTime := time.Now()
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Iniciando download da URL: %s", instance.Id, data.Url)
@@ -1371,15 +1359,12 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
 		message, err := s.deliverMedia(client, data, fileData, mimeType, instance, true)
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if clientGone(err) {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaUrl failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaUrl safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1404,20 +1389,27 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 		return nil, errors.New("polls are not supported on WhatsApp channels")
 	}
 
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendPoll attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		msg := client.BuildPollCreation(data.Question, data.Options, data.MaxAnswer)
+		if poll := msg.GetPollCreationMessage(); poll != nil {
+			if data.HideVoters {
+				poll.HideParticipantName = proto.Bool(true)
+			}
+			if data.EndTime > 0 {
+				poll.EndTime = proto.Int64(data.EndTime)
+			}
+		}
 
-		message, err := s.SendMessage(instance, msg, "PollCreationMessage", &SendDataStruct{
+		message, err := s.sendMessageContext(ctx, instance, msg, "PollCreationMessage", &SendDataStruct{
 			Id:           data.Id,
 			Number:       data.Number,
 			Quoted:       data.Quoted,
@@ -1428,15 +1420,12 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 		})
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session") {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendPoll failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendPoll safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1446,6 +1435,71 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 	}
 
 	return nil, fmt.Errorf("failed to send poll after %d attempts", maxRetries)
+}
+
+// SendPollVote casts one or more votes on an existing poll.
+func (s *sendService) SendPollVote(data *PollVoteStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
+	if data == nil {
+		return nil, errors.New("poll vote data is required")
+	}
+	if strings.Contains(data.Number, "@newsletter") {
+		return nil, errors.New("poll votes are not supported on WhatsApp channels")
+	}
+	ctx, cancel := s.newSendContext()
+	defer cancel()
+	client, err := s.ensureSendClientContext(ctx, instance.Id)
+	if err != nil {
+		return nil, err
+	}
+	if client.Store == nil || client.Store.ID == nil {
+		return nil, errors.New("instance is not logged in")
+	}
+	recipient, err := s.validateAndCheckUserExists(data.Number, data.FormatJid, nil, nil, instance)
+	if err != nil {
+		return nil, err
+	}
+	recipient.User = strings.ReplaceAll(recipient.User, "+", "")
+	isGroup := recipient.Server == types.GroupServer
+	fromMe := true
+	if data.PollFromMe != nil {
+		fromMe = *data.PollFromMe
+	}
+
+	var pollSender types.JID
+	switch {
+	case strings.TrimSpace(data.PollSender) != "":
+		parsed, ok := utils.ParseJID(data.PollSender)
+		if !ok {
+			return nil, errors.New("invalid pollSender")
+		}
+		pollSender = utils.CanonicalJID(parsed).ToNonAD()
+	case fromMe:
+		pollSender = client.Store.ID.ToNonAD()
+	case isGroup:
+		return nil, errors.New("pollSender is required for a group poll authored by another participant")
+	default:
+		pollSender = recipient
+	}
+
+	pollInfo := &types.MessageInfo{
+		MessageSource: types.MessageSource{
+			Chat:     recipient,
+			Sender:   pollSender,
+			IsFromMe: fromMe,
+			IsGroup:  isGroup,
+		},
+		ID: data.PollMessageID,
+	}
+	msg, err := client.BuildPollVote(ctx, pollInfo, data.Votes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build poll vote: %w", err)
+	}
+	return s.SendMessage(instance, msg, "PollUpdateMessage", &SendDataStruct{
+		Id:        data.Id,
+		Number:    data.Number,
+		Delay:     data.Delay,
+		FormatJid: data.FormatJid,
+	})
 }
 
 // convertBytesToWebP re-encodes a STATIC image (jpeg/png/...) already in memory
@@ -1604,7 +1658,7 @@ func fetchStickerData(ctx context.Context, rawURL string) ([]byte, error) {
 }
 
 func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1750,7 +1804,7 @@ func probeAudioSeconds(data []byte) uint32 {
 }
 
 func (s *sendService) SendLocation(data *LocationStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	_, err := s.ensureClientConnected(instance.Id)
+	_, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1792,7 +1846,7 @@ func ContactList(data *ContactStruct) []utils.VCardStruct {
 }
 
 func (s *sendService) SendContact(data *ContactStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	_, err := s.ensureClientConnected(instance.Id)
+	_, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1872,7 +1926,7 @@ func mapKeyType(keyType string) string {
 const privacyModeTSOffset = 77980457
 
 func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -2334,7 +2388,7 @@ func withTempBytes(pattern string, data []byte, fn func(path string) error) erro
 		return err
 	}
 	defer release()
-	tmp, err := os.CreateTemp(mediaTmpDir, pattern)
+	tmp, err := localmedia.CreateTempPattern(pattern)
 	if err != nil {
 		return err
 	}
@@ -2356,7 +2410,7 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 	// piping to stdout ("muxer does not support non seekable output").
 	var mp4 []byte
 	err := withTempBytes("wamux-gif-in-*", fileData, func(inPath string) error {
-		out, err := os.CreateTemp(mediaTmpDir, "wamux-gif-out-*.mp4")
+		out, err := localmedia.CreateTempPattern("wamux-gif-out-*.mp4")
 		if err != nil {
 			return err
 		}
@@ -2371,6 +2425,9 @@ func convertGifToMP4(fileData []byte) ([]byte, error) {
 			"-v", "error",
 			"-y",
 			"-i", inPath,
+			"-c:v", "libx264",
+			"-preset", "veryfast",
+			"-crf", "23",
 			"-movflags", "+faststart",
 			"-pix_fmt", "yuv420p",
 			"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
@@ -2896,6 +2953,10 @@ func contextInfoSlot(msg *waE2E.Message, messageType string) (slot **waE2E.Conte
 		if m := msg.GetPollCreationMessage(); m != nil {
 			return &m.ContextInfo, true
 		}
+	case "PollUpdateMessage":
+		// Poll votes have no ContextInfo field of their own; the message type
+		// is still valid for SendMessage without a quote/mention slot.
+		return nil, true
 	case "StickerMessage":
 		if m := msg.GetStickerMessage(); m != nil {
 			return &m.ContextInfo, true
@@ -2991,13 +3052,10 @@ func pacingSlot(last time.Time, now time.Time, baseMs, jitterMs int, rand01 func
 	return slot.Sub(now), slot
 }
 
-// paceInstance waits for the instance's next pacing slot, spacing sends so
-// automated traffic looks less robotic. Reservations happen under lock so
-// concurrent sends queue in order instead of firing together after sleeps.
-func (s *sendService) paceInstance(instance *instance_model.Instance) {
+func (s *sendService) paceInstanceContext(ctx context.Context, instance *instance_model.Instance) error {
 	baseMs, jitterMs := s.effectivePacing(instance)
 	if baseMs == 0 && jitterMs == 0 {
-		return
+		return nil
 	}
 	s.paceMu.Lock()
 	if s.lastSendAt == nil {
@@ -3007,11 +3065,18 @@ func (s *sendService) paceInstance(instance *instance_model.Instance) {
 	s.lastSendAt[instance.Id] = slot
 	s.paceMu.Unlock()
 	if wait > 0 {
-		time.Sleep(wait)
+		return sleepWithContext(ctx, wait)
 	}
+	return nil
 }
 
-func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
+func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
+	return s.sendMessageContext(ctx, instance, msg, messageType, data)
+}
+
+func (s *sendService) sendMessageContext(ctx context.Context, instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
 	start := time.Now()
 	// Report the outcome once, on every return path, without touching each one.
 	defer func() {
@@ -3019,10 +3084,16 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			s.observer.ObserveSend(time.Since(start), err)
 		}
 	}()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("send aborted before starting: %w", err)
+	}
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMessage called for number: %s, type: %s", instance.Id, data.Number, messageType)
 
-	recipient, err := s.validateAndCheckUserExists(data.Number, data.FormatJid, &data.Quoted.MessageID, &data.Quoted.Participant, instance)
+	recipient, err := s.validateAndCheckUserExistsContext(ctx, data.Number, data.FormatJid, &data.Quoted.MessageID, &data.Quoted.Participant, instance)
 	if err != nil {
 		s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error validating message fields or user check: %v", instance.Id, err)
 		return nil, err
@@ -3032,7 +3103,12 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	var message string
 	if data.Id == "" {
-		message = s.clientPointer.Get(instance.Id).GenerateMessageID()
+		if client := s.currentClient(instance.Id); client != nil {
+			message = client.GenerateMessageID()
+		} else {
+			//nolint:staticcheck // fallback when no client is attached yet; deliverWithContext reconnects and preserves this ID
+			message = string(whatsmeow.GenerateMessageID())
+		}
 	} else {
 		message = data.Id
 	}
@@ -3043,7 +3119,8 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			media = "audio"
 		}
 
-		err := s.chatPresence(context.Background(), s.clientPointer.Get(instance.Id), recipient, types.ChatPresence("composing"), types.ChatPresenceMedia(media))
+		client := s.currentClient(instance.Id)
+		err := s.chatPresence(ctx, client, recipient, types.ChatPresence("composing"), types.ChatPresenceMedia(media))
 		if err != nil {
 			return nil, err
 		}
@@ -3052,15 +3129,23 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		if delay > maxSendDelay {
 			delay = maxSendDelay
 		}
-		time.Sleep(delay)
+		if err := sleepWithContext(ctx, delay); err != nil {
+			return nil, fmt.Errorf("send aborted during delay: %w", err)
+		}
 
-		err = s.chatPresence(context.Background(), s.clientPointer.Get(instance.Id), recipient, types.ChatPresence("paused"), types.ChatPresenceMedia(media))
+		// The client may have been replaced by a reconnect during the delay.
+		if current := s.currentClient(instance.Id); current != nil {
+			client = current
+		}
+		err = s.chatPresence(ctx, client, recipient, types.ChatPresence("paused"), types.ChatPresenceMedia(media))
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	s.paceInstance(instance)
+	if err := s.paceInstanceContext(ctx, instance); err != nil {
+		return nil, fmt.Errorf("send aborted during pacing: %w", err)
+	}
 
 	isMedia := false
 
@@ -3209,7 +3294,7 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		sendExtra.AdditionalNodes = data.AdditionalNodes
 	}
 
-	response, err := s.deliver(context.Background(), s.clientPointer.Get(instance.Id), recipient, msg, sendExtra)
+	response, err := s.deliverWithContext(ctx, instance.Id, s.clientPointer.Get(instance.Id), recipient, msg, sendExtra)
 	if err != nil {
 		s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error sending message: %v", instance.Id, err)
 		return nil, err
@@ -3217,10 +3302,14 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent successfully! ServerID: %d", instance.Id, response.ServerID)
 
+	var sender types.JID
+	if current := s.currentClient(instance.Id); current != nil && current.Store != nil && current.Store.ID != nil {
+		sender = *current.Store.ID
+	}
 	messageInfo := types.MessageInfo{
 		MessageSource: types.MessageSource{
 			Chat:     recipient,
-			Sender:   *s.clientPointer.Get(instance.Id).Store.ID,
+			Sender:   sender,
 			IsFromMe: true,
 			IsGroup:  isGroup,
 		},
@@ -3261,8 +3350,11 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 	messageData["MessageContextInfo"] = messageSent.MessageContextInfo
 
 	postMap["data"] = messageData
+	// streamBase64Source holds outbound media bytes whose base64 is streamed
+	// into a spooled JSON payload at dispatch time (instead of an in-memory string).
+	var streamBase64Source []byte
 
-	if isMedia && s.config.WebhookFiles {
+	if isMedia && instance.WebhookBase64Enabled(s.config.WebhookFiles) {
 		// The media keys go next to the message's own fields, so the message is
 		// wrapped rather than converted to a map and back (see sentMediaMessage).
 		body := &sentMediaMessage{Message: messageSent.Message}
@@ -3315,8 +3407,9 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			}
 
 			if err == nil {
-				encoded := base64.StdEncoding.EncodeToString(mediaBytes)
-				body.Base64 = &encoded
+				placeholder := localmedia.Base64Placeholder
+				body.Base64 = &placeholder
+				streamBase64Source = mediaBytes
 			}
 		}
 	}
@@ -3335,10 +3428,31 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		return nil, err
 	}
 
-	go s.whatsmeowService.CallWebhook(instance, queueName, values)
+	if streamBase64Source != nil {
+		spoolPath, spoolSize, serr := localmedia.SpoolBase64JSON(values, localmedia.Base64Placeholder, bytes.NewReader(streamBase64Source))
+		if serr != nil {
+			s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to spool streamed webhook payload: %v", instance.Id, serr)
+			return nil, serr
+		}
+		if streamer, ok := s.whatsmeowService.(whatsmeow_service.StreamWebhookService); ok {
+			go streamer.CallWebhookStream(instance, queueName, spoolPath, spoolSize, values)
+		} else {
+			raw, rerr := os.ReadFile(spoolPath)
+			_ = os.Remove(spoolPath)
+			if rerr != nil {
+				return nil, rerr
+			}
+			go s.whatsmeowService.CallWebhook(instance, queueName, raw)
+			if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
+				go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), raw, instance.Id)
+			}
+		}
+	} else {
+		go s.whatsmeowService.CallWebhook(instance, queueName, values)
 
-	if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
-		go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), values, instance.Id)
+		if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
+			go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), values, instance.Id)
+		}
 	}
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to %s", instance.Id, data.Number)
@@ -3350,7 +3464,7 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 // without it, so a failure only drops the media. An error page is a failure too:
 // uploaded as the file, it would deliver a broken card.
 func (s *sendService) SendCarousel(data *CarouselStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3635,7 +3749,7 @@ func (s *sendService) SendCarousel(data *CarouselStruct, instance *instance_mode
 }
 
 func (s *sendService) SendStatusText(data *StatusTextStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3657,7 +3771,7 @@ func (s *sendService) SendStatusText(data *StatusTextStruct, instance *instance_
 
 	recipient := types.NewJID("status", "broadcast")
 
-	response, err := s.deliver(context.Background(), client, recipient, msg, whatsmeow.SendRequestExtra{ID: messageID})
+	response, err := s.deliverWithContext(context.Background(), instance.Id, client, recipient, msg, whatsmeow.SendRequestExtra{ID: messageID})
 	if err != nil {
 		return nil, err
 	}
@@ -3691,7 +3805,7 @@ func (s *sendService) SendStatusText(data *StatusTextStruct, instance *instance_
 }
 
 func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3734,7 +3848,7 @@ func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *inst
 }
 
 func (s *sendService) SendStatusMediaFile(data *StatusMediaStruct, fileData []byte, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3881,10 +3995,7 @@ func NewSendService(
 ) SendService {
 	if config != nil {
 		if config.MediaConcurrency > 0 {
-			mediaSem = localmedia.NewSemaphore(config.MediaConcurrency)
-		}
-		if config.MediaTmpDir != "" {
-			mediaTmpDir = config.MediaTmpDir
+			localmedia.ConfigureConcurrency(config.MediaConcurrency)
 		}
 	}
 	return &sendService{

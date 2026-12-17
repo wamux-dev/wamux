@@ -110,6 +110,13 @@ func (mycli *MyClient) downloadToSpool(messageID, author string, source *mediaSo
 	ctx, cancel := context.WithTimeout(context.Background(), streamDownloadTimeout)
 	defer cancel()
 
+	release, err := localmedia.AcquireMedia(ctx)
+	if err != nil {
+		logger.LogError("[%s] Media gate busy for %s: %v", mycli.userID, messageID, err)
+		return nil, streamedMedia{}, false
+	}
+	defer release()
+
 	if err := mycli.WAClient.DownloadToFile(ctx, source.media, file); err != nil {
 		logger.LogError("[%s] Failed to download media %s: %v", mycli.userID, messageID, err)
 		return nil, streamedMedia{}, false
@@ -185,6 +192,13 @@ func (mycli *MyClient) streamMedia(messageID, author string, source *mediaSource
 
 	ctx, cancel := context.WithTimeout(context.Background(), streamDownloadTimeout)
 	defer cancel()
+
+	release, err := localmedia.AcquireMedia(ctx)
+	if err != nil {
+		logger.LogError("[%s] Media gate busy for %s: %v", mycli.userID, messageID, err)
+		return result
+	}
+	defer release()
 
 	start := time.Now()
 	if err := download(ctx, file); err != nil {

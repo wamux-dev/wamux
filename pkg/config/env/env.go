@@ -31,7 +31,7 @@ const (
 	// previous behaviour (no local copies written).
 	MEDIA_LOCAL_STORE = "MEDIA_LOCAL_STORE"
 	// WAMUX_MEDIA_CONCURRENCY bounds concurrent heavy media operations
-	// (downloads, uploads, ffmpeg conversions). Defaults to 4.
+	// (downloads, uploads, ffmpeg conversions). Defaults to 2.
 	WAMUX_MEDIA_CONCURRENCY = "WAMUX_MEDIA_CONCURRENCY"
 	// WAMUX_MEDIA_TMPDIR is the directory for media temp files (probing,
 	// thumbnails, GIF conversion). Empty means the OS temp dir.
@@ -40,17 +40,37 @@ const (
 	// defaults for per-instance send pacing; instance fields win when set.
 	WAMUX_SEND_DELAY_MS  = "WAMUX_SEND_DELAY_MS"
 	WAMUX_SEND_JITTER_MS = "WAMUX_SEND_JITTER_MS"
+	// SEND_TIMEOUT_SECONDS bounds one synchronous delivery attempt: waiting
+	// for the client to reconnect, the per-instance send gate and the engine
+	// SendMessage response wait. Defaults to 60 seconds.
+	SEND_TIMEOUT_SECONDS = "SEND_TIMEOUT_SECONDS"
+	// AUTH_STORE_UPGRADE_TIMEOUT_SECONDS bounds the one-time whatsmeow auth
+	// store schema upgrade while holding the shared container mutex. Defaults
+	// to 60 seconds so a stuck database cannot block every StartClient forever.
+	AUTH_STORE_UPGRADE_TIMEOUT_SECONDS = "AUTH_STORE_UPGRADE_TIMEOUT_SECONDS"
+	// SEND_RECONNECT_WAIT_SECONDS is the shared window a send waits for a
+	// disconnected/reconnecting instance to expose a connected client before
+	// failing. Defaults to 45 seconds.
+	SEND_RECONNECT_WAIT_SECONDS = "SEND_RECONNECT_WAIT_SECONDS"
 	// WAMUX_OUTBOX_WORKERS / WAMUX_OUTBOX_POLL_MS tune the async send
 	// outbox workers (POST /send/async/*).
 	WAMUX_OUTBOX_WORKERS = "WAMUX_OUTBOX_WORKERS"
 	WAMUX_OUTBOX_POLL_MS = "WAMUX_OUTBOX_POLL_MS"
 	CONNECT_ON_STARTUP   = "CONNECT_ON_STARTUP"
-	REREQUEST_FROM_PHONE = "REREQUEST_FROM_PHONE"
-	OS_NAME              = "OS_NAME"
-	AMQP_URL             = "AMQP_URL"
-	AMQP_GLOBAL_ENABLED  = "AMQP_GLOBAL_ENABLED"
-	AMQP_GLOBAL_EVENTS   = "AMQP_GLOBAL_EVENTS"
-	AMQP_SPECIFIC_EVENTS = "AMQP_SPECIFIC_EVENTS"
+	// STARTUP_CONNECT_CONCURRENCY bounds how many paired instances are
+	// actually connecting at once when the server boots. 0 keeps the
+	// historical behavior (no limit).
+	STARTUP_CONNECT_CONCURRENCY = "STARTUP_CONNECT_CONCURRENCY"
+	// STARTUP_CONNECT_JITTER_MS adds a uniform random delay of 0..N ms before
+	// each paired instance's startup connection, spreading a large boot herd.
+	// 0 disables jitter.
+	STARTUP_CONNECT_JITTER_MS = "STARTUP_CONNECT_JITTER_MS"
+	REREQUEST_FROM_PHONE      = "REREQUEST_FROM_PHONE"
+	OS_NAME                   = "OS_NAME"
+	AMQP_URL                  = "AMQP_URL"
+	AMQP_GLOBAL_ENABLED       = "AMQP_GLOBAL_ENABLED"
+	AMQP_GLOBAL_EVENTS        = "AMQP_GLOBAL_EVENTS"
+	AMQP_SPECIFIC_EVENTS      = "AMQP_SPECIFIC_EVENTS"
 	// KAFKA_BROKERS is the comma-separated Kafka broker list for the
 	// per-instance Kafka event transport (kafkaEnable). Empty disables it.
 	KAFKA_BROKERS = "KAFKA_BROKERS"
@@ -91,24 +111,28 @@ const (
 	// OPENAI_* configure the optional audio transcription endpoint
 	// (POST /send/transcribe). No key configured means the endpoint
 	// answers 503.
-	OPENAI_API_KEY               = "OPENAI_API_KEY"
-	OPENAI_BASE_URL              = "OPENAI_BASE_URL"
-	OPENAI_TRANSCRIBE_MODEL      = "OPENAI_TRANSCRIBE_MODEL"
-	MINIO_ENDPOINT               = "MINIO_ENDPOINT"
-	MINIO_ACCESS_KEY             = "MINIO_ACCESS_KEY"
-	MINIO_SECRET_KEY             = "MINIO_SECRET_KEY"
-	MINIO_BUCKET                 = "MINIO_BUCKET"
-	MINIO_USE_SSL                = "MINIO_USE_SSL"
-	MINIO_ENABLED                = "MINIO_ENABLED"
-	MINIO_REGION                 = "MINIO_REGION"
-	WHATSAPP_VERSION_MAJOR       = "WHATSAPP_VERSION_MAJOR"
-	WHATSAPP_VERSION_MINOR       = "WHATSAPP_VERSION_MINOR"
-	WHATSAPP_VERSION_PATCH       = "WHATSAPP_VERSION_PATCH"
-	PROXY_PROTOCOL               = "PROXY_PROTOCOL"
-	PROXY_HOST                   = "PROXY_HOST"
-	PROXY_PORT                   = "PROXY_PORT"
-	PROXY_USERNAME               = "PROXY_USERNAME"
-	PROXY_PASSWORD               = "PROXY_PASSWORD"
+	OPENAI_API_KEY          = "OPENAI_API_KEY"
+	OPENAI_BASE_URL         = "OPENAI_BASE_URL"
+	OPENAI_TRANSCRIBE_MODEL = "OPENAI_TRANSCRIBE_MODEL"
+	MINIO_ENDPOINT          = "MINIO_ENDPOINT"
+	MINIO_ACCESS_KEY        = "MINIO_ACCESS_KEY"
+	MINIO_SECRET_KEY        = "MINIO_SECRET_KEY"
+	MINIO_BUCKET            = "MINIO_BUCKET"
+	MINIO_USE_SSL           = "MINIO_USE_SSL"
+	MINIO_ENABLED           = "MINIO_ENABLED"
+	MINIO_REGION            = "MINIO_REGION"
+	WHATSAPP_VERSION_MAJOR  = "WHATSAPP_VERSION_MAJOR"
+	WHATSAPP_VERSION_MINOR  = "WHATSAPP_VERSION_MINOR"
+	WHATSAPP_VERSION_PATCH  = "WHATSAPP_VERSION_PATCH"
+	PROXY_PROTOCOL          = "PROXY_PROTOCOL"
+	PROXY_HOST              = "PROXY_HOST"
+	PROXY_PORT              = "PROXY_PORT"
+	PROXY_USERNAME          = "PROXY_USERNAME"
+	PROXY_PASSWORD          = "PROXY_PASSWORD"
+	// PROXY_POOL_FALLBACK controls what connect/create does when every enabled
+	// proxy pool entry is at max_devices capacity: "block" (default, 503) or
+	// "direct" (connect without a proxy, saving nothing).
+	PROXY_POOL_FALLBACK          = "PROXY_POOL_FALLBACK"
 	NATS_URL                     = "NATS_URL"
 	NATS_GLOBAL_ENABLED          = "NATS_GLOBAL_ENABLED"
 	NATS_GLOBAL_EVENTS           = "NATS_GLOBAL_EVENTS"
@@ -125,6 +149,19 @@ const (
 	AVATAR_RATE_LIMIT_BURST      = "AVATAR_RATE_LIMIT_BURST"
 	// PPROF_ENABLED exposes /debug/pprof for profiling. Off by default.
 	PPROF_ENABLED = "PPROF_ENABLED"
+	// MIN_FREE_DISK_BYTES / MIN_FREE_DISK_PERCENT make the readiness probe fail
+	// (503) when the data filesystem drops below the threshold. 0 disables.
+	MIN_FREE_DISK_BYTES   = "MIN_FREE_DISK_BYTES"
+	MIN_FREE_DISK_PERCENT = "MIN_FREE_DISK_PERCENT"
+	// OTEL_TRACING_ENABLED turns on OpenTelemetry OTLP/gRPC trace export.
+	// OTEL_EXPORTER_OTLP_ENDPOINT is the collector endpoint (host:port or
+	// http(s)://host:port); defaults to localhost:4317 when tracing is enabled.
+	OTEL_TRACING_ENABLED        = "OTEL_TRACING_ENABLED"
+	OTEL_EXPORTER_OTLP_ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT"
+	// CALL_RECORDING_ENABLED turns on the 1:1 call recording endpoints. Files
+	// are written under CALL_RECORDING_DIR (default <dataDir>/call-recordings).
+	CALL_RECORDING_ENABLED = "CALL_RECORDING_ENABLED"
+	CALL_RECORDING_DIR     = "CALL_RECORDING_DIR"
 
 	// Go runtime memory tuning (see pkg/gctune).
 	// GO_MEMORY_LIMIT_MB: 0 = derive from the cgroup limit, >0 = explicit soft

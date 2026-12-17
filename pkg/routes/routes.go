@@ -16,6 +16,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	_ "github.com/wamux-dev/wamux/docs"
+	aiagent_handler "github.com/wamux-dev/wamux/pkg/aiagent/handler"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
@@ -32,6 +33,8 @@ import (
 	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
 	"github.com/wamux-dev/wamux/pkg/outbox"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
+	rbac_handler "github.com/wamux-dev/wamux/pkg/rbac/handler"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
@@ -69,6 +72,7 @@ func serveManager() gin.HandlerFunc {
 			c.File("./manager/dist/manifest.webmanifest")
 			return
 		case strings.HasPrefix(rest, "icons/") && !strings.Contains(rest, ".."):
+			c.Header("Cache-Control", "public, max-age=86400")
 			c.File("./manager/dist/" + rest)
 			return
 		}
@@ -170,9 +174,12 @@ type Routes struct {
 	serverHandler           server_handler.ServerHandler
 	typebotHandler          typebot_handler.TypebotHandler
 	chatwootHandler         chatwoot_handler.ChatwootHandler
+	aiHandler               aiagent_handler.AIHandler
+	rbacHandler             rbac_handler.Handler
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
 	outbox                  *outbox.Handler
+	proxyPool               proxy_pool_handler.Handler
 	cloudHandler            *cloud_handler.Handler
 }
 
@@ -188,6 +195,12 @@ func (r *Routes) SetOutbox(h *outbox.Handler) {
 	r.outbox = h
 }
 
+// SetProxyPool registers the admin proxy-pool handler; nil keeps the pool
+// routes unregistered (existing per-instance proxy routes are unaffected).
+func (r *Routes) SetProxyPool(h proxy_pool_handler.Handler) {
+	r.proxyPool = h
+}
+
 // withIdempotency runs the Idempotency-Key middleware in front of a JSON send.
 // Without a configured handler the route behaves as before.
 func (r *Routes) withIdempotency(handlers ...gin.HandlerFunc) []gin.HandlerFunc {
@@ -196,6 +209,19 @@ func (r *Routes) withIdempotency(handlers ...gin.HandlerFunc) []gin.HandlerFunc 
 	}
 	out := make([]gin.HandlerFunc, 0, len(handlers)+1)
 	out = append(out, r.idempotency.Middleware())
+	return append(out, handlers...)
+}
+
+// withUploadIdempotency puts the upload guard before the Idempotency-Key
+// middleware. The guard enforces MAX_UPLOAD_BYTES and parses/spools the
+// multipart form once; the middleware then hashes fields and files from the
+// parsed form without buffering a large file in memory.
+func (r *Routes) withUploadIdempotency(upload gin.HandlerFunc, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
+	if r.idempotency == nil {
+		return append([]gin.HandlerFunc{upload}, handlers...)
+	}
+	out := make([]gin.HandlerFunc, 0, len(handlers)+2)
+	out = append(out, upload, r.idempotency.Middleware())
 	return append(out, handlers...)
 }
 
@@ -246,8 +272,16 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		c.Status(http.StatusNoContent)
 	})
 
-	// Rotas para o gerenciador React (sem autenticação)
-	eng.Static("/assets", "./manager/dist/assets")
+	// Rotas para o gerenciador React (sem autenticação). Vite fingerprints
+	// every file in /assets, so the URL changes whenever the content does:
+	// serve them immutable so revisits and the PWA worker skip revalidation.
+	assetsFS := gin.Dir("./manager/dist/assets", false)
+	serveAsset := func(c *gin.Context) {
+		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		c.FileFromFS(c.Param("filepath"), assetsFS)
+	}
+	eng.GET("/assets/*filepath", serveAsset)
+	eng.HEAD("/assets/*filepath", serveAsset)
 
 	// Ajuste nas rotas do manager para suportar client-side routing do React
 	eng.GET("/manager/*any", serveManager())
@@ -280,6 +314,22 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	// is the Prometheus text format. Both are public (no apikey) like the other
 	// health endpoints, and expose no message contents — only counts.
 	eng.GET("/server/health", r.serverHandler.HealthHandler)
+	// Explicit readiness probe: same payload, 503 when a critical check fails.
+	eng.GET("/server/ready", r.serverHandler.ReadyHandler)
+	// RBAC administration (global admin key or an admin RBAC token).
+	if r.rbacHandler != nil {
+		// Public password login (bcrypt) issuing a 24h RBAC session token.
+		eng.POST("/rbac/login", r.rbacHandler.Login)
+		rag := eng.Group("/rbac")
+		rag.Use(r.authMiddleware.AuthAdmin)
+		rag.GET("/users", r.rbacHandler.ListUsers)
+		rag.POST("/users", r.rbacHandler.CreateUser)
+		rag.PUT("/users/:id", r.rbacHandler.UpdateUser)
+		rag.DELETE("/users/:id", r.rbacHandler.DeleteUser)
+		rag.GET("/tokens", r.rbacHandler.ListTokens)
+		rag.POST("/tokens", r.rbacHandler.CreateToken)
+		rag.DELETE("/tokens/:id", r.rbacHandler.RevokeToken)
+	}
 	metricsAuth := "admin"
 	if r.config != nil {
 		metricsAuth = strings.ToLower(strings.TrimSpace(r.config.MetricsAuth))
@@ -316,11 +366,21 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/proxy/:instanceId/test", r.instanceHandler.TestProxy)
 			routes.POST("/proxy/:instanceId/reconnect", r.instanceHandler.ReconnectProxy)
 			routes.DELETE("/proxy/:instanceId", r.instanceHandler.DeleteProxy)
+			if r.proxyPool != nil {
+				// Admin proxy pool: sticky least-loaded assignment for instances
+				// without an explicit proxy.
+				routes.GET("/proxy-pool", r.proxyPool.List)
+				routes.POST("/proxy-pool", r.proxyPool.Create)
+				routes.PUT("/proxy-pool/:id", r.proxyPool.Update)
+				routes.DELETE("/proxy-pool/:id", r.proxyPool.Delete)
+				routes.POST("/proxy-pool/release/:instanceId", r.proxyPool.Release)
+			}
 			routes.GET("/limits/:instanceId", r.instanceHandler.Limits)
 			routes.POST("/forcereconnect/:instanceId", r.instanceHandler.ForceReconnect)
 			routes.GET("/logs/:instanceId", r.instanceHandler.GetLogs)
-			// Dashboard per-instance summary (own profile picture + contact count).
+			// Dashboard per-instance summaries (own profile picture + contact count).
 			routes.GET("/overview/:instanceId", r.serverHandler.InstanceOverview)
+			routes.GET("/overviews", r.serverHandler.InstanceOverviews)
 		}
 	}
 
@@ -329,6 +389,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		routes.Use(r.authMiddleware.Auth)
 		{
 			routes.POST("/connect", r.instanceHandler.Connect)
+			routes.PUT("/settings", r.instanceHandler.UpdateSettings)
 			routes.GET("/status", r.instanceHandler.Status)
 			routes.GET("/qr", r.instanceHandler.Qr)
 			routes.POST("/pair", r.jidValidationMiddleware.ValidateNumberField(), r.instanceHandler.Pair)
@@ -473,15 +534,17 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.Use(r.sendGuard.Middleware())
 		}
 		{
-			// Every JSON send replays a repeated Idempotency-Key. An album is the
-			// exception: it is several WhatsApp messages, and the handler rejects
-			// the header. Multipart uploads are rejected by the middleware itself.
+			// Every JSON send replays a repeated Idempotency-Key. Multipart media
+			// uploads are guarded first and hashed from the spooled form. An album
+			// is the exception: it is several WhatsApp messages, and the handler
+			// rejects the header.
 			routes.POST("/text", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendText)...)
 			routes.POST("/link", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLink)...)
 			routes.POST("/template", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberField(), r.sendHandler.SendTemplate)...)
-			routes.POST("/media", r.withIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
+			routes.POST("/media", r.withUploadIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
 			routes.POST("/album", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAlbum)
 			routes.POST("/poll", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPoll)...)
+			routes.POST("/poll/vote", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPollVote)...)
 			routes.POST("/sticker", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendSticker)...)
 			routes.POST("/location", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLocation)...)
 			routes.POST("/contact", r.withIdempotency(r.jidValidationMiddleware.ValidateContactFields(), r.sendHandler.SendContact)...)
@@ -498,7 +561,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/call-button", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendCallButton)...)
 			routes.POST("/address", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAddress)...)
 			routes.POST("/status/text", r.withIdempotency(r.sendHandler.SendStatusText)...)
-			routes.POST("/status/media", r.withIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
+			routes.POST("/status/media", r.withUploadIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
 			if r.outbox != nil {
 				routes.POST("/async/text", r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateText)
 				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)
@@ -599,6 +662,12 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			// Join-request management (requires join-approval mode + admin).
 			routes.POST("/requestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.groupHandler.GetGroupRequestParticipants)
 			routes.POST("/updaterequestparticipants", r.jidValidationMiddleware.ValidateJIDFields("groupJid"), r.jidValidationMiddleware.ValidateMultipleNumbers("participants"), r.groupHandler.UpdateGroupRequestParticipants)
+			// Member tags (participants set their own tag; handled as protocol messages).
+			routes.GET("/participants/tags", r.groupHandler.GetGroupParticipantTags)
+			routes.PUT("/participants/tags/my", r.groupHandler.SetGroupMemberTag)
+			// Group message-history sharing permission (WAHA member-share-history-mode).
+			routes.GET("/settings/security/member-share-history-mode", r.groupHandler.GetMemberShareHistoryMode)
+			routes.PUT("/settings/security/member-share-history-mode", r.groupHandler.SetMemberShareHistoryMode)
 		}
 	}
 	routes = eng.Group("/call")
@@ -610,6 +679,17 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/start", r.callHandler.StartCall)
 			routes.POST("/accept", r.callHandler.AcceptCall)
 			routes.POST("/end", r.callHandler.EndCall)
+			routes.POST("/recording/start", r.callHandler.StartRecording)
+			routes.POST("/recording/stop", r.callHandler.StopRecording)
+			routes.GET("/recordings", r.callHandler.ListRecordings)
+			routes.GET("/recordings/:id/download", r.callHandler.DownloadRecording)
+			routes.POST("/group/start", r.callHandler.StartGroupCall)
+			routes.POST("/group/add", r.callHandler.GroupCallAddParticipant)
+			routes.POST("/group/ring", r.callHandler.GroupCallRingParticipant)
+			routes.POST("/group/admit", r.callHandler.GroupCallAdmit)
+			routes.POST("/group/deny", r.callHandler.GroupCallDeny)
+			routes.POST("/group/hand", r.callHandler.GroupCallSetHand)
+			routes.GET("/group/state", r.callHandler.GroupCallState)
 			routes.GET("/active", r.callHandler.ActiveCalls)
 			// Browser WS clients authenticate with ?ticket= instead of the
 			// apikey header; Auth lets those through and the handler
@@ -711,6 +791,20 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		}
 	}
 
+	// AI agent configuration/sessions by instance token.
+	routes = eng.Group("/ai")
+	{
+		routes.Use(r.authMiddleware.Auth)
+		{
+			routes.POST("", r.aiHandler.CreateConfig)
+			routes.GET("", r.aiHandler.GetConfig)
+			routes.GET("/sessions", r.aiHandler.ListSessions)
+			routes.DELETE("/sessions/:id", r.aiHandler.DeleteSession)
+			routes.PUT("/:id", r.aiHandler.UpdateConfig)
+			routes.DELETE("/:id", r.aiHandler.DeleteConfig)
+		}
+	}
+
 	// Unknown routes return a NestJS-style JSON 404 instead of Gin's default
 	// "404 page not found" text, which is wrong for both humans and API clients.
 	eng.NoRoute(func(c *gin.Context) {
@@ -754,6 +848,8 @@ func NewRouter(
 	typebotHandler typebot_handler.TypebotHandler,
 	cloudHandler *cloud_handler.Handler,
 	chatwootHandler chatwoot_handler.ChatwootHandler,
+	aiHandler aiagent_handler.AIHandler,
+	rbacHandler rbac_handler.Handler,
 ) *Routes {
 	return &Routes{
 		config:                  config,
@@ -773,6 +869,8 @@ func NewRouter(
 		serverHandler:           serverHandler,
 		typebotHandler:          typebotHandler,
 		chatwootHandler:         chatwootHandler,
+		aiHandler:               aiHandler,
+		rbacHandler:             rbacHandler,
 		cloudHandler:            cloudHandler,
 		sendGuard:               httpguard.NewSendGuard(config.SendRateLimitPerMinute, config.SendMaxConcurrent),
 	}

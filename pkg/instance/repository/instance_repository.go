@@ -234,6 +234,18 @@ func (i *instanceRepository) GetAll(clientName string) ([]*instance_model.Instan
 
 func (i *instanceRepository) Delete(instanceId string) error {
 	return i.db.Transaction(func(tx *gorm.DB) error {
+		isPostgres := tx.Dialector.Name() == "postgres"
+		if isPostgres {
+			// A large instance can hold hundreds of thousands of messages. The
+			// per-row rollup trigger turns each DELETE into another counter
+			// write, which made deletion take tens of seconds or minutes. Skip
+			// it only inside this transaction and remove the instance's rollup
+			// rows once below; other sessions keep updating counters normally.
+			if err := tx.Exec("SET LOCAL wamux.skip_message_counters = 'on'").Error; err != nil {
+				return fmt.Errorf("failed to disable message counter trigger: %v", err)
+			}
+		}
+
 		// Deleta todas as labels associadas à instância
 		if err := tx.Where("instance_id = ?", instanceId).Delete(&label_model.Label{}).Error; err != nil {
 			return fmt.Errorf("failed to delete labels: %v", err)
@@ -243,6 +255,18 @@ func (i *instanceRepository) Delete(instanceId string) error {
 		// on source, which holds the contact number, so it never matched.)
 		if err := tx.Where("instance_id = ?", instanceId).Delete(&message_model.Message{}).Error; err != nil {
 			return fmt.Errorf("failed to delete messages: %v", err)
+		}
+
+		if isPostgres {
+			var hasCounters bool
+			if err := tx.Raw("SELECT to_regclass('message_counters') IS NOT NULL").Scan(&hasCounters).Error; err != nil {
+				return fmt.Errorf("failed to check message_counters: %v", err)
+			}
+			if hasCounters {
+				if err := tx.Exec("DELETE FROM message_counters WHERE instance_id = ?", instanceId).Error; err != nil {
+					return fmt.Errorf("failed to delete message counters: %v", err)
+				}
+			}
 		}
 
 		// Deleta a instância
@@ -261,19 +285,21 @@ func (i *instanceRepository) GetAdvancedSettings(instanceId string) (*instance_m
 	}
 
 	var instance instance_model.Instance
-	err := i.db.Select("always_online, reject_call, msg_reject_call, read_messages, ignore_groups, ignore_status").
+	err := i.db.Select("always_online, reject_call, msg_reject_call, read_messages, ignore_groups, ignore_status, read_status, sync_full_history").
 		Where("id = ?", instanceId).First(&instance).Error
 	if err != nil {
 		return nil, err
 	}
 
 	settings := &instance_model.AdvancedSettings{
-		AlwaysOnline:  instance_model.BoolPtr(instance.AlwaysOnline),
-		RejectCall:    instance_model.BoolPtr(instance.RejectCall),
-		MsgRejectCall: instance.MsgRejectCall,
-		ReadMessages:  instance_model.BoolPtr(instance.ReadMessages),
-		IgnoreGroups:  instance_model.BoolPtr(instance.IgnoreGroups),
-		IgnoreStatus:  instance_model.BoolPtr(instance.IgnoreStatus),
+		AlwaysOnline:    instance_model.BoolPtr(instance.AlwaysOnline),
+		RejectCall:      instance_model.BoolPtr(instance.RejectCall),
+		MsgRejectCall:   instance.MsgRejectCall,
+		ReadMessages:    instance_model.BoolPtr(instance.ReadMessages),
+		IgnoreGroups:    instance_model.BoolPtr(instance.IgnoreGroups),
+		IgnoreStatus:    instance_model.BoolPtr(instance.IgnoreStatus),
+		ReadStatus:      instance_model.BoolPtr(instance.ReadStatus),
+		SyncFullHistory: instance_model.BoolPtr(instance.SyncFullHistoryEnabled()),
 	}
 
 	return settings, nil
@@ -320,6 +346,12 @@ func buildAdvancedSettingsUpdates(settings *instance_model.AdvancedSettings) map
 	}
 	if settings.IgnoreStatus != nil {
 		updates["ignore_status"] = *settings.IgnoreStatus
+	}
+	if settings.ReadStatus != nil {
+		updates["read_status"] = *settings.ReadStatus
+	}
+	if settings.SyncFullHistory != nil {
+		updates["sync_full_history"] = *settings.SyncFullHistory
 	}
 	if settings.MsgRejectCall != "" {
 		updates["msg_reject_call"] = settings.MsgRejectCall

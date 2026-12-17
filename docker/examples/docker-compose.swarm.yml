@@ -15,7 +15,7 @@
 
 services:
   wamux:
-    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.4.1}
+    image: ghcr.io/wamux-dev/wamux:${WAMUX_VERSION:-1.5.0}
     security_opt:
       - no-new-privileges:true
     cap_drop:

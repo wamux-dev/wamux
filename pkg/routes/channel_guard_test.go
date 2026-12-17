@@ -12,6 +12,7 @@ import (
 	"github.com/wamux-dev/wamux/pkg/channel"
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
 )
 
 // fixedAuth authenticates every request as one instance.
@@ -19,6 +20,8 @@ type fixedAuth struct{ instance *instance_model.Instance }
 
 func (a fixedAuth) Auth(c *gin.Context)      { c.Set("instance", a.instance) }
 func (a fixedAuth) AuthAdmin(c *gin.Context) { c.Set("instance", a.instance) }
+func (a fixedAuth) SetScopedTokens(auth_middleware.ScopedTokenResolver) {
+}
 
 // Routes under the guarded groups that Cloud instances may use: stored history
 // and media come from the database; react/markread and the block list and
