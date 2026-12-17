@@ -11027,7 +11027,7 @@ info:
   contact: {}
   description: WaMux - whatsmeow
   title: WaMux
-  version: "1.4.1"
+  version: "1.5.0"
 paths:
   /:
     get:

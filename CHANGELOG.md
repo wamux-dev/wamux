@@ -1,6 +1,8 @@
 # WaMux - Changelog
 
-## Unreleased
+## 1.5.0 — RBAC, realtime calls, telemetry, and safer delivery
+
+Read [the release notes](.github/release-notes/1.5.0.md) first: this cycle adds RBAC users and scoped tokens, group calls and recording downloads, OpenTelemetry/metrics/readiness, stable signed webhook headers, idempotent multipart sends, and a much faster manager.
 
 ### 🐛 Fixes
 - **Instance log noise on onboarding and harmless events is gone.** Expected
