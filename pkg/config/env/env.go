@@ -40,6 +40,14 @@ const (
 	// defaults for per-instance send pacing; instance fields win when set.
 	WAMUX_SEND_DELAY_MS  = "WAMUX_SEND_DELAY_MS"
 	WAMUX_SEND_JITTER_MS = "WAMUX_SEND_JITTER_MS"
+	// SEND_TIMEOUT_SECONDS bounds one synchronous delivery attempt: waiting
+	// for the client to reconnect, the per-instance send gate and the engine
+	// SendMessage response wait. Defaults to 60 seconds.
+	SEND_TIMEOUT_SECONDS = "SEND_TIMEOUT_SECONDS"
+	// SEND_RECONNECT_WAIT_SECONDS is the shared window a send waits for a
+	// disconnected/reconnecting instance to expose a connected client before
+	// failing. Defaults to 45 seconds.
+	SEND_RECONNECT_WAIT_SECONDS = "SEND_RECONNECT_WAIT_SECONDS"
 	// WAMUX_OUTBOX_WORKERS / WAMUX_OUTBOX_POLL_MS tune the async send
 	// outbox workers (POST /send/async/*).
 	WAMUX_OUTBOX_WORKERS = "WAMUX_OUTBOX_WORKERS"

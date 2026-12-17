@@ -81,6 +81,21 @@ and why.
   hypermeow's `SendMessage` blocks on `messageSendLock` without checking
   `ctx.Err()` after acquiring the lock; WaMux gates and pre-checks context
   before calling it (see the send deadline note).
+- **Send path hardening (Dec 2026).** WaMux bounds synchronous deliveries with
+  `SEND_TIMEOUT_SECONDS` (default 60) and waits up to
+  `SEND_RECONNECT_WAIT_SECONDS` (default 45, capped by the send deadline) for a
+  disconnected/reconnecting instance to expose a connected client, re-reading
+  and using the replacement client pointer. Delivery enters the engine through
+  a context-aware per-instance gate (`pkg/sendMessage/service/send_delivery.go`)
+  so a caller cancelled while queued does not call `SendMessage`; the context
+  is propagated into `Client.SendMessage` for the response wait. Only errors
+  that prove nothing was sent (pre-send disconnect / `ErrNotConnected`) are
+  retried; timeouts, context cancellation, `ErrMessageTimedOut`, server errors
+  and guarded-send-uncertain are never retried, avoiding duplicates after a
+  possible delivery. Residual engine limitation: hypermeow's
+  `messageSendLock.Lock()` does not check `ctx.Err()` after acquiring the lock,
+  so a direct engine call outside `sendService` (presence/call paths) can still
+  briefly hold it; WaMux's own outbound sends are handled by the gate + deadline.
 - **Features.** Versioned manager source, per-instance overview (picture,
   platform, counts), proxy settings and checks, account limits, Typebot,
   webhook HMAC signing, SSRF protection, message history readback, per-instance

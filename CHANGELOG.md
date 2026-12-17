@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Synchronous sends have a deadline, a bounded reconnect wait and no blind retries.**
+  `SEND_TIMEOUT_SECONDS` (default 60) bounds each delivery attempt — reconnect
+  wait, per-instance send queue and the engine response wait — and
+  `SEND_RECONNECT_WAIT_SECONDS` (default 45) bounds how long a send waits for a
+  disconnected/reconnecting instance to publish a connected client, refreshing
+  the client pointer after reconnection. Timeouts, cancellations and ambiguous
+  socket/response errors are never retried, so a message that may have been
+  delivered is not duplicated; only pre-send socket failures are retried, with
+  backoff bounded by the deadline. A context-aware per-instance send gate also
+  keeps a cancelled caller from entering hypermeow's unguarded
+  `messageSendLock` wait.
 - **hypermeow updated to `441faed86d3a` without startup failures on pre-existing schema columns.**
   The engine bump brings typed sticker-with-sound fields and additive webhook
   payload fields (existing keys unchanged); webhook goldens were regenerated.

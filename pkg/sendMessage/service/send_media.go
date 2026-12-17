@@ -38,11 +38,6 @@ func parseGifAttribution(value string) (waE2E.VideoMessage_Attribution, error) {
 	}
 }
 
-// clientGone reports an error that retrying on a reconnected client can fix.
-func clientGone(err error) bool {
-	return strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session")
-}
-
 // deliverMedia validates and converts a file by its type, uploads it and sends the
 // message. Uploads and URLs both end here, so a fix to a media type lands once.
 func (s *sendService) deliverMedia(

@@ -131,6 +131,11 @@ type sendService struct {
 	// observer receives send-outcome events for /metrics. Optional (nil-safe):
 	// the service works without it, tests leave it unset.
 	observer SendObserver
+
+	// deliverGates holds one buffered channel per instance, acquired
+	// context-aware before calling the engine's SendMessage. See
+	// deliverWithContext / acquireSendGate.
+	deliverGates sync.Map
 }
 
 // SendObserver is notified of every send attempt's outcome, for observability.
@@ -661,46 +666,6 @@ func (s *sendService) ensureClientConnected(instanceId string) (*whatsmeow.Clien
 	return whatsmeow_service.EnsureClientConnected(context.Background(), s.clientPointer, s.whatsmeowService, s.loggerWrapper, instanceId, s.isConnected)
 }
 
-// ensureClientConnectedWithRetry attempts to ensure client connection with automatic reconnection and retry
-func (s *sendService) ensureClientConnectedWithRetry(instanceId string, maxRetries int) (*whatsmeow.Client, error) {
-	for attempt := 1; attempt <= maxRetries; attempt++ {
-		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Connection attempt %d/%d", instanceId, attempt, maxRetries)
-
-		client, err := s.ensureClientConnected(instanceId)
-		if err == nil {
-			return client, nil
-		}
-
-		// Check if it's a disconnection error that we can retry
-		if errors.Is(err, whatsmeow_service.ErrNoActiveSession) || errors.Is(err, whatsmeow_service.ErrClientDisconnected) {
-			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Client disconnected on attempt %d/%d, attempting reconnection...", instanceId, attempt, maxRetries)
-
-			// Attempt to reconnect the client
-			reconnectErr := s.whatsmeowService.ReconnectClient(instanceId)
-			if reconnectErr != nil {
-				s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to reconnect client on attempt %d: %v", instanceId, attempt, reconnectErr)
-			} else {
-				s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Reconnection initiated on attempt %d, waiting 3 seconds...", instanceId, attempt)
-				time.Sleep(3 * time.Second)
-			}
-
-			// If this is not the last attempt, continue to retry
-			if attempt < maxRetries {
-				waitTime := time.Duration(attempt*2) * time.Second // Progressive backoff
-				s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Waiting %v before retry attempt %d", instanceId, waitTime, attempt+1)
-				time.Sleep(waitTime)
-				continue
-			}
-		}
-
-		// If it's the last attempt or a non-retryable error, return the error
-		s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to ensure client connection after %d attempts: %v", instanceId, attempt, err)
-		return nil, err
-	}
-
-	return nil, fmt.Errorf("failed to connect client after %d attempts", maxRetries)
-}
-
 // isBareNumber reports whether phone is only digits, in the length of a phone number.
 // CreateJID reads 18 or more digits as a group id.
 func isBareNumber(phone string) bool {
@@ -769,6 +734,10 @@ func validateMessageFields(phone string, formatJid *bool, messageID *string, par
 // validateAndCheckUserExists validates message fields and checks if the user exists on WhatsApp
 // Now uses the new approach: CheckUser with formatJid=false by default, and uses remoteJID for messaging
 func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, messageID *string, participant *string, instance *instance_model.Instance) (types.JID, error) {
+	return s.validateAndCheckUserExistsContext(context.Background(), phone, formatJid, messageID, participant, instance)
+}
+
+func (s *sendService) validateAndCheckUserExistsContext(ctx context.Context, phone string, formatJid *bool, messageID *string, participant *string, instance *instance_model.Instance) (types.JID, error) {
 	// Skip WhatsApp check if disabled in config
 	if !s.config.CheckUserExists {
 		s.loggerWrapper.GetLogger(instance.Id).LogDebug("[%s] User existence check disabled by configuration", instance.Id)
@@ -796,16 +765,16 @@ func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, 
 	}
 
 	// Get the client to check if user exists on WhatsApp
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClientContext(ctx, instance.Id)
 	if err != nil {
-		return types.NewJID("", types.DefaultUserServer), fmt.Errorf("failed to connect client: %v", err)
+		return types.NewJID("", types.DefaultUserServer), fmt.Errorf("failed to connect client: %w", err)
 	}
 
 	// Use CheckUser approach: formatJid=false by default
 	formatJidForCheck := false
 
 	// First attempt with formatJid=false
-	remoteJID, found, err := s.checkSingleUserExists(client, phone, formatJidForCheck, instance.Id)
+	remoteJID, found, err := s.checkSingleUserExistsContext(ctx, client, phone, formatJidForCheck, instance.Id)
 	if err != nil {
 		s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Failed to check user existence: %v", instance.Id, err)
 		// Continue with sending even if check fails (network issues, etc.)
@@ -815,7 +784,7 @@ func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, 
 	// If not found with formatJid=false, try with formatJid=true as fallback
 	if !found {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] User not found with formatJid=false, trying with formatJid=true", instance.Id)
-		remoteJIDRetry, foundRetry, errRetry := s.checkSingleUserExists(client, phone, true, instance.Id)
+		remoteJIDRetry, foundRetry, errRetry := s.checkSingleUserExistsContext(ctx, client, phone, true, instance.Id)
 		if errRetry == nil && foundRetry {
 			remoteJID = remoteJIDRetry
 			found = foundRetry
@@ -842,14 +811,14 @@ func (s *sendService) validateAndCheckUserExists(phone string, formatJid *bool, 
 
 // checkSingleUserExists checks if a single user exists on WhatsApp with the specified formatJid setting
 // Returns: remoteJID, found, error
-func (s *sendService) checkSingleUserExists(client *whatsmeow.Client, phone string, formatJid bool, instanceId string) (string, bool, error) {
+func (s *sendService) checkSingleUserExistsContext(ctx context.Context, client *whatsmeow.Client, phone string, formatJid bool, instanceId string) (string, bool, error) {
 	phoneNumbers, err := utils.PrepareNumbersForWhatsAppCheck([]string{phone}, &formatJid)
 	if err != nil {
 		return "", false, fmt.Errorf("failed to prepare number for WhatsApp check: %v", err)
 	}
 
 	// Check if the number exists on WhatsApp
-	resp, err := s.isOnWhatsApp(context.Background(), client, phoneNumbers)
+	resp, err := s.isOnWhatsApp(ctx, client, phoneNumbers)
 	if err != nil {
 		return "", false, fmt.Errorf("failed to check if number %s exists on WhatsApp: %v", phoneNumbers[0], err)
 	}
@@ -882,15 +851,13 @@ func (s *sendService) SendText(data *TextStruct, instance *instance_model.Instan
 }
 
 func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendText attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		_, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
-		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+		if _, err := s.ensureSendClientContext(ctx, instance.Id); err != nil {
+			return nil, err
 		}
 
 		msg := &waE2E.Message{
@@ -899,7 +866,7 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 			},
 		}
 
-		message, err := s.SendMessage(instance, msg, "ExtendedTextMessage", &SendDataStruct{
+		message, err := s.sendMessageContext(ctx, instance, msg, "ExtendedTextMessage", &SendDataStruct{
 			Id:              data.Id,
 			Number:          data.Number,
 			Quoted:          data.Quoted,
@@ -911,15 +878,12 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 		})
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session") {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendText failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendText safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -932,7 +896,14 @@ func (s *sendService) sendTextWithRetry(data *TextStruct, instance *instance_mod
 }
 
 func fetchLinkMetadata(url string) (string, string, string, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	return fetchLinkMetadataContext(context.Background(), url)
+}
+
+func fetchLinkMetadataContext(ctx context.Context, url string) (string, string, string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -1002,24 +973,26 @@ func (s *sendService) SendLink(data *LinkStruct, instance *instance_model.Instan
 }
 
 func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendLink attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		matchedText := findURL(data.Text)
 
 		if matchedText != "" {
-			title, description, imgUrl, err := fetchLinkMetadata(matchedText)
+			title, description, imgUrl, err := fetchLinkMetadataContext(ctx, matchedText)
 			if err != nil {
-				if attempt == maxRetries {
+				if attempt == maxRetries || ctx.Err() != nil {
 					return nil, err
+				}
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
 				continue
 			}
@@ -1055,7 +1028,7 @@ func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_mod
 			// Upload the thumbnail so clients can render the larger preview. The
 			// inline JPEGThumbnail alone is only a small low-res hint; on failure
 			// the link still goes out with the inline preview.
-			if uploaded, upErr := s.upload(context.Background(), client, thumbJPEG, whatsmeow.MediaImage); upErr == nil {
+			if uploaded, upErr := s.upload(ctx, client, thumbJPEG, whatsmeow.MediaImage); upErr == nil {
 				ext.ThumbnailDirectPath = proto.String(uploaded.DirectPath)
 				ext.ThumbnailSHA256 = uploaded.FileSHA256
 				ext.ThumbnailEncSHA256 = uploaded.FileEncSHA256
@@ -1069,7 +1042,7 @@ func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_mod
 
 		msg := &waE2E.Message{ExtendedTextMessage: ext}
 
-		message, err := s.SendMessage(instance, msg, "ExtendedTextMessage", &SendDataStruct{
+		message, err := s.sendMessageContext(ctx, instance, msg, "ExtendedTextMessage", &SendDataStruct{
 			Id:           data.Id,
 			Number:       data.Number,
 			Quoted:       data.Quoted,
@@ -1080,15 +1053,12 @@ func (s *sendService) sendLinkWithRetry(data *LinkStruct, instance *instance_mod
 		})
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session") {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendLink failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendLink safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1262,32 +1232,30 @@ func (s *sendService) SendMediaFile(data *MediaStruct, fileData []byte, instance
 }
 
 func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMediaFile attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		mime, _ := mimetype.DetectReader(bytes.NewReader(fileData))
 		mimeType := mime.String()
 
+		// deliverMedia uploads with its own request context and sends through
+		// SendMessage, which applies a fresh delivery deadline after upload.
 		message, err := s.deliverMedia(client, data, fileData, mimeType, instance, false)
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if clientGone(err) {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaFile failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaFile safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1304,16 +1272,15 @@ func (s *sendService) SendMediaUrl(data *MediaStruct, instance *instance_model.I
 }
 
 func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instance_model.Instance, maxRetries int) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMediaUrl attempt %d/%d for URL: %s", instance.Id, attempt, maxRetries, data.Url)
 		startTime := time.Now()
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Iniciando download da URL: %s", instance.Id, data.Url)
@@ -1371,15 +1338,12 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
 		message, err := s.deliverMedia(client, data, fileData, mimeType, instance, true)
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if clientGone(err) {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaUrl failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendMediaUrl safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1404,20 +1368,19 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 		return nil, errors.New("polls are not supported on WhatsApp channels")
 	}
 
+	ctx, cancel := s.newSendContext()
+	defer cancel()
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendPoll attempt %d/%d", instance.Id, attempt, maxRetries)
 
-		client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+		client, err := s.ensureSendClientContext(ctx, instance.Id)
 		if err != nil {
-			if attempt == maxRetries {
-				return nil, err
-			}
-			continue
+			return nil, err
 		}
 
 		msg := client.BuildPollCreation(data.Question, data.Options, data.MaxAnswer)
 
-		message, err := s.SendMessage(instance, msg, "PollCreationMessage", &SendDataStruct{
+		message, err := s.sendMessageContext(ctx, instance, msg, "PollCreationMessage", &SendDataStruct{
 			Id:           data.Id,
 			Number:       data.Number,
 			Quoted:       data.Quoted,
@@ -1428,15 +1391,12 @@ func (s *sendService) sendPollWithRetry(data *PollStruct, instance *instance_mod
 		})
 
 		if err != nil {
-			// Check if it's a client disconnection error
-			if strings.Contains(err.Error(), "client disconnected") || strings.Contains(err.Error(), "no active session") {
-				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendPoll failed due to disconnection on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
-				if attempt < maxRetries {
-					waitTime := time.Duration(attempt) * time.Second
-					s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Waiting %v before retry", instance.Id, waitTime)
-					time.Sleep(waitTime)
-					continue
+			if attempt < maxRetries && safeToRetrySend(ctx, err) {
+				s.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] SendPoll safe pre-send failure on attempt %d/%d: %v", instance.Id, attempt, maxRetries, err)
+				if werr := sleepWithContext(ctx, sendRetryBackoff); werr != nil {
+					return nil, fmt.Errorf("send aborted before retry: %w", werr)
 				}
+				continue
 			}
 			return nil, err
 		}
@@ -1604,7 +1564,7 @@ func fetchStickerData(ctx context.Context, rawURL string) ([]byte, error) {
 }
 
 func (s *sendService) SendSticker(data *StickerStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1750,7 +1710,7 @@ func probeAudioSeconds(data []byte) uint32 {
 }
 
 func (s *sendService) SendLocation(data *LocationStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	_, err := s.ensureClientConnected(instance.Id)
+	_, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1792,7 +1752,7 @@ func ContactList(data *ContactStruct) []utils.VCardStruct {
 }
 
 func (s *sendService) SendContact(data *ContactStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	_, err := s.ensureClientConnected(instance.Id)
+	_, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1872,7 +1832,7 @@ func mapKeyType(keyType string) string {
 const privacyModeTSOffset = 77980457
 
 func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -2991,13 +2951,10 @@ func pacingSlot(last time.Time, now time.Time, baseMs, jitterMs int, rand01 func
 	return slot.Sub(now), slot
 }
 
-// paceInstance waits for the instance's next pacing slot, spacing sends so
-// automated traffic looks less robotic. Reservations happen under lock so
-// concurrent sends queue in order instead of firing together after sleeps.
-func (s *sendService) paceInstance(instance *instance_model.Instance) {
+func (s *sendService) paceInstanceContext(ctx context.Context, instance *instance_model.Instance) error {
 	baseMs, jitterMs := s.effectivePacing(instance)
 	if baseMs == 0 && jitterMs == 0 {
-		return
+		return nil
 	}
 	s.paceMu.Lock()
 	if s.lastSendAt == nil {
@@ -3007,11 +2964,18 @@ func (s *sendService) paceInstance(instance *instance_model.Instance) {
 	s.lastSendAt[instance.Id] = slot
 	s.paceMu.Unlock()
 	if wait > 0 {
-		time.Sleep(wait)
+		return sleepWithContext(ctx, wait)
 	}
+	return nil
 }
 
-func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
+func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (*MessageSendStruct, error) {
+	ctx, cancel := s.newSendContext()
+	defer cancel()
+	return s.sendMessageContext(ctx, instance, msg, messageType, data)
+}
+
+func (s *sendService) sendMessageContext(ctx context.Context, instance *instance_model.Instance, msg *waE2E.Message, messageType string, data *SendDataStruct) (result *MessageSendStruct, err error) {
 	start := time.Now()
 	// Report the outcome once, on every return path, without touching each one.
 	defer func() {
@@ -3019,10 +2983,16 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			s.observer.ObserveSend(time.Since(start), err)
 		}
 	}()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("send aborted before starting: %w", err)
+	}
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] SendMessage called for number: %s, type: %s", instance.Id, data.Number, messageType)
 
-	recipient, err := s.validateAndCheckUserExists(data.Number, data.FormatJid, &data.Quoted.MessageID, &data.Quoted.Participant, instance)
+	recipient, err := s.validateAndCheckUserExistsContext(ctx, data.Number, data.FormatJid, &data.Quoted.MessageID, &data.Quoted.Participant, instance)
 	if err != nil {
 		s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error validating message fields or user check: %v", instance.Id, err)
 		return nil, err
@@ -3032,7 +3002,11 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	var message string
 	if data.Id == "" {
-		message = s.clientPointer.Get(instance.Id).GenerateMessageID()
+		if client := s.currentClient(instance.Id); client != nil {
+			message = client.GenerateMessageID()
+		} else {
+			message = string(whatsmeow.GenerateMessageID())
+		}
 	} else {
 		message = data.Id
 	}
@@ -3043,7 +3017,8 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			media = "audio"
 		}
 
-		err := s.chatPresence(context.Background(), s.clientPointer.Get(instance.Id), recipient, types.ChatPresence("composing"), types.ChatPresenceMedia(media))
+		client := s.currentClient(instance.Id)
+		err := s.chatPresence(ctx, client, recipient, types.ChatPresence("composing"), types.ChatPresenceMedia(media))
 		if err != nil {
 			return nil, err
 		}
@@ -3052,15 +3027,23 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		if delay > maxSendDelay {
 			delay = maxSendDelay
 		}
-		time.Sleep(delay)
+		if err := sleepWithContext(ctx, delay); err != nil {
+			return nil, fmt.Errorf("send aborted during delay: %w", err)
+		}
 
-		err = s.chatPresence(context.Background(), s.clientPointer.Get(instance.Id), recipient, types.ChatPresence("paused"), types.ChatPresenceMedia(media))
+		// The client may have been replaced by a reconnect during the delay.
+		if current := s.currentClient(instance.Id); current != nil {
+			client = current
+		}
+		err = s.chatPresence(ctx, client, recipient, types.ChatPresence("paused"), types.ChatPresenceMedia(media))
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	s.paceInstance(instance)
+	if err := s.paceInstanceContext(ctx, instance); err != nil {
+		return nil, fmt.Errorf("send aborted during pacing: %w", err)
+	}
 
 	isMedia := false
 
@@ -3209,7 +3192,7 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 		sendExtra.AdditionalNodes = data.AdditionalNodes
 	}
 
-	response, err := s.deliver(context.Background(), s.clientPointer.Get(instance.Id), recipient, msg, sendExtra)
+	response, err := s.deliverWithContext(ctx, instance.Id, s.clientPointer.Get(instance.Id), recipient, msg, sendExtra)
 	if err != nil {
 		s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error sending message: %v", instance.Id, err)
 		return nil, err
@@ -3217,10 +3200,14 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent successfully! ServerID: %d", instance.Id, response.ServerID)
 
+	var sender types.JID
+	if current := s.currentClient(instance.Id); current != nil && current.Store != nil && current.Store.ID != nil {
+		sender = *current.Store.ID
+	}
 	messageInfo := types.MessageInfo{
 		MessageSource: types.MessageSource{
 			Chat:     recipient,
-			Sender:   *s.clientPointer.Get(instance.Id).Store.ID,
+			Sender:   sender,
 			IsFromMe: true,
 			IsGroup:  isGroup,
 		},
@@ -3350,7 +3337,7 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 // without it, so a failure only drops the media. An error page is a failure too:
 // uploaded as the file, it would deliver a broken card.
 func (s *sendService) SendCarousel(data *CarouselStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3635,7 +3622,7 @@ func (s *sendService) SendCarousel(data *CarouselStruct, instance *instance_mode
 }
 
 func (s *sendService) SendStatusText(data *StatusTextStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3657,7 +3644,7 @@ func (s *sendService) SendStatusText(data *StatusTextStruct, instance *instance_
 
 	recipient := types.NewJID("status", "broadcast")
 
-	response, err := s.deliver(context.Background(), client, recipient, msg, whatsmeow.SendRequestExtra{ID: messageID})
+	response, err := s.deliverWithContext(context.Background(), instance.Id, client, recipient, msg, whatsmeow.SendRequestExtra{ID: messageID})
 	if err != nil {
 		return nil, err
 	}
@@ -3691,7 +3678,7 @@ func (s *sendService) SendStatusText(data *StatusTextStruct, instance *instance_
 }
 
 func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -3734,7 +3721,7 @@ func (s *sendService) SendStatusMediaUrl(data *StatusMediaStruct, instance *inst
 }
 
 func (s *sendService) SendStatusMediaFile(data *StatusMediaStruct, fileData []byte, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}

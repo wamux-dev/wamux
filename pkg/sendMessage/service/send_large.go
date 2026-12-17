@@ -85,7 +85,7 @@ func (s *sendService) SendMediaBase64(data *MediaStruct, encoded string, instanc
 // open until it returns. There is no retry: a failed attempt can cost minutes of
 // upload, so the caller decides whether to try again.
 func (s *sendService) SendMediaStream(data *MediaStruct, file *os.File, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}

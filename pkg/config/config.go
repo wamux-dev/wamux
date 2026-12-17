@@ -203,6 +203,12 @@ type Config struct {
 	// (per-instance values win when set). See the envio-seguro guide.
 	SendDelayMs  int
 	SendJitterMs int
+	// SendTimeout bounds one synchronous message delivery attempt (including
+	// waiting for a reconnect and queuing for the engine send). Zero uses the
+	// default 60s. SendReconnectWait is how long a send waits for a
+	// disconnected/reconnecting instance before failing; zero uses 45s.
+	SendTimeout       time.Duration
+	SendReconnectWait time.Duration
 	// OpenAI*: optional transcription endpoint (POST /send/transcribe).
 	OpenAIAPIKey          string
 	OpenAIBaseURL         string
@@ -923,6 +929,8 @@ func Load() *Config {
 		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
 		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
 		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
+		SendTimeout:                 time.Duration(positiveIntOr(os.Getenv(config_env.SEND_TIMEOUT_SECONDS), 60)) * time.Second,
+		SendReconnectWait:           time.Duration(positiveIntOr(os.Getenv(config_env.SEND_RECONNECT_WAIT_SECONDS), 45)) * time.Second,
 		OutboxWorkers:               positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_WORKERS), 2),
 		OutboxPollMs:                positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_POLL_MS), 1000),
 		OpenAIAPIKey:                strings.TrimSpace(os.Getenv(config_env.OPENAI_API_KEY)),
