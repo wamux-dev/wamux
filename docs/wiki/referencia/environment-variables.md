@@ -194,6 +194,7 @@ MINIO_REGION=us-east-1
 | `PROXY_PORT` | Porta do proxy |
 | `PROXY_USERNAME` | Usuário (opcional) |
 | `PROXY_PASSWORD` | Senha (opcional) |
+| `PROXY_POOL_FALLBACK` | Comportamento quando todos os proxies habilitados do pool estão cheios: `block` (padrão, recusa com 503) ou `direct` (conecta sem proxy, sem salvar nada) |
 
 **Exemplo:**
 ```env

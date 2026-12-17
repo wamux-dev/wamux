@@ -300,3 +300,22 @@ func TestMessagesUniquePerInstanceIndex(t *testing.T) {
 		t.Fatalf("uni_messages_instance_message=%d idx_messages_instance_message=%d", unique, replaced)
 	}
 }
+
+func TestProxyPoolMigrationCreatesTables(t *testing.T) {
+	ctx := context.Background()
+	db := newSQLite(t)
+	if _, err := Apply(ctx, db, "sqlite"); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	for _, name := range []string{"proxy_pool", "proxy_pool_assignments"} {
+		var count int
+		if err := db.QueryRowContext(ctx,
+			`SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, name,
+		).Scan(&count); err != nil {
+			t.Fatalf("query %s: %v", name, err)
+		}
+		if count != 1 {
+			t.Fatalf("table %s not created", name)
+		}
+	}
+}

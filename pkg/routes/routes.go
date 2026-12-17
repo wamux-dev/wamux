@@ -32,6 +32,7 @@ import (
 	newsletter_handler "github.com/wamux-dev/wamux/pkg/newsletter/handler"
 	"github.com/wamux-dev/wamux/pkg/outbox"
 	poll_handler "github.com/wamux-dev/wamux/pkg/poll/handler"
+	proxy_pool_handler "github.com/wamux-dev/wamux/pkg/proxypool/handler"
 	send_handler "github.com/wamux-dev/wamux/pkg/sendMessage/handler"
 	server_handler "github.com/wamux-dev/wamux/pkg/server/handler"
 	typebot_handler "github.com/wamux-dev/wamux/pkg/typebot/handler"
@@ -173,6 +174,7 @@ type Routes struct {
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
 	outbox                  *outbox.Handler
+	proxyPool               proxy_pool_handler.Handler
 	cloudHandler            *cloud_handler.Handler
 }
 
@@ -186,6 +188,12 @@ func (r *Routes) SetIdempotency(h *idempotency.Handler) {
 // /send/async/* routes are not registered.
 func (r *Routes) SetOutbox(h *outbox.Handler) {
 	r.outbox = h
+}
+
+// SetProxyPool registers the admin proxy-pool handler; nil keeps the pool
+// routes unregistered (existing per-instance proxy routes are unaffected).
+func (r *Routes) SetProxyPool(h proxy_pool_handler.Handler) {
+	r.proxyPool = h
 }
 
 // withIdempotency runs the Idempotency-Key middleware in front of a JSON send.
@@ -329,6 +337,15 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/proxy/:instanceId/test", r.instanceHandler.TestProxy)
 			routes.POST("/proxy/:instanceId/reconnect", r.instanceHandler.ReconnectProxy)
 			routes.DELETE("/proxy/:instanceId", r.instanceHandler.DeleteProxy)
+			if r.proxyPool != nil {
+				// Admin proxy pool: sticky least-loaded assignment for instances
+				// without an explicit proxy.
+				routes.GET("/proxy-pool", r.proxyPool.List)
+				routes.POST("/proxy-pool", r.proxyPool.Create)
+				routes.PUT("/proxy-pool/:id", r.proxyPool.Update)
+				routes.DELETE("/proxy-pool/:id", r.proxyPool.Delete)
+				routes.POST("/proxy-pool/release/:instanceId", r.proxyPool.Release)
+			}
 			routes.GET("/limits/:instanceId", r.instanceHandler.Limits)
 			routes.POST("/forcereconnect/:instanceId", r.instanceHandler.ForceReconnect)
 			routes.GET("/logs/:instanceId", r.instanceHandler.GetLogs)

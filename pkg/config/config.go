@@ -61,8 +61,11 @@ type Config struct {
 	ProxyPort            string
 	ProxyUsername        string
 	ProxyPassword        string
-	AmqpGlobalEvents     []string
-	AmqpSpecificEvents   []string
+	// ProxyPoolFallback is "block" (default) or "direct" when every enabled
+	// proxy pool entry is at capacity.
+	ProxyPoolFallback  string
+	AmqpGlobalEvents   []string
+	AmqpSpecificEvents []string
 	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
 	KafkaBrokers string
 	// Kafka SASL/TLS for managed clusters (KAFKA_SASL_*, KAFKA_TLS_*).
@@ -486,6 +489,14 @@ func Load() *Config {
 	proxyPort := os.Getenv(config_env.PROXY_PORT)
 	proxyUsername := os.Getenv(config_env.PROXY_USERNAME)
 	proxyPassword := os.Getenv(config_env.PROXY_PASSWORD)
+	proxyPoolFallback := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.PROXY_POOL_FALLBACK)))
+	if proxyPoolFallback == "" {
+		proxyPoolFallback = "block"
+	}
+	if proxyPoolFallback != "block" && proxyPoolFallback != "direct" {
+		applog.Logger.LogWarn("[CONFIG] invalid PROXY_POOL_FALLBACK %q; using block", proxyPoolFallback)
+		proxyPoolFallback = "block"
+	}
 
 	eventIgnoreGroup := config_env.Bool(config_env.EVENT_IGNORE_GROUP, false)
 	eventIgnoreStatus := config_env.Bool(config_env.EVENT_IGNORE_STATUS, false)
@@ -847,6 +858,7 @@ func Load() *Config {
 		ProxyPort:                   proxyPort,
 		ProxyUsername:               proxyUsername,
 		ProxyPassword:               proxyPassword,
+		ProxyPoolFallback:           proxyPoolFallback,
 		EventIgnoreGroup:            eventIgnoreGroup,
 		EventIgnoreStatus:           eventIgnoreStatus,
 		QrcodeMaxCount:              qrMaxCount,
