@@ -24,6 +24,7 @@ const EXISTING: chatwootApi.ChatwootConfigResponse = {
   baseUrl: 'https://cw.example.com',
   accountId: 2,
   inboxId: 7,
+  markAsReadOnPhoneReply: true,
   tokenConfigured: true,
   webhookSecretConfigured: false,
   createdAt: '2026-01-01T00:00:00Z',
@@ -125,6 +126,7 @@ describe('ChatwootSection', () => {
       baseUrl: 'https://cw.example.com',
       accountId: 2,
       inboxId: 7,
+      markAsReadOnPhoneReply: true,
       token: 'cw-token',
       webhookSecret: undefined,
     });
@@ -168,10 +170,40 @@ describe('ChatwootSection', () => {
       baseUrl: 'https://cw.example.com',
       accountId: 2,
       inboxId: 7,
+      markAsReadOnPhoneReply: true,
       token: undefined,
       webhookSecret: undefined,
     });
     expect(chatwootApi.createChatwootConfig).not.toHaveBeenCalled();
+  });
+
+  it('can turn off marking conversations read on phone replies', async () => {
+    vi.mocked(chatwootApi.getChatwootConfig).mockResolvedValue(EXISTING);
+    await render();
+    await flush();
+    await flush();
+
+    const checkboxes = [
+      ...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    expect(checkboxes).toHaveLength(2);
+    await act(async () => {
+      checkboxes[1].click();
+    });
+    await act(async () => {
+      buttonByText('Save Chatwoot').click();
+    });
+    await flush();
+
+    expect(chatwootApi.updateChatwootConfig).toHaveBeenCalledWith('tok', 'cfg-1', {
+      enabled: true,
+      baseUrl: 'https://cw.example.com',
+      accountId: 2,
+      inboxId: 7,
+      markAsReadOnPhoneReply: false,
+      token: undefined,
+      webhookSecret: undefined,
+    });
   });
 
   it('refuses to save an incomplete form', async () => {
