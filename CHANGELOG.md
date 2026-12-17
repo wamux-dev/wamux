@@ -3,6 +3,25 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Synchronous sends have a deadline, a bounded reconnect wait and no blind retries.**
+  `SEND_TIMEOUT_SECONDS` (default 60) bounds each delivery attempt — reconnect
+  wait, per-instance send queue and the engine response wait — and
+  `SEND_RECONNECT_WAIT_SECONDS` (default 45) bounds how long a send waits for a
+  disconnected/reconnecting instance to publish a connected client, refreshing
+  the client pointer after reconnection. Timeouts, cancellations and ambiguous
+  socket/response errors are never retried, so a message that may have been
+  delivered is not duplicated; only pre-send socket failures are retried, with
+  backoff bounded by the deadline. A context-aware per-instance send gate also
+  keeps a cancelled caller from entering hypermeow's unguarded
+  `messageSendLock` wait.
+- **hypermeow updated to `441faed86d3a` without startup failures on pre-existing schema columns.**
+  The engine bump brings typed sticker-with-sound fields and additive webhook
+  payload fields (existing keys unchanged); webhook goldens were regenerated.
+  Auth-store upgrades v19–v21 are now guarded by column checks in WaMux for
+  Postgres and SQLite, so databases that already have `wasa_root_secret_id`,
+  `is_hosted` or `group_status` (upstream issue #82) upgrade to v22 instead of
+  aborting with 42701 or a duplicate-column error. The vendored meowcaller
+  `go.mod` pin was aligned with the engine.
 - **Deleting large instances no longer pays the rollup trigger cost per message.**
   Instance deletion sets a transaction-local guard so the `message_counters_sync`
   trigger skips per-row counter updates, then removes that instance's rollup rows
@@ -27,6 +46,12 @@
   bytes`.
 
 ### ⚡ Performance
+- **Boot-time reconnects can be capped and jittered.** `STARTUP_CONNECT_CONCURRENCY`
+  limits how many paired instances are actually connecting at once during
+  `ConnectOnStartup` (`0` keeps the previous unlimited launch), and
+  `STARTUP_CONNECT_JITTER_MS` applies a per-instance random `0..N` ms delay. The
+  ownership lease is claimed only when the connection actually starts, never
+  while waiting on jitter or a concurrency slot.
 - **Lower idle CPU, database and log overhead.** GORM no longer logs expected
   `record not found` lookups and logs parameterized SQL only for errors or
   queries slower than 2s; Chatwoot caches the active config (including negative

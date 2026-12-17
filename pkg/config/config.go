@@ -36,36 +36,36 @@ type Config struct {
 	WebhookFiles            bool
 	// MediaLocalStore keeps attachment copies under <dataDir>/media for manager
 	// previews. Defaults to true; set MEDIA_LOCAL_STORE=false to disable.
-	MediaLocalStore      bool
-	ConnectOnStartup     bool
-	RerequestFromPhone   bool
-	OsName               string
-	AmqpUrl              string
-	AmqpGlobalEnabled    bool
-	WebhookUrl           string
-	ClientName           string
-	ApiAudioConverter    string
-	ApiAudioConverterKey string
-	MinioEndpoint        string
-	MinioAccessKey       string
-	MinioSecretKey       string
-	MinioBucket          string
-	MinioUseSSL          bool
-	MinioEnabled         bool
-	MinioRegion          string
-	WhatsappVersionMajor int
-	WhatsappVersionMinor int
-	WhatsappVersionPatch int
-	ProxyProtocol        string
-	ProxyHost            string
-	ProxyPort            string
-	ProxyUsername        string
-	ProxyPassword        string
-	// ProxyPoolFallback is "block" (default) or "direct" when every enabled
-	// proxy pool entry is at capacity.
-	ProxyPoolFallback  string
-	AmqpGlobalEvents   []string
-	AmqpSpecificEvents []string
+	MediaLocalStore           bool
+	ConnectOnStartup          bool
+	StartupConnectConcurrency int
+	StartupConnectJitterMs    int
+	RerequestFromPhone        bool
+	OsName                    string
+	AmqpUrl                   string
+	AmqpGlobalEnabled         bool
+	WebhookUrl                string
+	ClientName                string
+	ApiAudioConverter         string
+	ApiAudioConverterKey      string
+	MinioEndpoint             string
+	MinioAccessKey            string
+	MinioSecretKey            string
+	MinioBucket               string
+	MinioUseSSL               bool
+	MinioEnabled              bool
+	MinioRegion               string
+	WhatsappVersionMajor      int
+	WhatsappVersionMinor      int
+	WhatsappVersionPatch      int
+	ProxyProtocol             string
+	ProxyHost                 string
+	ProxyPort                 string
+	ProxyUsername             string
+	ProxyPassword             string
+	ProxyPoolFallback         string
+	AmqpGlobalEvents          []string
+	AmqpSpecificEvents        []string
 	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
 	KafkaBrokers string
 	// Kafka SASL/TLS for managed clusters (KAFKA_SASL_*, KAFKA_TLS_*).
@@ -201,6 +201,12 @@ type Config struct {
 	// (per-instance values win when set). See the envio-seguro guide.
 	SendDelayMs  int
 	SendJitterMs int
+	// SendTimeout bounds one synchronous message delivery attempt (including
+	// waiting for a reconnect and queuing for the engine send). Zero uses the
+	// default 60s. SendReconnectWait is how long a send waits for a
+	// disconnected/reconnecting instance before failing; zero uses 45s.
+	SendTimeout       time.Duration
+	SendReconnectWait time.Duration
 	// OpenAI*: optional transcription endpoint (POST /send/transcribe).
 	OpenAIAPIKey          string
 	OpenAIBaseURL         string
@@ -463,6 +469,8 @@ func Load() *Config {
 	// Instances deliberately disconnected through the API persist
 	// auto_reconnect=false and are left down (see ConnectOnStartup).
 	connectOnStartup := config_env.Bool(config_env.CONNECT_ON_STARTUP, true)
+	startupConnectConcurrency := nonNegativeIntEnv(os.Getenv(config_env.STARTUP_CONNECT_CONCURRENCY))
+	startupConnectJitterMs := nonNegativeIntEnv(os.Getenv(config_env.STARTUP_CONNECT_JITTER_MS))
 
 	osName := envOr(config_env.OS_NAME, "WaMux")
 
@@ -838,6 +846,8 @@ func Load() *Config {
 		WebhookFiles:                webhookFiles,
 		MediaLocalStore:             mediaLocalStore,
 		ConnectOnStartup:            connectOnStartup,
+		StartupConnectConcurrency:   startupConnectConcurrency,
+		StartupConnectJitterMs:      startupConnectJitterMs,
 		OsName:                      osName,
 		AmqpUrl:                     amqpUrl,
 		AmqpGlobalEnabled:           amqpGlobalEnabled,
@@ -926,6 +936,8 @@ func Load() *Config {
 		MediaTmpDir:                 strings.TrimSpace(os.Getenv(config_env.WAMUX_MEDIA_TMPDIR)),
 		SendDelayMs:                 nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_DELAY_MS)),
 		SendJitterMs:                nonNegativeIntEnv(os.Getenv(config_env.WAMUX_SEND_JITTER_MS)),
+		SendTimeout:                 time.Duration(positiveIntOr(os.Getenv(config_env.SEND_TIMEOUT_SECONDS), 60)) * time.Second,
+		SendReconnectWait:           time.Duration(positiveIntOr(os.Getenv(config_env.SEND_RECONNECT_WAIT_SECONDS), 45)) * time.Second,
 		OutboxWorkers:               positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_WORKERS), 2),
 		OutboxPollMs:                positiveIntOr(os.Getenv(config_env.WAMUX_OUTBOX_POLL_MS), 1000),
 		OpenAIAPIKey:                strings.TrimSpace(os.Getenv(config_env.OPENAI_API_KEY)),

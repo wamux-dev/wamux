@@ -120,7 +120,7 @@ func productImageBytes(data *ProductStruct) ([]byte, error) {
 // deliver the card successfully while "View" opens a broken product page. That
 // is expected, not a send failure.
 func (s *sendService) SendProduct(data *ProductStruct, instance *instance_model.Instance) (*MessageSendStruct, error) {
-	client, err := s.ensureClientConnected(instance.Id)
+	client, err := s.ensureSendClient(instance.Id)
 	if err != nil {
 		return nil, err
 	}

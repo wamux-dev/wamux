@@ -198,6 +198,10 @@ A few of the most-used settings:
 | `DATABASE_SAVE_HISTORY_SYNC` | Also store history sync batches, up to `MESSAGE_RETENTION_DAYS` old | `true` |
 | `MESSAGE_RETENTION_DAYS` | Prune stored messages after N days (`0` = keep forever) | `365` |
 | `CONNECT_ON_STARTUP` | Reconnect paired instances on boot | `true` (explicit API disconnects stay down) |
+| `STARTUP_CONNECT_CONCURRENCY` | Max paired instances connecting at once during boot (`0` = unlimited) | `0` |
+| `STARTUP_CONNECT_JITTER_MS` | Random 0..N ms delay before each boot connection | `0` |
+| `SEND_TIMEOUT_SECONDS` | Deadline for one synchronous delivery (reconnect wait + send queue + response wait) | `60` |
+| `SEND_RECONNECT_WAIT_SECONDS` | How long a send waits for a disconnected/reconnecting client | `45` |
 | `CLOUD_API_ENABLED` | Allow Cloud API (`WHATSAPP-BUSINESS`) instances | `false` |
 | `SWAGGER_ENABLED` | Serve `/swagger` publicly | `true` |
 | `METRICS_AUTH` | `/metrics` access: `admin`, `loopback` or `none` | `admin` |

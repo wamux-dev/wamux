@@ -428,15 +428,28 @@ docker service update --image ghcr.io/wamux-dev/wamux:1.4.1 wamux_wamux
 docker stack rm wamux
 ```
 
-### Atualização falha com `wasa_root_secret_id already exists` (erro 42701)
+### Atualização de banco com `wasa_root_secret_id` já existente (issue #82)
 
-Sintoma nos logs ao atualizar para uma versão com hypermeow ≥ `441faed86d3a`:
+Versões mais antigas do WaMux (com hypermeow `441faed86d3a` sem a guarda local)
+podem falhar ao subir instâncias cujo banco auth já tem a coluna
+`whatsmeow_chat_settings.wasa_root_secret_id` (herdada de outra linhagem, como
+um schema do tulir) com:
 
 ```
 Failed to create container: failed to upgrade database: failed to run upgrade v18->v19: pq: column "wasa_root_secret_id" of relation "whatsmeow_chat_settings" already exists (42701)
 ```
 
-A migração v19 do hypermeow adiciona a coluna `wasa_root_secret_id` sem guarda, e bancos criados por outras linhagens (ex.: schema do tulir) já a têm. As instâncias não sobem até o schema ser regularizado. **Faça backup do banco auth antes.** No Postgres (banco `wamux_auth`), aplique manualmente as migrações v20–v22 e marque a versão como 22 (a v19 já está satisfeita pela coluna existente):
+O hypermeow v19 adicionava a coluna sem guarda, e as migrações v20
+(`whatsmeow_device.is_hosted`) e v21 (`whatsmeow_event_buffer.group_status`)
+seguiam o mesmo padrão. **A partir da versão atual do WaMux, não é preciso
+intervenção manual:** o updater local verifica a existência de cada coluna
+antes de aplicar v19–v21 em Postgres e SQLite e segue normalmente até a v22.
+Bancos criados por versões antigas sobem sem o erro 42701.
+
+Se você estiver preso em uma build anterior e não puder atualizar agora, faça
+backup do banco auth e, em Postgres (banco `wamux_auth`), aplique apenas as
+migrações v20–v22 e marque a versão como 22 (a v19 já está satisfeita pela
+coluna existente):
 
 ```sql
 -- v20
@@ -464,7 +477,11 @@ CREATE TABLE IF NOT EXISTS whatsmeow_kyber_state (
 UPDATE whatsmeow_version SET version = 22;
 ```
 
-Verifique antes que `SELECT version FROM whatsmeow_version` retorna 18 e a coluna `wasa_root_secret_id` existe em `whatsmeow_chat_settings`; se a versão for outra, não aplique. Em SQLite (fallback de desenvolvimento), as definições equivalentes estão nos arquivos `20-hosted-account.sql`, `21-event-publication.sql` e `22-kyber-pre-keys.sql` do hypermeow — aplique apenas os objetos faltantes (confira com `PRAGMA table_info`) e ajuste `whatsmeow_version` da mesma forma. Acompanhamento: polymorfa/hypermeow#82.
+Verifique antes que `SELECT version FROM whatsmeow_version` retorna 18 e a
+coluna `wasa_root_secret_id` existe em `whatsmeow_chat_settings`; se a versão
+for outra, não aplique. Em SQLite (fallback de desenvolvimento), aplique apenas
+os objetos faltantes (confira com `PRAGMA table_info`) e ajuste
+`whatsmeow_version` da mesma forma. Acompanhamento: polymorfa/hypermeow#82.
 
 ---
 

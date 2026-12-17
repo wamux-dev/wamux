@@ -91,6 +91,10 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `CONNECT_ON_STARTUP` | `true` | Reconectar instâncias pareadas ao iniciar (desconexões explícitas via API permanecem paradas) |
+| `STARTUP_CONNECT_CONCURRENCY` | `0` | Inteiro não-negativo | Máximo de conexões realmente em andamento no boot (claim + socket). `0` mantém o comportamento anterior sem limite |
+| `STARTUP_CONNECT_JITTER_MS` | `0` | Inteiro não-negativo (ms) | Atraso aleatório uniforme de `0..N` ms antes de cada instância pareada conectar no boot; `0` desliga. Aplicado antes da aquisição do lease de ownership |
+| `SEND_TIMEOUT_SECONDS` | `60` | Inteiro positivo (s) | Deadline de uma entrega síncrona: espera de reconexão, fila de envio por instância e espera de resposta do `SendMessage`. Timeout/cancelamento e erros ambíguos não fazem retry |
+| `SEND_RECONNECT_WAIT_SECONDS` | `45` | Inteiro positivo (s) | Janela compartilhada de espera por um cliente conectado quando a instância está desconectada/reconectando; o ponteiro do client é atualizado após reconectar. Respeita o deadline do envio |
 | `WEBHOOK_FILES` | `true` | Enviar URLs de mídia em webhooks |
 | `HISTORY_SYNC_DAYS` | `3650` | Janela de histórico pedida ao celular no pareamento (~10 anos) |
 | `HISTORY_SYNC_MAX_MB` | `10240` | Tamanho máximo do histórico pedido ao celular (MB) |

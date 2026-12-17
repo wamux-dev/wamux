@@ -143,6 +143,7 @@ func conversationIDFromPath(path string) int64 {
 		}
 	}
 	return 0
+}
 
 func (f *fakeChatwoot) seenCount() int {
 	f.mu.Lock()

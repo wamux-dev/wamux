@@ -7,6 +7,7 @@
     "IsDocumentWithCaption": false,
     "IsLottieSticker": false,
     "IsBotInvoke": false,
+    "IsAssociatedChild": false,
     "SourceWebMsg": null,
     "UnavailableRequestID": "",
     "RetryCount": 0,
@@ -33,17 +34,22 @@
       "MsgBotInfo": {
         "EditType": "",
         "EditTargetID": "",
-        "EditSenderTimestampMS": "0001-01-01T00:00:00Z"
+        "EditSenderTimestampMS": "0001-01-01T00:00:00Z",
+        "ClientThreadID": ""
       },
       "MsgMetaInfo": {
         "TargetID": "",
         "TargetSender": "",
         "TargetChat": "",
+        "SessionScope": "",
         "DeprecatedLIDSession": null,
         "ThreadMessageID": "",
         "ThreadMessageSenderJID": ""
       },
+      "IsStatusStanza": false,
+      "IsGroupStatus": false,
       "VerifiedName": null,
+      "BizPrivacyMode": null,
       "DeviceSentMeta": null,
       "IsNewsletterStatus": false
     },
