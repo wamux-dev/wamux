@@ -1449,7 +1449,9 @@ func (s *sendService) SendPollVote(data *PollVoteStruct, instance *instance_mode
 	if strings.Contains(data.Number, "@newsletter") {
 		return nil, errors.New("poll votes are not supported on WhatsApp channels")
 	}
-	client, err := s.ensureClientConnectedWithRetry(instance.Id, 2)
+	ctx, cancel := s.newSendContext()
+	defer cancel()
+	client, err := s.ensureSendClientContext(ctx, instance.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1492,7 +1494,7 @@ func (s *sendService) SendPollVote(data *PollVoteStruct, instance *instance_mode
 		},
 		ID: data.PollMessageID,
 	}
-	msg, err := client.BuildPollVote(context.Background(), pollInfo, data.Votes)
+	msg, err := client.BuildPollVote(ctx, pollInfo, data.Votes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build poll vote: %w", err)
 	}

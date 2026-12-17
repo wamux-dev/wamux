@@ -237,6 +237,9 @@ definitions:
       inboxId:
         example: 5
         type: integer
+      markAsReadOnPhoneReply:
+        example: true
+        type: boolean
       reopenConversation:
         type: boolean
       signDelimiter:
@@ -268,6 +271,8 @@ definitions:
         type: integer
       instanceId:
         type: string
+      markAsReadOnPhoneReply:
+        type: boolean
       reopenConversation:
         type: boolean
       signDelimiter:
@@ -1003,12 +1008,22 @@ definitions:
       id:
         example: "1"
         type: string
+      isActive:
+        description: IsActive is false for built-in lists the user turned off.
+        example: true
+        type: boolean
       name:
         example: Cliente VIP
         type: string
       predefinedId:
         example: ""
         type: string
+      type:
+        description: |-
+          Type is WhatsApp's label/list type (5 CUSTOM, 4 PREDEFINED, 16 LEAD,
+          0 NONE, 1 UNREAD, 2 GROUPS, 3 FAVORITES...).
+        example: 5
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_docmodels.Limits:
     properties:
@@ -1619,6 +1634,13 @@ definitions:
         allOf:
         - $ref: '#/definitions/whatsmeow.ParticipantChange'
         example: add
+      autoInvite:
+        description: |-
+          AutoInvite, for action=add only, sends a private group invite to
+          participants whose direct add was blocked and returned an invite code.
+          Defaults to true; send false to keep only the failed add result.
+        example: true
+        type: boolean
       groupJid:
         $ref: '#/definitions/types.JID'
       participants:
@@ -1661,6 +1683,21 @@ definitions:
       groupJid:
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag:
+    properties:
+      id:
+        example: 1234567890@lid
+        type: string
+      phoneNumber:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      tag:
+        example: Manager
+        type: string
+      timestamp:
+        example: 1767225600
+        type: integer
+    type: object
   github_com_wamux-dev_wamux_pkg_group_service.JoinGroupStruct:
     properties:
       code:
@@ -1672,6 +1709,12 @@ definitions:
       groupJid:
         $ref: '#/definitions/types.JID'
     type: object
+  github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode:
+    properties:
+      membersCanShareHistory:
+        example: true
+        type: boolean
+    type: object
   github_com_wamux-dev_wamux_pkg_group_service.SetGroupDescriptionStruct:
     properties:
       description:
@@ -1679,6 +1722,15 @@ definitions:
         type: string
       groupJid:
         example: 120363000000000000@g.us
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct:
+    properties:
+      groupJid:
+        example: 120363000000000000@g.us
+        type: string
+      tag:
+        example: Manager
         type: string
     type: object
   github_com_wamux-dev_wamux_pkg_group_service.SetGroupNameStruct:
@@ -1698,6 +1750,15 @@ definitions:
       image:
         example: data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ...
         type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct:
+    properties:
+      groupJid:
+        example: 120363000000000000@g.us
+        type: string
+      membersCanShareHistory:
+        example: true
+        type: boolean
     type: object
   github_com_wamux-dev_wamux_pkg_group_service.UpdateGroupRequestParticipantsStruct:
     properties:
@@ -1985,12 +2046,21 @@ definitions:
       deleted:
         example: false
         type: boolean
+      isActive:
+        description: IsActive optionally enables/disables a built-in list.
+        example: true
+        type: boolean
       labelId:
         example: "1"
         type: string
       name:
         example: Cliente VIP
         type: string
+      type:
+        description: Type optionally sets the WhatsApp list/label type (0..17, e.g.
+          5 CUSTOM).
+        example: 5
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_label_service.MessageLabelStruct:
     properties:
@@ -3111,6 +3181,13 @@ definitions:
       caption:
         example: Veja esta foto
         type: string
+      convert:
+        description: |-
+          Convert controls automatic media conversion for videos/GIFs. Defaults to
+          true. When false, non-MP4 videos and incompatible codecs are rejected
+          instead of being transcoded to H.264/AAC MP4.
+        example: true
+        type: boolean
       delay:
         example: 1200
         type: integer
@@ -3191,8 +3268,18 @@ definitions:
       delay:
         example: 1200
         type: integer
+      endTime:
+        description: EndTime closes the poll at this Unix timestamp in milliseconds.
+        example: 1767225600000
+        type: integer
       formatJid:
         example: true
+        type: boolean
+      hideVoters:
+        description: |-
+          HideVoters hides the names of voters in the poll (WhatsApp's
+          hideParticipantName / "hide voter names" option).
+        example: false
         type: boolean
       id:
         example: 3EB0A1B2C3D4E5F6A7B8C9
@@ -3225,6 +3312,36 @@ definitions:
         type: string
       quoted:
         $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.QuotedStruct'
+    type: object
+  github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct:
+    properties:
+      delay:
+        example: 0
+        type: integer
+      formatJid:
+        example: true
+        type: boolean
+      id:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+      number:
+        example: "5511999999999"
+        type: string
+      pollFromMe:
+        example: true
+        type: boolean
+      pollMessageId:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+      pollSender:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      votes:
+        example:
+        - Sim
+        items:
+          type: string
+        type: array
     type: object
   github_com_wamux-dev_wamux_pkg_sendMessage_service.ProductListSection:
     properties:
@@ -3919,17 +4036,54 @@ definitions:
     - first
     - inner
     - last
+    - full
     type: string
     x-enum-varnames:
     - EditTypeFirst
     - EditTypeInner
     - EditTypeLast
+    - EditTypeFull
   types.BroadcastRecipient:
     properties:
       lid:
         $ref: '#/definitions/types.JID'
       pn:
         $ref: '#/definitions/types.JID'
+    type: object
+  types.BusinessActualActors:
+    enum:
+    - 1
+    - 2
+    - 3
+    type: integer
+    x-enum-comments:
+      BusinessActualActorsBSP: A business solution provider.
+      BusinessActualActorsCAPI: Meta's Cloud API.
+      BusinessActualActorsSelf: The business itself.
+    x-enum-descriptions:
+    - The business itself.
+    - A business solution provider.
+    - Meta's Cloud API.
+    x-enum-varnames:
+    - BusinessActualActorsSelf
+    - BusinessActualActorsBSP
+    - BusinessActualActorsCAPI
+  types.BusinessHostStorage:
+    enum:
+    - 1
+    - 2
+    type: integer
+    x-enum-varnames:
+    - BusinessHostStorageOnPremise
+    - BusinessHostStorageFacebook
+  types.BusinessPrivacyMode:
+    properties:
+      actualActors:
+        $ref: '#/definitions/types.BusinessActualActors'
+      hostStorage:
+        $ref: '#/definitions/types.BusinessHostStorage'
+      timestamp:
+        type: string
     type: object
   types.DeviceSentMeta:
     properties:
@@ -3987,6 +4141,13 @@ definitions:
         allOf:
         - $ref: '#/definitions/types.AddressingMode'
         description: The addressing mode of the message (phone number or LID)
+      bizPrivacyMode:
+        allOf:
+        - $ref: '#/definitions/types.BusinessPrivacyMode'
+        description: |-
+          BizPrivacyMode is the privacy mode from <biz actual_actors host_storage
+          privacy_mode_ts/> on a message from a business. It is nil when the node or
+          any attribute is missing, an enum value is unknown, or the sender is a bot.
       broadcastListOwner:
         allOf:
         - $ref: '#/definitions/types.JID'
@@ -4019,7 +4180,12 @@ definitions:
       isGroup:
         description: Whether the chat is a group chat or broadcast list.
         type: boolean
+      isGroupStatus:
+        type: boolean
       isNewsletterStatus:
+        type: boolean
+      isStatusStanza:
+        description: The original transport tag was status, not message.
         type: boolean
       mediaType:
         type: string
@@ -4054,6 +4220,9 @@ definitions:
     type: object
   types.MsgBotInfo:
     properties:
+      clientThreadID:
+        description: For messages sent to bots
+        type: string
       editSenderTimestampMS:
         type: string
       editTargetID:
@@ -4065,6 +4234,9 @@ definitions:
     properties:
       deprecatedLIDSession:
         type: boolean
+      sessionScope:
+        description: Explicit meta session_scope, when present.
+        type: string
       targetChat:
         $ref: '#/definitions/types.JID'
       targetID:
@@ -4111,13 +4283,43 @@ definitions:
         $ref: '#/definitions/waVnameCert.VerifiedNameCertificate_Details'
       hostStorage:
         type: integer
+      issuer:
+        allOf:
+        - $ref: '#/definitions/types.VerifiedNameIssuer'
+        description: 'Issuer is the certificate issuer: smb:wa for the Business app
+          or ent:wa for the API.'
+      privacyMode:
+        allOf:
+        - $ref: '#/definitions/types.BusinessPrivacyMode'
+        description: |-
+          PrivacyMode is set only when actual_actors, host_storage and
+          privacy_mode_ts are all present with known values, as in WhatsApp Web.
       privacyModeTS:
         type: string
+      serial:
+        description: Serial is the verified_name serial attribute, or the certificate
+          serial when the attribute is absent.
+        type: string
       verifiedLevel:
+        description: One of the VerifiedLevel* constants, or empty when not reported.
         type: string
       version:
         type: integer
     type: object
+  types.VerifiedNameIssuer:
+    enum:
+    - smb:wa
+    - ent:wa
+    type: string
+    x-enum-comments:
+      VerifiedNameIssuerAPI: WhatsApp Business API
+      VerifiedNameIssuerBusinessApp: WhatsApp Business app
+    x-enum-descriptions:
+    - WhatsApp Business app
+    - WhatsApp Business API
+    x-enum-varnames:
+    - VerifiedNameIssuerBusinessApp
+    - VerifiedNameIssuerAPI
   types.WebAuthnResponse:
     properties:
       id:
@@ -4168,6 +4370,8 @@ definitions:
     type: object
   waAICommon.AIMetadataOperation:
     properties:
+      bizAiMetadataSync:
+        $ref: '#/definitions/waAICommon.BizAIMetadataSync'
       hatchMetadataSync:
         $ref: '#/definitions/waAICommon.HatchMetadataSync'
     type: object
@@ -4237,6 +4441,7 @@ definitions:
     - 1
     - 2
     - 3
+    - 4
     format: int32
     type: integer
     x-enum-varnames:
@@ -4244,10 +4449,16 @@ definitions:
     - AIThreadInfo_AIThreadClientInfo_DEFAULT
     - AIThreadInfo_AIThreadClientInfo_INCOGNITO
     - AIThreadInfo_AIThreadClientInfo_SIDE_CHAT
+    - AIThreadInfo_AIThreadClientInfo_PRIVATE_SEARCH_CHAT
   waAICommon.AIThreadInfo_AIThreadServerInfo:
     properties:
       title:
         type: string
+    type: object
+  waAICommon.BizAIMetadataSync:
+    properties:
+      operation:
+        description: "Types that are valid to be assigned to Operation:\n\n\t*BizAIMetadataSync_ServerEvent_"
     type: object
   waAICommon.BotAgeCollectionMetadata:
     properties:
@@ -4360,6 +4571,19 @@ definitions:
     - 67
     - 68
     - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
     format: int32
     type: integer
     x-enum-varnames:
@@ -4433,6 +4657,19 @@ definitions:
     - BotCapabilityMetadata_AI_RICH_RESPONSE_ARTIFACTS_ENABLED
     - BotCapabilityMetadata_AI_RICH_RESPONSE_EMAIL_CALENDAR_ENABLED
     - BotCapabilityMetadata_AI_RICH_RESPONSE_REMINDERS_ENABLED
+    - BotCapabilityMetadata_AI_STOP_GENERATION_ENABLED
+    - BotCapabilityMetadata_AI_RICH_RESPONSE_3P_LINKING_CARD_ENABLED
+    - BotCapabilityMetadata_HATCH_NOTIFICATION_METADATA_EVENT_ENABLED
+    - BotCapabilityMetadata_AI_SUGGESTED_REPLIES_ENABLED
+    - BotCapabilityMetadata_RICH_RESPONSE_IN_APP_SURVEY_BLOKS
+    - BotCapabilityMetadata_RICH_RESPONSE_IMAGE_SOURCE_ATTRIBUTION
+    - BotCapabilityMetadata_HATCH_CONNECTOR_ACTION_CARD_ENABLED
+    - BotCapabilityMetadata_HATCH_SECURE_CREDENTIAL_CARD_ENABLED
+    - BotCapabilityMetadata_HATCH_BROWSER_TASK_CARD_ENABLED
+    - BotCapabilityMetadata_HATCH_ARTIFACT_CARD_ENABLED
+    - BotCapabilityMetadata_AI_STUDY_CENTER_ENABLED
+    - BotCapabilityMetadata_AI_MUSE_JARVIS_SCHEMA_ENABLED
+    - BotCapabilityMetadata_AI_STUDY_QUIZ_ENABLED
   waAICommon.BotCommandMetadata:
     properties:
       commandDescription:
@@ -4743,10 +4980,12 @@ definitions:
   waAICommon.BotMessageOrigin_BotMessageOriginType:
     enum:
     - 0
+    - 1
     format: int32
     type: integer
     x-enum-varnames:
     - BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_AI_INITIATED
+    - BotMessageOrigin_BOT_MESSAGE_ORIGIN_TYPE_META_AI_THREAD_WELCOME
   waAICommon.BotMessageOriginMetadata:
     properties:
       origins:
@@ -4837,6 +5076,8 @@ definitions:
         $ref: '#/definitions/waAICommon.BotRenderingMetadata'
       resolvedToolCallMetadata:
         $ref: '#/definitions/waAICommon.BotResolvedToolCallMetadata'
+      responseStoppedByUser:
+        type: boolean
       richResponseSourcesMetadata:
         $ref: '#/definitions/waAICommon.BotSourcesMetadata'
       sessionMetadata:
@@ -4905,6 +5146,8 @@ definitions:
     - 55
     - 56
     - 57
+    - 58
+    - 59
     format: int32
     type: integer
     x-enum-varnames:
@@ -4957,6 +5200,8 @@ definitions:
     - BotMetricsEntryPoint_CHATLIST_SEARCH
     - BotMetricsEntryPoint_NEW_CHAT_LIST
     - BotMetricsEntryPoint_CONTACTS_TAB
+    - BotMetricsEntryPoint_NEW_3P_AGENT_CREATION
+    - BotMetricsEntryPoint_SHARE
   waAICommon.BotMetricsMetadata:
     properties:
       destinationEntryPoint:
@@ -5864,6 +6109,17 @@ definitions:
     - NonE2EEAttestation_E2EE
     - NonE2EEAttestation_HYBRID_E2EE
     - NonE2EEAttestation_NON_E2EE
+  waCommon.ACP2Setting:
+    properties:
+      enabled:
+        type: boolean
+      initiatedByMe:
+        type: boolean
+      settingTimestamp:
+        type: integer
+      trigger:
+        $ref: '#/definitions/waCommon.LimitSharing_Trigger'
+    type: object
   waCommon.LimitSharing:
     properties:
       initiatedByMe:
@@ -5967,6 +6223,8 @@ definitions:
         $ref: '#/definitions/waE2E.ContextInfo'
       messageType:
         $ref: '#/definitions/waAICommonDeprecated.AIRichResponseMessageType'
+      originalRecipientMetadata:
+        $ref: '#/definitions/waAICommon.AIRichResponseUnifiedResponse'
       submessages:
         items:
           $ref: '#/definitions/waAICommonDeprecated.AIRichResponseSubMessage'
@@ -6327,7 +6585,7 @@ definitions:
       settingTimestampMS:
         type: integer
       wallpaper:
-        description: "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage"
+        description: "Types that are valid to be assigned to Wallpaper:\n\n\t*ChatThemeSetting_DefaultWallpaper\n\t*ChatThemeSetting_SolidColor\n\t*ChatThemeSetting_StockImage\n\t*ChatThemeSetting_CustomImage\n\t*ChatThemeSetting_AnimatedWallpaper"
     type: object
   waE2E.CloudAPIThreadControlNotification:
     properties:
@@ -6363,6 +6621,13 @@ definitions:
         type: string
       handoffNotificationText:
         type: string
+    type: object
+  waE2E.CoexConnectionDescriptor:
+    properties:
+      product:
+        type: string
+      providerID:
+        type: integer
     type: object
   waE2E.CommentMessage:
     properties:
@@ -6469,6 +6734,10 @@ definitions:
         items:
           type: integer
         type: array
+      experienceIDs:
+        items:
+          type: integer
+        type: array
       expiration:
         type: integer
       externalAdReply:
@@ -6518,6 +6787,8 @@ definitions:
       partiallySelectedContent:
         $ref: '#/definitions/waE2E.ContextInfo_PartiallySelectedContent'
       participant:
+        type: string
+      partnerDeepLinkToken:
         type: string
       placeholderKey:
         $ref: '#/definitions/waCommon.MessageKey'
@@ -6737,12 +7008,28 @@ definitions:
         type: boolean
       containsAutoReply:
         type: boolean
+      containsCtwaFlowsAutoLabel:
+        type: boolean
       containsCtwaFlowsAutoReply:
+        type: boolean
+      containsCtwaPromo:
         type: boolean
       ctaPayload:
         type: string
       ctwaClid:
         type: string
+      ctwaPromoAdEntryID:
+        type: string
+      ctwaPromoAdgroupID:
+        type: string
+      ctwaPromoOfferID:
+        type: string
+      ctwaPromoResponseExpiresAtSeconds:
+        type: integer
+      ctwaPromoResponseID:
+        type: string
+      ctwaPromoSchemaVersion:
+        type: integer
       disableNudge:
         type: boolean
       greetingMessageBody:
@@ -6752,6 +7039,8 @@ definitions:
       mediaURL:
         type: string
       originalImageURL:
+        type: string
+      productID:
         type: string
       ref:
         type: string
@@ -6872,6 +7161,10 @@ definitions:
     - 6
     - 7
     - 8
+    - 9
+    - 10
+    - 11
+    - 12
     format: int32
     type: integer
     x-enum-varnames:
@@ -6884,6 +7177,10 @@ definitions:
     - ContextInfo_MOTION_PHOTO_CHILD
     - ContextInfo_HEVC_VIDEO_PARENT
     - ContextInfo_HEVC_VIDEO_CHILD
+    - ContextInfo_AV1_VIDEO_PARENT
+    - ContextInfo_AV1_VIDEO_CHILD
+    - ContextInfo_STREAMED_VIDEO_PARENT
+    - ContextInfo_STREAMED_VIDEO_CHILD
   waE2E.ContextInfo_PartiallySelectedContent:
     properties:
       text:
@@ -7198,6 +7495,8 @@ definitions:
         type: string
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
+      coverImageHandle:
+        type: string
       endTime:
         type: integer
       eventID:
@@ -7206,9 +7505,34 @@ definitions:
         type: string
       isCanceled:
         type: boolean
+      lastUpdatedTSUsec:
+        type: integer
+      locationName:
+        type: string
       startTime:
         type: integer
+      status:
+        $ref: '#/definitions/waE2E.EventInviteMessage_EventStatus'
     type: object
+  waE2E.EventInviteMessage_EventStatus:
+    enum:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    format: int32
+    type: integer
+    x-enum-varnames:
+    - EventInviteMessage_UNKNOWN
+    - EventInviteMessage_ACTIVE
+    - EventInviteMessage_CANCELED
+    - EventInviteMessage_SUSPENDED
+    - EventInviteMessage_DELETED
+    - EventInviteMessage_LEFT_EVENT
+    - EventInviteMessage_REMOVED_FROM_INVITE_LIST
   waE2E.EventMessage:
     properties:
       contextInfo:
@@ -7377,6 +7701,8 @@ definitions:
     properties:
       businessProduct:
         type: string
+      connection:
+        $ref: '#/definitions/waE2E.CoexConnectionDescriptor'
       opaqueClientData:
         items:
           type: integer
@@ -8137,15 +8463,21 @@ definitions:
     type: object
   waE2E.Message:
     properties:
+      acp2SettingMessage:
+        $ref: '#/definitions/waE2E.FutureProofMessage'
       albumMessage:
         $ref: '#/definitions/waE2E.AlbumMessage'
       associatedChildMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       audioMessage:
         $ref: '#/definitions/waE2E.AudioMessage'
+      audioStickerMessage:
+        $ref: '#/definitions/waE2E.FutureProofMessage'
       bcallMessage:
         $ref: '#/definitions/waE2E.BCallMessage'
       botForwardedMessage:
+        $ref: '#/definitions/waE2E.FutureProofMessage'
+      botGroupParticipantMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       botInvokeMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
@@ -8219,6 +8551,8 @@ definitions:
         $ref: '#/definitions/waE2E.HighlyStructuredMessage'
       imageMessage:
         $ref: '#/definitions/waE2E.ImageMessage'
+      instantImageMessage:
+        $ref: '#/definitions/waE2E.ImageMessage'
       interactiveMessage:
         $ref: '#/definitions/waE2E.InteractiveMessage'
       interactiveResponseMessage:
@@ -8251,12 +8585,12 @@ definitions:
         $ref: '#/definitions/waE2E.NewsletterAdminInviteMessage'
       newsletterAdminProfileMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
-      newsletterAdminProfileMessageV2:
-        $ref: '#/definitions/waE2E.FutureProofMessage'
       newsletterAdminProfileStatusMessage:
         $ref: '#/definitions/waE2E.FutureProofMessage'
       newsletterFollowerInviteMessageV2:
         $ref: '#/definitions/waE2E.NewsletterFollowerInviteMessage'
+      newsletterScheduledMessage:
+        $ref: '#/definitions/waE2E.FutureProofMessage'
       orderMessage:
         $ref: '#/definitions/waE2E.OrderMessage'
       paymentInviteMessage:
@@ -8303,6 +8637,10 @@ definitions:
         $ref: '#/definitions/waE2E.QuestionResponseMessage'
       reactionMessage:
         $ref: '#/definitions/waE2E.ReactionMessage'
+      requestLocationMessage:
+        $ref: '#/definitions/waE2E.RequestLocationMessage'
+      requestLocationUpdateMessage:
+        $ref: '#/definitions/waE2E.RequestLocationUpdateMessage'
       requestPaymentMessage:
         $ref: '#/definitions/waE2E.RequestPaymentMessage'
       requestPhoneNumberMessage:
@@ -8392,6 +8730,8 @@ definitions:
     - 18
     - 19
     - 20
+    - 21
+    - 22
     format: int32
     type: integer
     x-enum-varnames:
@@ -8416,10 +8756,14 @@ definitions:
     - MessageAssociation_STATUS_REACTION
     - MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD
     - MessageAssociation_POLL_ADD_OPTION
+    - MessageAssociation_AV1_VIDEO_DUAL_UPLOAD
+    - MessageAssociation_STREAMED_HD_VIDEO_DUAL_UPLOAD
   waE2E.MessageContextInfo:
     properties:
       accountEncryptionAttestation:
         $ref: '#/definitions/waAea.NonE2EEAttestation'
+      acp2Setting:
+        $ref: '#/definitions/waCommon.ACP2Setting'
       associatedPrimaryIdentityKey:
         items:
           type: integer
@@ -8462,6 +8806,8 @@ definitions:
         items:
           type: integer
         type: array
+      teeContextAnchorMessageID:
+        type: string
       threadID:
         items:
           $ref: '#/definitions/waE2E.ThreadID'
@@ -8509,6 +8855,8 @@ definitions:
         items:
           type: string
         type: array
+      includesChatTheme:
+        type: boolean
       messageCount:
         type: integer
       nonHistoryReceivers:
@@ -9481,6 +9829,12 @@ definitions:
     type: object
   waE2E.ProtocolMessage:
     properties:
+      acp2Setting:
+        $ref: '#/definitions/waCommon.ACP2Setting'
+      additionalPromptIDs:
+        items:
+          type: string
+        type: array
       afterReadDuration:
         type: integer
       aiMediaCollectionMessage:
@@ -9539,6 +9893,10 @@ definitions:
         $ref: '#/definitions/waE2E.PeerDataOperationRequestResponseMessage'
       requestWelcomeMessageMetadata:
         $ref: '#/definitions/waE2E.RequestWelcomeMessageMetadata'
+      sharedDeviceContactHashKeyRequest:
+        $ref: '#/definitions/waE2E.SharedDeviceContactHashKeyRequest'
+      sharedDeviceContactHashKeyShare:
+        $ref: '#/definitions/waE2E.SharedDeviceContactHashKeyShare'
       timestampMS:
         type: integer
       type:
@@ -9578,6 +9936,9 @@ definitions:
     - 35
     - 36
     - 37
+    - 39
+    - 40
+    - 41
     format: int32
     type: integer
     x-enum-varnames:
@@ -9613,6 +9974,9 @@ definitions:
     - ProtocolMessage_AI_METADATA_OPERATION
     - ProtocolMessage_MARK_AS_VERIFIED_ACTION
     - ProtocolMessage_COEX_STATE_SYNC
+    - ProtocolMessage_ACP2_SETTING
+    - ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_SHARE
+    - ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST
   waE2E.QuestionResponseMessage:
     properties:
       key:
@@ -9631,6 +9995,29 @@ definitions:
       text:
         type: string
     type: object
+  waE2E.RequestLocationMessage:
+    properties:
+      contextInfo:
+        $ref: '#/definitions/waE2E.ContextInfo'
+    type: object
+  waE2E.RequestLocationUpdateMessage:
+    properties:
+      key:
+        $ref: '#/definitions/waCommon.MessageKey'
+      senderTimestampMS:
+        type: integer
+      updateType:
+        $ref: '#/definitions/waE2E.RequestLocationUpdateMessage_UpdateType'
+    type: object
+  waE2E.RequestLocationUpdateMessage_UpdateType:
+    enum:
+    - 0
+    - 1
+    format: int32
+    type: integer
+    x-enum-varnames:
+    - RequestLocationUpdateMessage_UNKNOWN
+    - RequestLocationUpdateMessage_CANCEL
   waE2E.RequestPaymentMessage:
     properties:
       amount:
@@ -9775,6 +10162,40 @@ definitions:
       groupID:
         type: string
     type: object
+  waE2E.SharedDeviceContactHashKey:
+    properties:
+      epoch:
+        type: integer
+      keyData:
+        items:
+          type: integer
+        type: array
+      kind:
+        $ref: '#/definitions/waE2E.SharedDeviceContactHashKey_Kind'
+    type: object
+  waE2E.SharedDeviceContactHashKey_Kind:
+    enum:
+    - 0
+    - 1
+    - 2
+    format: int32
+    type: integer
+    x-enum-varnames:
+    - SharedDeviceContactHashKey_UNKNOWN
+    - SharedDeviceContactHashKey_LID
+    - SharedDeviceContactHashKey_PHONE_NUMBER
+  waE2E.SharedDeviceContactHashKeyRequest:
+    properties:
+      knownEpoch:
+        type: integer
+    type: object
+  waE2E.SharedDeviceContactHashKeyShare:
+    properties:
+      keys:
+        items:
+          $ref: '#/definitions/waE2E.SharedDeviceContactHashKey'
+        type: array
+    type: object
   waE2E.SplitPaymentMessage:
     properties:
       contextInfo:
@@ -9912,6 +10333,8 @@ definitions:
         type: string
       accessibilityLabel:
         type: string
+      audio:
+        description: "Types that are valid to be assigned to Audio:\n\n\t*StickerMessage_AudioMessage"
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
       directPath:
@@ -10174,6 +10597,8 @@ definitions:
         type: string
       contextInfo:
         $ref: '#/definitions/waE2E.ContextInfo'
+      dashManifestURL:
+        type: string
       directPath:
         type: string
       externalShareFullVideoDurationInSeconds:
@@ -10215,6 +10640,8 @@ definitions:
           $ref: '#/definitions/waE2E.ProcessedVideo'
         type: array
       seconds:
+        type: integer
+      smartThumbnailTS:
         type: integer
       staticURL:
         type: string
@@ -14066,6 +14493,74 @@ paths:
       summary: Update participant
       tags:
       - Group
+  /group/participants/tags:
+    get:
+      consumes:
+      - application/json
+      description: Returns the member tags participants set for themselves in the
+        group. Only participants with a tag are listed.
+      parameters:
+      - description: Group JID
+        in: query
+        name: groupJid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.GroupParticipantTag'
+                  type: array
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: List group member tags
+      tags:
+      - Group
+  /group/participants/tags/my:
+    put:
+      consumes:
+      - application/json
+      description: Sets this account's own member tag in a group (2-30 chars). Send
+        an empty or null tag to remove it.
+      parameters:
+      - description: Group member tag
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetGroupMemberTagStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Set my group member tag
+      tags:
+      - Group
   /group/photo:
     post:
       consumes:
@@ -14161,6 +14656,71 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Update group settings
+      tags:
+      - Group
+  /group/settings/security/member-share-history-mode:
+    get:
+      consumes:
+      - application/json
+      description: Returns whether all members or only admins can share recent message
+        history with newly added members.
+      parameters:
+      - description: Group JID
+        in: query
+        name: groupJid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.MemberShareHistoryMode'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get who can share group message history with new members
+      tags:
+      - Group
+    put:
+      consumes:
+      - application/json
+      description: Updates whether all members or only admins can share recent message
+        history with newly added members.
+      parameters:
+      - description: Group setting
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_group_service.SetMemberShareHistoryModeStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Update who can share group message history with new members
       tags:
       - Group
   /group/updaterequestparticipants:
@@ -17812,7 +18372,10 @@ paths:
         Send a media message. `type` is one of image, video, gif, audio, document, ptv.
         For `type: "gif"` (or a GIF URL with `gifPlayback: true`) the animated GIF is
         transcoded to a silent MP4 and sent as a looping animation without controls.
-        Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
+        Videos that are not MP4 or whose codecs are not H.264/AAC are transcoded to MP4
+        (H.264 video, AAC audio) automatically; send `convert: false` (JSON) or the
+        multipart field `convert=false` to reject them instead.
+        Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant, convert.
       parameters:
       - description: Message data (JSON calls)
         in: body
@@ -17843,6 +18406,11 @@ paths:
       - description: Custom message ID (multipart; also JSON `id`)
         in: formData
         name: id
+        type: string
+      - description: Set false to disable automatic video/GIF transcoding (multipart;
+          also JSON `convert`)
+        in: formData
+        name: convert
         type: string
       - description: Idempotency key; multipart uploads are hashed while streaming
           and replayed without resending (same key with a different file/field returns
@@ -17953,6 +18521,43 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Send a poll message
+      tags:
+      - Send Message
+  /send/poll/vote:
+    post:
+      consumes:
+      - application/json
+      description: Cast one or more votes on an existing poll. By default targets
+        a poll created by this instance in the chat; for a poll authored by someone
+        else set pollFromMe=false (and pollSender in groups).
+      parameters:
+      - description: Poll vote data
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_sendMessage_service.PollVoteStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.MessageSend'
+              type: object
+        "400":
+          description: Error on validation
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Vote on a poll message
       tags:
       - Send Message
   /send/product:
