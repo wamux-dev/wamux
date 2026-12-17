@@ -64,6 +64,12 @@ jobs:
             grep -q "WAMUX_VERSION:-$version}" "$examples" || { echo "::error::$examples must default WAMUX_VERSION to $version (the VERSION file)"; exit 1; }
           done
 
+      - name: Build metadata
+        id: buildmeta
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Docker meta
         id: meta
         if: steps.version.outputs.skip != 'true'
@@ -100,6 +106,8 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
+            COMMIT_SHA=${{ steps.buildmeta.outputs.commit }}
+            COMMIT_DATE=${{ steps.buildmeta.outputs.date }}
 
       - name: Create pre-release
         if: steps.version.outputs.skip != 'true'

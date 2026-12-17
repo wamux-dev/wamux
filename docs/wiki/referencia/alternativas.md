@@ -13,7 +13,7 @@ comparativo da WACrew com dados de nov/2026 e os repositórios no GitHub);
 
 | Projeto | Engine | Linguagem | Licença | Banco | Maturidade |
 |---|---|---|---|---|---|
-| **WaMux** (este projeto) | hypermeow (fork whatsmeow, protocolo Web) + meowcaller (chamadas) + canal Cloud oficial (Meta) | Go | Apache-2.0 + condições de marca herdadas, sem ativação nem telemetria | PostgreSQL (SQLite só para dev) | 1.5.0; fork muito modificado do Evolution Go 0.7.2 |
+| **WaMux** (este projeto) | hypermeow (fork whatsmeow, protocolo Web) + meowcaller (chamadas) + canal Cloud oficial (Meta) | Go | Apache-2.0 + condições de marca herdadas, sem ativação nem telemetria | PostgreSQL (SQLite só para dev) | 1.5.1; fork muito modificado do Evolution Go 0.7.2 |
 | [Evolution API](https://github.com/evolution-foundation/evolution-api) | Baileys **ou** Cloud oficial (Meta) | TypeScript | Apache-2.0 **com condições extras** (logo e crédito na UI) | PostgreSQL ou MySQL (Prisma) | ~10.100 stars (nov/2026)¹ |
 | [Evolution in Purple](https://github.com/purple-dice/evolution-in-purple) | Baileys ou Cloud oficial (herdados) | TypeScript | Apache-2.0 + condições (herdada) | PostgreSQL ou MySQL (herdado) | Fork pessoal do Evolution API (3 stars) |
 | [Evolution Go](https://github.com/evolution-foundation/evolution-go) | whatsmeow | Go | Apache-2.0 + ativação por licença (gate/heartbeat) | PostgreSQL | Base original do WaMux (0.7.2) |
@@ -132,7 +132,7 @@ arquivo de licença (todos os direitos reservados por padrão).
 
 **Maturidade.** Evolution API e WAHA lideram em comunidade e integrações
 prontas (n8n, Dify, OpenAI-chatbot na Evolution). O WaMux é o
-mais jovem dos três "completos" (1.5.0, fork do Evolution Go 0.7.2 muito
+mais jovem dos três "completos" (1.5.1, fork do Evolution Go 0.7.2 muito
 modificado): seu diferencial é combinar a classe de performance do
 whatsmeow com canal oficial Cloud completo — coexistence, identidade
 BSUID, Embedded Signup, programas opt-in de grupos/calling/flows — e

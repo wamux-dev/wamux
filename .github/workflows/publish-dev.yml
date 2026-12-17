@@ -25,6 +25,12 @@ jobs:
         id: version
         run: echo "version=$(cat VERSION | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
 
+      - name: Build metadata
+        id: buildmeta
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Log in to GitHub Container Registry
         uses: ./.github/actions/ghcr-login
         with:
@@ -46,3 +52,5 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             VERSION=${{ steps.version.outputs.version }}-dev
+            COMMIT_SHA=${{ steps.buildmeta.outputs.commit }}
+            COMMIT_DATE=${{ steps.buildmeta.outputs.date }}

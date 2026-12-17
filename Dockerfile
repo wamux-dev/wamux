@@ -67,6 +67,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # so moving ffmpeg past 8.1.x requires moving the base.
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS final
 
+# The build stage stamps the binary via ldflags; the final stage needs the same
+# args declared to interpolate the OCI labels below (without defaults BuildKit
+# reports UndefinedVar and the labels are empty).
+ARG COMMIT_SHA=unknown
+ARG COMMIT_DATE=unknown
+
 # Image metadata. This is an independent build; the labels mark it as such.
 # The CI workflow adds source/revision/version on top of these.
 LABEL org.opencontainers.image.title="WaMux" \
