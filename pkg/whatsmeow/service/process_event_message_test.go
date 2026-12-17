@@ -238,6 +238,23 @@ func TestLIDChatWithoutSenderAltUsesCanonicalPhoneFromStore(t *testing.T) {
 	}
 }
 
+func TestPhoneReplyMarksChatwootReadOnTheRecipientChat(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inbound(t, "MSG1", "answered from the phone")
+	own := mustJID(t, "5511999990000@s.whatsapp.net")
+	evt.Info.Chat, evt.Info.Sender, evt.Info.IsFromMe = own, own, true
+	evt.Info.DeviceSentMeta = &types.DeviceSentMeta{DestinationJID: testContact}
+
+	h.one(t, evt)
+	calls := h.svc.recordedChatwootCalls()
+	if len(calls) != 1 {
+		t.Fatalf("chatwoot calls = %+v, want 1", calls)
+	}
+	if calls[0].jid != testContact || !calls[0].fromMe || calls[0].content != "" {
+		t.Fatalf("chatwoot phone reply = %+v, want recipient %s fromMe with empty content", calls[0], testContact)
+	}
+}
+
 func TestMessageSentToGroupFromPhoneStaysInTheGroup(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inGroup(t, inbound(t, "MSG1", "hi"))

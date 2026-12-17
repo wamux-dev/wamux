@@ -200,11 +200,53 @@ func (s *chatwootService) ensureSession(cfg *chatwoot_model.ChatwootConfig, clie
 	return stored, nil
 }
 
+// markReadOnPhoneReply marks the Chatwoot conversation as seen by the agent
+// when the reply came from the phone (or another linked device) instead of
+// from Chatwoot itself, clearing its unread count.
+func (s *chatwootService) markReadOnPhoneReply(instance *instance_model.Instance, remoteJid string) {
+	if instance == nil || !s.supportedChat(remoteJid) {
+		return
+	}
+	cfg, err := s.repo.GetActiveConfig(instance.Id)
+	if err != nil {
+		s.log(instance.Id).LogWarn("[%s] chatwoot config lookup: %v", instance.Id, err)
+		return
+	}
+	if cfg == nil || !cfg.MarkAsReadOnPhoneReply {
+		return
+	}
+	client, err := s.clientFor(cfg)
+	if err != nil {
+		s.log(instance.Id).LogError("[%s] chatwoot client: %v", instance.Id, err)
+		return
+	}
+	sess, err := s.repo.GetSessionByRemoteJid(instance.Id, remoteJid)
+	if err != nil {
+		s.log(instance.Id).LogWarn("[%s] chatwoot session lookup for %s: %v", instance.Id, remoteJid, err)
+		return
+	}
+	if sess == nil || sess.ConversationID == 0 || sess.ConfigID != cfg.Id {
+		return
+	}
+	if err := client.markConversationSeenByAgent(sess.ConversationID); err != nil {
+		s.log(instance.Id).LogError("[%s] chatwoot mark conversation %d read: %v", instance.Id, sess.ConversationID, err)
+	}
+}
+
 // ProcessMessage forwards one inbound WhatsApp text message to Chatwoot.
 // Fire-and-forget from the event pipeline: failures are logged, never
-// propagated into message processing.
+// propagated into message processing. A fromMe message is a reply sent from
+// the phone/linked device; it is not mirrored, but it marks the conversation
+// as read when markAsReadOnPhoneReply is enabled.
 func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
-	if instance == nil || fromMe || content == "" || !s.supportedChat(remoteJid) {
+	if instance == nil || !s.supportedChat(remoteJid) {
+		return
+	}
+	if fromMe {
+		s.markReadOnPhoneReply(instance, remoteJid)
+		return
+	}
+	if content == "" {
 		return
 	}
 	cfg, err := s.repo.GetActiveConfig(instance.Id)
@@ -232,7 +274,11 @@ func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remo
 // ProcessMedia forwards one inbound media message (bytes already
 // downloaded by the whatsmeow pipeline) as a Chatwoot attachment.
 func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool) {
-	if instance == nil || fromMe || !s.supportedChat(remoteJid) {
+	if instance == nil || !s.supportedChat(remoteJid) {
+		return
+	}
+	if fromMe {
+		s.markReadOnPhoneReply(instance, remoteJid)
 		return
 	}
 	if len(data) == 0 {
@@ -449,14 +495,19 @@ func (s *chatwootService) CreateConfig(instanceID string, req *chatwoot_model.Co
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
+	markOnPhoneReply := true
+	if req.MarkAsReadOnPhoneReply != nil {
+		markOnPhoneReply = *req.MarkAsReadOnPhoneReply
+	}
 	cfg := &chatwoot_model.ChatwootConfig{
-		InstanceID:    instanceID,
-		Enabled:       enabled,
-		BaseURL:       strings.TrimSpace(req.BaseURL),
-		AccountID:     req.AccountID,
-		InboxID:       req.InboxID,
-		Token:         token,
-		WebhookSecret: secret,
+		InstanceID:             instanceID,
+		Enabled:                enabled,
+		BaseURL:                strings.TrimSpace(req.BaseURL),
+		AccountID:              req.AccountID,
+		InboxID:                req.InboxID,
+		MarkAsReadOnPhoneReply: markOnPhoneReply,
+		Token:                  token,
+		WebhookSecret:          secret,
 	}
 	if err := s.repo.CreateConfig(cfg); err != nil {
 		return nil, err
@@ -495,6 +546,9 @@ func (s *chatwootService) UpdateConfig(instanceID, id string, req *chatwoot_mode
 	}
 	if req.InboxID != 0 {
 		updates["inbox_id"] = req.InboxID
+	}
+	if req.MarkAsReadOnPhoneReply != nil {
+		updates["mark_as_read_on_phone_reply"] = *req.MarkAsReadOnPhoneReply
 	}
 	if req.Token != "" {
 		enc, err := s.encrypt(req.Token)

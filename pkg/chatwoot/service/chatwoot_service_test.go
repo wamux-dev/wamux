@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +56,8 @@ func (r *fakeRepo) UpdateConfig(_ string, updates map[string]interface{}) error 
 			r.cfg.WebhookSecret = v.(string)
 		case "base_url":
 			r.cfg.BaseURL = v.(string)
+		case "mark_as_read_on_phone_reply":
+			r.cfg.MarkAsReadOnPhoneReply = v.(bool)
 		}
 	}
 	return nil
@@ -124,8 +127,15 @@ type fakeChatwoot struct {
 	contacts int
 	convs    int
 	messages []map[string]any
+	seen     []int64
 	authSeen string
 	srv      *httptest.Server
+}
+
+func (f *fakeChatwoot) seenCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.seen)
 }
 
 func newFakeChatwoot(t *testing.T) *fakeChatwoot {
@@ -145,6 +155,12 @@ func newFakeChatwoot(t *testing.T) *fakeChatwoot {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/conversations"):
 			f.convs++
 			_, _ = w.Write([]byte(`{"id":99}`))
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/update_last_seen"):
+			var id int64
+			if _, err := fmt.Sscanf(r.URL.Path, "/api/v1/accounts/1/conversations/%d/update_last_seen", &id); err == nil {
+				f.seen = append(f.seen, id)
+			}
+			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/messages"):
 			var m map[string]any
 			_ = json.Unmarshal(body, &m)
@@ -201,12 +217,61 @@ func TestProcessMessageCreatesChain(t *testing.T) {
 	if len(fake.messages) != 1 || fake.messages[0]["content"] != "oi" || fake.messages[0]["message_type"] != "incoming" {
 		t.Fatalf("messages = %v", fake.messages)
 	}
-	// fromMe and groups are skipped.
+	// fromMe is not mirrored but marks the mapped conversation seen; groups
+	// are still skipped entirely.
 	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "echo", true)
 	svc.ProcessMessage(inst, "120363@g.us", "Grupo", "oi grupo", false)
 	if len(fake.messages) != 1 {
 		t.Fatalf("messages after skips = %v", fake.messages)
 	}
+	if got := fake.seenCount(); got != 1 {
+		t.Fatalf("seen updates = %d, want 1", got)
+	}
+}
+
+func TestMarkAsReadOnPhoneReply(t *testing.T) {
+	fake := newFakeChatwoot(t)
+	repo := newFakeRepo()
+	svc := testService(t, repo, &fakeSender{}, fake.srv.URL)
+	enabledConfig(t, svc, fake.srv.URL)
+
+	cfg, err := svc.GetConfig("inst-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.MarkAsReadOnPhoneReply {
+		t.Fatal("markAsReadOnPhoneReply must default to true")
+	}
+	repo.sessions["5511999999999@s.whatsapp.net"] = &chatwoot_model.ChatwootSession{
+		Id: "sess-1", InstanceID: "inst-1", RemoteJid: "5511999999999@s.whatsapp.net", ConversationID: 99,
+	}
+	inst := &instance_model.Instance{Id: "inst-1"}
+
+	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "resposta do celular", true)
+	if got := fake.seenCount(); got != 1 {
+		t.Fatalf("seen updates = %d, want 1", got)
+	}
+	// Media replies from the phone also clear the unread count.
+	svc.ProcessMedia(inst, "5511999999999@s.whatsapp.net", "Maria", "", "image/jpeg", "a.jpg", []byte("x"), true)
+	if got := fake.seenCount(); got != 2 {
+		t.Fatalf("seen updates after media = %d, want 2", got)
+	}
+	// Rollback #1: disabled via update.
+	disabled := false
+	id := cfg.Id
+	if _, err := svc.UpdateConfig("inst-1", id, &chatwoot_model.ConfigRequest{MarkAsReadOnPhoneReply: &disabled}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = svc.GetConfig("inst-1")
+	if cfg.MarkAsReadOnPhoneReply {
+		t.Fatal("config was not updated")
+	}
+	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "outra", true)
+	if got := fake.seenCount(); got != 2 {
+		t.Fatalf("seen updates with option disabled = %d, want 2", got)
+	}
+	// Unknown chats do nothing and never fail.
+	svc.ProcessMessage(inst, "5511888888888@s.whatsapp.net", "Joao", "oi", true)
 }
 
 func sign(secret, ts string, body []byte) string {

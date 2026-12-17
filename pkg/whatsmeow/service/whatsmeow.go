@@ -2714,15 +2714,33 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			return
 		}
 
+		// A reply sent from the phone (IsFromMe) is not mirrored to Chatwoot,
+		// but it marks the mapped conversation as seen by the agent when
+		// configured. The event's Chat is our own JID for multi-device sends;
+		// the recipient is in DeviceSentMeta.DestinationJID.
+		if evt.Info.IsFromMe {
+			replyChat := evt.Info.Chat.String()
+			if !evt.Info.IsGroup && evt.Info.DeviceSentMeta != nil && evt.Info.DeviceSentMeta.DestinationJID != "" {
+				if dest, derr := types.ParseJID(evt.Info.DeviceSentMeta.DestinationJID); derr == nil && !dest.IsEmpty() {
+					replyChat = dest.String()
+				}
+			}
+			mycli.service.DispatchToChatwoot(mycli.Instance, replyChat, evt.Info.PushName, "", true)
+		}
+
 		// Typebot. Runs after the broadcast/group checks so it respects the same
 		// exclusions, and only handles text -- media does not open or advance a
 		// conversation.
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, false)
+			}
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
-			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			if !evt.Info.IsFromMe {
+				mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, false)
+			}
 		}
 
 		// Verifica advanced settings para ignorar grupos
@@ -3258,7 +3276,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 				// already in hand on this path; streamed files have none here).
 
-				if err == nil && len(data) > 0 {
+				if err == nil && len(data) > 0 && !evt.Info.IsFromMe {
 
 					caption := ""
 
@@ -3288,7 +3306,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 					}
 
-					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, evt.Info.IsFromMe)
+					mycli.service.DispatchToChatwootMedia(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, caption, mimeType, fileName, data, false)
 
 				}
 

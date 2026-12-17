@@ -36,6 +36,13 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Chatwoot marks conversations read on phone replies.** New config field
+  `markAsReadOnPhoneReply` (default `true`, accepted by `POST /chatwoot` and
+  `PUT /chatwoot/:id`, added by migration `0044`) marks the mapped Chatwoot
+  conversation as seen by the agent (`POST .../update_last_seen`) when a reply
+  is sent from the WhatsApp phone or another linked device, clearing its unread
+  count without mirroring the message. Set it to `false` to keep the old
+  behaviour.
 - **Labels expose `type` and `isActive`.** `GET /label/list` now returns the
   WhatsApp label/list type (`type`: `5` CUSTOM, `4` PREDEFINED, `16` LEAD, `0`
   NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, etc.) and whether a built-in

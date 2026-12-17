@@ -163,6 +163,13 @@ func (c *chatwootClient) createConversation(contactID, inboxID int64) (int64, er
 	return id, nil
 }
 
+// markConversationSeenByAgent marks a conversation as seen by the agent,
+// clearing its unread count (Chatwoot's agent-side update_last_seen endpoint).
+func (c *chatwootClient) markConversationSeenByAgent(conversationID int64) error {
+	_, err := c.doJSON(http.MethodPost, c.accountPath(fmt.Sprintf("/conversations/%d/update_last_seen", conversationID)), map[string]any{}, nil)
+	return err
+}
+
 func (c *chatwootClient) createMessage(conversationID int64, content string) error {
 	payload := map[string]any{
 		"content":      content,
