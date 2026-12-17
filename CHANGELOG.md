@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **hypermeow updated to `441faed86d3a` without startup failures on pre-existing schema columns.**
+  The engine bump brings typed sticker-with-sound fields and additive webhook
+  payload fields (existing keys unchanged); webhook goldens were regenerated.
+  Auth-store upgrades v19–v21 are now guarded by column checks in WaMux for
+  Postgres and SQLite, so databases that already have `wasa_root_secret_id`,
+  `is_hosted` or `group_status` (upstream issue #82) upgrade to v22 instead of
+  aborting with 42701 or a duplicate-column error. The vendored meowcaller
+  `go.mod` pin was aligned with the engine.
 - **Deleting large instances no longer pays the rollup trigger cost per message.**
   Instance deletion sets a transaction-local guard so the `message_counters_sync`
   trigger skips per-row counter updates, then removes that instance's rollup rows

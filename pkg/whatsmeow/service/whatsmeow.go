@@ -1084,7 +1084,11 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 			h.err = fmt.Errorf("postgres auth DB handle is nil")
 			return nil, h.err
 		}
-		container := sqlstore.NewWithDB(w.authDB, "postgres", dbLog)
+		container, err := newSQLStoreContainer(w.authDB, "postgres", dbLog)
+		if err != nil {
+			h.err = fmt.Errorf("failed to create auth container: %w", err)
+			return nil, h.err
+		}
 		if err := container.Upgrade(ctx); err != nil {
 			// Do not Close authDB — owned by main.
 			h.err = fmt.Errorf("failed to upgrade database: %w", err)
@@ -1114,7 +1118,12 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	db.SetMaxIdleConns(poolIdle)
 	db.SetConnMaxLifetime(5 * time.Minute)
 	db.SetConnMaxIdleTime(1 * time.Minute)
-	container := sqlstore.NewWithDB(db, "sqlite", dbLog)
+	container, err := newSQLStoreContainer(db, "sqlite", dbLog)
+	if err != nil {
+		_ = db.Close()
+		h.err = fmt.Errorf("failed to create sqlite auth container: %w", err)
+		return nil, h.err
+	}
 	if err := container.Upgrade(ctx); err != nil {
 		_ = db.Close()
 		h.err = fmt.Errorf("failed to upgrade database: %w", err)
