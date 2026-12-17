@@ -44,6 +44,10 @@ const (
 	// for the client to reconnect, the per-instance send gate and the engine
 	// SendMessage response wait. Defaults to 60 seconds.
 	SEND_TIMEOUT_SECONDS = "SEND_TIMEOUT_SECONDS"
+	// AUTH_STORE_UPGRADE_TIMEOUT_SECONDS bounds the one-time whatsmeow auth
+	// store schema upgrade while holding the shared container mutex. Defaults
+	// to 60 seconds so a stuck database cannot block every StartClient forever.
+	AUTH_STORE_UPGRADE_TIMEOUT_SECONDS = "AUTH_STORE_UPGRADE_TIMEOUT_SECONDS"
 	// SEND_RECONNECT_WAIT_SECONDS is the shared window a send waits for a
 	// disconnected/reconnecting instance to expose a connected client before
 	// failing. Defaults to 45 seconds.

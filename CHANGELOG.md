@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Auth store upgrade has a deadline and releases its mutex on timeout.**
+  The one-time whatsmeow sqlstore schema upgrade now runs under
+  `AUTH_STORE_UPGRADE_TIMEOUT_SECONDS` (default 60s) instead of
+  `context.Background()`, so a Postgres connection that stalls mid-upgrade
+  cannot block every `StartClient`/reconnect forever; the shared auth-store
+  mutex is released and the next attempt retries.
+- **WhatsApp Web version lookup keeps the last known-good revision and
+  negative-caches failures.** After one successful fetch, an expired cache or a
+  failed/429 `sw.js` lookup serves the last-good version instead of falling
+  back to an obsolete hardcoded revision; failures are negative-cached for 30s
+  so reconnects do not stampede the endpoint.
 - **Synchronous sends have a deadline, a bounded reconnect wait and no blind retries.**
   `SEND_TIMEOUT_SECONDS` (default 60) bounds each delivery attempt — reconnect
   wait, per-instance send queue and the engine response wait — and

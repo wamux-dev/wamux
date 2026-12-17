@@ -1102,7 +1102,12 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	if w.config.WaDebug != "" {
 		dbLog = waLog.Stdout("Database", w.config.WaDebug, true)
 	}
-	ctx := context.Background()
+	upgradeTimeout := 60 * time.Second
+	if w.config != nil && w.config.AuthStoreUpgradeTimeout > 0 {
+		upgradeTimeout = w.config.AuthStoreUpgradeTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), upgradeTimeout)
+	defer cancel()
 	if w.config.PostgresAuthDB != "" {
 		if w.authDB == nil {
 			h.err = fmt.Errorf("postgres auth DB handle is nil")
@@ -1114,8 +1119,9 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 			return nil, h.err
 		}
 		if err := container.Upgrade(ctx); err != nil {
-			// Do not Close authDB — owned by main.
-			h.err = fmt.Errorf("failed to upgrade database: %w", err)
+			// Do not Close authDB — owned by main: the bigger pool and GORM
+			// layer share it, and the next StartClient retries the upgrade.
+			h.err = fmt.Errorf("failed to upgrade database within %s: %w", upgradeTimeout, err)
 			return nil, h.err
 		}
 		h.container = container
@@ -1150,7 +1156,7 @@ func (w whatsmeowService) getSharedSQLStoreContainer() (*sqlstore.Container, err
 	}
 	if err := container.Upgrade(ctx); err != nil {
 		_ = db.Close()
-		h.err = fmt.Errorf("failed to upgrade database: %w", err)
+		h.err = fmt.Errorf("failed to upgrade database within %s: %w", upgradeTimeout, err)
 		return nil, h.err
 	}
 	h.sqliteDB = db
@@ -5385,13 +5391,23 @@ func (w *whatsmeowService) SendToGlobalQueues(eventType string, payload []byte, 
 var (
 	cachedWebVersion   *clientVersion
 	cachedWebVersionAt time.Time
-	cachedWebVersionMu sync.Mutex
+	// lastGoodWebVersion survives cache expiry and fetch failures, so a
+	// transient WhatsApp sw.js/network/429 problem never drops reconnects back
+	// to an obsolete hardcoded revision.
+	lastGoodWebVersion *clientVersion
+	// webVersionNegativeUntil suppresses repeated outbound fetches after a
+	// failure for a short window (negative cache), avoiding stampedes.
+	webVersionNegativeUntil time.Time
+	webVersionLastErr       error
+	webVersionNow           = time.Now
+	cachedWebVersionMu      sync.Mutex
 
 	// webVersionFetchMu serialises the actual fetch. It is distinct from the
 	// cache lock so the HTTP request (and its 10s timeout) is never performed
 	// while holding cachedWebVersionMu, which would block every reader.
-	webVersionFetchMu  sync.Mutex
-	webVersionCacheTTL = 1 * time.Hour
+	webVersionFetchMu     sync.Mutex
+	webVersionCacheTTL    = 1 * time.Hour
+	webVersionNegativeTTL = 30 * time.Second
 )
 
 // whatsAppWebVersionClient bounds the WhatsApp Web version lookup.
@@ -5409,14 +5425,33 @@ var webVersionRevisionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`["']client_revision["'][\s]*:[\s]*(\d+)`), // Com aspas variadas
 }
 
+func cloneClientVersion(v *clientVersion) *clientVersion {
+	if v == nil {
+		return nil
+	}
+	out := *v
+	return &out
+}
+
 // getCachedWebVersion returns the cached version when it is still fresh.
 func getCachedWebVersion() *clientVersion {
 	cachedWebVersionMu.Lock()
 	defer cachedWebVersionMu.Unlock()
-	if cachedWebVersion != nil && time.Since(cachedWebVersionAt) < webVersionCacheTTL {
-		return cachedWebVersion
+	if cachedWebVersion != nil && webVersionNow().Sub(cachedWebVersionAt) < webVersionCacheTTL {
+		return cloneClientVersion(cachedWebVersion)
 	}
 	return nil
+}
+
+// getBestWebVersion returns the fresh cached version, otherwise the last
+// known-good version (even after the freshness TTL or a failed fetch).
+func getBestWebVersion() *clientVersion {
+	cachedWebVersionMu.Lock()
+	defer cachedWebVersionMu.Unlock()
+	if cachedWebVersion != nil && webVersionNow().Sub(cachedWebVersionAt) < webVersionCacheTTL {
+		return cloneClientVersion(cachedWebVersion)
+	}
+	return cloneClientVersion(lastGoodWebVersion)
 }
 
 func fetchWhatsAppWebVersion() (*clientVersion, error) {
@@ -5434,23 +5469,54 @@ func fetchWhatsAppWebVersion() (*clientVersion, error) {
 		return v, nil
 	}
 
+	now := webVersionNow()
+	cachedWebVersionMu.Lock()
+	lastGood := cloneClientVersion(lastGoodWebVersion)
+	negativeUntil := webVersionNegativeUntil
+	lastErr := webVersionLastErr
+	cachedWebVersionMu.Unlock()
+
+	// A recent failure suppresses outbound requests; serve last-good when one
+	// exists, otherwise return the cached failure without retrying immediately.
+	if !negativeUntil.IsZero() && now.Before(negativeUntil) {
+		if lastGood != nil {
+			return lastGood, nil
+		}
+		if lastErr != nil {
+			return nil, lastErr
+		}
+		return nil, fmt.Errorf("WhatsApp Web version fetch is in negative cache until %s", negativeUntil.Format(time.RFC3339))
+	}
+
 	version, err := fetchWhatsAppWebVersionUncached()
 	if err != nil {
+		cachedWebVersionMu.Lock()
+		webVersionNegativeUntil = now.Add(webVersionNegativeTTL)
+		webVersionLastErr = err
+		lastGood = cloneClientVersion(lastGoodWebVersion)
+		cachedWebVersionMu.Unlock()
+		if lastGood != nil {
+			return lastGood, nil
+		}
 		return nil, err
 	}
 
 	cachedWebVersionMu.Lock()
-	cachedWebVersion = version
-	cachedWebVersionAt = time.Now()
+	cachedWebVersion = cloneClientVersion(version)
+	cachedWebVersionAt = now
+	lastGoodWebVersion = cloneClientVersion(version)
+	webVersionNegativeUntil = time.Time{}
+	webVersionLastErr = nil
 	cachedWebVersionMu.Unlock()
 
-	return version, nil
+	return cloneClientVersion(version), nil
 }
 
-// WhatsAppWebVersion returns the cached WhatsApp Web client version as a string
-// (e.g. "2.3000.1048977937"), or "" when it has never been fetched.
+// WhatsAppWebVersion returns the cached or last known-good WhatsApp Web client
+// version as a string (e.g. "2.3000.1048977937"), or "" when it has never been
+// fetched.
 func (w whatsmeowService) WhatsAppWebVersion() string {
-	v := getCachedWebVersion()
+	v := getBestWebVersion()
 	if v == nil {
 		return ""
 	}
@@ -5591,6 +5657,9 @@ func fetchWhatsAppWebVersionUncached() (*clientVersion, error) {
 		return nil, fmt.Errorf("failed to fetch WhatsApp Web version: %v", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch WhatsApp Web version: HTTP %d", resp.StatusCode)
+	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {

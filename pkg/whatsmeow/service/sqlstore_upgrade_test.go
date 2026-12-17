@@ -3,15 +3,20 @@ package whatsmeow_service
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/lib/pq"
 	_ "modernc.org/sqlite"
+
+	"github.com/wamux-dev/wamux/pkg/config"
 )
 
 // These tests exercise the real hypermeow upgrade runner (through
@@ -239,4 +244,68 @@ func TestHardenedUpgradeTableAssumptions(t *testing.T) {
 	if upgradeCompatV19Plus != 8 {
 		t.Fatalf("compat version = %d, want 8", upgradeCompatV19Plus)
 	}
+}
+
+// A stuck auth database must not hold sharedSQLStore.mu forever: the upgrade
+// context deadline releases the mutex and a later attempt can retry.
+func TestSharedAuthStoreUpgradeHonorsTimeoutAndReleasesMutex(t *testing.T) {
+	raw := sql.OpenDB(blockingAuthConnector{})
+	t.Cleanup(func() { _ = raw.Close() })
+
+	svc := whatsmeowService{
+		config: &config.Config{
+			PostgresAuthDB:          "postgres://blocked.invalid/auth",
+			AuthStoreUpgradeTimeout: 50 * time.Millisecond,
+		},
+		authStore: &sharedSQLStore{},
+		authDB:    raw,
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		start := time.Now()
+		container, err := svc.getSharedSQLStoreContainer()
+		elapsed := time.Since(start)
+		if err == nil || container != nil {
+			t.Fatalf("attempt %d: got container=%v err=%v, want timeout error", attempt, container, err)
+		}
+		if elapsed > 2*time.Second {
+			t.Fatalf("attempt %d blocked for %s; mutex or context deadline was not respected", attempt, elapsed)
+		}
+		if !errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "context deadline exceeded") {
+			t.Fatalf("attempt %d error = %v, want context deadline exceeded", attempt, err)
+		}
+		if svc.authStore.container != nil {
+			t.Fatalf("attempt %d cached a container after failure", attempt)
+		}
+	}
+}
+
+type blockingAuthConnector struct{}
+
+func (blockingAuthConnector) Connect(context.Context) (driver.Conn, error) {
+	return blockingAuthConn{}, nil
+}
+
+func (blockingAuthConnector) Driver() driver.Driver { return blockingAuthDriver{} }
+
+type blockingAuthDriver struct{}
+
+func (blockingAuthDriver) Open(string) (driver.Conn, error) {
+	return nil, errors.New("not supported")
+}
+
+type blockingAuthConn struct{}
+
+func (blockingAuthConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("not supported")
+}
+func (blockingAuthConn) Close() error              { return nil }
+func (blockingAuthConn) Begin() (driver.Tx, error) { return nil, errors.New("not supported") }
+func (blockingAuthConn) QueryContext(ctx context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+func (blockingAuthConn) ExecContext(ctx context.Context, _ string, _ []driver.NamedValue) (driver.Result, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
 }
