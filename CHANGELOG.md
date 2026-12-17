@@ -36,6 +36,12 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Automatic private invite fallback when adding a group participant is
+  blocked.** `POST /group/participant` with `action: "add"` now inspects the
+  per-participant `AddRequest` codes returned by WhatsApp when a direct add is
+  refused and best-effort sends a private `GroupInviteMessage` to each blocked
+  participant, preserving the existing success/error response. Pass
+  `autoInvite: false` to disable the fallback.
 - **Polls support `hideVoters`/`endTime` and casting votes.** `POST /send/poll`
   accepts optional `hideVoters` (WhatsApp `hideParticipantName`) and `endTime`
   (Unix milliseconds) while keeping the existing payload unchanged by default.
