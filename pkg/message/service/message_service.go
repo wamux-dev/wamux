@@ -2147,7 +2147,7 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 		}
 	}
 	if pending > 0 {
-		m.startChatRecoveryWatcher(instance, chatJid, limit)
+		m.startChatRecoveryWatcher(instance, rows)
 	}
 	status := MediaRecoveryRecovered
 	if pending > 0 {
@@ -2183,8 +2183,11 @@ func (m *messageService) requestChatMediaHistorySync(instance *instance_model.In
 	return err
 }
 
-func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, chatJid string, limit int) {
-	key := "watch:chat:" + instance.Id + "|" + chatJid
+func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, targets []message_model.Message) {
+	if len(targets) == 0 {
+		return
+	}
+	key := "watch:chat:" + instance.Id + "|" + targets[0].ChatJid
 	m.recoveryMu.Lock()
 	if m.recoveryWatch == nil {
 		m.recoveryWatch = make(map[string]struct{})
@@ -2202,38 +2205,43 @@ func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Insta
 			delete(m.recoveryWatch, key)
 			m.recoveryMu.Unlock()
 		}()
+		// Only the rows selected when the action was clicked are processed; new
+		// missing rows that appear while the watcher runs must not extend the
+		// batch indefinitely.
+		pendingIDs := make(map[string]struct{}, len(targets))
+		for _, row := range targets {
+			pendingIDs[row.MessageID] = struct{}{}
+		}
 		deadline := time.Now().Add(90 * time.Second)
-		for time.Now().Before(deadline) {
-			rows, err := m.listMissingMediaRows(instance, chatJid, limit)
-			if err != nil || len(rows) == 0 {
-				return
-			}
-			pending := false
-			for _, row := range rows {
+		for time.Now().Before(deadline) && len(pendingIDs) > 0 {
+			for id := range pendingIDs {
+				row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, id)
+				if err != nil || row == nil {
+					delete(pendingIDs, id)
+					continue
+				}
 				if row.MediaUrl != "" || message_content.IsMediaRefUnavailable(row.MediaRef) {
+					delete(pendingIDs, id)
 					continue
 				}
-				if message_content.ParseMediaRef(row.MediaRef) != nil {
-					res, rerr := m.RecoverMedia(row.MessageID, instance)
-					if rerr != nil {
-						if errors.Is(rerr, ErrMediaNotRecoverable) || errors.Is(rerr, ErrMediaNotFound) {
-							continue
-						}
-						pending = true
-						continue
-					}
-					if res != nil && res.Status == MediaRecoveryRecovered {
-						continue
-					}
-					pending = true
+				if message_content.ParseMediaRef(row.MediaRef) == nil {
 					continue
 				}
-				pending = true
+				res, rerr := m.RecoverMedia(row.MessageID, instance)
+				if rerr != nil {
+					if errors.Is(rerr, ErrMediaNotRecoverable) || errors.Is(rerr, ErrMediaNotFound) ||
+						errors.Is(rerr, ErrMediaTooLarge) || errors.Is(rerr, ErrMediaStorageNotConfigured) {
+						delete(pendingIDs, id)
+					}
+					continue
+				}
+				if res != nil && res.Status == MediaRecoveryRecovered {
+					delete(pendingIDs, id)
+				}
 			}
-			if !pending {
-				return
+			if len(pendingIDs) > 0 {
+				time.Sleep(2 * time.Second)
 			}
-			time.Sleep(2 * time.Second)
 		}
 	}()
 }
