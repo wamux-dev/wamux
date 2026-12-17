@@ -166,7 +166,7 @@ go test ./benchmarks/ -run '^$' -bench 'Media' -benchtime=1x -benchmem
 | spool stream (`CreateTemp` + `io.Copy`) | ~0.0 MiB | ~0.0 MiB | ~0.0 MiB | **PASS** (flat, tens of KB) |
 | webhook base64 encode (`EncodeBase64String`, single alloc) | 1.3 MiB | 33.3 MiB | 133.3 MiB | **FAIL** against flat target (linear by design; production caps inline payload at `WEBHOOK_BASE64_MAX_BYTES`, 5 MiB default — larger media is stored and marked `base64Omitted`) |
 | downloadmedia stream (`io.Copy` / `http.ServeContent` above 1 MiB) | ~0.0 MiB | ~0.0 MiB | ~0.0 MiB | **PASS** (flat, tens of KB) |
-| `SendMediaBase64` | 2.3 MiB | 52.9 MiB | ~0.0 MiB | **FAIL** for ≤64 MiB; >64 MiB streams (flat) |
+| `SendMediaBase64` (document) | ~0.0 MiB | ~0.0 MiB | ~0.0 MiB | **PASS** (documents stream from the spool at any size; images/audio/small videos keep the in-memory path for thumbnails/transcoding) |
 
 Takeaways:
 
@@ -180,9 +180,10 @@ Takeaways:
 - `EncodeBase64String` cuts the webhook encode from ~2.7x to ~1.3x allocation by
   removing the encoded byte-slice copy; it remains linear but is bounded by
   `WEBHOOK_BASE64_MAX_BYTES` (5 MiB default). Raise it only with care.
-- `SendMediaBase64` is flat only above `MaxInMemoryMediaBytes` (64 MiB); at or
-  below the limit it reads the spooled file back into memory (the documented
-  in-memory send path, needed for thumbnails/audio conversion).
+- `SendMediaBase64` streams documents from the spool at any size (flat). Images,
+  audio, stickers and small videos still read the spool back into memory
+  (needed for thumbnails/transcoding); media above `MaxInMemoryMediaBytes`
+  (64 MiB) streams regardless of type.
 
 ## Hardware comparison: dedicated vs shared VPS
 

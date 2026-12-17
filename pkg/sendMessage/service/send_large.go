@@ -43,9 +43,10 @@ var ErrInvalidBase64 = errors.New("invalid base64 encoding")
 // spool file instead of materializing the decoded bytes: the encoded
 // string itself is already in memory (the JSON body, capped by
 // MAX_UPLOAD_BYTES at the route guard), and this avoids a second
-// full-size copy. Decoded payloads over the in-memory limit upload via
-// SendMediaStream (documents and videos, beyond which ErrLargeMediaType);
-// smaller ones take the identical SendMediaFile path as before.
+// full-size copy. Documents always upload via SendMediaStream from the spool
+// (flat memory at any size); videos above the in-memory limit stream too,
+// while images/audio/stickers (and small videos) within the limit take the
+// SendMediaFile path because thumbnails/transcoding need the bytes.
 func (s *sendService) SendMediaBase64(data *MediaStruct, encoded string, instance *instance_model.Instance) (*MessageSendStruct, error) {
 	maxBytes := s.config.MaxUploadBytes
 	if maxBytes <= 0 {
@@ -65,7 +66,8 @@ func (s *sendService) SendMediaBase64(data *MediaStruct, encoded string, instanc
 	if written > maxBytes {
 		return nil, ErrMediaTooLarge
 	}
-	if written > MaxInMemoryMediaBytes {
+	streamableType := data.Type == "document"
+	if written > MaxInMemoryMediaBytes || streamableType {
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			return nil, err
 		}

@@ -82,3 +82,18 @@ export const createToken = async (payload: {
 export const revokeToken = async (id: string): Promise<void> => {
   await apiClient.delete(`/rbac/tokens/${id}`);
 };
+
+/** POST /rbac/login — public e-mail/password login returning a 24h RBAC token */
+export const login = async (
+  apiUrl: string,
+  email: string,
+  password: string
+): Promise<RBACTokenCreated> => {
+  const cleanUrl = apiUrl.replace(/\/$/, '');
+  const res = await apiClient.post<{ data: RBACTokenCreated }>(
+    '/rbac/login',
+    { email, password },
+    { baseURL: cleanUrl, headers: { apikey: '' } }
+  );
+  return res.data.data;
+};

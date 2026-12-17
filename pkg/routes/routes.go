@@ -309,6 +309,8 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 	eng.GET("/server/ready", r.serverHandler.ReadyHandler)
 	// RBAC administration (global admin key or an admin RBAC token).
 	if r.rbacHandler != nil {
+		// Public password login (bcrypt) issuing a 24h RBAC session token.
+		eng.POST("/rbac/login", r.rbacHandler.Login)
 		rag := eng.Group("/rbac")
 		rag.Use(r.authMiddleware.AuthAdmin)
 		rag.GET("/users", r.rbacHandler.ListUsers)
@@ -670,6 +672,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/recording/start", r.callHandler.StartRecording)
 			routes.POST("/recording/stop", r.callHandler.StopRecording)
 			routes.GET("/recordings", r.callHandler.ListRecordings)
+			routes.GET("/recordings/:id/download", r.callHandler.DownloadRecording)
 			routes.POST("/group/start", r.callHandler.StartGroupCall)
 			routes.POST("/group/add", r.callHandler.GroupCallAddParticipant)
 			routes.POST("/group/ring", r.callHandler.GroupCallRingParticipant)

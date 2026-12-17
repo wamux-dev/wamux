@@ -35,6 +35,7 @@ type CallHandler interface {
 	StartRecording(ctx *gin.Context)
 	StopRecording(ctx *gin.Context)
 	ListRecordings(ctx *gin.Context)
+	DownloadRecording(ctx *gin.Context)
 	StartGroupCall(ctx *gin.Context)
 	GroupCallAddParticipant(ctx *gin.Context)
 	GroupCallRingParticipant(ctx *gin.Context)
@@ -301,6 +302,40 @@ func (g *callHandler) ListRecordings(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": items})
 }
 
+// Download recording
+// @Summary Download a call recording
+// @Description Stream a persisted recording file: the mixed WAV audio by default, or the raw H.264 video with ?kind=video.
+// @Tags Call
+// @Produce octet-stream
+// @Param id path string true "Recording ID"
+// @Param kind query string false "audio (default) or video"
+// @Success 200 {file} file "recording file"
+// @Failure 404 {object} docmodels.ErrorResponse "Recording not found"
+// @Router /call/recordings/{id}/download [get]
+func (g *callHandler) DownloadRecording(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	kind := ctx.Query("kind")
+	if kind == "" {
+		kind = "audio"
+	}
+	f, info, mimeType, err := g.callService.OpenRecording(instance.Id, ctx.Param("id"), kind)
+	if err != nil {
+		writeCallError(ctx, err)
+		return
+	}
+	defer f.Close()
+	filename := ctx.Param("id") + ".wav"
+	if kind == "video" {
+		filename = ctx.Param("id") + ".h264"
+	}
+	ctx.Header("Content-Type", mimeType)
+	ctx.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	http.ServeContent(ctx.Writer, ctx.Request, filename, info.ModTime(), f)
+}
+
 // Start group call
 // @Summary Start a group call
 // @Description Place an outbound WhatsApp group call to a group roster (groupId) or 2+ ad-hoc targets. Attach the media bridge to hear the server-mixed audio; group video frames arrive as 0x05 with participant identity.
@@ -448,7 +483,7 @@ func (g *callHandler) GroupCallState(ctx *gin.Context) {
 
 func writeCallError(ctx *gin.Context, err error) {
 	switch {
-	case errors.Is(err, call_service.ErrCallNotFound), errors.Is(err, call_service.ErrNoActiveRecording):
+	case errors.Is(err, call_service.ErrCallNotFound), errors.Is(err, call_service.ErrNoActiveRecording), errors.Is(err, call_service.ErrRecordingNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, call_service.ErrCallsUnavailable), errors.Is(err, call_service.ErrRecordingUnavailable):
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})

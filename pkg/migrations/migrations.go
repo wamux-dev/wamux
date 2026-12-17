@@ -1393,6 +1393,16 @@ var steps = []migration{
 			`CREATE INDEX IF NOT EXISTS idx_rbac_tokens_user ON rbac_tokens (user_id)`,
 		},
 	},
+	{
+		// Password login for RBAC users (POST /rbac/login): bcrypt hash column.
+		Name: "0051_rbac_user_password",
+		Postgres: []string{
+			`ALTER TABLE rbac_users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE rbac_users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 const createMigrationsTable = `

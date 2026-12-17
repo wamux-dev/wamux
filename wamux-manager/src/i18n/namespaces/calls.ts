@@ -43,6 +43,7 @@ export const callsNs: Namespace = {
     'calls.noParticipants': 'Nenhum participante ainda.',
     'calls.raiseHand': 'Levantar mão',
     'calls.lowerHand': 'Baixar mão',
+    'calls.groupVideoWaiting': 'Aguardando vídeo dos participantes…',
     'calls.videoUnsupported':
       'O vídeo da outra parte requer WebCodecs, não suportado neste navegador; só o áudio.',
     'calls.state.calling': 'Discando',
@@ -92,6 +93,7 @@ export const callsNs: Namespace = {
     'calls.noParticipants': 'No participants yet.',
     'calls.raiseHand': 'Raise hand',
     'calls.lowerHand': 'Lower hand',
+    'calls.groupVideoWaiting': 'Waiting for participant video…',
     'calls.videoUnsupported':
       'Peer video requires WebCodecs, unsupported in this browser; audio only.',
     'calls.state.calling': 'Calling',
@@ -140,6 +142,7 @@ export const callsNs: Namespace = {
     "calls.noParticipants": "Aún no hay participantes.",
     "calls.raiseHand": "Levantar la mano",
     "calls.lowerHand": "Bajar la mano",
+    "calls.groupVideoWaiting": "Esperando el vídeo de los participantes…",
     "calls.videoUnsupported": "El vídeo de la otra parte requiere WebCodecs, que no son compatibles con este navegador; solo el audio.",
     "calls.state.calling": "Discado",
     "calls.state.ringing": "Jugando",
@@ -187,6 +190,7 @@ export const callsNs: Namespace = {
     "calls.noParticipants": "Aucun participant pour l'instant.",
     "calls.raiseHand": "Lever la main",
     "calls.lowerHand": "Baisser la main",
+    "calls.groupVideoWaiting": "En attente de la vidéo des participants…",
     "calls.videoUnsupported": "La vidéo de l'autre partie nécessite des WebCodecs, non pris en charge dans ce navigateur ; juste le son.",
     "calls.state.calling": "Numérotation",
     "calls.state.ringing": "Jouant",

@@ -102,3 +102,37 @@ func TestViewerReadOnlyAndExpiry(t *testing.T) {
 		t.Fatalf("second delete err = %v", err)
 	}
 }
+
+func TestPasswordLoginIssuesSessionToken(t *testing.T) {
+	svc := testService(t)
+	if _, err := svc.CreateUserWithPassword("Admin", "Admin@Example.com", RoleAdmin, "short"); err == nil {
+		t.Fatal("short password accepted")
+	}
+	u, err := svc.CreateUserWithPassword("Admin", "Admin@Example.com", RoleAdmin, "secret-pass-1")
+	if err != nil {
+		t.Fatalf("CreateUserWithPassword: %v", err)
+	}
+	raw, view, err := svc.Login("admin@example.com", "secret-pass-1")
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if view.UserRole != RoleAdmin || view.Name != "login" || view.ExpiresAt == nil {
+		t.Fatalf("login view = %+v", view)
+	}
+	p, err := svc.ResolveToken(raw)
+	if err != nil || !p.IsAdmin() || p.UserID != u.ID {
+		t.Fatalf("session token resolve = %+v err=%v", p, err)
+	}
+	if _, _, err := svc.Login("admin@example.com", "wrong-pass"); err == nil {
+		t.Fatal("wrong password accepted")
+	}
+	if err := svc.SetPassword(u.ID, "new-secret-2"); err != nil {
+		t.Fatalf("SetPassword: %v", err)
+	}
+	if _, _, err := svc.Login("admin@example.com", "secret-pass-1"); err == nil {
+		t.Fatal("old password still works")
+	}
+	if _, _, err := svc.Login("admin@example.com", "new-secret-2"); err != nil {
+		t.Fatalf("new password rejected: %v", err)
+	}
+}

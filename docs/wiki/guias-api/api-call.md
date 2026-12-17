@@ -214,9 +214,9 @@ ponte de mídia:
 
 A ponte `/call/media/{callId}` recebe o **áudio já mixado pelo servidor** no
 frame `0x01`; o vídeo de cada participante chega em frames `0x05` (formato na
-tabela acima) para clientes que queiram renderizar por participante. O manager
-inicia chamadas de grupo, exibe o roster e permite levantar/baixar a mão; a
-renderização de vídeo em grade por participante fica para clientes da ponte.
+tabela acima). O manager inicia chamadas de grupo, exibe o roster, levanta/baixa
+a mão e renderiza uma **grade de vídeo por participante** (um decoder WebCodecs
+por participante, até 9 tiles) a partir dos frames `0x05`.
 
 ## Gravação de chamadas
 
@@ -231,7 +231,10 @@ termina. A página **Chamadas** do manager expõe Gravar/Parar gravação para
 chamadas ativas. Cada gravação finalizada é persistida na tabela
 `call_recordings` (metadados: id, instância, chamada, início/fim, duração,
 bytes, arquivos) e pode ser listada por `GET /call/recordings` (mais recentes
-primeiro). Consentimento e retenção são responsabilidade do operador.
+primeiro). O arquivo é baixado por `GET /call/recordings/{id}/download` (WAV
+mixado por padrão; `?kind=video` para o H.264 bruto), sempre escopado à
+instância autenticada. Consentimento e retenção são responsabilidade do
+operador.
 
 ## Chamadas pelo Manager
 
