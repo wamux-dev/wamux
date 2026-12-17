@@ -128,6 +128,21 @@ export function addOptimisticMessage(
   };
 }
 
+/** Patch one stored message in place across every loaded page. */
+export function patchThreadMessage(
+  data: ThreadData | undefined,
+  messageId: string,
+  patch: Partial<HistoryMessage>
+): ThreadData | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) =>
+      page.map((m) => (m.message_id === messageId ? { ...m, ...patch } : m))
+    ),
+  };
+}
+
 export function removeMessage(
   data: ThreadData | undefined,
   messageId: string

@@ -371,15 +371,51 @@ curl -X POST http://localhost:8081/chat/media/3EB0C5A277F7F9B6C599/retry \
 {
   "message": "success",
   "data": {
-    "status": "recovered"
+    "status": "recovered",
+    "media_url": "/chat/media/3EB0C5A277F7F9B6C599",
+    "media_mimetype": "image/jpeg"
   }
 }
 ```
 
-- `data.status: "recovered"` — o arquivo foi baixado, gravado no armazenamento local/S3 e a mensagem já pode ser exibida ou baixada por `GET /chat/media/{messageId}`.
-- `data.status: "pending"` — o servidor pediu ao celular um retry de mídia ou uma pequena sincronização de histórico; aguarde alguns segundos e repita a chamada. O gerenciador repete automaticamente por alguns instantes.
+- `data.status: "recovered"` — o arquivo foi baixado, gravado no armazenamento local/S3 e a mensagem já pode ser exibida ou baixada por `GET /chat/media/{messageId}`. `media_url`/`media_mimetype` são preenchidos quando disponíveis para o gerenciador atualizar a bolha sem recarregar a conversa.
+- `data.status: "pending"` — o servidor pediu ao celular um retry de mídia ou uma pequena sincronização de histórico; aguarde alguns segundos e repita a chamada (o próprio servidor também acompanha a recuperação em segundo plano). O gerenciador repete automaticamente por alguns instantes.
+- `400 media_reference_unavailable` — o WhatsApp não forneceu uma cópia recuperável do anexo (por exemplo, imagens de histórico sem `direct_path`/`mediaKey`); a linha recebe um marcador interno para não ficar em `pending` para sempre.
 
-Mensagens recebidas ao vivo e sincronizações de histórico novas guardam a referência de mídia do WhatsApp (`direct_path`, chave, hashes e tamanho) na linha do histórico. Para linhas antigas sem essa referência, a primeira chamada pede ao celular uma sincronização sob demanda; quando o histórico chega, a referência é preenchida e a chamada seguinte baixa o arquivo. O pedido de histórico só devolve mensagens anteriores à mensagem de referência, então a mensagem mais recente (ou única) de uma conversa sem referência só fica recuperável depois que houver uma mensagem mais nova nessa conversa. Requer a instância conectada no WhatsApp Web; funciona apenas para mensagens `image`, `video`, `audio`, `document` e `sticker`.
+Mensagens recebidas ao vivo e sincronizações de histórico novas guardam a referência de mídia do WhatsApp (`direct_path`, chave, hashes e tamanho) na linha do histórico. Para linhas antigas sem essa referência, a primeira chamada pede ao celular uma sincronização sob demanda; quando o histórico chega, a referência é preenchida e o download é concluído automaticamente. Se a mensagem for a mais recente (ou única) da conversa, o pedido usa o modo de histórico reverso (`INITIAL_REVERSE_HISTORY`) para incluir as mensagens mais novas, em vez de exigir uma mensagem mais nova como âncora. O download de recuperação respeita o limite de tamanho durante a escrita em disco, o espaço livre e o limite global de downloads de mídia; arquivos grandes de um retry de mídia vão direto para o armazenamento local/S3. Requer a instância conectada no WhatsApp Web; funciona apenas para mensagens `image`, `video`, `audio`, `document` e `sticker`.
+
+### Recuperar Todas as Mídias Ausentes de uma Conversa
+
+Encontra os anexos ausentes mais recentes da conversa e faz **uma única** solicitação de histórico para o celular cobrindo essas mensagens; um observador em segundo plano baixa cada anexo cuja referência chegar nesse lote.
+
+**Endpoint**: `POST /chat/media/recover`
+
+**Exemplo cURL**:
+
+```bash
+curl -X POST http://localhost:8081/chat/media/recover \
+  -H "Content-Type: application/json" \
+  -H "apikey: SUA-CHAVE-API" \
+  -d '{"chat":"5511999999999@s.whatsapp.net","limit":50}'
+```
+
+**Resposta de Sucesso (200)**:
+
+```json
+{
+  "message": "success",
+  "data": {
+    "status": "pending",
+    "total": 3,
+    "recovered": 0,
+    "pending": 2,
+    "unavailable": 1
+  }
+}
+```
+
+- `limit` é opcional (padrão 50, máximo 100) e limita quantas linhas ausentes recentes são consideradas.
+- `pending > 0` indica que o lote de histórico e/ou os downloads ainda estão em andamento; o gerenciador atualiza a conversa automaticamente por alguns instantes. `unavailable` conta anexos que o WhatsApp não conseguiu fornecer.
 
 ---
 

@@ -9,6 +9,16 @@ import { chatKind, jidUser } from '@/utils/chatTitle';
 // Profile-picture URLs are cached. The empty string is a cached "no picture",
 // so a contact without one is not re-requested every render.
 const avatarCache = new Map<string, string>();
+const MAX_AVATAR_CACHE_ENTRIES = 500;
+
+function cacheAvatar(key: string, url: string) {
+  avatarCache.delete(key);
+  avatarCache.set(key, url);
+  if (avatarCache.size > MAX_AVATAR_CACHE_ENTRIES) {
+    const oldest = avatarCache.keys().next().value;
+    if (oldest !== undefined) avatarCache.delete(oldest);
+  }
+}
 
 // Batched fetching: a chat list mounts many rows at once, and one request
 // per row bursts past the avatar limiter. Requests made within a short
@@ -65,7 +75,7 @@ async function flushAvatarQueue() {
           );
         } else {
           const url = result.url ?? '';
-          avatarCache.set(`${token}|${jid}`, url);
+          cacheAvatar(`${token}|${jid}`, url);
           settleAvatarWaiters(token, jid, (w) => w.resolve(url));
         }
       }

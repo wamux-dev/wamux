@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +22,7 @@ import {
   ArrowDown,
   ArrowLeft,
   BellOff,
+  Download,
   FlaskConical,
   History,
   Images,
@@ -82,6 +84,7 @@ import {
   formatShort,
   nowDbTimestamp,
   optimisticReactionMessage,
+  patchThreadMessage,
   removeMessage,
   upsertChatSummary,
 } from '@/utils/chatThread';
@@ -89,11 +92,16 @@ import type { ThreadData } from '@/utils/chatThread';
 import '@/i18n/namespaces/messages';
 
 const PAGE_SIZE = 50;
+// Windowing bounds the DOM on long loaded threads. Older loaded messages stay
+// one click away, and a deep search jump renders a window around the hit plus
+// the newest tail instead of mounting every loaded page.
+const MESSAGE_RENDER_CHUNK = 120;
+const MESSAGE_FOCUS_RADIUS = 30;
 // When to look for what a history request brought in.
 const RECOVER_RELOAD_DELAYS_MS = [4000, 12000, 30000];
 // A media retry asks WhatsApp (or history sync) for the file and the phone
 // answers asynchronously; poll the recovery endpoint briefly before giving up.
-const MEDIA_RECOVERY_RETRY_DELAYS_MS = [0, 2500, 5000, 9000];
+const MEDIA_RECOVERY_RETRY_DELAYS_MS = [0, 2500, 5000, 9000, 15000];
 
 type TabId = 'all' | ChatKind;
 
@@ -246,7 +254,10 @@ export default function Messages() {
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [recoveringMissing, setRecoveringMissing] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [renderedCount, setRenderedCount] = useState(MESSAGE_RENDER_CHUNK);
+  const [focusMessageId, setFocusMessageId] = useState('');
   const [viewer, setViewer] = useState<{
     items: HistoryMessage[];
     index: number;
@@ -271,6 +282,13 @@ export default function Messages() {
   const prevChatRef = useRef('');
   const prevCountRef = useRef(0);
   const refreshTimer = useRef<number | undefined>(undefined);
+  const batchRefreshTimers = useRef<number[]>([]);
+  const pendingPrependRef = useRef<{
+    height: number;
+    top: number;
+    minLength: number;
+  } | null>(null);
+  const pendingBottomRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef('');
 
@@ -386,6 +404,8 @@ export default function Messages() {
   useEffect(
     () => () => {
       if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+      for (const timer of batchRefreshTimers.current) window.clearTimeout(timer);
+      batchRefreshTimers.current = [];
     },
     []
   );
@@ -510,6 +530,33 @@ export default function Messages() {
     () => [...messages].reverse().filter((m) => m.message_type !== 'reaction'),
     [messages]
   );
+  const visibleOrdered = useMemo(() => {
+    if (ordered.length <= renderedCount && !focusMessageId) return ordered;
+    const indices = new Set<number>();
+    const tailStart = Math.max(0, ordered.length - renderedCount);
+    for (let i = tailStart; i < ordered.length; i += 1) indices.add(i);
+    if (focusMessageId) {
+      const target = ordered.findIndex((m) => m.message_id === focusMessageId);
+      if (target >= 0) {
+        const start = Math.max(0, target - MESSAGE_FOCUS_RADIUS);
+        const end = Math.min(ordered.length, target + MESSAGE_FOCUS_RADIUS + 1);
+        for (let i = start; i < end; i += 1) indices.add(i);
+      }
+    }
+    return [...indices].sort((a, b) => a - b).map((i) => ordered[i]);
+  }, [ordered, renderedCount, focusMessageId]);
+  const hiddenLoadedCount = ordered.length - visibleOrdered.length;
+  const missingMediaCount = useMemo(
+    () =>
+      ordered.filter(
+        (m) =>
+          !m.media_url &&
+          ['image', 'video', 'audio', 'document', 'sticker'].includes(
+            m.message_type
+          )
+      ).length,
+    [ordered]
+  );
   const hasMore = Boolean(threadQuery.hasNextPage);
   const messagesLoading = threadQuery.isLoading;
   const olderLoading = threadQuery.isFetchingNextPage;
@@ -547,6 +594,8 @@ export default function Messages() {
     setMobileThread(false);
     setNewChatOpen(false);
     setViewer(null);
+    setRenderedCount(MESSAGE_RENDER_CHUNK);
+    setFocusMessageId('');
   }
 
   // Keep the thread scrolled to the newest message when the chat opens or when
@@ -578,9 +627,45 @@ export default function Messages() {
   const scrollToBottom = () => {
     const el = threadRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
+    if (!focusMessageId && ordered.length <= renderedCount) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      pendingBottomRef.current = true;
+      setFocusMessageId('');
+      setRenderedCount((n) => Math.max(n, MESSAGE_RENDER_CHUNK));
+    }
     atBottomRef.current = true;
     setAtBottom(true);
+  };
+
+  useLayoutEffect(() => {
+    const pending = pendingPrependRef.current;
+    const el = threadRef.current;
+    if (!pending || !el) return;
+    if (visibleOrdered.length < pending.minLength) return;
+    pendingPrependRef.current = null;
+    const delta = el.scrollHeight - pending.height;
+    el.scrollTop = pending.top + Math.max(0, delta);
+  }, [visibleOrdered.length]);
+
+  useLayoutEffect(() => {
+    if (!pendingBottomRef.current) return;
+    pendingBottomRef.current = false;
+    const el = threadRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [visibleOrdered.length, focusMessageId]);
+
+  const showEarlierLoaded = () => {
+    const el = threadRef.current;
+    if (!el) return;
+    pendingPrependRef.current = {
+      height: el.scrollHeight,
+      top: el.scrollTop,
+      minLength: visibleOrdered.length + 1,
+    };
+    setFocusMessageId('');
+    setRenderedCount((n) => Math.min(ordered.length, n + MESSAGE_RENDER_CHUNK));
   };
 
   // A chat with unread messages opens at the first of them, and otherwise follows the
@@ -654,6 +739,8 @@ export default function Messages() {
     setSelectedChat(chat);
     setSearchOpen(false);
     setJumpTarget('');
+    setRenderedCount(MESSAGE_RENDER_CHUNK);
+    setFocusMessageId('');
     setMobileThread(true);
     atBottomRef.current = true;
     setAtBottom(true);
@@ -674,8 +761,12 @@ export default function Messages() {
         more = next.hasNextPage;
       }
 
-      if (isLoaded(pages)) setJumpTarget(messageId);
-      else toast.info(t('messages.searchTooOld'));
+      if (isLoaded(pages)) {
+        setFocusMessageId(messageId);
+        setJumpTarget(messageId);
+      } else {
+        toast.info(t('messages.searchTooOld'));
+      }
     },
     [threadQuery, t]
   );
@@ -689,7 +780,7 @@ export default function Messages() {
     bubble.scrollIntoView({ block: 'center' });
     const timer = window.setTimeout(() => setJumpTarget(''), JUMP_HIGHLIGHT_MS);
     return () => window.clearTimeout(timer);
-  }, [jumpTarget, ordered.length]);
+  }, [jumpTarget, visibleOrdered.length]);
 
   // Deep links (palette search, notifications): ?chat= opens the
   // conversation, ?jump= then scrolls to the hit once it is selected.
@@ -708,10 +799,19 @@ export default function Messages() {
     void jumpToMessage(jumpParam);
   }, [jumpParam, chatParam, selectedChat, jumpToMessage]);
 
-  const loadOlder = () => {
-    if (threadQuery.hasNextPage && !threadQuery.isFetchingNextPage) {
-      void threadQuery.fetchNextPage();
+  const loadOlder = async () => {
+    if (!threadQuery.hasNextPage || threadQuery.isFetchingNextPage) return;
+    const el = threadRef.current;
+    if (el) {
+      pendingPrependRef.current = {
+        height: el.scrollHeight,
+        top: el.scrollTop,
+        minLength: visibleOrdered.length + 1,
+      };
     }
+    setFocusMessageId('');
+    setRenderedCount((n) => n + PAGE_SIZE);
+    await threadQuery.fetchNextPage();
   };
 
   const sendMutation = useMutation<unknown, unknown, SendVars, SendContext>({
@@ -1095,6 +1195,8 @@ export default function Messages() {
       if (!token || !instanceId) return;
       try {
         let recovered = false;
+        let mediaUrl = '';
+        let mediaMimetype = '';
         for (const delay of MEDIA_RECOVERY_RETRY_DELAYS_MS) {
           if (delay) {
             await new Promise((resolve) => window.setTimeout(resolve, delay));
@@ -1102,11 +1204,22 @@ export default function Messages() {
           const result = await messagesApi.recoverMessageMedia(token, message.message_id);
           if (result.status === 'recovered') {
             recovered = true;
+            mediaUrl = result.media_url ?? '';
+            mediaMimetype = result.media_mimetype ?? '';
             break;
           }
         }
         if (recovered) {
-          if (selectedChat) {
+          if (mediaUrl) {
+            queryClient.setQueryData<ThreadData>(
+              messageKeys.thread(instanceId, selectedChat || message.chat_jid),
+              (old) =>
+                patchThreadMessage(old, message.message_id, {
+                  media_url: mediaUrl,
+                  media_mimetype: mediaMimetype || message.media_mimetype,
+                })
+            );
+          } else if (selectedChat) {
             await refreshNewestPage(instanceId, selectedChat, token);
           }
           await queryClient.invalidateQueries({
@@ -1116,10 +1229,19 @@ export default function Messages() {
         } else {
           toast.info(t('messages.mediaRecoveryPending'));
           refreshThreadAndChats(true);
+          // Slow history syncs can finish after the foreground retries; the
+          // server watcher still completes the download, so refresh the thread
+          // once more in the background.
+          for (const delay of [15000, 30000, 60000]) {
+            const timer = window.setTimeout(() => {
+              refreshThreadAndChats(true);
+            }, delay);
+            batchRefreshTimers.current.push(timer);
+          }
         }
       } catch (error) {
         if ((error as { code?: string })?.code === 'media_reference_unavailable') {
-          toast.info(t('messages.mediaRecoveryNeedsNewer'));
+          toast.info(t('messages.mediaRecoveryUnavailable'));
         } else {
           toast.error(t('messages.mediaRecoveryError'));
         }
@@ -1135,6 +1257,61 @@ export default function Messages() {
       t,
     ]
   );
+
+  const recoverMissingMedia = useCallback(async () => {
+    if (!token || !instanceId || !selectedChat || recoveringMissing) return;
+    setRecoveringMissing(true);
+    try {
+      const result = await messagesApi.recoverChatMedia(
+        token,
+        selectedChat,
+        PAGE_SIZE
+      );
+      if (result.total === 0 && (result.unavailable ?? 0) === 0) {
+        toast.info(t('messages.mediaBatchNone'));
+      } else if (result.pending > 0) {
+        toast.info(t('messages.mediaBatchRequested'));
+      } else if ((result.unavailable ?? 0) > 0) {
+        toast.info(
+          t('messages.mediaBatchSummary', {
+            recovered: result.recovered,
+            pending: result.pending,
+            unavailable: result.unavailable ?? 0,
+          })
+        );
+      } else {
+        toast.success(t('messages.mediaRecovered'));
+      }
+      if (result.recovered > 0 || result.pending === 0) {
+        void queryClient.refetchQueries({
+          queryKey: messageKeys.thread(instanceId, selectedChat),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: messageKeys.chats(instanceId),
+        });
+      }
+      if (result.pending > 0) {
+        // The backend watcher finishes downloads as the phone's history batch
+        // arrives; poll the loaded thread a few times to reveal them.
+        for (const delay of [2500, 6000, 12000, 25000]) {
+          const timer = window.setTimeout(() => {
+            if (!token || !instanceId || !selectedChat) return;
+            void queryClient.refetchQueries({
+              queryKey: messageKeys.thread(instanceId, selectedChat),
+            });
+            void queryClient.invalidateQueries({
+              queryKey: messageKeys.chats(instanceId),
+            });
+          }, delay);
+          batchRefreshTimers.current.push(timer);
+        }
+      }
+    } catch {
+      toast.error(t('messages.mediaRecoveryError'));
+    } finally {
+      setRecoveringMissing(false);
+    }
+  }, [token, instanceId, selectedChat, recoveringMissing, queryClient, t]);
 
   // Chats matching the text filter, then the active tab.
   const filteredChats = useMemo(() => {
@@ -1638,6 +1815,28 @@ export default function Messages() {
                 >
                   <Search />
                 </Button>
+                {missingMediaCount > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void recoverMissingMedia()}
+                    disabled={recoveringMissing}
+                    title={t('messages.recoverMissingMedia')}
+                    aria-label={t('messages.recoverMissingMedia')}
+                    className="gap-1.5"
+                  >
+                    {recoveringMissing ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Download />
+                    )}
+                    <span className="hidden sm:inline">
+                      {recoveringMissing
+                        ? t('messages.recoveringMissingMedia')
+                        : t('messages.recoverMissingMedia')}
+                    </span>
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="icon"
@@ -1668,12 +1867,19 @@ export default function Messages() {
                 onScroll={handleScroll}
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4"
               >
+                {hiddenLoadedCount > 0 && !focusMessageId && (
+                  <div className="mb-3 flex justify-center">
+                    <Button variant="outline" size="sm" onClick={showEarlierLoaded}>
+                      {t('messages.showEarlierLoaded', { count: hiddenLoadedCount })}
+                    </Button>
+                  </div>
+                )}
                 {hasMore && messages.length > 0 && (
                   <div className="mb-3 flex justify-center">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={loadOlder}
+                      onClick={() => void loadOlder()}
                       disabled={olderLoading}
                     >
                       {olderLoading
@@ -1693,13 +1899,13 @@ export default function Messages() {
                     {t('messages.noMessages')}
                   </p>
                 ) : (
-                  ordered.map((m, index) => {
-                    const prev = ordered[index - 1];
+                  visibleOrdered.map((m, index) => {
+                    const prev = visibleOrdered[index - 1];
                     const albumKey = m.album_id ?? '';
                     // The group is rendered once, at its first item.
                     if (albumKey && prev?.album_id === albumKey) return null;
                     const albumItems = albumKey
-                      ? ordered
+                      ? visibleOrdered
                           .filter((item) => item.album_id === albumKey)
                           .sort((a, b) => (a.album_index ?? 0) - (b.album_index ?? 0))
                       : [m];
@@ -1711,6 +1917,12 @@ export default function Messages() {
                       (newDay ||
                         !prev ||
                         prev.is_from_me ||
+                        prev.sender_jid !== m.sender_jid);
+                    const showStatusAuthor =
+                      activeKind === 'status' &&
+                      (newDay ||
+                        !prev ||
+                        prev.is_from_me !== m.is_from_me ||
                         prev.sender_jid !== m.sender_jid);
                     const unreadInGroup = albumItems.some(
                       (item) => item.message_id === firstUnreadId
@@ -1758,21 +1970,37 @@ export default function Messages() {
                                       : false
                                 }
                                 isStatus={activeKind === 'status'}
+                                showStatusAuthor={
+                                  showStatusAuthor &&
+                                  item.message_id === m.message_id
+                                }
                                 onRecoverMedia={recoverMedia}
                                 quotedMessage={quoted}
                                 highlighted={item.message_id === jumpTarget}
                                 onOpenMedia={openMedia}
                                 reactions={reactionsByTarget.get(item.message_id)?.reactions}
                                 myReaction={reactionsByTarget.get(item.message_id)?.mine}
-                                onReact={(emoji) => void handleReact(item, emoji)}
-                                onReply={() => startReply(item)}
+                                onReact={
+                                  activeKind === 'status'
+                                    ? undefined
+                                    : (emoji) => void handleReact(item, emoji)
+                                }
+                                onReply={
+                                  activeKind === 'status'
+                                    ? undefined
+                                    : () => startReply(item)
+                                }
                                 onEdit={
-                                  item.is_from_me && item.message_type === 'text'
+                                  activeKind !== 'status' &&
+                                  item.is_from_me &&
+                                  item.message_type === 'text'
                                     ? () => startEdit(item)
                                     : undefined
                                 }
                                 onDeleteRequest={
-                                  item.is_from_me ? () => setDeleteTarget(item) : undefined
+                                  activeKind !== 'status' && item.is_from_me
+                                    ? () => setDeleteTarget(item)
+                                    : undefined
                                 }
                               />
                             );
@@ -1894,6 +2122,7 @@ export default function Messages() {
                 </div>
               )}
 
+              {activeKind !== 'status' ? (
               <div className="flex shrink-0 items-end gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 {voice.status !== 'idle' ? (
                   <>
@@ -2075,6 +2304,11 @@ export default function Messages() {
                   </>
                 )}
               </div>
+              ) : (
+                <div className="shrink-0 border-t border-border bg-background p-3 text-center text-xs text-muted-foreground">
+                  {t('messages.statusReadOnly')}
+                </div>
+              )}
             </>
           )}
         </section>

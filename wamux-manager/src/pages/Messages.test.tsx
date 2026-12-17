@@ -64,6 +64,7 @@ vi.mock('@/services/api/messages', async (original) => ({
   fetchMediaObjectUrl: vi.fn(),
   getMediaDownloadUrl: vi.fn(),
   recoverMessageMedia: vi.fn(),
+  recoverChatMedia: vi.fn(),
 }));
 
 vi.mock('@/services/api/server', async (original) => ({
@@ -175,6 +176,9 @@ describe('Messages page', () => {
     vi.mocked(messagesApi.recoverMessageMedia)
       .mockReset()
       .mockResolvedValue({ status: 'recovered' });
+    vi.mocked(messagesApi.recoverChatMedia)
+      .mockReset()
+      .mockResolvedValue({ status: 'recovered', total: 0, recovered: 0, pending: 0 });
     vi.mocked(serverApi.fetchServerStats).mockReset().mockResolvedValue({ system: {}, messages: {} });
     vi.mocked(messagesApi.listChats).mockReset().mockResolvedValue([chat]);
     vi.mocked(messagesApi.getHistory)
@@ -652,6 +656,54 @@ describe('Messages page', () => {
     expect(messagesApi.recoverMessageMedia).toHaveBeenCalledWith('instance-token', 'vid');
   });
 
+  it('recovers all missing attachments in a conversation with one batch action', async () => {
+    vi.mocked(messagesApi.getHistory).mockResolvedValue([
+      row('vid', '', { message_type: 'video', media_url: '' }),
+      row('img', '', { message_type: 'image', media_url: '' }),
+    ]);
+    vi.mocked(messagesApi.recoverChatMedia).mockResolvedValue({
+      status: 'pending',
+      total: 2,
+      recovered: 0,
+      pending: 2,
+    });
+    await render();
+    await openChat();
+
+    const recover = button('Recuperar mídias ausentes');
+    expect(recover).toBeTruthy();
+    vi.mocked(messagesApi.getHistory).mockClear();
+    await act(async () => recover.click());
+    await flush();
+
+    expect(messagesApi.recoverChatMedia).toHaveBeenCalledWith('instance-token', CHAT, 50);
+    expect(toastInfo).toHaveBeenCalledWith(
+      'Recuperação solicitada. As mídias aparecerão conforme chegarem.'
+    );
+    await flush(2500);
+    expect(messagesApi.getHistory).toHaveBeenCalled();
+  });
+
+  it('windows long loaded threads and reveals earlier loaded messages on demand', async () => {
+    const rows = Array.from({ length: 200 }, (_, i) =>
+      row(`w${String(i).padStart(3, '0')}`, `message ${i}`, {
+        timestamp: `2026-01-01 ${String(Math.floor(i / 60)).padStart(2, '0')}:${String(
+          i % 60
+        ).padStart(2, '0')}:00`,
+      })
+    ).reverse();
+    vi.mocked(messagesApi.getHistory).mockResolvedValue(rows);
+    await render();
+    await openChat();
+
+    expect(document.querySelectorAll('[data-message-id]')).toHaveLength(120);
+    const showEarlier = button('Mostrar 80 mensagens anteriores já carregadas');
+    expect(showEarlier).toBeTruthy();
+    await act(async () => showEarlier.click());
+    await flush();
+    expect(document.querySelectorAll('[data-message-id]')).toHaveLength(200);
+  });
+
   it('links the selected instance header to its settings page', async () => {
     await render();
 
@@ -709,6 +761,15 @@ describe('Messages page', () => {
     const story = document.querySelector('[data-message-id="s1"]');
     expect(story?.textContent).toContain('Ana');
     expect(story?.textContent).toContain('Olá status');
+    // Consecutive stories from the same author stay grouped under one header.
+    expect(document.querySelector('[data-message-id="s2"]')?.textContent).not.toContain('Ana');
+    // Status threads are read-only and do not expose the chat composer or actions.
+    expect(document.querySelector('input[placeholder="Digite uma mensagem…"]')).toBeNull();
+    expect(document.body.textContent).toContain(
+      'Atualizações de status são somente leitura aqui.'
+    );
+    expect(story?.querySelector('[title="Responder"]')).toBeNull();
+    expect(story?.querySelector('[title="Editar"]')).toBeNull();
   });
 
   it('does not repeat a caption that is just the file name', async () => {

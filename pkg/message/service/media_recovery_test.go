@@ -4,17 +4,23 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/polymorfa/hypermeow/proto/waE2E"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
 
 type mediaRecoveryRepo struct {
 	message_repository.MessageRepository
-	row        *message_model.Message
-	updates    []string
-	updateErr  error
-	updateDone bool
+	row         *message_model.Message
+	missingRows []message_model.Message
+	updates     []string
+	updateErr   error
+	updateDone  bool
 }
 
 func (r *mediaRecoveryRepo) GetMessageByIDForInstance(_, _ string) (*message_model.Message, error) {
@@ -32,6 +38,10 @@ func (r *mediaRecoveryRepo) UpdateMessageMedia(_, messageID, mediaURL, mimetype 
 
 func (r *mediaRecoveryRepo) GetNextMessageInChat(_, _, _, _ string) (*message_model.Message, error) {
 	return nil, nil
+}
+
+func (r *mediaRecoveryRepo) ListMissingMediaMessages(_, _ string, _ int) ([]message_model.Message, error) {
+	return r.missingRows, nil
 }
 
 func TestRecoverMediaRejectsMissingOrNonMediaRows(t *testing.T) {
@@ -71,15 +81,102 @@ func TestRecoverMediaReportsAlreadyStoredObject(t *testing.T) {
 	}
 }
 
-func TestRecoverMediaWithoutReferenceNeedsANewerAnchor(t *testing.T) {
+func TestRecoverMediaReportsUnavailableHistoryMarker(t *testing.T) {
 	repo := &mediaRecoveryRepo{row: &message_model.Message{
 		MessageID: "MSG1", MessageType: "image", ChatJid: "5511999999999@s.whatsapp.net",
 		SenderJid: "5511999999999@s.whatsapp.net",
+		MediaRef:  message_content.MediaRefUnavailableJSON(),
 	}}
 	svc := &messageService{messageRepository: repo}
 	_, err := svc.RecoverMedia("MSG1", &instance_model.Instance{Id: "inst"})
 	if !errors.Is(err, ErrMediaNotRecoverable) {
 		t.Fatalf("error = %v, want ErrMediaNotRecoverable", err)
+	}
+}
+
+func TestReverseHistoryRequestCarriesModeField(t *testing.T) {
+	req := buildReverseHistoryRequest("5511999999999@s.whatsapp.net", false, 5)
+	pm := req.GetProtocolMessage()
+	if pm == nil || pm.GetPeerDataOperationRequestMessage() == nil {
+		t.Fatalf("request = %+v", req)
+	}
+	peer := pm.GetPeerDataOperationRequestMessage()
+	if peer.GetPeerDataOperationRequestType() != waE2E.PeerDataOperationRequestType_HISTORY_SYNC_ON_DEMAND {
+		t.Fatalf("request type = %v", peer.GetPeerDataOperationRequestType())
+	}
+	hs := peer.GetHistorySyncOnDemandRequest()
+	if hs == nil || hs.GetChatJID() != "5511999999999@s.whatsapp.net" || hs.GetOnDemandMsgCount() != 5 {
+		t.Fatalf("history request = %+v", hs)
+	}
+	raw, err := proto.Marshal(hs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundMode := false
+	for len(raw) > 0 {
+		field, typ, m := protowire.ConsumeTag(raw)
+		if m < 0 {
+			t.Fatalf("consume tag: %d", m)
+		}
+		raw = raw[m:]
+		switch typ {
+		case protowire.VarintType:
+			v, vn := protowire.ConsumeVarint(raw)
+			if vn < 0 {
+				t.Fatalf("consume varint: %d", vn)
+			}
+			if field == 8 && v == 1 {
+				foundMode = true
+			}
+			raw = raw[vn:]
+		case protowire.BytesType:
+			_, bn := protowire.ConsumeBytes(raw)
+			if bn < 0 {
+				t.Fatalf("consume bytes: %d", bn)
+			}
+			raw = raw[bn:]
+		default:
+			t.Fatalf("unexpected wire type %d", typ)
+		}
+	}
+	if !foundMode {
+		t.Fatal("mode field 8=1 not present in marshalled request")
+	}
+}
+
+func TestRecoverChatMediaReportsUnavailableHistoryMedia(t *testing.T) {
+	repo := &mediaRecoveryRepo{missingRows: []message_model.Message{{
+		MessageID: "IMG1", MessageType: "image", ChatJid: "5511999999999@s.whatsapp.net",
+		SenderJid: "5511999999999@s.whatsapp.net", MediaRef: message_content.MediaRefUnavailableJSON(),
+	}}}
+	svc := &messageService{messageRepository: repo}
+	result, err := svc.RecoverChatMedia(
+		&RecoverChatMediaStruct{Chat: "5511999999999@s.whatsapp.net"},
+		&instance_model.Instance{Id: "inst"},
+	)
+	if err != nil {
+		t.Fatalf("RecoverChatMedia: %v", err)
+	}
+	if result == nil || result.Status != MediaRecoveryRecovered || result.Total != 1 ||
+		result.Pending != 0 || result.Unavailable != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestRecoverChatMediaWithNothingMissing(t *testing.T) {
+	svc := &messageService{messageRepository: &mediaRecoveryRepo{}}
+	result, err := svc.RecoverChatMedia(
+		&RecoverChatMediaStruct{Chat: "5511999999999@s.whatsapp.net"},
+		&instance_model.Instance{Id: "inst"},
+	)
+	if err != nil {
+		t.Fatalf("RecoverChatMedia: %v", err)
+	}
+	if result == nil || result.Status != MediaRecoveryRecovered || result.Total != 0 {
+		t.Fatalf("result = %+v", result)
+	}
+	if _, err := svc.RecoverChatMedia(&RecoverChatMediaStruct{Chat: "not a jid"}, &instance_model.Instance{Id: "inst"}); err == nil {
+		t.Fatal("invalid chat should fail")
 	}
 }
 

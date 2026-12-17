@@ -37,6 +37,9 @@ type MessageRepository interface {
 	// GetNextMessageInChat returns the first message newer than the given
 	// (timestamp, id) in the same chat, used as a history-sync cursor.
 	GetNextMessageInChat(instanceId, chatJid, timestamp, id string) (*message_model.Message, error)
+	// ListMissingMediaMessages lists the newest media rows of a chat whose
+	// attachment is not stored locally yet, for per-chat recovery.
+	ListMissingMediaMessages(instanceId, chatJid string, limit int) ([]message_model.Message, error)
 	// MarkMessageDeleted turns a revoked message into a tombstone. See the method.
 	MarkMessageDeleted(row message_model.Message, chats []string, direct bool) (bool, error)
 	// LIDJids lists the LID-addressed chats and senders still stored.
@@ -632,21 +635,73 @@ func (m *messageRepository) InsertHistoryMessages(messages []message_model.Messa
 // writes an empty descriptor, never a stored media URL, a tombstone, or any
 // other content, so a live row's state stays untouched.
 func (m *messageRepository) AttachHistoryMediaRefs(messages []message_model.Message) (int64, error) {
-	var updated int64
+	candidates := make([]message_model.Message, 0, len(messages))
 	for _, row := range messages {
-		if row.InstanceId == "" || row.MessageID == "" || len(row.MediaRef) == 0 {
-			continue
+		if row.InstanceId != "" && row.MessageID != "" && len(row.MediaRef) > 0 {
+			candidates = append(candidates, row)
 		}
+	}
+	if len(candidates) == 0 {
+		return 0, nil
+	}
+
+	attachOne := func(row message_model.Message) (int64, error) {
 		res := m.writer().Model(&message_model.Message{}).
 			Where(
 				"instance_id = ? AND message_id = ? AND message_type <> ? AND COALESCE(media_url, '') = '' AND media_ref IS NULL",
 				row.InstanceId, row.MessageID, message_model.TypeDeleted,
 			).
 			Update("media_ref", row.MediaRef)
-		if res.Error != nil {
-			return updated, res.Error
+		return res.RowsAffected, res.Error
+	}
+
+	// One bulk statement keeps a large history sync from issuing hundreds of
+	// UPDATE round trips. SQLite (used only by focused unit tests) keeps the
+	// row-by-row path below.
+	if m.db.Dialector.Name() == "postgres" {
+		const chunkSize = 500
+		var total int64
+		for start := 0; start < len(candidates); start += chunkSize {
+			end := min(start+chunkSize, len(candidates))
+			chunk := candidates[start:end]
+			var sb strings.Builder
+			sb.WriteString("UPDATE messages AS m SET media_ref = v.media_ref FROM (VALUES ")
+			args := make([]any, 0, len(chunk)*3+1)
+			for i, row := range chunk {
+				if i > 0 {
+					sb.WriteByte(',')
+				}
+				n := len(args)
+				fmt.Fprintf(&sb, "($%d::text,$%d::text,$%d::text::jsonb)", n+1, n+2, n+3)
+				args = append(args, row.InstanceId, row.MessageID, string(row.MediaRef))
+			}
+			fmt.Fprintf(&sb, ") AS v(instance_id, message_id, media_ref) WHERE m.instance_id = v.instance_id AND m.message_id = v.message_id AND m.message_type <> $%d AND COALESCE(m.media_url, '') = '' AND m.media_ref IS NULL", len(args)+1)
+			args = append(args, message_model.TypeDeleted)
+			res := m.writer().Exec(sb.String(), args...)
+			if res.Error == nil {
+				total += res.RowsAffected
+				continue
+			}
+			// Fallback if the bulk form is unavailable: preserve the old
+			// per-row semantics and surface any real write error.
+			for _, row := range chunk {
+				affected, err := attachOne(row)
+				if err != nil {
+					return total, err
+				}
+				total += affected
+			}
 		}
-		updated += res.RowsAffected
+		return total, nil
+	}
+
+	var updated int64
+	for _, row := range candidates {
+		affected, err := attachOne(row)
+		if err != nil {
+			return updated, err
+		}
+		updated += affected
 	}
 	return updated, nil
 }
@@ -683,6 +738,24 @@ func (m *messageRepository) GetNextMessageInChat(instanceId, chatJid, timestamp,
 		return nil, err
 	}
 	return &message, nil
+}
+
+// ListMissingMediaMessages returns the newest media rows in a chat whose
+// attachment has not been stored yet. The retry path uses it to process all
+// visible placeholders after one history sync batch.
+func (m *messageRepository) ListMissingMediaMessages(instanceId, chatJid string, limit int) ([]message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return []message_model.Message{}, nil
+	}
+	limit = clampHistoryLimit(limit)
+	out := make([]message_model.Message, 0)
+	err := m.db.Where(
+		"instance_id = ? AND chat_jid = ? AND message_type IN ? AND COALESCE(media_url, '') = '' AND message_type <> ?",
+		instanceId, chatJid,
+		[]string{"image", "video", "audio", "document", "sticker"},
+		message_model.TypeDeleted,
+	).Order(`"timestamp" DESC`).Order("id DESC").Limit(limit).Find(&out).Error
+	return out, err
 }
 
 // ListMediaURLsOlderThan returns the distinct media URLs of rows that the

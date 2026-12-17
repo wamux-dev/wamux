@@ -22,9 +22,20 @@ export const messagesNs: Namespace = {
     'messages.mediaRecovered': 'Arquivo recuperado.',
     'messages.mediaRecoveryPending':
       'Recuperação solicitada. O arquivo pode levar alguns segundos para aparecer.',
-    'messages.mediaRecoveryNeedsNewer':
-      'O WhatsApp só reenvia mídia de mensagens anteriores à mais recente. Assim que houver uma mensagem mais nova nesta conversa, tente novamente.',
+    'messages.mediaRecoveryUnavailable':
+      'O WhatsApp não forneceu uma cópia recuperável deste anexo.',
     'messages.mediaRecoveryError': 'Não foi possível recuperar o arquivo.',
+    'messages.recoverMissingMedia': 'Recuperar mídias ausentes',
+    'messages.recoveringMissingMedia': 'Recuperando mídias…',
+    'messages.mediaBatchRequested':
+      'Recuperação solicitada. As mídias aparecerão conforme chegarem.',
+    'messages.mediaBatchNone': 'Nenhuma mídia ausente nesta conversa.',
+    'messages.mediaBatchSummary':
+      'Mídias: {recovered} recuperada(s), {pending} pendente(s), {unavailable} indisponível(is).',
+    'messages.statusReadOnly':
+      'Atualizações de status são somente leitura aqui. Publique status pela API ou pelo WhatsApp.',
+    'messages.showEarlierLoaded':
+      'Mostrar {count} mensagens anteriores já carregadas',
 
     'messages.filterPlaceholder': 'Filtrar conversas…',
     'messages.clearFilter': 'Limpar busca',
@@ -212,9 +223,19 @@ export const messagesNs: Namespace = {
     'messages.mediaRecovered': 'File recovered.',
     'messages.mediaRecoveryPending':
       'Recovery requested. The file may take a few seconds to appear.',
-    'messages.mediaRecoveryNeedsNewer':
-      'WhatsApp only resends media for messages older than the newest one. Try again once there is a newer message in this chat.',
+    'messages.mediaRecoveryUnavailable':
+      'WhatsApp did not provide a recoverable copy of this attachment.',
     'messages.mediaRecoveryError': 'Could not recover the file.',
+    'messages.recoverMissingMedia': 'Recover missing media',
+    'messages.recoveringMissingMedia': 'Recovering media…',
+    'messages.mediaBatchRequested':
+      'Recovery requested. Missing files will appear as they arrive.',
+    'messages.mediaBatchNone': 'No missing media in this conversation.',
+    'messages.mediaBatchSummary':
+      'Media: {recovered} recovered, {pending} pending, {unavailable} unavailable.',
+    'messages.statusReadOnly':
+      'Status updates are read-only here. Post status from the API or WhatsApp.',
+    'messages.showEarlierLoaded': 'Show {count} earlier loaded messages',
 
     'messages.filterPlaceholder': 'Filter conversations…',
     'messages.clearFilter': 'Clear search',
@@ -397,8 +418,15 @@ export const messagesNs: Namespace = {
     "messages.mediaRecovering": "Recuperando…",
     "messages.mediaRecovered": "Archivo recuperado.",
     "messages.mediaRecoveryPending": "Recuperación solicitada. El archivo puede tardar unos segundos en aparecer.",
-    "messages.mediaRecoveryNeedsNewer": "WhatsApp solo reenvía medios de mensajes anteriores al más reciente. Inténtalo de nuevo cuando haya un mensaje más nuevo en esta conversación.",
+    "messages.mediaRecoveryUnavailable": "WhatsApp no proporcionó una copia recuperable de este archivo adjunto.",
     "messages.mediaRecoveryError": "No se pudo recuperar el archivo.",
+    "messages.recoverMissingMedia": "Recuperar medios faltantes",
+    "messages.recoveringMissingMedia": "Recuperando medios…",
+    "messages.mediaBatchRequested": "Recuperación solicitada. Los archivos aparecerán a medida que lleguen.",
+    "messages.mediaBatchNone": "No hay medios faltantes en esta conversación.",
+    "messages.mediaBatchSummary": "Medios: {recovered} recuperado(s), {pending} pendiente(s), {unavailable} no disponible(s).",
+    "messages.statusReadOnly": "Las actualizaciones de estado son de solo lectura aquí. Publica estados desde la API o WhatsApp.",
+    "messages.showEarlierLoaded": "Mostrar {count} mensajes anteriores ya cargados",
     "messages.filterPlaceholder": "Filtrar conversaciones…",
     "messages.clearFilter": "Borrar búsqueda",
     "messages.open": "Abierto",
@@ -563,8 +591,15 @@ export const messagesNs: Namespace = {
     "messages.mediaRecovering": "Récupération…",
     "messages.mediaRecovered": "Fichier récupéré.",
     "messages.mediaRecoveryPending": "Récupération demandée. Le fichier peut mettre quelques secondes à apparaître.",
-    "messages.mediaRecoveryNeedsNewer": "WhatsApp ne renvoie que les médias des messages antérieurs au plus récent. Réessayez lorsqu'un message plus récent existe dans cette conversation.",
+    "messages.mediaRecoveryUnavailable": "WhatsApp n'a pas fourni de copie récupérable de cette pièce jointe.",
     "messages.mediaRecoveryError": "Impossible de récupérer le fichier.",
+    "messages.recoverMissingMedia": "Récupérer les médias manquants",
+    "messages.recoveringMissingMedia": "Récupération des médias…",
+    "messages.mediaBatchRequested": "Récupération demandée. Les fichiers apparaîtront au fur et à mesure.",
+    "messages.mediaBatchNone": "Aucun média manquant dans cette conversation.",
+    "messages.mediaBatchSummary": "Médias : {recovered} récupéré(s), {pending} en attente, {unavailable} indisponible(s).",
+    "messages.statusReadOnly": "Les mises à jour de statut sont en lecture seule ici. Publiez un statut via l'API ou WhatsApp.",
+    "messages.showEarlierLoaded": "Afficher {count} messages précédents déjà chargés",
     "messages.filterPlaceholder": "Filtrer les conversations…",
     "messages.clearFilter": "Effacer la recherche",
     "messages.open": "Ouvrir",

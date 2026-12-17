@@ -239,16 +239,47 @@ export const sendMedia = async (
 export const recoverMessageMedia = async (
   instanceToken: string,
   messageId: string
-): Promise<{ status: 'recovered' | 'pending' }> => {
+): Promise<{
+  status: 'recovered' | 'pending';
+  media_url?: string;
+  media_mimetype?: string;
+}> => {
   const response = await apiClient.post<{
     message: string;
-    data: { status: 'recovered' | 'pending' };
+    data: {
+      status: 'recovered' | 'pending';
+      media_url?: string;
+      media_mimetype?: string;
+    };
   }>(
     `/chat/media/${encodeURIComponent(messageId)}/retry`,
     null,
     asInstance(instanceToken)
   );
   return response.data.data ?? { status: 'recovered' };
+};
+
+export interface ChatMediaRecoveryResult {
+  status: 'recovered' | 'pending';
+  total: number;
+  recovered: number;
+  pending: number;
+  unavailable?: number;
+}
+
+/** Request one history batch covering a chat's missing media. POST /chat/media/recover */
+export const recoverChatMedia = async (
+  instanceToken: string,
+  chat: string,
+  limit = 50
+): Promise<ChatMediaRecoveryResult> => {
+  const response = await apiClient.post<{
+    message: string;
+    data: ChatMediaRecoveryResult;
+  }>('/chat/media/recover', { chat, limit }, asInstance(instanceToken));
+  return (
+    response.data.data ?? { status: 'recovered', total: 0, recovered: 0, pending: 0 }
+  );
 };
 
 /**

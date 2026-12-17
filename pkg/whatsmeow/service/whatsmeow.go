@@ -6119,62 +6119,177 @@ func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.Media
 	if !ok || client == nil {
 		return
 	}
-	data, err := client.Download(context.Background(), entry.media)
-	if err != nil {
-		logger.LogWarn("[%s] media re-download after retry failed for %s: %v", instanceId, evt.MessageID, err)
+
+	messageID := string(evt.MessageID)
+	var row *message_model.Message
+	if w.messageRepository != nil {
+		if r, rerr := w.messageRepository.GetMessageByIDForInstance(instanceId, messageID); rerr == nil {
+			row = r
+		}
+	}
+	declared := downloadableDeclaredLength(entry.media)
+	if err := localmedia.EnsureFreeSpace("", declared); err != nil {
+		logger.LogWarn("[%s] media retry for %s not downloaded: %v", instanceId, evt.MessageID, err)
 		return
 	}
-	// Leave the pending entry in place when the media is too large to cache: a
-	// later GetRetriedMedia will simply miss and the caller re-downloads, rather
-	// than holding a large blob in RAM for 30 minutes (see mediaRetryMaxCacheBytes).
-	if len(data) > mediaRetryMaxCacheBytes {
-		// Large attachments (videos, big documents) cannot sit in the in-memory
-		// cache. Save them straight to the local media store and point the
-		// history row at the file, so /chat/media/:id/retry does not loop on an
-		// expired direct path after the phone already re-uploaded the bytes.
-		if w.config != nil && w.config.MediaLocalStore && w.messageRepository != nil && localmedia.Configured() {
-			messageID := string(evt.MessageID)
-			saveErr := localmedia.SaveNew(instanceId, messageID, data)
-			if saveErr == nil || errors.Is(saveErr, localmedia.ErrExists) {
-				if row, rerr := w.messageRepository.GetMessageByIDForInstance(instanceId, messageID); rerr == nil && row != nil {
-					mime := row.MediaMimetype
-					if ref := message_content.ParseMediaRef(row.MediaRef); ref != nil && ref.Mimetype != "" {
-						mime = ref.Mimetype
-					}
-					if mime == "" {
-						switch row.MessageType {
-						case "image":
-							mime = "image/jpeg"
-						case "video":
-							mime = "video/mp4"
-						case "audio":
-							mime = "audio/ogg"
-						case "sticker":
-							mime = "image/webp"
-						default:
-							mime = "application/octet-stream"
-						}
-					}
-					if _, uerr := w.messageRepository.UpdateMessageMedia(instanceId, messageID, localmedia.URLPath(messageID), mime); uerr == nil {
-						w.mediaRetryPending.Delete(key)
-						logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; saved locally",
-							instanceId, evt.MessageID, len(data))
-						return
-					}
-				}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	release, err := localmedia.AcquireMedia(ctx)
+	if err != nil {
+		logger.LogWarn("[%s] media retry for %s media gate busy: %v", instanceId, evt.MessageID, err)
+		return
+	}
+	defer release()
+
+	tmp, err := localmedia.CreateTemp()
+	if err != nil {
+		logger.LogWarn("[%s] media retry for %s could not create temp file: %v", instanceId, evt.MessageID, err)
+		return
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	defer tmp.Close()
+
+	maxBytes := int64(config.DefaultMaxUploadBytes)
+	if w.config != nil && w.config.MaxUploadBytes > 0 {
+		maxBytes = w.config.MaxUploadBytes
+	}
+	limited := localmedia.NewLimitedFile(tmp, maxBytes)
+	if err := client.DownloadToFile(ctx, entry.media, limited); err != nil {
+		if limited.Exceeded() || errors.Is(err, localmedia.ErrFileTooLarge) {
+			logger.LogWarn("[%s] media retry for %s exceeds the upload limit", instanceId, evt.MessageID)
+		} else {
+			logger.LogWarn("[%s] media re-download after retry failed for %s: %v", instanceId, evt.MessageID, err)
+		}
+		return
+	}
+	if limited.Exceeded() {
+		logger.LogWarn("[%s] media retry for %s exceeds the upload limit", instanceId, evt.MessageID)
+		return
+	}
+	info, err := tmp.Stat()
+	if err != nil {
+		logger.LogWarn("[%s] media retry for %s could not stat download: %v", instanceId, evt.MessageID, err)
+		return
+	}
+
+	if info.Size() <= mediaRetryMaxCacheBytes {
+		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+			logger.LogWarn("[%s] media retry for %s could not rewind download: %v", instanceId, evt.MessageID, err)
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(tmp, mediaRetryMaxCacheBytes+1))
+		if err != nil || int64(len(data)) > mediaRetryMaxCacheBytes {
+			logger.LogWarn("[%s] media retry for %s could not read download: %v", instanceId, evt.MessageID, err)
+			return
+		}
+		w.mediaRetryBytes.Set(key, data, cache.DefaultExpiration)
+		w.mediaRetryPending.Delete(key)
+		logger.LogInfo("[%s] media retry succeeded for %s (%d bytes)", instanceId, evt.MessageID, len(data))
+		return
+	}
+
+	// Large attachments (videos, big documents) cannot sit in the in-memory
+	// cache. Save them directly to whichever store is configured (local and/or
+	// object storage) and point the history row at the file, so
+	// /chat/media/:id/retry does not loop on an expired direct path after the
+	// phone already re-uploaded the bytes.
+	mime := ""
+	if row != nil {
+		mime = row.MediaMimetype
+		if ref := message_content.ParseMediaRef(row.MediaRef); ref != nil && ref.Mimetype != "" {
+			mime = ref.Mimetype
+		}
+		if mime == "" {
+			mime = mediaMimeForType(row.MessageType)
+		}
+	}
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	extension := getExtensionFromMimeType(mime)
+	if extension == "" {
+		extension = ".bin"
+	}
+
+	toLocal := w.config != nil && w.config.MediaLocalStore && localmedia.Configured()
+	var storage storage_interfaces.MediaStorage
+	if w.instanceRepository != nil {
+		if instance, ierr := w.instanceRepository.GetInstanceByID(instanceId); ierr == nil {
+			storage, _ = w.MediaStorageFor(instance)
+		}
+	}
+	if storage == nil && w.config != nil && w.config.MinioEnabled && w.mediaStorage != nil {
+		storage = w.mediaStorage
+	}
+	mediaURL := ""
+	if storage != nil {
+		if _, err := tmp.Seek(0, io.SeekStart); err == nil {
+			author := ""
+			if row != nil {
+				author = row.ChatJid + "|" + row.SenderJid
+			}
+			fileName := localmedia.ObjectName(instanceId, author, messageID, extension)
+			url, serr := storage.StoreReader(ctx, tmp, info.Size(), fileName, mime)
+			if serr != nil {
+				logger.LogWarn("[%s] media retry for %s could not store in S3/Minio: %v", instanceId, evt.MessageID, serr)
 			} else {
-				logger.LogWarn("[%s] media retry for %s is %d bytes, over the cache cap; local save failed: %v",
-					instanceId, evt.MessageID, len(data), saveErr)
+				mediaURL = url
 			}
 		}
-		logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; not caching",
-			instanceId, evt.MessageID, len(data))
-		w.mediaRetryPending.Delete(key)
-		return
 	}
-	w.mediaRetryBytes.Set(key, data, cache.DefaultExpiration)
+	localOK := false
+	if toLocal {
+		if Aerr := localmedia.AdoptNew(instanceId, messageID, tmpName); Aerr == nil || errors.Is(Aerr, localmedia.ErrExists) {
+			localOK = true
+		} else {
+			logger.LogWarn("[%s] media retry for %s local save failed: %v", instanceId, evt.MessageID, Aerr)
+		}
+	}
+	if mediaURL == "" && localOK {
+		mediaURL = localmedia.URLPath(messageID)
+	}
+	if mediaURL != "" && w.messageRepository != nil {
+		if _, uerr := w.messageRepository.UpdateMessageMedia(instanceId, messageID, mediaURL, mime); uerr == nil {
+			w.mediaRetryPending.Delete(key)
+			logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; saved",
+				instanceId, evt.MessageID, info.Size())
+			return
+		}
+	}
+	logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; not caching",
+		instanceId, evt.MessageID, info.Size())
 	w.mediaRetryPending.Delete(key)
-	logger.LogInfo("[%s] media retry succeeded for %s (%d bytes)", instanceId, evt.MessageID, len(data))
+}
+
+func downloadableDeclaredLength(media whatsmeow.DownloadableMessage) int64 {
+	switch m := media.(type) {
+	case *waE2E.ImageMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.VideoMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.AudioMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.DocumentMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.StickerMessage:
+		return int64(m.GetFileLength())
+	}
+	return 0
+}
+
+func mediaMimeForType(messageType string) string {
+	switch messageType {
+	case "image":
+		return "image/jpeg"
+	case "video":
+		return "video/mp4"
+	case "audio":
+		return "audio/ogg"
+	case "sticker":
+		return "image/webp"
+	}
+	return ""
 }
 
 // setMediaDirectPath replaces the (expired) direct path on the cached media

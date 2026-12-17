@@ -293,6 +293,27 @@ func TestHistorySyncKeepsEverythingWithoutRetention(t *testing.T) {
 	}
 }
 
+func TestHistorySyncMarksUnrecoverableMediaUnavailable(t *testing.T) {
+	h := newEventHarness(t)
+	h.cli.config.DatabaseSaveHistorySync = true
+	msg := webMessage("IMG-NOKEY", false, "")
+	msg.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Mimetype:      proto.String("image/jpeg"),
+		FileSHA256:    make([]byte, 32),
+		FileEncSHA256: make([]byte, 32),
+		FileLength:    proto.Uint64(1024),
+	}}
+	h.cli.processEvent(&events.HistorySync{Data: historyBatch(msg)})
+
+	if len(h.messages.history) != 1 {
+		t.Fatalf("history rows = %+v", h.messages.history)
+	}
+	row := h.messages.history[0]
+	if !message_content.IsMediaRefUnavailable(row.MediaRef) {
+		t.Fatalf("stored marker = %s, want unavailable", row.MediaRef)
+	}
+}
+
 func TestLiveMediaMessageKeepsMediaReference(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inbound(t, "MEDIA-LIVE", "")

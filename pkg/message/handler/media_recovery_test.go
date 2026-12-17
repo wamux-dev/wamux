@@ -16,9 +16,13 @@ import (
 
 type stubMediaRecoveryService struct {
 	message_service.MessageService
-	messageID string
-	result    *message_service.MediaRecoveryResult
-	err       error
+	messageID  string
+	result     *message_service.MediaRecoveryResult
+	batchChat  string
+	batchLimit int
+	batch      *message_service.MediaBatchRecoveryResult
+	batchErr   error
+	err        error
 }
 
 func (s *stubMediaRecoveryService) RecoverMedia(messageID string, _ *instance_model.Instance) (*message_service.MediaRecoveryResult, error) {
@@ -29,6 +33,15 @@ func (s *stubMediaRecoveryService) RecoverMedia(messageID string, _ *instance_mo
 	return s.result, nil
 }
 
+func (s *stubMediaRecoveryService) RecoverChatMedia(data *message_service.RecoverChatMediaStruct, _ *instance_model.Instance) (*message_service.MediaBatchRecoveryResult, error) {
+	s.batchChat = data.Chat
+	s.batchLimit = data.Limit
+	if s.batchErr != nil {
+		return nil, s.batchErr
+	}
+	return s.batch, nil
+}
+
 func newMediaRecoveryRouter(svc message_service.MessageService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -36,8 +49,49 @@ func newMediaRecoveryRouter(svc message_service.MessageService) *gin.Engine {
 		c.Set("instance", &instance_model.Instance{Id: "inst-1"})
 	})
 	h := NewMessageHandler(svc, "test-secret")
+	r.POST("/chat/media/recover", h.RecoverChatMedia)
 	r.POST("/chat/media/:messageId/retry", h.RecoverMedia)
 	return r
+}
+
+func TestRecoverChatMediaReturnsBatchStatus(t *testing.T) {
+	svc := &stubMediaRecoveryService{batch: &message_service.MediaBatchRecoveryResult{
+		Status: message_service.MediaRecoveryPending, Total: 3, Recovered: 1, Pending: 2,
+	}}
+	req := httptest.NewRequest(http.MethodPost, "/chat/media/recover", strings.NewReader(`{"chat":"5511999999999@s.whatsapp.net","limit":25}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	newMediaRecoveryRouter(svc).ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
+	}
+	if svc.batchChat != "5511999999999@s.whatsapp.net" || svc.batchLimit != 25 {
+		t.Fatalf("batch request = chat %q limit %d", svc.batchChat, svc.batchLimit)
+	}
+	if !strings.Contains(w.Body.String(), `"pending":2`) || !strings.Contains(w.Body.String(), `"total":3`) {
+		t.Fatalf("body = %s", w.Body.String())
+	}
+}
+
+func TestRecoverChatMediaRequiresChat(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/chat/media/recover", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	newMediaRecoveryRouter(&stubMediaRecoveryService{}).ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRecoverChatMediaMapsServiceError(t *testing.T) {
+	svc := &stubMediaRecoveryService{batchErr: errors.New("boom")}
+	req := httptest.NewRequest(http.MethodPost, "/chat/media/recover", strings.NewReader(`{"chat":"5511999999999@s.whatsapp.net"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	newMediaRecoveryRouter(svc).ServeHTTP(w, req)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, body %s", w.Code, w.Body.String())
+	}
 }
 
 func postMediaRetry(t *testing.T, r *gin.Engine, id string) *httptest.ResponseRecorder {

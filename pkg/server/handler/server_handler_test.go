@@ -72,6 +72,9 @@ func (fakeMessageRepo) UpdateMessageMedia(string, string, string, string) (bool,
 func (fakeMessageRepo) GetNextMessageInChat(string, string, string, string) (*message_model.Message, error) {
 	return nil, nil
 }
+func (fakeMessageRepo) ListMissingMediaMessages(string, string, int) ([]message_model.Message, error) {
+	return nil, nil
+}
 func (fakeMessageRepo) MarkChatsRead(string, []string, string) error     { return nil }
 func (fakeMessageRepo) LIDJids() ([]string, error)                       { return nil, nil }
 func (fakeMessageRepo) RewriteJid(string, string, string) (int64, error) { return 0, nil }

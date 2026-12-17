@@ -113,4 +113,13 @@ func TestMediaRefRejectsIncompleteDescriptors(t *testing.T) {
 	if _, err := (&MediaRef{Type: "unknown", DirectPath: "/d", MediaKey: []byte{1}}).Downloadable(); err == nil {
 		t.Fatal("unknown media type should fail")
 	}
+	if !IsMediaRefUnavailable(MediaRefUnavailableJSON()) {
+		t.Fatal("unavailable marker was not detected")
+	}
+	if ParseMediaRef(MediaRefUnavailableJSON()) != nil {
+		t.Fatal("unavailable marker must not parse as a downloadable reference")
+	}
+	if IsMediaRefUnavailable(nil) || IsMediaRefUnavailable([]byte(`{"type":"image"}`)) {
+		t.Fatal("non-marker JSON was treated as unavailable")
+	}
 }

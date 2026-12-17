@@ -43,6 +43,7 @@ type MessageHandler interface {
 	MediaPreview(ctx *gin.Context)
 	DownloadStoredMedia(ctx *gin.Context)
 	RecoverMedia(ctx *gin.Context)
+	RecoverChatMedia(ctx *gin.Context)
 }
 
 type messageHandler struct {
@@ -806,6 +807,39 @@ func (m *messageHandler) RecoverMedia(ctx *gin.Context) {
 		default:
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		}
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": result})
+}
+
+// RecoverChatMedia asks WhatsApp for one history batch covering the newest
+// @Summary Recover missing attachments in a conversation
+// @Description Finds the newest missing media rows in a conversation, requests one on-demand history batch that covers them, and downloads every attachment whose media reference arrives in that batch in the background. Returns data.status "pending" while the batch is being processed, or "recovered" when there is nothing left to wait for.
+// @Tags Message
+// @Accept json
+// @Produce json
+// @Param message body message_service.RecoverChatMediaStruct true "Conversation to recover"
+// @Success 200 {object} docmodels.Envelope{data=message_service.MediaBatchRecoveryResult} "Batch recovery status"
+// @Failure 400 {object} docmodels.ErrorResponse "Invalid request"
+// @Failure 500 {object} docmodels.ErrorResponse "Could not request recovery"
+// @Router /chat/media/recover [post]
+func (m *messageHandler) RecoverChatMedia(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &message_service.RecoverChatMediaStruct{}
+	if err := ctx.ShouldBindBodyWithJSON(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if data.Chat == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chat is required"})
+		return
+	}
+	result, err := m.messageService.RecoverChatMedia(data, instance)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": result})

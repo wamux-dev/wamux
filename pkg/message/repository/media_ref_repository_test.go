@@ -51,6 +51,36 @@ func TestAttachHistoryMediaRefsFillsOnlyMissingDescriptors(t *testing.T) {
 	}
 }
 
+func TestListMissingMediaMessagesReturnsNewestMissingMedia(t *testing.T) {
+	repo := NewMessageRepository(realDB(t))
+	older := contentRow("sem-missing-older", "")
+	older.MessageType = "image"
+	older.Timestamp = "2026-10-01 10:00:00"
+	newer := contentRow("sem-missing-newer", "")
+	newer.MessageType = "video"
+	newer.Timestamp = "2026-10-01 11:00:00"
+	stored := contentRow("sem-missing-stored", "")
+	stored.MessageType = "image"
+	stored.MediaUrl = "/chat/media/sem-missing-stored"
+	stored.Timestamp = "2026-10-01 12:00:00"
+	text := contentRow("sem-missing-text", "hi")
+	text.Timestamp = "2026-10-01 13:00:00"
+	if err := repo.InsertMessages([]message_model.Message{older, newer, stored, text}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.ListMissingMediaMessages("sem", semChat, 10)
+	if err != nil {
+		t.Fatalf("ListMissingMediaMessages: %v", err)
+	}
+	if len(rows) != 2 || rows[0].MessageID != "sem-missing-newer" || rows[1].MessageID != "sem-missing-older" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	limited, err := repo.ListMissingMediaMessages("sem", semChat, 1)
+	if err != nil || len(limited) != 1 || limited[0].MessageID != "sem-missing-newer" {
+		t.Fatalf("limited rows = %+v, err=%v", limited, err)
+	}
+}
+
 func TestUpdateMessageMediaRecordAndSkipsTombstone(t *testing.T) {
 	repo := NewMessageRepository(realDB(t))
 	row := contentRow("sem-media-update", "")

@@ -1510,6 +1510,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/chat/media/recover": {
+            "post": {
+                "description": "Finds the newest missing media rows in a conversation, requests one on-demand history batch that covers them, and downloads every attachment whose media reference arrives in that batch in the background. Returns data.status \"pending\" while the batch is being processed, or \"recovered\" when there is nothing left to wait for.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Recover missing attachments in a conversation",
+                "parameters": [
+                    {
+                        "description": "Conversation to recover",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.RecoverChatMediaStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Batch recovery status",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Could not request recovery",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/chat/media/{messageId}": {
             "get": {
                 "description": "Streams the locally stored media for a message (used by the manager for previews). Requires DATABASE_SAVE_MESSAGES.",
@@ -18488,9 +18546,42 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult": {
+            "type": "object",
+            "properties": {
+                "pending": {
+                    "type": "integer",
+                    "example": 9
+                },
+                "recovered": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "status": {
+                    "type": "string",
+                    "example": "pending"
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "unavailable": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult": {
             "type": "object",
             "properties": {
+                "media_mimetype": {
+                    "type": "string",
+                    "example": "image/jpeg"
+                },
+                "media_url": {
+                    "type": "string",
+                    "example": "/chat/media/3EB0..."
+                },
                 "status": {
                     "type": "string",
                     "example": "recovered"
@@ -18541,6 +18632,19 @@ const docTemplate = `{
                 "reaction": {
                     "type": "string",
                     "example": "👍"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.RecoverChatMediaStruct": {
+            "type": "object",
+            "properties": {
+                "chat": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 50
                 }
             }
         },

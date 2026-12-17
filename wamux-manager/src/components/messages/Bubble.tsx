@@ -255,6 +255,7 @@ export default function Bubble({
   onEdit,
   onDeleteRequest,
   isStatus = false,
+  showStatusAuthor = true,
 }: {
   message: HistoryMessage;
   token: string;
@@ -267,6 +268,8 @@ export default function Bubble({
   onRecoverMedia?: (message: HistoryMessage) => Promise<void>;
   /** Whether this is a WhatsApp Status story shown in the aggregated feed. */
   isStatus?: boolean;
+  /** Whether to draw the poster header; false keeps a grouped author run compact. */
+  showStatusAuthor?: boolean;
   /** Message actions, wired by the thread page when available. */
   /** Active reactions on this message with sender counts (from reaction rows). */
   onReply?: () => void;
@@ -453,19 +456,21 @@ export default function Bubble({
         )}
 
         {isStatus ? (
-          <div className="mb-1.5 flex items-center gap-2">
-            <ChatAvatar
-              jid={message.sender_jid || message.chat_jid}
-              token={token}
-              label={mine ? t('messages.you') : label}
-              size={22}
-            />
-            <span
-              className={`text-[11px] font-semibold ${mine ? 'text-primary-foreground' : senderColor(label)}`}
-            >
-              {mine ? t('messages.you') : label}
-            </span>
-          </div>
+          showStatusAuthor ? (
+            <div className="mb-1.5 flex items-center gap-2">
+              <ChatAvatar
+                jid={message.sender_jid || message.chat_jid}
+                token={token}
+                label={mine ? t('messages.you') : label}
+                size={22}
+              />
+              <span
+                className={`text-[11px] font-semibold ${mine ? 'text-primary-foreground' : senderColor(label)}`}
+              >
+                {mine ? t('messages.you') : label}
+              </span>
+            </div>
+          ) : null
         ) : showSender && !mine ? (
           <p className={`mb-0.5 text-[11px] font-semibold ${senderColor(label)}`}>
             {label}

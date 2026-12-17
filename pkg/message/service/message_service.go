@@ -31,6 +31,7 @@ import (
 	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -68,6 +69,9 @@ type MessageService interface {
 	// RecoverMedia downloads a missing attachment using its stored WhatsApp
 	// media reference, or requests history sync when no reference exists yet.
 	RecoverMedia(messageID string, instance *instance_model.Instance) (*MediaRecoveryResult, error)
+	// RecoverChatMedia asks once for a history batch covering the chat's
+	// missing media rows and downloads the attachments that become available.
+	RecoverChatMedia(data *RecoverChatMediaStruct, instance *instance_model.Instance) (*MediaBatchRecoveryResult, error)
 }
 
 var (
@@ -86,7 +90,25 @@ const (
 // Pending means the request was sent to WhatsApp or history sync was asked
 // for and the caller can retry shortly.
 type MediaRecoveryResult struct {
-	Status string `json:"status" example:"recovered"`
+	Status        string `json:"status" example:"recovered"`
+	MediaUrl      string `json:"media_url,omitempty" example:"/chat/media/3EB0..."`
+	MediaMimetype string `json:"media_mimetype,omitempty" example:"image/jpeg"`
+}
+
+// RecoverChatMediaStruct is the body of POST /chat/media/recover.
+type RecoverChatMediaStruct struct {
+	Chat  string `json:"chat" example:"5511999999999@s.whatsapp.net"`
+	Limit int    `json:"limit,omitempty" example:"50"`
+}
+
+// MediaBatchRecoveryResult reports how many missing attachments were found in
+// the chat and how many still need work (the watcher completes pending ones).
+type MediaBatchRecoveryResult struct {
+	Status      string `json:"status" example:"pending"`
+	Total       int    `json:"total" example:"12"`
+	Recovered   int    `json:"recovered" example:"2"`
+	Pending     int    `json:"pending" example:"9"`
+	Unavailable int    `json:"unavailable,omitempty" example:"1"`
 }
 
 type messageService struct {
@@ -96,8 +118,9 @@ type messageService struct {
 	loggerWrapper     *logger_wrapper.LoggerManager
 	config            *config.Config
 
-	recoveryMu sync.Mutex
-	recoveryAt map[string]time.Time
+	recoveryMu    sync.Mutex
+	recoveryAt    map[string]time.Time
+	recoveryWatch map[string]struct{}
 }
 
 type ReactStruct struct {
@@ -1646,12 +1669,12 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 	// A stored object-store URL is already reachable. A local path may have
 	// been stored before a crash touched the database, so check the file too.
 	if msg.MediaUrl != "" && !strings.HasPrefix(msg.MediaUrl, "/") {
-		return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+		return &MediaRecoveryResult{Status: MediaRecoveryRecovered, MediaUrl: msg.MediaUrl, MediaMimetype: msg.MediaMimetype}, nil
 	}
 	if strings.HasPrefix(msg.MediaUrl, "/") {
-		if f, _, _, ferr := m.GetStoredMedia(messageID, instance); ferr == nil && f != nil {
+		if f, _, mime, ferr := m.GetStoredMedia(messageID, instance); ferr == nil && f != nil {
 			f.Close()
-			return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+			return &MediaRecoveryResult{Status: MediaRecoveryRecovered, MediaUrl: msg.MediaUrl, MediaMimetype: mime}, nil
 		}
 	}
 	if msg.MediaUrl == "" {
@@ -1665,7 +1688,7 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 				return nil, uerr
 			}
 			if ok {
-				return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+				return &MediaRecoveryResult{Status: MediaRecoveryRecovered, MediaUrl: localmedia.URLPath(messageID), MediaMimetype: mime}, nil
 			}
 			return nil, ErrMediaNotFound
 		}
@@ -1693,10 +1716,13 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 			if !ok {
 				return nil, ErrMediaNotFound
 			}
-			return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+			return &MediaRecoveryResult{Status: MediaRecoveryRecovered, MediaUrl: url, MediaMimetype: mime}, nil
 		}
 	}
 
+	if message_content.IsMediaRefUnavailable(msg.MediaRef) {
+		return nil, ErrMediaNotRecoverable
+	}
 	ref := message_content.ParseMediaRef(msg.MediaRef)
 	if ref == nil {
 		syncKey := "sync:" + instance.Id + "|" + messageID
@@ -1707,9 +1733,13 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 			m.clearRecoverySlot(syncKey)
 			return nil, err
 		}
+		m.startRecoveryWatcher(instance, messageID)
 		return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
 	}
 
+	if !m.mediaRecoveryStorageReady(instance) {
+		return nil, ErrMediaStorageNotConfigured
+	}
 	retryKey := "retry:" + instance.Id + "|" + messageID
 	if m.recoverySlotActive(retryKey, 10*time.Second) {
 		return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
@@ -1718,9 +1748,16 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 	if err != nil {
 		return nil, err
 	}
+	maxBytes := m.mediaRecoveryMaxBytes()
+	if ref.FileLength > 0 && ref.FileLength > uint64(maxBytes) {
+		return nil, ErrMediaTooLarge
+	}
 	client, err := m.ensureClientConnected(instance.Id)
 	if err != nil {
 		return nil, err
+	}
+	if err := localmedia.EnsureFreeSpace("", int64(ref.FileLength)); err != nil {
+		return nil, fmt.Errorf("failed to prepare media download: %w", err)
 	}
 	tmp, err := localmedia.CreateTemp()
 	if err != nil {
@@ -1730,9 +1767,19 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 	defer os.Remove(tmpName)
 	defer tmp.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	if err := client.DownloadToFile(ctx, media, tmp); err != nil {
+	release, err := localmedia.AcquireMedia(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("media download gate: %w", err)
+	}
+	defer release()
+
+	limited := localmedia.NewLimitedFile(tmp, maxBytes)
+	if err := client.DownloadToFile(ctx, media, limited); err != nil {
+		if limited.Exceeded() || errors.Is(err, localmedia.ErrFileTooLarge) {
+			return nil, ErrMediaTooLarge
+		}
 		if isMediaGoneError(err) && m.whatsmeowService != nil {
 			if !m.tryRecoverySlot(retryKey, 10*time.Second) {
 				return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
@@ -1747,13 +1794,12 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 		}
 		return nil, fmt.Errorf("failed to download media: %w", err)
 	}
+	if limited.Exceeded() {
+		return nil, ErrMediaTooLarge
+	}
 	info, err := tmp.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("failed to stat downloaded media: %w", err)
-	}
-	maxBytes := int64(config.DefaultMaxUploadBytes)
-	if m.config != nil && m.config.MaxUploadBytes > 0 {
-		maxBytes = m.config.MaxUploadBytes
 	}
 	if info.Size() > maxBytes {
 		return nil, ErrMediaTooLarge
@@ -1774,7 +1820,26 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 		return nil, ErrMediaNotFound
 	}
 	m.clearRecoverySlot(retryKey)
-	return &MediaRecoveryResult{Status: MediaRecoveryRecovered}, nil
+	return &MediaRecoveryResult{Status: MediaRecoveryRecovered, MediaUrl: url, MediaMimetype: mime}, nil
+}
+
+func (m *messageService) mediaRecoveryMaxBytes() int64 {
+	if m.config != nil && m.config.MaxUploadBytes > 0 {
+		return m.config.MaxUploadBytes
+	}
+	return int64(config.DefaultMaxUploadBytes)
+}
+
+func (m *messageService) mediaRecoveryStorageReady(instance *instance_model.Instance) bool {
+	if localmedia.Configured() && (m.config == nil || m.config.MediaLocalStore) {
+		return true
+	}
+	if m.whatsmeowService != nil {
+		if storage, delivery := m.whatsmeowService.MediaStorageFor(instance); storage != nil && (delivery == "s3" || delivery == "both") {
+			return true
+		}
+	}
+	return false
 }
 
 func fallbackMediaMime(messageType, current string) string {
@@ -1899,26 +1964,35 @@ func (m *messageService) persistRecoveredMediaTemp(ctx context.Context, instance
 }
 
 func (m *messageService) requestMediaHistorySync(instance *instance_model.Instance, row *message_model.Message) error {
-	// WhatsApp's on-demand history request returns messages immediately before
-	// the cursor and excludes the cursor itself. The missing row therefore has
-	// to be strictly older than a known message in the same chat; the next newer
-	// row is that cursor. A newest/only message has no anchor yet and becomes
-	// recoverable once the conversation gets a newer message.
-	next, err := m.messageRepository.GetNextMessageInChat(instance.Id, row.ChatJid, row.Timestamp, row.Id)
-	if err != nil {
-		return err
-	}
-	if next == nil {
-		return ErrMediaNotRecoverable
-	}
-	cursor := next
 	client, err := m.ensureClientConnected(instance.Id)
 	if err != nil {
 		return err
 	}
+	next, err := m.messageRepository.GetNextMessageInChat(instance.Id, row.ChatJid, row.Timestamp, row.Id)
+	if err != nil {
+		return err
+	}
+	var req *waE2E.Message
+	if next != nil {
+		req, err = buildForwardHistorySyncRequest(client, next, 5)
+		if err != nil {
+			return err
+		}
+	} else {
+		// No newer message can anchor a forward history request, so ask for
+		// the newest messages first (reverse history) instead.
+		req = buildReverseHistoryRequest(row.ChatJid, row.IsFromMe, 5)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err = client.SendPeerMessage(ctx, req)
+	return err
+}
+
+func buildForwardHistorySyncRequest(client *whatsmeow.Client, cursor *message_model.Message, count int) (*waE2E.Message, error) {
 	chat, ok := utils.ParseJID(cursor.ChatJid)
 	if !ok {
-		return fmt.Errorf("invalid chat for media recovery")
+		return nil, fmt.Errorf("invalid chat for media recovery")
 	}
 	sender, _ := utils.ParseJID(cursor.SenderJid)
 	info := &types.MessageInfo{
@@ -1931,11 +2005,237 @@ func (m *messageService) requestMediaHistorySync(instance *instance_model.Instan
 		ID:        cursor.MessageID,
 		Timestamp: parseHistoryTimestamp(cursor.Timestamp),
 	}
-	req := client.BuildHistorySyncRequest(info, 5)
+	return client.BuildHistorySyncRequest(info, count), nil
+}
+
+// buildReverseHistoryRequest asks the phone for the newest messages of a chat
+// (HistorySyncOnDemandRequest.Mode = INITIAL_REVERSE_HISTORY). The generated
+// protobuf in the pinned engine does not expose the mode field yet, so field
+// 8/varint is appended on the wire and unmarshalled into the generated message;
+// unknown fields are preserved when the peer message is marshalled again.
+func buildReverseHistoryRequest(chatJID string, fromMe bool, count int) *waE2E.Message {
+	req := &waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest{
+		ChatJID:              proto.String(chatJID),
+		OldestMsgFromMe:      proto.Bool(fromMe),
+		OnDemandMsgCount:     proto.Int32(int32(count)),
+		OldestMsgTimestampMS: proto.Int64(time.Now().Unix()),
+	}
+	if raw, err := proto.Marshal(req); err == nil {
+		raw = protowire.AppendTag(raw, 8, protowire.VarintType)
+		raw = protowire.AppendVarint(raw, 1)
+		var parsed waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest
+		if uerr := proto.Unmarshal(raw, &parsed); uerr == nil {
+			req = &parsed
+		}
+	}
+	return &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+		Type: waE2E.ProtocolMessage_PEER_DATA_OPERATION_REQUEST_MESSAGE.Enum(),
+		PeerDataOperationRequestMessage: &waE2E.PeerDataOperationRequestMessage{
+			PeerDataOperationRequestType: waE2E.PeerDataOperationRequestType_HISTORY_SYNC_ON_DEMAND.Enum(),
+			HistorySyncOnDemandRequest:   req,
+		},
+	}}
+}
+
+func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance, messageID string) {
+	key := "watch:msg:" + instance.Id + "|" + messageID
+	m.recoveryMu.Lock()
+	if m.recoveryWatch == nil {
+		m.recoveryWatch = make(map[string]struct{})
+	}
+	if _, exists := m.recoveryWatch[key]; exists {
+		m.recoveryMu.Unlock()
+		return
+	}
+	m.recoveryWatch[key] = struct{}{}
+	m.recoveryMu.Unlock()
+
+	go func() {
+		defer func() {
+			m.recoveryMu.Lock()
+			delete(m.recoveryWatch, key)
+			m.recoveryMu.Unlock()
+		}()
+		deadline := time.Now().Add(90 * time.Second)
+		for time.Now().Before(deadline) {
+			time.Sleep(1500 * time.Millisecond)
+			row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, messageID)
+			if err != nil || row == nil {
+				return
+			}
+			if row.MediaUrl != "" || message_content.IsMediaRefUnavailable(row.MediaRef) {
+				return
+			}
+			if message_content.ParseMediaRef(row.MediaRef) != nil {
+				_, _ = m.RecoverMedia(messageID, instance)
+				return
+			}
+		}
+	}()
+}
+
+func (m *messageService) listMissingMediaRows(instance *instance_model.Instance, chatJid string, limit int) ([]message_model.Message, error) {
+	var all []message_model.Message
+	for _, variant := range m.chatJidVariants(instance.Id, chatJid) {
+		rows, err := m.messageRepository.ListMissingMediaMessages(instance.Id, variant, limit)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, rows...)
+	}
+	merged := mergeMessagesByID(all)
+	if len(merged) > limit {
+		merged = merged[:limit]
+	}
+	return merged, nil
+}
+
+// RecoverChatMedia handles the per-conversation "recover missing media" action:
+// it finds the newest missing attachments in the chat, requests one history
+// batch that covers them, and a background watcher downloads every attachment
+// whose reference arrives in that batch.
+func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance *instance_model.Instance) (*MediaBatchRecoveryResult, error) {
+	if data == nil || instance == nil || m.messageRepository == nil || strings.TrimSpace(data.Chat) == "" {
+		return nil, errors.New("invalid request")
+	}
+	chatJid, ok := m.canonicalChat(instance.Id, data.Chat)
+	if !ok {
+		return nil, errors.New("invalid chat")
+	}
+	limit := data.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	rows, err := m.listMissingMediaRows(instance, chatJid, limit)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return &MediaBatchRecoveryResult{Status: MediaRecoveryRecovered}, nil
+	}
+
+	var needRef []message_model.Message
+	pending := 0
+	recovered := 0
+	unavailable := 0
+	for _, row := range rows {
+		if row.MediaUrl != "" {
+			recovered++
+			continue
+		}
+		if message_content.IsMediaRefUnavailable(row.MediaRef) {
+			unavailable++
+			continue
+		}
+		if message_content.ParseMediaRef(row.MediaRef) != nil {
+			pending++
+			continue
+		}
+		needRef = append(needRef, row)
+		pending++
+	}
+	if len(needRef) > 0 {
+		syncKey := "batchsync:" + instance.Id + "|" + chatJid
+		if m.tryRecoverySlot(syncKey, 10*time.Second) {
+			if err := m.requestChatMediaHistorySync(instance, chatJid, needRef); err != nil {
+				m.clearRecoverySlot(syncKey)
+				return nil, err
+			}
+		}
+	}
+	if pending > 0 {
+		m.startChatRecoveryWatcher(instance, chatJid, limit)
+	}
+	status := MediaRecoveryRecovered
+	if pending > 0 {
+		status = MediaRecoveryPending
+	}
+	return &MediaBatchRecoveryResult{
+		Status: status, Total: len(rows), Recovered: recovered, Pending: pending, Unavailable: unavailable,
+	}, nil
+}
+
+func (m *messageService) requestChatMediaHistorySync(instance *instance_model.Instance, canonicalChat string, rows []message_model.Message) error {
+	client, err := m.ensureClientConnected(instance.Id)
+	if err != nil {
+		return err
+	}
+	newest := rows[0]
+	next, err := m.messageRepository.GetNextMessageInChat(instance.Id, newest.ChatJid, newest.Timestamp, newest.Id)
+	if err != nil {
+		return err
+	}
+	var req *waE2E.Message
+	if next != nil {
+		req, err = buildForwardHistorySyncRequest(client, next, 50)
+		if err != nil {
+			return err
+		}
+	} else {
+		req = buildReverseHistoryRequest(canonicalChat, newest.IsFromMe, 50)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	_, err = client.SendPeerMessage(ctx, req)
 	return err
+}
+
+func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, chatJid string, limit int) {
+	key := "watch:chat:" + instance.Id + "|" + chatJid
+	m.recoveryMu.Lock()
+	if m.recoveryWatch == nil {
+		m.recoveryWatch = make(map[string]struct{})
+	}
+	if _, exists := m.recoveryWatch[key]; exists {
+		m.recoveryMu.Unlock()
+		return
+	}
+	m.recoveryWatch[key] = struct{}{}
+	m.recoveryMu.Unlock()
+
+	go func() {
+		defer func() {
+			m.recoveryMu.Lock()
+			delete(m.recoveryWatch, key)
+			m.recoveryMu.Unlock()
+		}()
+		deadline := time.Now().Add(90 * time.Second)
+		for time.Now().Before(deadline) {
+			rows, err := m.listMissingMediaRows(instance, chatJid, limit)
+			if err != nil || len(rows) == 0 {
+				return
+			}
+			pending := false
+			for _, row := range rows {
+				if row.MediaUrl != "" || message_content.IsMediaRefUnavailable(row.MediaRef) {
+					continue
+				}
+				if message_content.ParseMediaRef(row.MediaRef) != nil {
+					res, rerr := m.RecoverMedia(row.MessageID, instance)
+					if rerr != nil {
+						if errors.Is(rerr, ErrMediaNotRecoverable) || errors.Is(rerr, ErrMediaNotFound) {
+							continue
+						}
+						pending = true
+						continue
+					}
+					if res != nil && res.Status == MediaRecoveryRecovered {
+						continue
+					}
+					pending = true
+					continue
+				}
+				pending = true
+			}
+			if !pending {
+				return
+			}
+			time.Sleep(2 * time.Second)
+		}
+	}()
 }
 
 func parseHistoryTimestamp(value string) time.Time {

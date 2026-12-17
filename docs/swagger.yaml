@@ -2262,8 +2262,32 @@ definitions:
         example: "5511999999999"
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult:
+    properties:
+      pending:
+        example: 9
+        type: integer
+      recovered:
+        example: 2
+        type: integer
+      status:
+        example: pending
+        type: string
+      total:
+        example: 12
+        type: integer
+      unavailable:
+        example: 1
+        type: integer
+    type: object
   github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult:
     properties:
+      media_mimetype:
+        example: image/jpeg
+        type: string
+      media_url:
+        example: /chat/media/3EB0...
+        type: string
       status:
         example: recovered
         type: string
@@ -2300,6 +2324,15 @@ definitions:
       reaction:
         example: "\U0001F44D"
         type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.RecoverChatMediaStruct:
+    properties:
+      chat:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      limit:
+        example: 50
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_message_service.SubscribePresenceStruct:
     properties:
@@ -12124,6 +12157,45 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Recover a missing attachment
+      tags:
+      - Message
+  /chat/media/recover:
+    post:
+      consumes:
+      - application/json
+      description: Finds the newest missing media rows in a conversation, requests
+        one on-demand history batch that covers them, and downloads every attachment
+        whose media reference arrives in that batch in the background. Returns data.status
+        "pending" while the batch is being processed, or "recovered" when there is
+        nothing left to wait for.
+      parameters:
+      - description: Conversation to recover
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.RecoverChatMediaStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Batch recovery status
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Could not request recovery
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Recover missing attachments in a conversation
       tags:
       - Message
   /chat/mute:

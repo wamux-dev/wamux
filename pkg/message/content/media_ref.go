@@ -38,6 +38,29 @@ type MediaRef struct {
 // downloadable WhatsApp media message.
 var ErrInvalidMediaRef = errors.New("invalid media reference")
 
+// MediaRefUnavailableType marks a history-synced media row that WhatsApp
+// returned without a usable direct path or media key. Recording the marker
+// stops the manager from looping forever on an attachment that cannot be
+// fetched from history sync.
+const MediaRefUnavailableType = "unavailable"
+
+// MediaRefUnavailableJSON is the stored marker for an attachment whose history
+// sync message had no recoverable media reference.
+func MediaRefUnavailableJSON() json.RawMessage {
+	return json.RawMessage(`{"type":"unavailable"}`)
+}
+
+// IsMediaRefUnavailable reports whether raw is the unavailable marker.
+func IsMediaRefUnavailable(raw []byte) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var ref struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(raw, &ref) == nil && ref.Type == MediaRefUnavailableType
+}
+
 func newMediaRef(kind, mimeType, fileName, url, directPath string, mediaKey, fileSHA, fileEncSHA []byte, fileLength uint64, mediaKeyTimestamp int64, animated bool) *MediaRef {
 	if directPath == "" || len(mediaKey) == 0 {
 		return nil

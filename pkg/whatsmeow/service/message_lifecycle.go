@@ -520,9 +520,24 @@ func (mycli *MyClient) historyCutoff() time.Time {
 	return time.Now().AddDate(0, 0, -mycli.config.MessageRetentionDays)
 }
 
+func historyMediaType(kind string) bool {
+	switch kind {
+	case "image", "video", "audio", "document", "sticker":
+		return true
+	}
+	return false
+}
+
 func historyRow(ctx context.Context, mycli *MyClient, chat types.JID, evt *events.Message, web *waWeb.WebMessageInfo) message_model.Message {
 	preview := message_content.Thumbnail(evt.Message)
 	summary := message_content.Summarize(evt.Message)
+	ref := message_content.MediaRefJSON(evt.Message)
+	if ref == nil && historyMediaType(summary.Type) {
+		// WhatsApp sometimes omits directPath/mediaKey from history-synced
+		// media (notably own images). Store an explicit marker so recovery can
+		// report it as unavailable instead of waiting forever.
+		ref = message_content.MediaRefUnavailableJSON()
+	}
 	sender := CanonicalChatJID(ctx, mycli.WAClient, evt.Info.Sender)
 	return message_model.Message{
 		MessageID:       evt.Info.ID,
@@ -536,7 +551,7 @@ func historyRow(ctx context.Context, mycli *MyClient, chat types.JID, evt *event
 		TextContent:     summary.Text,
 		QuotedMessageID: summary.QuotedID,
 		IsFromMe:        evt.Info.IsFromMe,
-		MediaRef:        message_content.MediaRefJSON(evt.Message),
+		MediaRef:        ref,
 		FileName:        summary.FileName,
 		FileSize:        summary.FileSize,
 		IsForwarded:     summary.Forwarded,

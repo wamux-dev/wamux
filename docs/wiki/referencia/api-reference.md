@@ -152,6 +152,7 @@ quando o escopo não tiver exatamente uma instância.
 - `GET /chat/media/:messageId/preview` — Miniatura do anexo
 - `POST /chat/media/:messageId/link` — Link de download assinado
 - `POST /chat/media/:messageId/retry` — Recuperar anexo ausente de uma mensagem salva (WA Web)
+- `POST /chat/media/recover` — Recuperar em lote as mídias ausentes de uma conversa com uma sincronização de histórico (WA Web)
 
 **Ações** (WA Web):
 - `POST /chat/pin`, `/chat/unpin` — Fixar/desfixar
