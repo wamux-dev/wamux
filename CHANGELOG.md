@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- **Deleting large instances no longer pays the rollup trigger cost per message.**
+  Instance deletion sets a transaction-local guard so the `message_counters_sync`
+  trigger skips per-row counter updates, then removes that instance's rollup rows
+  in one statement. Deleting an instance with ~115k messages dropped from ~10s
+  to tens of milliseconds while keeping the rollup consistent for other writers.
 - **View-once handling is explicit.** Undecryptable `view_once` events are
   forwarded as `messageType: "view_once_unavailable"` with
   `viewOnceUnavailable: true` instead of an empty/unknown message, and their

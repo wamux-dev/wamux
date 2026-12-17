@@ -46,6 +46,11 @@ DECLARE
     old_counts boolean := TG_OP <> 'INSERT' AND COALESCE(OLD.chat_jid,'') <> '';
     new_counts boolean := TG_OP <> 'DELETE' AND COALESCE(NEW.chat_jid,'') <> '';
 BEGIN
+    -- Bulk instance deletion sets this transaction-local flag so the per-row
+    -- trigger does not perform one counter update per deleted message.
+    IF current_setting('wamux.skip_message_counters', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
     IF TG_OP <> 'INSERT' THEN
         old_key := COALESCE(OLD.instance_id,'') || '|' || substr(COALESCE(OLD."timestamp",''),1,10)
                    || '|' || COALESCE(OLD.status,'') || '|' || COALESCE(OLD.source,'');
