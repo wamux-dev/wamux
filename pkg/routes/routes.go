@@ -199,6 +199,19 @@ func (r *Routes) withIdempotency(handlers ...gin.HandlerFunc) []gin.HandlerFunc 
 	return append(out, handlers...)
 }
 
+// withUploadIdempotency puts the upload guard before the Idempotency-Key
+// middleware. The guard enforces MAX_UPLOAD_BYTES and parses/spools the
+// multipart form once; the middleware then hashes fields and files from the
+// parsed form without buffering a large file in memory.
+func (r *Routes) withUploadIdempotency(upload gin.HandlerFunc, handlers ...gin.HandlerFunc) []gin.HandlerFunc {
+	if r.idempotency == nil {
+		return append([]gin.HandlerFunc{upload}, handlers...)
+	}
+	out := make([]gin.HandlerFunc, 0, len(handlers)+2)
+	out = append(out, upload, r.idempotency.Middleware())
+	return append(out, handlers...)
+}
+
 // LargeBodyRoutes are the routes allowed past httpguard.BodyLimit: they carry
 // files and enforce MAX_UPLOAD_BYTES themselves (uploadGuard), or, for Meta's
 // webhook, CLOUD_API_MAX_WEBHOOK_BYTES. A route added with uploadGuard must be
@@ -474,13 +487,14 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.Use(r.sendGuard.Middleware())
 		}
 		{
-			// Every JSON send replays a repeated Idempotency-Key. An album is the
-			// exception: it is several WhatsApp messages, and the handler rejects
-			// the header. Multipart uploads are rejected by the middleware itself.
+			// Every JSON send replays a repeated Idempotency-Key. Multipart media
+			// uploads are guarded first and hashed from the spooled form. An album
+			// is the exception: it is several WhatsApp messages, and the handler
+			// rejects the header.
 			routes.POST("/text", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendText)...)
 			routes.POST("/link", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendLink)...)
 			routes.POST("/template", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberField(), r.sendHandler.SendTemplate)...)
-			routes.POST("/media", r.withIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
+			routes.POST("/media", r.withUploadIdempotency(r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendMedia)...)
 			routes.POST("/album", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAlbum)
 			routes.POST("/poll", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendPoll)...)
 			routes.POST("/sticker", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendSticker)...)
@@ -499,7 +513,7 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 			routes.POST("/call-button", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendCallButton)...)
 			routes.POST("/address", r.withIdempotency(r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.sendHandler.SendAddress)...)
 			routes.POST("/status/text", r.withIdempotency(r.sendHandler.SendStatusText)...)
-			routes.POST("/status/media", r.withIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
+			routes.POST("/status/media", r.withUploadIdempotency(r.uploadGuard(), r.sendHandler.SendStatusMedia)...)
 			if r.outbox != nil {
 				routes.POST("/async/text", r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateText)
 				routes.POST("/async/media", r.uploadGuard(), r.jidValidationMiddleware.ValidateNumberFieldWithFormatJid(), r.outbox.CreateMedia)

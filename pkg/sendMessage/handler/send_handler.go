@@ -189,6 +189,7 @@ func (s *sendHandler) SendLink(ctx *gin.Context) {
 // @Param caption formData string false "Caption (multipart)"
 // @Param filename formData string false "File name (multipart)"
 // @Param id formData string false "Custom message ID (multipart; also JSON `id`)"
+// @Param Idempotency-Key header string false "Idempotency key; multipart uploads are hashed while streaming and replayed without resending (same key with a different file/field returns 409)"
 // @Description Multipart fields also supported: recipient, delay, mentionAll, viewOnce, gifPlayback, gifAttribution, forwardingScore, mentionedJid (repeated), quoted.messageId, quoted.participant.
 // @Success 200 {object} docmodels.Envelope{data=docmodels.MessageSend} "success"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
@@ -878,6 +879,7 @@ func (s *sendHandler) SendStatusText(ctx *gin.Context) {
 // @Param url formData string false "Media URL (for JSON upload)"
 // @Param caption formData string false "Caption for the media"
 // @Param id formData string false "Custom message ID"
+// @Param Idempotency-Key header string false "Idempotency key; multipart uploads are hashed while streaming and replayed without resending (same key with a different file/field returns 409)"
 // @Success 200 {object} docmodels.Envelope{data=docmodels.MessageSend} "success"
 // @Failure 400 {object} docmodels.ErrorResponse "Error on validation"
 // @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
