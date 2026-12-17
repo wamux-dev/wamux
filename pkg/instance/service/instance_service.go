@@ -216,6 +216,7 @@ type ConnectStruct struct {
 	WebhookUrl      *string  `json:"webhookUrl,omitempty"`
 	WebhookEnabled  *bool    `json:"webhookEnabled,omitempty"`
 	WebhookByEvents *bool    `json:"webhookByEvents,omitempty"`
+	WebhookBase64   *bool    `json:"webhookBase64,omitempty"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`
@@ -370,17 +371,19 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		sendJitterMs = *data.SendJitterMs
 	}
 	webhookEnabled := true
+	syncFullHistory := true
 	instance := instance_model.Instance{
-		Id:             data.InstanceId,
-		Name:           data.Name,
-		Token:          data.Token,
-		Integration:    string(integration),
-		OsName:         i.config.OsName,
-		Proxy:          string(proxyJson),
-		Connected:      false,
-		AutoReconnect:  integration != channel.KindCloud,
-		ClientName:     i.config.ClientName,
-		WebhookEnabled: &webhookEnabled,
+		Id:              data.InstanceId,
+		Name:            data.Name,
+		Token:           data.Token,
+		Integration:     string(integration),
+		OsName:          i.config.OsName,
+		Proxy:           string(proxyJson),
+		Connected:       false,
+		AutoReconnect:   integration != channel.KindCloud,
+		ClientName:      i.config.ClientName,
+		WebhookEnabled:  &webhookEnabled,
+		SyncFullHistory: &syncFullHistory,
 
 		WebSocketEnable: data.WebSocketEnable,
 		SendDelayMs:     sendDelayMs,
@@ -406,6 +409,12 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 		}
 		if data.AdvancedSettings.IgnoreStatus != nil {
 			instance.IgnoreStatus = *data.AdvancedSettings.IgnoreStatus
+		}
+		if data.AdvancedSettings.ReadStatus != nil {
+			instance.ReadStatus = *data.AdvancedSettings.ReadStatus
+		}
+		if data.AdvancedSettings.SyncFullHistory != nil {
+			instance.SyncFullHistory = data.AdvancedSettings.SyncFullHistory
 		}
 	}
 

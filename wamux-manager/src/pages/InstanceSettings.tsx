@@ -9,6 +9,7 @@ import ProxySection from "@/components/instances/settings/ProxySection";
 import StorageSection from "@/components/instances/settings/StorageSection";
 import ChatwootSection from "@/components/instances/settings/ChatwootSection";
 import TypebotSection from "@/components/instances/settings/TypebotSection";
+import AISection from "@/components/instances/settings/AISection";
 import SecuritySection from "@/components/instances/settings/SecuritySection";
 import { sectionClass, UnsavedMark } from "@/components/instances/settings/shared";
 import { toast } from "sonner";
@@ -30,6 +31,7 @@ const webhookSchema = z.object({
   webhookUrl: z.string().url("instanceSettings.validation.invalidUrl").optional().or(z.literal("")),
   webhookEnabled: z.boolean().optional(),
   webhookByEvents: z.boolean().optional(),
+  webhookBase64: z.boolean().optional(),
   websocketEnabled: z.boolean().optional(),
   rabbitmqEnabled: z.boolean().optional(),
   natsEnabled: z.boolean().optional(),
@@ -46,6 +48,8 @@ const advancedSchema = z.object({
   readMessages: z.boolean().optional(),
   ignoreGroups: z.boolean().optional(),
   ignoreStatus: z.boolean().optional(),
+  readStatus: z.boolean().optional(),
+  syncFullHistory: z.boolean().optional(),
 });
 
 type WebhookFormData = z.infer<typeof webhookSchema>;
@@ -148,6 +152,7 @@ function initialWebhookFormValues(instance: Instance): WebhookFormData {
     // unless it was explicitly disabled in the backend.
     webhookEnabled: Boolean(instance.webhook) && instance.webhookEnabled !== false,
     webhookByEvents: Boolean(instance.webhookByEvents),
+    webhookBase64: instance.webhookBase64 ?? true,
     websocketEnabled: isChannelEnabled(instance.websocketEnable),
     rabbitmqEnabled: isChannelEnabled(instance.rabbitmqEnable),
     natsEnabled: isChannelEnabled(instance.natsEnable),
@@ -166,6 +171,7 @@ const SECTIONS = [
   { id: "storage", labelKey: "instanceSettings.nav.storage" },
   { id: "chatwoot", labelKey: "instanceSettings.nav.chatwoot" },
   { id: "typebot", labelKey: "instanceSettings.nav.typebot" },
+  { id: "ai", labelKey: "instanceSettings.nav.ai" },
   { id: "security", labelKey: "instanceSettings.nav.security" },
   { id: "behavior", labelKey: "instanceSettings.nav.behavior" },
   { id: "danger", labelKey: "instanceSettings.nav.danger" },
@@ -266,6 +272,8 @@ export default function InstanceSettings() {
       readMessages: instance.readMessages || false,
       ignoreGroups: instance.ignoreGroups || false,
       ignoreStatus: instance.ignoreStatus || false,
+      readStatus: instance.readStatus || false,
+      syncFullHistory: instance.syncFullHistory !== false,
     });
 
     isInitialized.current = true;
@@ -323,6 +331,7 @@ export default function InstanceSettings() {
     webhookDirtyFields.webhookUrl ||
       webhookDirtyFields.webhookEnabled ||
       webhookDirtyFields.webhookByEvents ||
+      webhookDirtyFields.webhookBase64 ||
       webhookDirtyFields.sendDelayMs ||
       webhookDirtyFields.sendJitterMs
   );
@@ -349,6 +358,7 @@ export default function InstanceSettings() {
         webhookUrl: data.webhookUrl || "",
         webhookEnabled: Boolean(data.webhookEnabled),
         webhookByEvents: Boolean(data.webhookByEvents),
+        webhookBase64: Boolean(data.webhookBase64),
         subscribe: channelEvents.webhook,
         rabbitmqEnable: data.rabbitmqEnabled ? "enabled" : "disabled",
         websocketEnable: data.websocketEnabled ? "enabled" : "disabled",
@@ -406,6 +416,8 @@ export default function InstanceSettings() {
         readMessages: Boolean(data.readMessages),
         ignoreGroups: Boolean(data.ignoreGroups),
         ignoreStatus: Boolean(data.ignoreStatus),
+        readStatus: Boolean(data.readStatus),
+        syncFullHistory: data.syncFullHistory !== false,
       });
       toast.success(t('instanceSettings.toast.advancedUpdated'));
 
@@ -1005,6 +1017,21 @@ export default function InstanceSettings() {
                   <Switch id="webhookByEvents" {...registerWebhook("webhookByEvents")} />
                 </div>
 
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="webhookBase64"
+                      className="block cursor-pointer text-sm font-medium text-foreground"
+                    >
+                      {t('instanceSettings.webhook.base64')}
+                    </label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t('instanceSettings.webhook.base64Help')}
+                    </p>
+                  </div>
+                  <Switch id="webhookBase64" {...registerWebhook("webhookBase64")} />
+                </div>
+
                 <div className="rounded-lg border border-input/60 bg-background/40 p-4">
                   <h3 className="mb-3 text-sm font-semibold text-foreground">
                     {t('instanceSettings.webhook.events')}
@@ -1191,6 +1218,7 @@ export default function InstanceSettings() {
           <StorageSection token={instance.apikey || ""} />
           <ChatwootSection token={instance.apikey || ""} instanceId={instanceId ?? ""} />
           <TypebotSection token={instance.apikey || ""} />
+          <AISection token={instance.apikey || ""} />
           <SecuritySection token={instance.apikey || ""} health={health} />
           {/* Advanced Settings Card */}
           <form onSubmit={handleSubmitAdvanced(onSubmitAdvanced)}>
@@ -1270,6 +1298,21 @@ export default function InstanceSettings() {
                 <div className="flex items-center justify-between">
                   <div>
                     <label
+                      htmlFor="readStatus"
+                      className="text-sm font-medium text-foreground cursor-pointer"
+                    >
+                      {t('instanceSettings.advanced.readStatus')}
+                    </label>
+                    <p className="text-xs text-muted-foreground">
+                      {t('instanceSettings.advanced.readStatusHelp')}
+                    </p>
+                  </div>
+                  <Switch id="readStatus" {...registerAdvanced("readStatus")} />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label
                       htmlFor="ignoreGroups"
                       className="text-sm font-medium text-foreground cursor-pointer"
                     >
@@ -1295,6 +1338,21 @@ export default function InstanceSettings() {
                     </p>
                   </div>
                   <Switch id="ignoreStatus" {...registerAdvanced("ignoreStatus")} />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label
+                      htmlFor="syncFullHistory"
+                      className="text-sm font-medium text-foreground cursor-pointer"
+                    >
+                      {t('instanceSettings.advanced.syncFullHistory')}
+                    </label>
+                    <p className="text-xs text-muted-foreground">
+                      {t('instanceSettings.advanced.syncFullHistoryHelp')}
+                    </p>
+                  </div>
+                  <Switch id="syncFullHistory" {...registerAdvanced("syncFullHistory")} />
                 </div>
 
                 <div className="flex justify-end">

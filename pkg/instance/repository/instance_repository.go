@@ -285,19 +285,21 @@ func (i *instanceRepository) GetAdvancedSettings(instanceId string) (*instance_m
 	}
 
 	var instance instance_model.Instance
-	err := i.db.Select("always_online, reject_call, msg_reject_call, read_messages, ignore_groups, ignore_status").
+	err := i.db.Select("always_online, reject_call, msg_reject_call, read_messages, ignore_groups, ignore_status, read_status, sync_full_history").
 		Where("id = ?", instanceId).First(&instance).Error
 	if err != nil {
 		return nil, err
 	}
 
 	settings := &instance_model.AdvancedSettings{
-		AlwaysOnline:  instance_model.BoolPtr(instance.AlwaysOnline),
-		RejectCall:    instance_model.BoolPtr(instance.RejectCall),
-		MsgRejectCall: instance.MsgRejectCall,
-		ReadMessages:  instance_model.BoolPtr(instance.ReadMessages),
-		IgnoreGroups:  instance_model.BoolPtr(instance.IgnoreGroups),
-		IgnoreStatus:  instance_model.BoolPtr(instance.IgnoreStatus),
+		AlwaysOnline:    instance_model.BoolPtr(instance.AlwaysOnline),
+		RejectCall:      instance_model.BoolPtr(instance.RejectCall),
+		MsgRejectCall:   instance.MsgRejectCall,
+		ReadMessages:    instance_model.BoolPtr(instance.ReadMessages),
+		IgnoreGroups:    instance_model.BoolPtr(instance.IgnoreGroups),
+		IgnoreStatus:    instance_model.BoolPtr(instance.IgnoreStatus),
+		ReadStatus:      instance_model.BoolPtr(instance.ReadStatus),
+		SyncFullHistory: instance_model.BoolPtr(instance.SyncFullHistoryEnabled()),
 	}
 
 	return settings, nil
@@ -344,6 +346,12 @@ func buildAdvancedSettingsUpdates(settings *instance_model.AdvancedSettings) map
 	}
 	if settings.IgnoreStatus != nil {
 		updates["ignore_status"] = *settings.IgnoreStatus
+	}
+	if settings.ReadStatus != nil {
+		updates["read_status"] = *settings.ReadStatus
+	}
+	if settings.SyncFullHistory != nil {
+		updates["sync_full_history"] = *settings.SyncFullHistory
 	}
 	if settings.MsgRejectCall != "" {
 		updates["msg_reject_call"] = settings.MsgRejectCall

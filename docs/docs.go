@@ -35,6 +35,226 @@ const docTemplate = `{
                 }
             }
         },
+        "/ai": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI Agent"
+                ],
+                "summary": "Get the instance's AI agent configuration",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI Agent"
+                ],
+                "summary": "Create the instance's AI agent configuration",
+                "parameters": [
+                    {
+                        "description": "AI agent configuration",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Config already exists for this instance",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/sessions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI Agent"
+                ],
+                "summary": "List the instance's AI agent sessions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_aiagent_model.AISession"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/sessions/{id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI Agent"
+                ],
+                "summary": "Delete one AI agent conversation session",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI Agent"
+                ],
+                "summary": "Update the instance's AI agent configuration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Config ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to update",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI Agent"
+                ],
+                "summary": "Delete the instance's AI agent configuration and sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Config ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/call/accept": {
             "post": {
                 "consumes": [
@@ -13530,6 +13750,126 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigRequest": {
+            "type": "object",
+            "properties": {
+                "apiKey": {
+                    "type": "string"
+                },
+                "baseUrl": {
+                    "type": "string"
+                },
+                "contextMessages": {
+                    "type": "integer"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "ignoreGroups": {
+                    "type": "boolean"
+                },
+                "maxTokens": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "systemPrompt": {
+                    "type": "string"
+                },
+                "temperature": {
+                    "type": "number"
+                },
+                "timeoutMs": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_aiagent_model.AIConfigResponse": {
+            "type": "object",
+            "properties": {
+                "apiKeyConfigured": {
+                    "type": "boolean"
+                },
+                "baseUrl": {
+                    "type": "string"
+                },
+                "contextMessages": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ignoreGroups": {
+                    "type": "boolean"
+                },
+                "instanceId": {
+                    "type": "string"
+                },
+                "maxTokens": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "systemPrompt": {
+                    "type": "string"
+                },
+                "temperature": {
+                    "type": "number"
+                },
+                "timeoutMs": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_aiagent_model.AISession": {
+            "type": "object",
+            "properties": {
+                "conversationId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "history": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "instanceId": {
+                    "type": "string"
+                },
+                "remoteJid": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_audit.Entry": {
             "type": "object",
             "properties": {
@@ -13746,12 +14086,27 @@ const docTemplate = `{
                     "type": "string",
                     "example": "https://app.chatwoot.com"
                 },
+                "conversationPending": {
+                    "type": "boolean"
+                },
                 "enabled": {
                     "type": "boolean"
+                },
+                "ignoreJids": {
+                    "type": "string"
                 },
                 "inboxId": {
                     "type": "integer",
                     "example": 5
+                },
+                "reopenConversation": {
+                    "type": "boolean"
+                },
+                "signDelimiter": {
+                    "type": "string"
+                },
+                "signMessages": {
+                    "type": "boolean"
                 },
                 "token": {
                     "type": "string"
@@ -13770,6 +14125,9 @@ const docTemplate = `{
                 "baseUrl": {
                     "type": "string"
                 },
+                "conversationPending": {
+                    "type": "boolean"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -13779,11 +14137,23 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "ignoreJids": {
+                    "type": "string"
+                },
                 "inboxId": {
                     "type": "integer"
                 },
                 "instanceId": {
                     "type": "string"
+                },
+                "reopenConversation": {
+                    "type": "boolean"
+                },
+                "signDelimiter": {
+                    "type": "string"
+                },
+                "signMessages": {
+                    "type": "boolean"
                 },
                 "tokenConfigured": {
                     "type": "boolean"
@@ -15860,9 +16230,17 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
+                "readStatus": {
+                    "type": "boolean",
+                    "example": false
+                },
                 "rejectCall": {
                     "type": "boolean",
                     "example": false
+                },
+                "syncFullHistory": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -15875,14 +16253,32 @@ const docTemplate = `{
                 "kafkaEnable": {
                     "type": "string"
                 },
+                "kafkaEvents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "natsEnable": {
                     "type": "string"
+                },
+                "natsEvents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "phone": {
                     "type": "string"
                 },
                 "rabbitmqEnable": {
                     "type": "string"
+                },
+                "rabbitmqEvents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "sendDelayMs": {
                     "type": "integer"
@@ -15893,11 +16289,26 @@ const docTemplate = `{
                 "sqsEnable": {
                     "type": "string"
                 },
+                "sqsEvents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "subscribe": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "webhookBase64": {
+                    "type": "boolean"
+                },
+                "webhookByEvents": {
+                    "type": "boolean"
+                },
+                "webhookEnabled": {
+                    "type": "boolean"
                 },
                 "webhookUrl": {
                     "description": "WebhookUrl is a pointer so an explicit \"\" clears the webhook while an\nomitted field leaves the current value untouched. \"disabled\" also\ndisables delivery (see the dispatch check in the whatsmeow service).",
@@ -15905,6 +16316,13 @@ const docTemplate = `{
                 },
                 "websocketEnable": {
                     "type": "string"
+                },
+                "websocketEvents": {
+                    "description": "Per-channel event lists. Pointer so omitted leaves the stored channel\nlist untouched, while an explicit [] clears it (stored as NONE).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

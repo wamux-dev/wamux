@@ -3262,7 +3262,7 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 
 	postMap["data"] = messageData
 
-	if isMedia && s.config.WebhookFiles {
+	if isMedia && instance.WebhookBase64Enabled(s.config.WebhookFiles) {
 		// The media keys go next to the message's own fields, so the message is
 		// wrapped rather than converted to a map and back (see sentMediaMessage).
 		body := &sentMediaMessage{Message: messageSent.Message}

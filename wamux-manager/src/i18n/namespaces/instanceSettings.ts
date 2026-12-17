@@ -39,6 +39,7 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.nav.events': 'Eventos',
     'instanceSettings.nav.proxy': 'Proxy',
     'instanceSettings.nav.storage': 'Armazenamento',
+    'instanceSettings.nav.ai': 'IA / Bots',
     'instanceSettings.nav.security': 'Segurança',
     'instanceSettings.nav.behavior': 'Comportamento',
     'instanceSettings.nav.danger': 'Perigo',
@@ -91,6 +92,9 @@ export const instanceSettingsNs: Namespace = {
       'Webhook por evento (Webhook by Events)',
     'instanceSettings.webhook.byEventsHelp':
       'Acrescenta o nome do evento ao final da URL (ex.: /message, /connected), permitindo uma rota por evento no seu servidor.',
+    'instanceSettings.webhook.base64': 'Webhook Base64',
+    'instanceSettings.webhook.base64Help':
+      'Inclui mídias como base64 no payload do webhook desta instância. Desligado também vale como override do WEBHOOK_FILES global; mídias salvas em S3 continuam com mediaUrl.',
     'instanceSettings.webhook.events': 'Eventos para Webhook',
     'instanceSettings.webhook.save': 'Salvar Webhook',
     'instanceSettings.webhook.pacingTitle': 'Ritmo de envio',
@@ -196,6 +200,12 @@ export const instanceSettingsNs: Namespace = {
       'Texto opcional enviado ao contato quando uma chamada é rejeitada.',
     'instanceSettings.advanced.readMessages': 'Ler Mensagens',
     'instanceSettings.advanced.readMessagesHelp': 'Marcar mensagens como lidas',
+    'instanceSettings.advanced.readStatus': 'Marcar Status como lidos',
+    'instanceSettings.advanced.readStatusHelp':
+      'Marca as atualizações de Status recebidas como lidas sem marcar as conversas comuns.',
+    'instanceSettings.advanced.syncFullHistory': 'Sincronizar histórico completo',
+    'instanceSettings.advanced.syncFullHistoryHelp':
+      'Solicita o histórico completo ao conectar um novo dispositivo. Aplica na próxima conexão/pareamento.',
     'instanceSettings.advanced.ignoreGroups': 'Ignorar Grupos',
     'instanceSettings.advanced.ignoreGroupsHelp': 'Ignorar mensagens de grupos',
     'instanceSettings.advanced.ignoreStatus': 'Ignorar Status',
@@ -283,6 +293,15 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.chatwoot.tokenStored': 'Token já salvo; deixe em branco para manter',
     'instanceSettings.chatwoot.webhookSecret': 'Segredo do webhook',
     'instanceSettings.chatwoot.webhookSecretStored': 'Segredo já salvo; deixe em branco para manter',
+    'instanceSettings.chatwoot.signMessages': 'Assinar mensagens com o nome do atendente',
+    'instanceSettings.chatwoot.signDelimiter': 'Delimitador da assinatura',
+    'instanceSettings.chatwoot.signDelimiterHint':
+      'Separador entre o nome do atendente e a mensagem (padrão: quebra de linha).',
+    'instanceSettings.chatwoot.conversationPending': 'Iniciar conversas como pendentes',
+    'instanceSettings.chatwoot.reopenConversation': 'Reabrir conversas resolvidas',
+    'instanceSettings.chatwoot.ignoreJids': 'Ignorar JIDs',
+    'instanceSettings.chatwoot.ignoreJidsHint':
+      'Números ou JIDs separados por vírgula/espaço para os quais o Chatwoot não espelha mensagens.',
     'instanceSettings.chatwoot.webhookUrl': 'URL do webhook',
     'instanceSettings.chatwoot.webhookUrlHint':
       'Cadastre esta URL pública do WaMux em Chatwoot → Settings → Integrations → Webhooks (evento message_created) e use o segredo acima.',
@@ -333,6 +352,52 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.confirm.removeTypebotTitle': 'Remover Typebot?',
     'instanceSettings.confirm.removeTypebot':
       'Remove a configuração e todas as sessões de conversa desta instância.',
+    'instanceSettings.toast.aiSaved': 'Agente de IA salvo!',
+    'instanceSettings.toast.aiSaveError': 'Não foi possível salvar o agente de IA',
+    'instanceSettings.toast.aiRemoved': 'Configuração de IA removida!',
+    'instanceSettings.toast.aiRemoveError': 'Não foi possível remover a configuração de IA',
+    'instanceSettings.toast.aiSessionRemoved': 'Sessão de IA removida!',
+    'instanceSettings.toast.aiSessionRemoveError': 'Não foi possível remover a sessão',
+    'instanceSettings.ai.description':
+      'Responde automaticamente às mensagens recebidas usando um modelo compatível com OpenAI, um app Dify ou um webhook de automação (n8n). Cada instância tem um agente.',
+    'instanceSettings.ai.enabled': 'Ativar agente de IA',
+    'instanceSettings.ai.provider': 'Provedor',
+    'instanceSettings.ai.providerOpenAI': 'OpenAI compatível',
+    'instanceSettings.ai.providerDify': 'Dify',
+    'instanceSettings.ai.providerWebhook': 'Webhook / n8n',
+    'instanceSettings.ai.name': 'Nome do agente',
+    'instanceSettings.ai.baseUrlOpenAI': 'URL da API (compatível com OpenAI)',
+    'instanceSettings.ai.baseUrlOpenAIHelp':
+      'Funciona com OpenAI, Groq, OpenRouter, Ollama, vLLM e qualquer endpoint /chat/completions.',
+    'instanceSettings.ai.baseUrlDify': 'URL da API do Dify',
+    'instanceSettings.ai.baseUrlDifyHelp':
+      'Normalmente https://api.dify.ai/v1 ou a URL do seu Dify self-hosted.',
+    'instanceSettings.ai.baseUrlWebhook': 'URL do webhook',
+    'instanceSettings.ai.baseUrlWebhookHelp':
+      'Recebe um POST JSON com message, remoteJid, pushName, instanceId e sessionId.',
+    'instanceSettings.ai.apiKey': 'Chave de API',
+    'instanceSettings.ai.apiKeyStored': 'Chave já salva; deixe em branco para manter',
+    'instanceSettings.ai.apiKeyPlaceholder': 'Opcional para servidores locais',
+    'instanceSettings.ai.model': 'Modelo',
+    'instanceSettings.ai.systemPrompt': 'Prompt do sistema',
+    'instanceSettings.ai.systemPromptPlaceholder': 'Ex.: Você é um atendente educado da loja...',
+    'instanceSettings.ai.contextMessages': 'Mensagens de contexto',
+    'instanceSettings.ai.temperature': 'Temperatura',
+    'instanceSettings.ai.maxTokens': 'Máximo de tokens',
+    'instanceSettings.ai.timeoutMs': 'Timeout da resposta (ms)',
+    'instanceSettings.ai.ignoreGroups': 'Ignorar mensagens de grupos',
+    'instanceSettings.ai.webhookHint':
+      'Resposta aceita texto puro ou JSON com reply, text, message, output, answer ou data.',
+    'instanceSettings.ai.save': 'Salvar IA',
+    'instanceSettings.ai.remove': 'Remover IA',
+    'instanceSettings.ai.sessions': 'Sessões de IA',
+    'instanceSettings.ai.localHistory': 'Histórico local',
+    'instanceSettings.ai.removeSession': 'Limpar',
+    'instanceSettings.ai.validationRequired':
+      'Preencha a URL e os campos obrigatórios do provedor (modelo ou chave de API).',
+    'instanceSettings.confirm.removeAITitle': 'Remover agente de IA?',
+    'instanceSettings.confirm.removeAI':
+      'Remove a configuração, a chave salva e todas as sessões de conversa de IA desta instância.',
 
     'instanceSettings.hmac.description':
       'Assine cada webhook desta instância com HMAC-SHA256. A chave tem no mínimo 32 caracteres e é gravada criptografada; ela não é exibida depois.',
@@ -415,6 +480,7 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.nav.events': 'Events',
     'instanceSettings.nav.proxy': 'Proxy',
     'instanceSettings.nav.storage': 'Storage',
+    'instanceSettings.nav.ai': 'AI / Bots',
     'instanceSettings.nav.security': 'Security',
     'instanceSettings.nav.behavior': 'Behavior',
     'instanceSettings.nav.danger': 'Danger',
@@ -466,6 +532,9 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.webhook.byEvents': 'Webhook by Events',
     'instanceSettings.webhook.byEventsHelp':
       'Appends the event name to the URL (e.g. /message, /connected), giving your server one route per event.',
+    'instanceSettings.webhook.base64': 'Webhook Base64',
+    'instanceSettings.webhook.base64Help':
+      'Embeds media as base64 in this instance\u2019s webhook payload. Off also overrides the global WEBHOOK_FILES; media stored in S3 still carries mediaUrl.',
     'instanceSettings.webhook.events': 'Webhook Events',
     'instanceSettings.webhook.save': 'Save Webhook',
     'instanceSettings.webhook.pacingTitle': 'Send pacing',
@@ -571,6 +640,12 @@ export const instanceSettingsNs: Namespace = {
       'Optional text sent to the contact when a call is rejected.',
     'instanceSettings.advanced.readMessages': 'Read Messages',
     'instanceSettings.advanced.readMessagesHelp': 'Mark messages as read',
+    'instanceSettings.advanced.readStatus': 'Read Status',
+    'instanceSettings.advanced.readStatusHelp':
+      'Marks incoming Status updates as read without marking regular chats.',
+    'instanceSettings.advanced.syncFullHistory': 'Sync Full History',
+    'instanceSettings.advanced.syncFullHistoryHelp':
+      'Requests the full history backfill when linking a new device. Applies on the next connect/pairing.',
     'instanceSettings.advanced.ignoreGroups': 'Ignore Groups',
     'instanceSettings.advanced.ignoreGroupsHelp': 'Ignore group messages',
     'instanceSettings.advanced.ignoreStatus': 'Ignore Status',
@@ -658,6 +733,15 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.chatwoot.tokenStored': 'Token already saved; leave blank to keep',
     'instanceSettings.chatwoot.webhookSecret': 'Webhook secret',
     'instanceSettings.chatwoot.webhookSecretStored': 'Secret already saved; leave blank to keep',
+    'instanceSettings.chatwoot.signMessages': 'Sign messages with the agent name',
+    'instanceSettings.chatwoot.signDelimiter': 'Signature delimiter',
+    'instanceSettings.chatwoot.signDelimiterHint':
+      'Separator between the agent name and the message (default: newline).',
+    'instanceSettings.chatwoot.conversationPending': 'Start conversations as pending',
+    'instanceSettings.chatwoot.reopenConversation': 'Reopen resolved conversations',
+    'instanceSettings.chatwoot.ignoreJids': 'Ignore JIDs',
+    'instanceSettings.chatwoot.ignoreJidsHint':
+      'Comma/space separated numbers or JIDs that Chatwoot should not mirror.',
     'instanceSettings.chatwoot.webhookUrl': 'Webhook URL',
     'instanceSettings.chatwoot.webhookUrlHint':
       'Register this public WaMux URL in Chatwoot → Settings → Integrations → Webhooks (message_created event) and use the secret above.',
@@ -708,6 +792,52 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.confirm.removeTypebotTitle': 'Remove Typebot?',
     'instanceSettings.confirm.removeTypebot':
       'Removes the configuration and every conversation session of this instance.',
+    'instanceSettings.toast.aiSaved': 'AI agent saved!',
+    'instanceSettings.toast.aiSaveError': 'Could not save the AI agent',
+    'instanceSettings.toast.aiRemoved': 'AI configuration removed!',
+    'instanceSettings.toast.aiRemoveError': 'Could not remove the AI configuration',
+    'instanceSettings.toast.aiSessionRemoved': 'AI session removed!',
+    'instanceSettings.toast.aiSessionRemoveError': 'Could not remove the session',
+    'instanceSettings.ai.description':
+      'Replies automatically to incoming messages using an OpenAI-compatible model, a Dify app or an automation webhook (n8n). Each instance has one agent.',
+    'instanceSettings.ai.enabled': 'Enable AI agent',
+    'instanceSettings.ai.provider': 'Provider',
+    'instanceSettings.ai.providerOpenAI': 'OpenAI compatible',
+    'instanceSettings.ai.providerDify': 'Dify',
+    'instanceSettings.ai.providerWebhook': 'Webhook / n8n',
+    'instanceSettings.ai.name': 'Agent name',
+    'instanceSettings.ai.baseUrlOpenAI': 'API URL (OpenAI compatible)',
+    'instanceSettings.ai.baseUrlOpenAIHelp':
+      'Works with OpenAI, Groq, OpenRouter, Ollama, vLLM and any /chat/completions endpoint.',
+    'instanceSettings.ai.baseUrlDify': 'Dify API URL',
+    'instanceSettings.ai.baseUrlDifyHelp':
+      'Usually https://api.dify.ai/v1 or your self-hosted Dify URL.',
+    'instanceSettings.ai.baseUrlWebhook': 'Webhook URL',
+    'instanceSettings.ai.baseUrlWebhookHelp':
+      'Receives a JSON POST with message, remoteJid, pushName, instanceId and sessionId.',
+    'instanceSettings.ai.apiKey': 'API key',
+    'instanceSettings.ai.apiKeyStored': 'Key already saved; leave blank to keep',
+    'instanceSettings.ai.apiKeyPlaceholder': 'Optional for local servers',
+    'instanceSettings.ai.model': 'Model',
+    'instanceSettings.ai.systemPrompt': 'System prompt',
+    'instanceSettings.ai.systemPromptPlaceholder': 'e.g. You are a friendly store assistant...',
+    'instanceSettings.ai.contextMessages': 'Context messages',
+    'instanceSettings.ai.temperature': 'Temperature',
+    'instanceSettings.ai.maxTokens': 'Max tokens',
+    'instanceSettings.ai.timeoutMs': 'Response timeout (ms)',
+    'instanceSettings.ai.ignoreGroups': 'Ignore group messages',
+    'instanceSettings.ai.webhookHint':
+      'Accepts plain text or JSON with reply, text, message, output, answer or data.',
+    'instanceSettings.ai.save': 'Save AI',
+    'instanceSettings.ai.remove': 'Remove AI',
+    'instanceSettings.ai.sessions': 'AI sessions',
+    'instanceSettings.ai.localHistory': 'Local history',
+    'instanceSettings.ai.removeSession': 'Clear',
+    'instanceSettings.ai.validationRequired':
+      'Fill in the URL and required provider fields (model or API key).',
+    'instanceSettings.confirm.removeAITitle': 'Remove AI agent?',
+    'instanceSettings.confirm.removeAI':
+      'Removes the configuration, stored key and every AI conversation session of this instance.',
 
     'instanceSettings.hmac.description':
       'Sign every webhook of this instance with HMAC-SHA256. The key is at least 32 characters and stored encrypted; it is never shown again.',

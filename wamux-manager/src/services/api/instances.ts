@@ -54,6 +54,7 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     webhookEnabled:
       raw.webhookEnabled ?? (Boolean(raw.webhook) && raw.webhook !== 'disabled'),
     webhookByEvents: raw.webhookByEvents ?? false,
+    webhookBase64: raw.webhookBase64,
     rabbitmqEnable: raw.rabbitmqEnable || undefined,
     websocketEnable: raw.websocketEnable || undefined,
     natsEnable: raw.natsEnable || undefined,
@@ -77,6 +78,8 @@ const normalizeInstance = (raw: RawInstance): Instance => {
     readMessages: raw.readMessages,
     ignoreGroups: raw.ignoreGroups,
     ignoreStatus: raw.ignoreStatus,
+    readStatus: raw.readStatus ?? false,
+    syncFullHistory: raw.syncFullHistory ?? true,
   };
 };
 
@@ -165,6 +168,7 @@ export interface ConnectConfig {
   webhookUrl?: string;
   webhookEnabled?: boolean;
   webhookByEvents?: boolean;
+  webhookBase64?: boolean;
   subscribe?: string[];
   phone?: string;
   rabbitmqEnable?: string;
@@ -198,6 +202,8 @@ export interface AdvancedSettings {
   readMessages?: boolean;
   ignoreGroups?: boolean;
   ignoreStatus?: boolean;
+  readStatus?: boolean;
+  syncFullHistory?: boolean;
 }
 
 /**
@@ -218,6 +224,7 @@ export const connectInstance = async (
   if (config?.webhookUrl !== undefined) payload.webhookUrl = config.webhookUrl;
   if (config?.webhookEnabled !== undefined) payload.webhookEnabled = config.webhookEnabled;
   if (config?.webhookByEvents !== undefined) payload.webhookByEvents = config.webhookByEvents;
+  if (config?.webhookBase64 !== undefined) payload.webhookBase64 = config.webhookBase64;
   if (config?.subscribe !== undefined) payload.subscribe = config.subscribe;
   if (config?.rabbitmqEnable !== undefined) payload.rabbitmqEnable = config.rabbitmqEnable;
   if (config?.websocketEnable !== undefined) payload.websocketEnable = config.websocketEnable;

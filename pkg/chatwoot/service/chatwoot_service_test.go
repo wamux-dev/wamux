@@ -125,29 +125,58 @@ type fakeChatwoot struct {
 	convs    int
 	messages []map[string]any
 	authSeen string
+	statuses map[int64]string
+	toggles  []string
 	srv      *httptest.Server
+}
+
+func conversationIDFromPath(path string) int64 {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		if p == "conversations" && i+1 < len(parts) {
+			id, _ := strconv.ParseInt(parts[i+1], 10, 64)
+			return id
+		}
+	}
+	return 0
 }
 
 func newFakeChatwoot(t *testing.T) *fakeChatwoot {
 	t.Helper()
-	f := &fakeChatwoot{}
+	f := &fakeChatwoot{statuses: map[int64]string{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.authSeen = r.Header.Get("Authorization")
-		body, _ := io.ReadAll(r.Body)
+		raw, _ := io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/contacts"):
 			f.contacts++
-			_ = json.Unmarshal(body, &map[string]any{})
 			_, _ = w.Write([]byte(`{"id":42,"identifier":"5511999999999"}`))
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/conversations"):
 			f.convs++
+			f.statuses[99] = "open"
 			_, _ = w.Write([]byte(`{"id":99}`))
+		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/toggle_status"):
+			var toggle struct {
+				Status string `json:"status"`
+			}
+			_ = json.Unmarshal(raw, &toggle)
+			id := conversationIDFromPath(r.URL.Path)
+			f.statuses[id] = toggle.Status
+			f.toggles = append(f.toggles, toggle.Status)
+			_, _ = w.Write([]byte(`{"payload":{"success":true,"current_status":"` + toggle.Status + `"}}`))
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/conversations/"):
+			id := conversationIDFromPath(r.URL.Path)
+			status := f.statuses[id]
+			if status == "" {
+				status = "open"
+			}
+			_, _ = w.Write([]byte(`{"payload":{"id":` + strconv.FormatInt(id, 10) + `,"status":"` + status + `"}}`))
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/messages"):
 			var m map[string]any
-			_ = json.Unmarshal(body, &m)
+			_ = json.Unmarshal(raw, &m)
 			f.messages = append(f.messages, m)
 			_, _ = w.Write([]byte(`{"id":7}`))
 		default:
@@ -257,6 +286,79 @@ func TestHandleWebhookForwardsAgentReply(t *testing.T) {
 	}
 	if sender.media == nil || sender.media.Type != "image" || sender.media.Url != "https://example.com/a.jpg" {
 		t.Fatalf("media = %+v", sender.media)
+	}
+}
+
+func boolPtr(v bool) *bool    { return &v }
+func strPtr(v string) *string { return &v }
+
+func TestChatwootExtraOptions(t *testing.T) {
+	fake := newFakeChatwoot(t)
+	repo := newFakeRepo()
+	sender := &fakeSender{}
+	svc := testService(t, repo, sender, fake.srv.URL)
+	_, err := svc.CreateConfig("inst-1", &chatwoot_model.ConfigRequest{
+		BaseURL: fake.srv.URL, AccountID: 1, InboxID: 5, Token: "cw-token", WebhookSecret: "whsec",
+		SignMessages:        boolPtr(true),
+		SignDelimiter:       strPtr(" | "),
+		ConversationPending: boolPtr(true),
+		ReopenConversation:  boolPtr(true),
+		IgnoreJids:          strPtr("5511888888888, 999@lid"),
+	})
+	if err != nil {
+		t.Fatalf("CreateConfig: %v", err)
+	}
+	resp, err := svc.GetConfig("inst-1")
+	if err != nil || !resp.SignMessages || resp.SignDelimiter != " | " || !resp.ConversationPending ||
+		!resp.ReopenConversation || resp.IgnoreJids != "5511888888888, 999@lid" {
+		t.Fatalf("response = %+v err=%v", resp, err)
+	}
+
+	inst := &instance_model.Instance{Id: "inst-1"}
+	// New conversation starts pending.
+	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "oi", false)
+	if len(fake.messages) != 1 || len(fake.toggles) != 1 || fake.toggles[0] != "pending" {
+		t.Fatalf("messages=%v toggles=%v", fake.messages, fake.toggles)
+	}
+	// Resolved conversation is reopened before the next message.
+	fake.mu.Lock()
+	fake.statuses[99] = "resolved"
+	fake.mu.Unlock()
+	svc.ProcessMessage(inst, "5511999999999@s.whatsapp.net", "Maria", "de novo", false)
+	if len(fake.toggles) != 2 || fake.toggles[1] != "open" {
+		t.Fatalf("toggles = %v", fake.toggles)
+	}
+	// Ignored JID (matching digits) is not mirrored.
+	svc.ProcessMessage(inst, "5511888888888@s.whatsapp.net", "Ignorado", "nao", false)
+	if len(fake.messages) != 2 {
+		t.Fatalf("ignored jid produced a message: %v", fake.messages)
+	}
+
+	// Outgoing agent replies are signed with the sender name and delimiter.
+	body := []byte(`{"event":"message_created","message_type":"outgoing","private":false,"content":"ola","sender":{"name":"Ana"},"conversation":{"id":99}}`)
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	if err := svc.HandleWebhook(context.Background(), "inst-1", body, sign("whsec", ts, body), ts); err != nil {
+		t.Fatal(err)
+	}
+	if sender.text == nil || sender.text.Text != "*Ana* | ola" {
+		t.Fatalf("signed text = %+v", sender.text)
+	}
+}
+
+func TestChatwootIgnoresJID(t *testing.T) {
+	cfg := &chatwoot_model.ChatwootConfig{IgnoreJids: "5511999999999, abc@s.whatsapp.net, 123@lid"}
+	cases := map[string]bool{
+		"5511999999999@s.whatsapp.net": true,
+		"+5511999999999":               true,
+		"abc@s.whatsapp.net":           true,
+		"123@lid":                      true,
+		"5511000000000@s.whatsapp.net": false,
+		"":                             false,
+	}
+	for jid, want := range cases {
+		if got := cfg.IgnoresJID(jid); got != want {
+			t.Errorf("IgnoresJID(%q) = %v, want %v", jid, got, want)
+		}
 	}
 }
 

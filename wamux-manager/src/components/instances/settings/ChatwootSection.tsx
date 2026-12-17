@@ -16,6 +16,11 @@ interface ChatwootFormValues {
   inboxId: number;
   token: string;
   webhookSecret: string;
+  signMessages: boolean;
+  signDelimiter: string;
+  conversationPending: boolean;
+  reopenConversation: boolean;
+  ignoreJids: string;
 }
 
 const EMPTY_FORM: ChatwootFormValues = {
@@ -25,6 +30,11 @@ const EMPTY_FORM: ChatwootFormValues = {
   inboxId: 0,
   token: "",
   webhookSecret: "",
+  signMessages: false,
+  signDelimiter: "\n",
+  conversationPending: false,
+  reopenConversation: false,
+  ignoreJids: "",
 };
 
 function toForm(config: chatwootApi.ChatwootConfigResponse): ChatwootFormValues {
@@ -36,6 +46,11 @@ function toForm(config: chatwootApi.ChatwootConfigResponse): ChatwootFormValues 
     // Secrets are write-only: fields start empty ("keep stored" on save).
     token: "",
     webhookSecret: "",
+    signMessages: config.signMessages ?? false,
+    signDelimiter: config.signDelimiter || "\n",
+    conversationPending: config.conversationPending ?? false,
+    reopenConversation: config.reopenConversation ?? false,
+    ignoreJids: config.ignoreJids ?? "",
   };
 }
 
@@ -108,6 +123,11 @@ export default function ChatwootSection({
       // Empty means "keep the stored secret" on the backend.
       token: form.token || undefined,
       webhookSecret: form.webhookSecret || undefined,
+      signMessages: Boolean(form.signMessages),
+      signDelimiter: form.signDelimiter || "\n",
+      conversationPending: Boolean(form.conversationPending),
+      reopenConversation: Boolean(form.reopenConversation),
+      ignoreJids: form.ignoreJids.trim(),
     };
     setBusy("save");
     try {
@@ -230,6 +250,43 @@ export default function ChatwootSection({
                   webhookSecretConfigured ? t("instanceSettings.chatwoot.webhookSecretStored") : ""
                 }
               />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
+              {t("instanceSettings.chatwoot.signMessages")}
+              <Switch {...register("signMessages")} />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium">{t("instanceSettings.chatwoot.signDelimiter")}</span>
+              <input
+                className={inputClass}
+                {...register("signDelimiter")}
+                placeholder="\n"
+              />
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {t("instanceSettings.chatwoot.signDelimiterHint")}
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
+              {t("instanceSettings.chatwoot.conversationPending")}
+              <Switch {...register("conversationPending")} />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
+              {t("instanceSettings.chatwoot.reopenConversation")}
+              <Switch {...register("reopenConversation")} />
+            </label>
+            <label className="text-sm sm:col-span-2">
+              <span className="font-medium">{t("instanceSettings.chatwoot.ignoreJids")}</span>
+              <input
+                className={inputClass}
+                {...register("ignoreJids")}
+                placeholder="5511999999999, 123456789@lid"
+              />
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {t("instanceSettings.chatwoot.ignoreJidsHint")}
+              </span>
             </label>
           </div>
 

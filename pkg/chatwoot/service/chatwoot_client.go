@@ -146,7 +146,7 @@ func (c *chatwootClient) createContact(identifier, name, phoneNumber string) (in
 	return 0, fmt.Errorf("chatwoot: contact %s exists but search found nothing", identifier)
 }
 
-func (c *chatwootClient) createConversation(contactID, inboxID int64) (int64, error) {
+func (c *chatwootClient) createConversation(contactID, inboxID int64, pending bool) (int64, error) {
 	payload := map[string]any{
 		"source_id":             contactID,
 		"inbox_id":              inboxID,
@@ -160,7 +160,56 @@ func (c *chatwootClient) createConversation(contactID, inboxID int64) (int64, er
 	if !ok {
 		return 0, fmt.Errorf("chatwoot: conversation create returned no id")
 	}
+	if pending {
+		if err := c.toggleConversationStatus(id, "pending"); err != nil {
+			return 0, err
+		}
+	}
 	return id, nil
+}
+
+// toggleConversationStatus changes a Chatwoot conversation status
+// (open, pending or resolved).
+func (c *chatwootClient) toggleConversationStatus(conversationID int64, status string) error {
+	path := c.accountPath(fmt.Sprintf("/conversations/%d/toggle_status", conversationID))
+	_, err := c.doJSON(http.MethodPost, path, map[string]any{"status": status}, nil)
+	return err
+}
+
+// conversationStatus fetches the current status, accepting both bare and
+// payload-wrapped response shapes.
+func (c *chatwootClient) conversationStatus(conversationID int64) (string, error) {
+	path := c.accountPath(fmt.Sprintf("/conversations/%d", conversationID))
+	var raw json.RawMessage
+	if _, err := c.doJSON(http.MethodGet, path, nil, &raw); err != nil {
+		return "", err
+	}
+	var direct struct {
+		Status  string `json:"status"`
+		Payload struct {
+			Status string `json:"status"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(raw, &direct); err != nil {
+		return "", fmt.Errorf("chatwoot: decode conversation: %w", err)
+	}
+	if direct.Status != "" {
+		return direct.Status, nil
+	}
+	return direct.Payload.Status, nil
+}
+
+// reopenConversationIfResolved reopens a resolved conversation when the option
+// is enabled. Other statuses (open, pending) are left untouched.
+func (c *chatwootClient) reopenConversationIfResolved(conversationID int64) error {
+	status, err := c.conversationStatus(conversationID)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(status, "resolved") {
+		return nil
+	}
+	return c.toggleConversationStatus(conversationID, "open")
 }
 
 func (c *chatwootClient) createMessage(conversationID int64, content string) error {

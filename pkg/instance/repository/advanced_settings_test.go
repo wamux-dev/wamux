@@ -43,6 +43,17 @@ func TestBuildAdvancedSettingsUpdates(t *testing.T) {
 		}
 	})
 
+	t.Run("readStatus and syncFullHistory", func(t *testing.T) {
+		falseVal := false
+		updates := buildAdvancedSettingsUpdates(&instance_model.AdvancedSettings{
+			ReadStatus:      &trueVal,
+			SyncFullHistory: &falseVal,
+		})
+		if updates["read_status"] != true || updates["sync_full_history"] != false {
+			t.Fatalf("updates = %#v", updates)
+		}
+	})
+
 	t.Run("nil settings", func(t *testing.T) {
 		updates := buildAdvancedSettingsUpdates(nil)
 		if len(updates) != 0 {

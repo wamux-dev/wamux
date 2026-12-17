@@ -82,6 +82,7 @@ type WhatsmeowService interface {
 	// package — importing it directly would close a cycle.
 	SetTypebotService(processor TypebotProcessor)
 	SetChatwootService(processor ChatwootProcessor)
+	SetAIService(processor AIProcessor)
 	// CallClientFor returns the meowcaller (VoIP) client bound to the
 	// instance's WhatsApp client at creation time, or nil when none exists.
 	CallClientFor(instanceId string) *meowcaller.Client
@@ -91,6 +92,7 @@ type WhatsmeowService interface {
 	DispatchToTypebot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwoot(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	DispatchToChatwootMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
+	DispatchToAI(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 	// SendOperationalEvent publishes an operational event (today only the
 	// Typebot auto-pause) WITHOUT going through CallWebhook's subscription
 	// filter: a protection alert must not depend on the instance having
@@ -252,6 +254,21 @@ type ChatwootProcessor interface {
 	ProcessMedia(instance *instance_model.Instance, remoteJid, pushName, caption, mimeType, fileName string, data []byte, fromMe bool)
 }
 
+// AIProcessor is the slice of the AI agent service this package consumes.
+type AIProcessor interface {
+	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+}
+
+// isStatusMessage reports whether an inbound message is a WhatsApp Status
+// broadcast, used by the ignore-status and read-status behavior toggles.
+func isStatusMessage(evt *events.Message) bool {
+	if evt == nil {
+		return false
+	}
+	return strings.Contains(evt.Info.Chat.String(), "@broadcast") ||
+		strings.Contains(evt.Info.ID, "@broadcast")
+}
+
 type clientVersion struct {
 	Major int
 	Minor int
@@ -280,6 +297,7 @@ type whatsmeowService struct {
 	authDB             *sql.DB
 	typebotProcessor   TypebotProcessor
 	chatwootProcessor  ChatwootProcessor
+	aiProcessor        AIProcessor
 	messageRepository  message_repository.MessageRepository
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
@@ -1398,27 +1416,34 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	}
 
 	store.DeviceProps.Os = &cd.Instance.OsName
-	store.DeviceProps.RequireFullSync = proto.Bool(true)
-	// RequireFullSync alone still yields a shallow/uneven backfill because the phone falls back to
-	// conservative defaults. Explicitly request a deep on-link HistorySync window so newly linked
-	// devices receive the full available message history. The defaults are generous; operators can
-	// tune them with HISTORY_SYNC_DAYS / HISTORY_SYNC_MAX_MB / HISTORY_STORAGE_QUOTA_MB.
-	historyDays := w.config.HistorySyncDays
-	if historyDays <= 0 {
-		historyDays = 3650
-	}
-	historyMaxMB := w.config.HistorySyncMaxMB
-	if historyMaxMB <= 0 {
-		historyMaxMB = 10240
-	}
-	historyQuotaMB := w.config.HistoryStorageQuotaMB
-	if historyQuotaMB <= 0 {
-		historyQuotaMB = 10240
-	}
-	store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
-		FullSyncDaysLimit:   proto.Uint32(clampUint32(historyDays)),
-		FullSyncSizeMbLimit: proto.Uint32(clampUint32(historyMaxMB)),
-		StorageQuotaMb:      proto.Uint32(clampUint32(historyQuotaMB)),
+	if cd.Instance.SyncFullHistoryEnabled() {
+		store.DeviceProps.RequireFullSync = proto.Bool(true)
+		// RequireFullSync alone still yields a shallow/uneven backfill because the phone falls back to
+		// conservative defaults. Explicitly request a deep on-link HistorySync window so newly linked
+		// devices receive the full available message history. The defaults are generous; operators can
+		// tune them with HISTORY_SYNC_DAYS / HISTORY_SYNC_MAX_MB / HISTORY_STORAGE_QUOTA_MB.
+		historyDays := w.config.HistorySyncDays
+		if historyDays <= 0 {
+			historyDays = 3650
+		}
+		historyMaxMB := w.config.HistorySyncMaxMB
+		if historyMaxMB <= 0 {
+			historyMaxMB = 10240
+		}
+		historyQuotaMB := w.config.HistoryStorageQuotaMB
+		if historyQuotaMB <= 0 {
+			historyQuotaMB = 10240
+		}
+		store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
+			FullSyncDaysLimit:   proto.Uint32(clampUint32(historyDays)),
+			FullSyncSizeMbLimit: proto.Uint32(clampUint32(historyMaxMB)),
+			StorageQuotaMb:      proto.Uint32(clampUint32(historyQuotaMB)),
+		}
+	} else {
+		// Per-instance "Sync Full History" off: do not ask for the full backfill
+		// when linking; the phone may still send WhatsApp's default recent batch.
+		store.DeviceProps.RequireFullSync = proto.Bool(false)
+		store.DeviceProps.HistorySyncConfig = nil
 	}
 
 	if w.config.WhatsappVersionMajor != 0 && w.config.WhatsappVersionMinor != 0 && w.config.WhatsappVersionPatch != 0 {
@@ -2233,10 +2258,36 @@ func (mycli *MyClient) routeEvent(rawEvt interface{}, process func(interface{}))
 	})
 }
 
+// webhookBase64Enabled resolves the per-instance Webhook Base64 toggle,
+// falling back to the global WEBHOOK_FILES setting when the instance left it
+// unset (inherit).
+func (mycli *MyClient) webhookBase64Enabled() bool {
+	if mycli == nil || mycli.config == nil {
+		return false
+	}
+	return mycli.Instance.WebhookBase64Enabled(mycli.config.WebhookFiles)
+}
+
+// mediaProcessingEnabled reports whether inbound media should be downloaded at
+// all. Base64 webhooks need the bytes, and so do object storage / local media
+// previews even when base64 embedding is off for the instance.
+func (mycli *MyClient) mediaProcessingEnabled() bool {
+	if mycli == nil || mycli.config == nil {
+		return false
+	}
+	if mycli.webhookBase64Enabled() {
+		return true
+	}
+	if mycli.Instance != nil && mycli.Instance.S3Enabled {
+		return true
+	}
+	return mycli.config.MinioEnabled && mycli.mediaStorage != nil
+}
+
 // willDownloadMedia reports whether processEvent will fetch this message's media.
 func (mycli *MyClient) willDownloadMedia(evt *events.Message) bool {
 	keepMedia := mycli.config.DatabaseSaveMessages || mycli.config.MediaLocalStore
-	return mycli.config.WebhookFiles && keepMedia && hasDownloadableMedia(evt.Message)
+	return mycli.mediaProcessingEnabled() && keepMedia && hasDownloadableMedia(evt.Message)
 }
 
 // hasDownloadableMedia reports whether a message carries media, directly or in an
@@ -2670,6 +2721,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Message %s already handled, ignoring the repeat", mycli.userID, evt.Info.ID)
 			return
 		}
+		isStatusUpdate := isStatusMessage(evt)
 		if !evt.Info.IsFromMe {
 			mycli.health.markInbound(time.Now())
 		}
@@ -2704,7 +2756,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] ===== MESSAGE RECEIVED ===== ID: %s, From: %s, Type: %s, Size: %s", mycli.userID, evt.Info.ID, evt.Info.Chat.String(), evt.Info.Type, messageSize)
 
 		// se ignoreStatus for true e o chat for broadcast ou o id for broadcast retorna
-		if mycli.Instance.IgnoreStatus && (strings.Contains(evt.Info.Chat.String(), "@broadcast") || strings.Contains(evt.Info.ID, "@broadcast")) {
+		if mycli.Instance.IgnoreStatus && isStatusUpdate {
 			return
 		}
 
@@ -2719,9 +2771,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		if text := evt.Message.GetConversation(); text != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
+			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, text, evt.Info.IsFromMe)
 		} else if extended := evt.Message.GetExtendedTextMessage().GetText(); extended != "" {
 			mycli.service.DispatchToTypebot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 			mycli.service.DispatchToChatwoot(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
+			mycli.service.DispatchToAI(mycli.Instance, evt.Info.Chat.String(), evt.Info.PushName, extended, evt.Info.IsFromMe)
 		}
 
 		// Verifica advanced settings para ignorar grupos
@@ -2730,7 +2784,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		}
 
 		// Verifica advanced settings para ignorar status/broadcast
-		if (mycli.config.EventIgnoreStatus || mycli.Instance.IgnoreStatus) && (strings.Contains(evt.Info.Chat.String(), "@broadcast") || strings.Contains(evt.Info.ID, "@broadcast")) {
+		if (mycli.config.EventIgnoreStatus || mycli.Instance.IgnoreStatus) && isStatusUpdate {
 			return
 		}
 
@@ -2840,7 +2894,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		// Auto-marca mensagens como lidas se configurado. The delay runs on a timer
 		// so it holds no pool worker, and the network call stays off dispatch.
-		if mycli.Instance.ReadMessages && !evt.Info.IsFromMe {
+		if (mycli.Instance.ReadMessages || (mycli.Instance.ReadStatus && isStatusUpdate)) && !evt.Info.IsFromMe {
 			messageID, timestamp := evt.Info.ID, evt.Info.Timestamp
 			time.AfterFunc(autoReadDelay, func() {
 				mycli.bgPool.Go(func() {
@@ -2941,7 +2995,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		var storedLocalMedia bool
 		keepMedia := mycli.config.DatabaseSaveMessages || mycli.config.MediaLocalStore
 
-		if mycli.config.WebhookFiles && keepMedia {
+		if mycli.mediaProcessingEnabled() && keepMedia {
 			isMedia := false
 
 			img := evt.Message.GetImageMessage()
@@ -3342,7 +3396,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					// A file with no declared size can still turn out too large.
 					if int64(len(data)) > mycli.config.WebhookBase64MaxBytes {
 						mediaBody.Base64Omitted = true
-					} else if delivery == "base64" || delivery == "both" {
+					} else if mycli.webhookBase64Enabled() && (delivery == "base64" || delivery == "both") {
 						mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Encoding to base64 - ID: %s, Size: %d bytes", mycli.userID, evt.Info.ID, len(data))
 						encodeStart := time.Now()
 
@@ -4504,6 +4558,21 @@ func (w whatsmeowService) DispatchToTypebot(instance *instance_model.Instance, r
 // lock-free contract as SetTypebotService.
 func (w *whatsmeowService) SetChatwootService(processor ChatwootProcessor) {
 	w.chatwootProcessor = processor
+}
+
+// SetAIService wires the AI agent processor. Same boot-time, lock-free
+// contract as SetTypebotService.
+func (w *whatsmeowService) SetAIService(processor AIProcessor) {
+	w.aiProcessor = processor
+}
+
+// DispatchToAI forwards a received text message to the AI agent service in its
+// own goroutine so HTTP calls never hold the whatsmeow event dispatch.
+func (w whatsmeowService) DispatchToAI(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool) {
+	if w.aiProcessor == nil || instance == nil {
+		return
+	}
+	go w.aiProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
 }
 
 // DispatchToChatwoot forwards a received text message to Chatwoot in its

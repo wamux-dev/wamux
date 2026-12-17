@@ -1135,6 +1135,107 @@ var steps = []migration{
 			`ALTER TABLE instances ADD COLUMN sqs_events TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		// Per-instance webhook base64 override and the Evolution-compatible
+		// behavior toggles: mark status broadcasts as read and request full
+		// history backfill when linking a device.
+		Name: "0044_instance_webhook_base64_behavior",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS webhook_base64 BOOLEAN`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS sync_full_history BOOLEAN NOT NULL DEFAULT TRUE`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS read_status BOOLEAN NOT NULL DEFAULT FALSE`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN webhook_base64 BOOLEAN`,
+			`ALTER TABLE instances ADD COLUMN sync_full_history BOOLEAN NOT NULL DEFAULT 1`,
+			`ALTER TABLE instances ADD COLUMN read_status BOOLEAN NOT NULL DEFAULT 0`,
+		},
+	},
+	{
+		// Evolution-compatible Chatwoot options: agent signature, conversation
+		// pending on create, reopen resolved conversations, ignored JIDs.
+		Name: "0045_chatwoot_options",
+		Postgres: []string{
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS sign_messages BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS sign_delimiter TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS conversation_pending BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS reopen_conversation BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS ignore_jids TEXT NOT NULL DEFAULT ''`,
+		},
+		SQLite: []string{
+			`ALTER TABLE chatwoot_configs ADD COLUMN sign_messages BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN sign_delimiter TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN conversation_pending BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN reopen_conversation BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN ignore_jids TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		// Per-instance AI agent configuration + conversation state.
+		Name: "0046_ai_agent",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS ai_configs (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL UNIQUE REFERENCES instances(id) ON DELETE CASCADE,
+				enabled BOOLEAN NOT NULL DEFAULT TRUE,
+				provider TEXT NOT NULL DEFAULT 'openai',
+				name TEXT NOT NULL DEFAULT '',
+				base_url TEXT NOT NULL DEFAULT '',
+				api_key TEXT NOT NULL DEFAULT '',
+				model TEXT NOT NULL DEFAULT '',
+				system_prompt TEXT NOT NULL DEFAULT '',
+				context_messages INTEGER NOT NULL DEFAULT 12,
+				temperature DOUBLE PRECISION NOT NULL DEFAULT 0.7,
+				max_tokens INTEGER NOT NULL DEFAULT 0,
+				timeout_ms INTEGER NOT NULL DEFAULT 30000,
+				ignore_groups BOOLEAN NOT NULL DEFAULT TRUE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE TABLE IF NOT EXISTS ai_sessions (
+				id UUID PRIMARY KEY,
+				instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+				remote_jid TEXT NOT NULL,
+				conversation_id TEXT NOT NULL DEFAULT '',
+				history TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS uni_ai_sessions_chat ON ai_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_ai_sessions_instance ON ai_sessions (instance_id)`,
+		},
+		SQLite: []string{
+			`CREATE TABLE IF NOT EXISTS ai_configs (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL UNIQUE,
+				enabled BOOLEAN NOT NULL DEFAULT 1,
+				provider TEXT NOT NULL DEFAULT 'openai',
+				name TEXT NOT NULL DEFAULT '',
+				base_url TEXT NOT NULL DEFAULT '',
+				api_key TEXT NOT NULL DEFAULT '',
+				model TEXT NOT NULL DEFAULT '',
+				system_prompt TEXT NOT NULL DEFAULT '',
+				context_messages INTEGER NOT NULL DEFAULT 12,
+				temperature REAL NOT NULL DEFAULT 0.7,
+				max_tokens INTEGER NOT NULL DEFAULT 0,
+				timeout_ms INTEGER NOT NULL DEFAULT 30000,
+				ignore_groups BOOLEAN NOT NULL DEFAULT 1,
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE TABLE IF NOT EXISTS ai_sessions (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				remote_jid TEXT NOT NULL,
+				conversation_id TEXT NOT NULL DEFAULT '',
+				history TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS uni_ai_sessions_chat ON ai_sessions (instance_id, remote_jid)`,
+			`CREATE INDEX IF NOT EXISTS idx_ai_sessions_instance ON ai_sessions (instance_id)`,
+		},
+	},
 }
 
 const createMigrationsTable = `

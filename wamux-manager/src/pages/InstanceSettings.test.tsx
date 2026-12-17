@@ -321,4 +321,38 @@ describe('Instance settings sections', () => {
     expect(document.querySelector('#events-webhook-SEND_MESSAGE')?.closest('label')?.textContent)
       .toContain('Mensagem enviada');
   });
+
+  it('exposes webhook base64 and behavior toggles and saves them', async () => {
+    const updateAdvanced = vi
+      .spyOn(instancesApi, 'updateAdvancedSettings')
+      .mockResolvedValue(undefined);
+    await render();
+    await vi.waitFor(() => {
+      expect(document.querySelector('#webhookBase64')).toBeTruthy();
+    });
+    expect(document.querySelector<HTMLInputElement>('#webhookBase64')?.checked).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('#readStatus')?.checked).toBe(false);
+    expect(document.querySelector<HTMLInputElement>('#syncFullHistory')?.checked).toBe(true);
+
+    await act(async () => {
+      document.querySelector<HTMLInputElement>('#readStatus')?.click();
+      document.querySelector<HTMLInputElement>('#syncFullHistory')?.click();
+    });
+    const saveBehavior = [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Salvar comportamento')
+    ) as HTMLButtonElement;
+    expect(saveBehavior.disabled).toBe(false);
+    await act(async () => {
+      saveBehavior.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(updateAdvanced).toHaveBeenCalledWith(
+      'inst-1',
+      'token',
+      expect.objectContaining({ readStatus: true, syncFullHistory: false })
+    );
+    updateAdvanced.mockRestore();
+  });
 });

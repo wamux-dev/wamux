@@ -52,6 +52,11 @@ type ChatwootSink interface {
 	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
 }
 
+// AISink dispatches inbound text to the AI agent integration.
+type AISink interface {
+	ProcessMessage(instance *instance_model.Instance, remoteJid, pushName, content string, fromMe bool)
+}
+
 // InstanceLookup hydrates a full instance row for event routing.
 type InstanceLookup interface {
 	GetInstanceByID(instanceID string) (*instance_model.Instance, error)
@@ -67,6 +72,9 @@ func (s *Service) SetTypebotSink(sink TypebotSink) { s.typebot = sink }
 // SetChatwootSink wires the Chatwoot integration after the send router exists.
 func (s *Service) SetChatwootSink(sink ChatwootSink) { s.chatwoot = sink }
 
+// SetAISink wires the AI agent integration after the send router exists.
+func (s *Service) SetAISink(sink AISink) { s.ai = sink }
+
 // Service owns Cloud credentials, sending, webhooks, templates and media jobs.
 type Service struct {
 	repo      *Repository
@@ -79,6 +87,7 @@ type Service struct {
 	media     MediaResolver
 	typebot   TypebotSink
 	chatwoot  ChatwootSink
+	ai        AISink
 	instances InstanceLookup
 
 	// mediaHTTP is guarded against SSRF; Graph media URLs are still validated.

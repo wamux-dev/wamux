@@ -178,7 +178,7 @@ func (s *chatwootService) ensureSession(cfg *chatwoot_model.ChatwootConfig, clie
 	if cfg.InboxID == 0 {
 		return nil, errors.New("chatwoot inboxId not configured")
 	}
-	conversationID, err := client.createConversation(contactID, cfg.InboxID)
+	conversationID, err := client.createConversation(contactID, cfg.InboxID, cfg.ConversationPending)
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +214,9 @@ func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remo
 		}
 		return
 	}
+	if cfg.IgnoresJID(remoteJid) {
+		return
+	}
 	client, err := s.clientFor(cfg)
 	if err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot client: %v", instance.Id, err)
@@ -223,6 +226,11 @@ func (s *chatwootService) ProcessMessage(instance *instance_model.Instance, remo
 	if err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot session for %s: %v", instance.Id, remoteJid, err)
 		return
+	}
+	if cfg.ReopenConversation {
+		if err := client.reopenConversationIfResolved(sess.ConversationID); err != nil {
+			s.log(instance.Id).LogWarn("[%s] chatwoot reopen conversation %d: %v", instance.Id, sess.ConversationID, err)
+		}
 	}
 	if err := client.createMessage(sess.ConversationID, content); err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot message to conversation %d: %v", instance.Id, sess.ConversationID, err)
@@ -245,6 +253,9 @@ func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remote
 	if err != nil || cfg == nil {
 		return
 	}
+	if cfg.IgnoresJID(remoteJid) {
+		return
+	}
 	client, err := s.clientFor(cfg)
 	if err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot client: %v", instance.Id, err)
@@ -255,17 +266,25 @@ func (s *chatwootService) ProcessMedia(instance *instance_model.Instance, remote
 		s.log(instance.Id).LogError("[%s] chatwoot session for %s: %v", instance.Id, remoteJid, err)
 		return
 	}
+	if cfg.ReopenConversation {
+		if err := client.reopenConversationIfResolved(sess.ConversationID); err != nil {
+			s.log(instance.Id).LogWarn("[%s] chatwoot reopen conversation %d: %v", instance.Id, sess.ConversationID, err)
+		}
+	}
 	if err := client.createMessageWithFile(sess.ConversationID, caption, fileName, mimeType, data); err != nil {
 		s.log(instance.Id).LogError("[%s] chatwoot media to conversation %d: %v", instance.Id, sess.ConversationID, err)
 	}
 }
 
 type chatwootWebhookPayload struct {
-	ID           int64  `json:"id"`
-	Event        string `json:"event"`
-	MessageType  string `json:"message_type"`
-	Private      bool   `json:"private"`
-	Content      string `json:"content"`
+	ID          int64  `json:"id"`
+	Event       string `json:"event"`
+	MessageType string `json:"message_type"`
+	Private     bool   `json:"private"`
+	Content     string `json:"content"`
+	Sender      struct {
+		Name string `json:"name"`
+	} `json:"sender"`
 	Conversation struct {
 		ID int64 `json:"id"`
 	} `json:"conversation"`
@@ -273,6 +292,23 @@ type chatwootWebhookPayload struct {
 		DataURL  string `json:"data_url"`
 		FileType string `json:"file_type"`
 	} `json:"attachments"`
+}
+
+// signedContent applies the optional Chatwoot agent signature to an outgoing
+// agent reply before it is forwarded to WhatsApp.
+func signedContent(content, senderName string, cfg *chatwoot_model.ChatwootConfig) string {
+	if cfg == nil || !cfg.SignMessages {
+		return content
+	}
+	name := strings.TrimSpace(senderName)
+	if name == "" {
+		return content
+	}
+	delimiter := cfg.SignDelimiter
+	if delimiter == "" {
+		delimiter = "\n"
+	}
+	return fmt.Sprintf("*%s*%s%s", name, delimiter, content)
 }
 
 // webhookMaxSkew is how far X-Chatwoot-Timestamp may be from this server's
@@ -413,7 +449,7 @@ func (s *chatwootService) HandleWebhook(_ context.Context, instanceID string, pa
 			Number:  number,
 			Url:     att.DataURL,
 			Type:    mediaType,
-			Caption: p.Content,
+			Caption: signedContent(p.Content, p.Sender.Name, cfg),
 		}, instance)
 		return err
 	}
@@ -422,7 +458,7 @@ func (s *chatwootService) HandleWebhook(_ context.Context, instanceID string, pa
 	}
 	_, err = s.sendService.SendText(&send_service.TextStruct{
 		Number: number,
-		Text:   p.Content,
+		Text:   signedContent(p.Content, p.Sender.Name, cfg),
 	}, instance)
 	return err
 }
@@ -458,10 +494,33 @@ func (s *chatwootService) CreateConfig(instanceID string, req *chatwoot_model.Co
 		Token:         token,
 		WebhookSecret: secret,
 	}
+	applyChatwootRequestOptions(cfg, req)
 	if err := s.repo.CreateConfig(cfg); err != nil {
 		return nil, err
 	}
 	return chatwoot_model.ToResponse(cfg), nil
+}
+
+// applyChatwootRequestOptions sets the optional behavior fields present in req.
+func applyChatwootRequestOptions(cfg *chatwoot_model.ChatwootConfig, req *chatwoot_model.ConfigRequest) {
+	if req == nil {
+		return
+	}
+	if req.SignMessages != nil {
+		cfg.SignMessages = *req.SignMessages
+	}
+	if req.SignDelimiter != nil {
+		cfg.SignDelimiter = *req.SignDelimiter
+	}
+	if req.ConversationPending != nil {
+		cfg.ConversationPending = *req.ConversationPending
+	}
+	if req.ReopenConversation != nil {
+		cfg.ReopenConversation = *req.ReopenConversation
+	}
+	if req.IgnoreJids != nil {
+		cfg.IgnoreJids = strings.TrimSpace(*req.IgnoreJids)
+	}
 }
 
 func (s *chatwootService) GetConfig(instanceID string) (*chatwoot_model.ConfigResponse, error) {
@@ -509,6 +568,21 @@ func (s *chatwootService) UpdateConfig(instanceID, id string, req *chatwoot_mode
 			return nil, err
 		}
 		updates["webhook_secret"] = enc
+	}
+	if req.SignMessages != nil {
+		updates["sign_messages"] = *req.SignMessages
+	}
+	if req.SignDelimiter != nil {
+		updates["sign_delimiter"] = *req.SignDelimiter
+	}
+	if req.ConversationPending != nil {
+		updates["conversation_pending"] = *req.ConversationPending
+	}
+	if req.ReopenConversation != nil {
+		updates["reopen_conversation"] = *req.ReopenConversation
+	}
+	if req.IgnoreJids != nil {
+		updates["ignore_jids"] = strings.TrimSpace(*req.IgnoreJids)
 	}
 	if len(updates) > 0 {
 		if err := s.repo.UpdateConfig(id, updates); err != nil {

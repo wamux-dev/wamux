@@ -85,6 +85,11 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		instance.WebhookByEvents = *data.WebhookByEvents
 		updates["webhook_by_events"] = *data.WebhookByEvents
 	}
+	if data.WebhookBase64 != nil {
+		value := *data.WebhookBase64
+		instance.WebhookBase64 = &value
+		updates["webhook_base64"] = value
+	}
 	if data.RabbitmqEnable != "" {
 		instance.RabbitmqEnable = data.RabbitmqEnable
 		updates["rabbitmq_enable"] = data.RabbitmqEnable

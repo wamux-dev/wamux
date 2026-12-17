@@ -495,6 +495,21 @@ func TestSendMediaEventCarriesBase64UnderTheLimit(t *testing.T) {
 	}
 }
 
+func TestSendMediaEventHonorsInstanceWebhookBase64Off(t *testing.T) {
+	file := testPNG(t)
+	h := newSendHarness(t)
+	h.config.WebhookFiles = true
+	off := false
+	h.instance.WebhookBase64 = &off
+	if _, err := h.SendMediaFile(&MediaStruct{Number: testNumber, Type: "image", FormatJid: raw()}, file, h.instance); err != nil {
+		t.Fatal(err)
+	}
+	got := h.event(t)["data"].(map[string]any)["Message"].(map[string]any)
+	if got["base64"] != nil {
+		t.Errorf("base64 present with instance override off: %v", got)
+	}
+}
+
 func TestSendPoll(t *testing.T) {
 	h := newSendHarness(t)
 

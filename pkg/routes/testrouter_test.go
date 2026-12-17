@@ -2,6 +2,7 @@ package routes
 
 import (
 	"github.com/gin-gonic/gin"
+	aiagent_handler "github.com/wamux-dev/wamux/pkg/aiagent/handler"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
@@ -51,6 +52,9 @@ type (
 	noopChatwootHandler struct {
 		chatwoot_handler.ChatwootHandler
 	}
+	noopAIHandler struct {
+		aiagent_handler.AIHandler
+	}
 )
 
 // NewTestRouter builds a Gin engine with the complete production route table
@@ -89,6 +93,7 @@ func NewTestRouter(cfg *config.Config, authMiddleware auth_middleware.Middleware
 		typebotHandler:  noopTypebotHandler{},
 		cloudHandler:    cloud_handler.New(nil, cfg),
 		chatwootHandler: noopChatwootHandler{},
+		aiHandler:       noopAIHandler{},
 		sendGuard:       httpguard.NewSendGuard(cfg.SendRateLimitPerMinute, cfg.SendMaxConcurrent),
 	}
 

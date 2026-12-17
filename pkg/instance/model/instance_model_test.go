@@ -34,6 +34,28 @@ func TestBoolPtr(t *testing.T) {
 	}
 }
 
+func TestBehaviorAndWebhookSettingsHelpers(t *testing.T) {
+	if !(&Instance{}).SyncFullHistoryEnabled() {
+		t.Fatal("default SyncFullHistory must be enabled")
+	}
+	off, on := false, true
+	if (&Instance{SyncFullHistory: &off}).SyncFullHistoryEnabled() {
+		t.Fatal("SyncFullHistory false ignored")
+	}
+	if !(&Instance{SyncFullHistory: &on}).SyncFullHistoryEnabled() {
+		t.Fatal("SyncFullHistory true ignored")
+	}
+	if !(&Instance{}).WebhookBase64Enabled(true) || (&Instance{}).WebhookBase64Enabled(false) {
+		t.Fatal("nil WebhookBase64 must inherit the fallback")
+	}
+	if (&Instance{WebhookBase64: &off}).WebhookBase64Enabled(true) {
+		t.Fatal("WebhookBase64 false override ignored")
+	}
+	if !(&Instance{WebhookBase64: &on}).WebhookBase64Enabled(false) {
+		t.Fatal("WebhookBase64 true override ignored")
+	}
+}
+
 func TestIsPaired(t *testing.T) {
 	tests := []struct {
 		name     string

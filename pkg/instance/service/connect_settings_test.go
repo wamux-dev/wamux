@@ -195,6 +195,20 @@ func TestApplyConnectSettingsExplicitEmptySubscribeStoresNone(t *testing.T) {
 	}
 }
 
+func TestApplyConnectSettingsWebhookBase64(t *testing.T) {
+	inst := instance_model.Instance{Events: "MESSAGE"}
+	off := false
+	updates := applyConnectSettings(&inst, &ConnectStruct{WebhookBase64: &off})
+	if inst.WebhookBase64 == nil || *inst.WebhookBase64 || updates["webhook_base64"] != false {
+		t.Fatalf("webhook base64 = %v updates=%#v", inst.WebhookBase64, updates)
+	}
+	on := true
+	updates = applyConnectSettings(&inst, &ConnectStruct{WebhookBase64: &on})
+	if inst.WebhookBase64 == nil || !*inst.WebhookBase64 || updates["webhook_base64"] != true {
+		t.Fatalf("webhook base64 = %v updates=%#v", inst.WebhookBase64, updates)
+	}
+}
+
 func TestApplyConnectSettingsLegacyDisabledWebhookDisablesToggle(t *testing.T) {
 	inst := instance_model.Instance{Events: "MESSAGE", Webhook: "https://hook.example"}
 	disabled := "disabled"

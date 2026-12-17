@@ -204,6 +204,17 @@ Grupos no Cloud API ficam em `/cloud/groups` (`CLOUD_GROUPS=true`).
 - `PUT /typebot/sessions/:id/status`, `POST /typebot/changeStatus` — Pausar/retomar sessão
 - `DELETE /typebot/sessions/:id` — Remover sessão
 
+## AI agents (instância)
+
+- `GET|POST /ai` — Ler/criar a configuração do agente (segredo nunca retorna)
+- `PUT|DELETE /ai/:id` — Editar/remover a configuração
+- `GET /ai/sessions` — Sessões de conversa (histórico local ou conversation id do Dify)
+- `DELETE /ai/sessions/:id` — Limpar uma sessão
+
+Provedores: `openai` (qualquer API compatível com `/chat/completions`), `dify`
+(chat app `blocking`) e `webhook` (n8n/HTTP). Veja o
+[guia do agente de IA](../recursos-avancados/ai-agent.md).
+
 ## Cloud API (instância, Cloud)
 
 Também respondem sob `/instance/cloud/...` (mesmas rotas, prefixo diferente).

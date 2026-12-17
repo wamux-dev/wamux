@@ -13,6 +13,11 @@ export interface ChatwootConfigResponse {
   inboxId: number;
   tokenConfigured: boolean;
   webhookSecretConfigured: boolean;
+  signMessages: boolean;
+  signDelimiter: string;
+  conversationPending: boolean;
+  reopenConversation: boolean;
+  ignoreJids: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -25,6 +30,11 @@ export interface ChatwootConfigRequest {
   // Empty/omitted on update means "keep the stored secret".
   token?: string;
   webhookSecret?: string;
+  signMessages?: boolean;
+  signDelimiter?: string;
+  conversationPending?: boolean;
+  reopenConversation?: boolean;
+  ignoreJids?: string;
 }
 
 export interface ChatwootSession {

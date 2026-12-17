@@ -1,6 +1,7 @@
 package chatwoot_model
 
 import (
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,8 +28,46 @@ type ChatwootConfig struct {
 	// WebhookSecret signs inbound Chatwoot webhooks (encrypted at rest).
 	WebhookSecret string `json:"-" gorm:"column:webhook_secret;type:text"`
 
+	// Evolution-compatible extra options.
+	SignMessages        bool   `json:"signMessages" gorm:"column:sign_messages;not null;default:false"`
+	SignDelimiter       string `json:"signDelimiter" gorm:"column:sign_delimiter;type:text;not null;default:''"`
+	ConversationPending bool   `json:"conversationPending" gorm:"column:conversation_pending;not null;default:false"`
+	ReopenConversation  bool   `json:"reopenConversation" gorm:"column:reopen_conversation;not null;default:false"`
+	IgnoreJids          string `json:"ignoreJids" gorm:"column:ignore_jids;type:text;not null;default:''"`
+
 	CreatedAt time.Time `json:"createdAt" gorm:"autoCreateTime" example:"2026-01-15T10:30:00Z"`
 	UpdatedAt time.Time `json:"updatedAt" gorm:"autoUpdateTime" example:"2026-01-15T10:30:00Z"`
+}
+
+// IgnoresJID reports whether remoteJid is listed in IgnoreJids (comma, semicolon,
+// whitespace or newline separated). Both the full JID and its user part (phone
+// digits or LID) are matched, with an optional leading '+' ignored.
+func (c *ChatwootConfig) IgnoresJID(remoteJid string) bool {
+	if c == nil || strings.TrimSpace(c.IgnoreJids) == "" || remoteJid == "" {
+		return false
+	}
+	user, _, _ := strings.Cut(remoteJid, "@")
+	user, _, _ = strings.Cut(user, ":")
+	user = strings.TrimPrefix(user, "+")
+	for _, raw := range strings.FieldsFunc(c.IgnoreJids, func(r rune) bool {
+		return r == ',' || r == ';' || r == '\n' || r == '\r' || r == ' ' || r == '\t'
+	}) {
+		entry := strings.TrimSpace(raw)
+		entry = strings.TrimPrefix(entry, "+")
+		if entry == "" {
+			continue
+		}
+		if entry == remoteJid || entry == user {
+			return true
+		}
+		if entryUser, _, ok := strings.Cut(entry, "@"); ok {
+			entryUser, _, _ = strings.Cut(entryUser, ":")
+			if entryUser == user {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (m *ChatwootConfig) BeforeCreate(tx *gorm.DB) (err error) {
@@ -65,12 +104,17 @@ func (m *ChatwootSession) BeforeCreate(tx *gorm.DB) (err error) {
 // "leave unchanged"; Token/WebhookSecret empty on update keep the stored
 // secret (rotation = send a new value).
 type ConfigRequest struct {
-	Enabled       *bool  `json:"enabled"`
-	BaseURL       string `json:"baseUrl" example:"https://app.chatwoot.com"`
-	AccountID     int64  `json:"accountId" example:"1"`
-	InboxID       int64  `json:"inboxId" example:"5"`
-	Token         string `json:"token"`
-	WebhookSecret string `json:"webhookSecret"`
+	Enabled             *bool   `json:"enabled"`
+	BaseURL             string  `json:"baseUrl" example:"https://app.chatwoot.com"`
+	AccountID           int64   `json:"accountId" example:"1"`
+	InboxID             int64   `json:"inboxId" example:"5"`
+	Token               string  `json:"token"`
+	WebhookSecret       string  `json:"webhookSecret"`
+	SignMessages        *bool   `json:"signMessages"`
+	SignDelimiter       *string `json:"signDelimiter"`
+	ConversationPending *bool   `json:"conversationPending"`
+	ReopenConversation  *bool   `json:"reopenConversation"`
+	IgnoreJids          *string `json:"ignoreJids"`
 }
 
 // ConfigResponse is what the API returns: secrets are reported as
@@ -84,6 +128,11 @@ type ConfigResponse struct {
 	InboxID                 int64     `json:"inboxId"`
 	TokenConfigured         bool      `json:"tokenConfigured"`
 	WebhookSecretConfigured bool      `json:"webhookSecretConfigured"`
+	SignMessages            bool      `json:"signMessages"`
+	SignDelimiter           string    `json:"signDelimiter"`
+	ConversationPending     bool      `json:"conversationPending"`
+	ReopenConversation      bool      `json:"reopenConversation"`
+	IgnoreJids              string    `json:"ignoreJids"`
 	CreatedAt               time.Time `json:"createdAt"`
 	UpdatedAt               time.Time `json:"updatedAt"`
 }
@@ -101,6 +150,11 @@ func ToResponse(c *ChatwootConfig) *ConfigResponse {
 		InboxID:                 c.InboxID,
 		TokenConfigured:         c.Token != "",
 		WebhookSecretConfigured: c.WebhookSecret != "",
+		SignMessages:            c.SignMessages,
+		SignDelimiter:           c.SignDelimiter,
+		ConversationPending:     c.ConversationPending,
+		ReopenConversation:      c.ReopenConversation,
+		IgnoreJids:              c.IgnoreJids,
 		CreatedAt:               c.CreatedAt,
 		UpdatedAt:               c.UpdatedAt,
 	}

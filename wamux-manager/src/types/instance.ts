@@ -14,6 +14,7 @@ export interface RawInstance {
   webhook: string;
   webhookEnabled?: boolean;
   webhookByEvents?: boolean;
+  webhookBase64?: boolean;
   rabbitmqEnable: string;
   websocketEnable: string;
   natsEnable: string;
@@ -42,6 +43,8 @@ export interface RawInstance {
   readMessages: boolean;
   ignoreGroups: boolean;
   ignoreStatus: boolean;
+  readStatus?: boolean;
+  syncFullHistory?: boolean;
 }
 
 // Normalized instance for our app
@@ -64,6 +67,7 @@ export interface Instance {
   webhook?: string;
   webhookEnabled?: boolean;
   webhookByEvents?: boolean;
+  webhookBase64?: boolean;
   rabbitmqEnable?: string;
   websocketEnable?: string;
   natsEnable?: string;
@@ -91,6 +95,8 @@ export interface Instance {
   readMessages?: boolean;
   ignoreGroups?: boolean;
   ignoreStatus?: boolean;
+  readStatus?: boolean;
+  syncFullHistory?: boolean;
 }
 
 export interface CloudCredentialsInput {

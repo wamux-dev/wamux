@@ -16,6 +16,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 
 	_ "github.com/wamux-dev/wamux/docs"
+	aiagent_handler "github.com/wamux-dev/wamux/pkg/aiagent/handler"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	chat_handler "github.com/wamux-dev/wamux/pkg/chat/handler"
 	chatwoot_handler "github.com/wamux-dev/wamux/pkg/chatwoot/handler"
@@ -170,6 +171,7 @@ type Routes struct {
 	serverHandler           server_handler.ServerHandler
 	typebotHandler          typebot_handler.TypebotHandler
 	chatwootHandler         chatwoot_handler.ChatwootHandler
+	aiHandler               aiagent_handler.AIHandler
 	sendGuard               *httpguard.SendGuard
 	idempotency             *idempotency.Handler
 	outbox                  *outbox.Handler
@@ -712,6 +714,20 @@ func (r *Routes) AssignRoutes(eng *gin.Engine) {
 		}
 	}
 
+	// AI agent configuration/sessions by instance token.
+	routes = eng.Group("/ai")
+	{
+		routes.Use(r.authMiddleware.Auth)
+		{
+			routes.POST("", r.aiHandler.CreateConfig)
+			routes.GET("", r.aiHandler.GetConfig)
+			routes.GET("/sessions", r.aiHandler.ListSessions)
+			routes.DELETE("/sessions/:id", r.aiHandler.DeleteSession)
+			routes.PUT("/:id", r.aiHandler.UpdateConfig)
+			routes.DELETE("/:id", r.aiHandler.DeleteConfig)
+		}
+	}
+
 	// Unknown routes return a NestJS-style JSON 404 instead of Gin's default
 	// "404 page not found" text, which is wrong for both humans and API clients.
 	eng.NoRoute(func(c *gin.Context) {
@@ -755,6 +771,7 @@ func NewRouter(
 	typebotHandler typebot_handler.TypebotHandler,
 	cloudHandler *cloud_handler.Handler,
 	chatwootHandler chatwoot_handler.ChatwootHandler,
+	aiHandler aiagent_handler.AIHandler,
 ) *Routes {
 	return &Routes{
 		config:                  config,
@@ -774,6 +791,7 @@ func NewRouter(
 		serverHandler:           serverHandler,
 		typebotHandler:          typebotHandler,
 		chatwootHandler:         chatwootHandler,
+		aiHandler:               aiHandler,
 		cloudHandler:            cloudHandler,
 		sendGuard:               httpguard.NewSendGuard(config.SendRateLimitPerMinute, config.SendMaxConcurrent),
 	}

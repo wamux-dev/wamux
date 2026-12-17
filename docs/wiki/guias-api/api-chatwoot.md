@@ -28,6 +28,11 @@ humano em vez de um fluxo de bot.
 - `enabled`: padrão `true`. Remova com `DELETE /chatwoot/:id`;
   `GET /chatwoot` lê a configuração (sem segredos); `PUT /chatwoot/:id`
   atualiza campos enviados (token/segredo vazios mantêm os atuais).
+- Opções extras: `signMessages` + `signDelimiter` (assina respostas de agentes
+  com `*Nome do atendente*` antes do texto), `conversationPending` (conversa
+  nova já nasce pendente), `reopenConversation` (reabre conversa `resolved`
+  antes da próxima mensagem) e `ignoreJids` (números/JIDs separados por
+  vírgula/espaço que não são espelhados).
 - Destinos em rede privada (Chatwoot self-hosted no mesmo Docker)
   exigem `INTEGRATIONS_ALLOW_PRIVATE=true`, igual ao Typebot.
 
@@ -60,7 +65,8 @@ mídia.
 ## Manager
 
 As configurações da instância (URL, conta, inbox, token, segredo do
-webhook, URL pública do webhook para copiar e sessões vinculadas) ficam
+webhook, opções extras de assinatura/pendência/reabertura/JIDs ignorados,
+URL pública do webhook para copiar e sessões vinculadas) ficam
 em **Instâncias → Chatwoot** na seção de configurações da instância.
 Os segredos são write-only: os campos começam vazios e deixam em branco
 para manter o valor salvo.

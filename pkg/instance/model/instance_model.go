@@ -32,7 +32,10 @@ type Instance struct {
 	WebhookEnabled *bool `json:"webhookEnabled,omitempty" gorm:"column:webhook_enabled;default:true"`
 	// WebhookByEvents appends the event name to the webhook URL (Evolution's
 	// "webhook by events" route per event).
-	WebhookByEvents bool   `json:"webhookByEvents" gorm:"column:webhook_by_events;not null;default:false"`
+	WebhookByEvents bool `json:"webhookByEvents" gorm:"column:webhook_by_events;not null;default:false"`
+	// WebhookBase64 controls whether media is embedded as base64 in this
+	// instance's webhook payloads. Nil inherits the global WEBHOOK_FILES setting.
+	WebhookBase64   *bool  `json:"webhookBase64,omitempty" gorm:"column:webhook_base64"`
 	RabbitmqEnable  string `json:"rabbitmqEnable"`
 	WebSocketEnable string `json:"websocketEnable"`
 	NatsEnable      string `json:"natsEnable"`
@@ -74,6 +77,12 @@ type Instance struct {
 	ReadMessages  bool   `json:"readMessages" gorm:"default:false"`
 	IgnoreGroups  bool   `json:"ignoreGroups" gorm:"default:false"`
 	IgnoreStatus  bool   `json:"ignoreStatus" gorm:"default:false"`
+	// ReadStatus marks incoming status broadcasts as read without marking
+	// regular chats. Unlike ReadMessages it does not affect other messages.
+	ReadStatus bool `json:"readStatus" gorm:"column:read_status;not null;default:false"`
+	// SyncFullHistory requests the full history backfill when linking a new
+	// device. Nil keeps the historical default (enabled).
+	SyncFullHistory *bool `json:"syncFullHistory,omitempty" gorm:"column:sync_full_history;not null;default:true"`
 	// SendDelayMs/SendJitterMs pace outbound sends for this instance
 	// (base delay plus uniform random jitter, milliseconds between sends).
 	// Zero means "use the deployment defaults" (WAMUX_SEND_DELAY_MS/
@@ -98,12 +107,33 @@ type Instance struct {
 // AdvancedSettings representa as configurações avançadas de uma instância.
 // Bool fields are pointers so omitted JSON keys are not written as false on PUT.
 type AdvancedSettings struct {
-	AlwaysOnline  *bool  `json:"alwaysOnline" example:"false"`
-	RejectCall    *bool  `json:"rejectCall" example:"false"`
-	MsgRejectCall string `json:"msgRejectCall" example:"Chamada recusada, envie uma mensagem."`
-	ReadMessages  *bool  `json:"readMessages" example:"false"`
-	IgnoreGroups  *bool  `json:"ignoreGroups" example:"false"`
-	IgnoreStatus  *bool  `json:"ignoreStatus" example:"false"`
+	AlwaysOnline    *bool  `json:"alwaysOnline" example:"false"`
+	RejectCall      *bool  `json:"rejectCall" example:"false"`
+	MsgRejectCall   string `json:"msgRejectCall" example:"Chamada recusada, envie uma mensagem."`
+	ReadMessages    *bool  `json:"readMessages" example:"false"`
+	IgnoreGroups    *bool  `json:"ignoreGroups" example:"false"`
+	IgnoreStatus    *bool  `json:"ignoreStatus" example:"false"`
+	ReadStatus      *bool  `json:"readStatus" example:"false"`
+	SyncFullHistory *bool  `json:"syncFullHistory" example:"true"`
+}
+
+// WebhookBase64Enabled resolves the per-instance base64 webhook setting,
+// falling back to the deployment-wide WEBHOOK_FILES when the instance did not
+// choose an explicit value.
+func (i *Instance) WebhookBase64Enabled(fallback bool) bool {
+	if i != nil && i.WebhookBase64 != nil {
+		return *i.WebhookBase64
+	}
+	return fallback
+}
+
+// SyncFullHistoryEnabled reports whether linking a device should request the
+// full history backfill; nil keeps the historical enabled default.
+func (i *Instance) SyncFullHistoryEnabled() bool {
+	if i == nil || i.SyncFullHistory == nil {
+		return true
+	}
+	return *i.SyncFullHistory
 }
 
 func (m *Instance) BeforeCreate(tx *gorm.DB) (err error) {

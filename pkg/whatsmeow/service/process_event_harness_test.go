@@ -125,6 +125,8 @@ func (f *fakeService) DispatchToChatwoot(_ *instance_model.Instance, _, _, _ str
 func (f *fakeService) DispatchToChatwootMedia(_ *instance_model.Instance, _, _, _, _, _ string, _ []byte, _ bool) {
 }
 
+func (f *fakeService) DispatchToAI(_ *instance_model.Instance, _, _, _ string, _ bool) {}
+
 func (f *fakeService) MediaStorageFor(*instance_model.Instance) (storage_interfaces.MediaStorage, string) {
 	return f.storage, f.deliveryMode
 }

@@ -26,6 +26,11 @@ const EXISTING: chatwootApi.ChatwootConfigResponse = {
   inboxId: 7,
   tokenConfigured: true,
   webhookSecretConfigured: false,
+  signMessages: false,
+  signDelimiter: "\n",
+  conversationPending: false,
+  reopenConversation: false,
+  ignoreJids: "",
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
@@ -127,6 +132,11 @@ describe('ChatwootSection', () => {
       inboxId: 7,
       token: 'cw-token',
       webhookSecret: undefined,
+      signMessages: false,
+      signDelimiter: '\n',
+      conversationPending: false,
+      reopenConversation: false,
+      ignoreJids: '',
     });
     expect(chatwootApi.updateChatwootConfig).not.toHaveBeenCalled();
     // After save the token field is cleared and shows the "stored" hint.
@@ -170,6 +180,11 @@ describe('ChatwootSection', () => {
       inboxId: 7,
       token: undefined,
       webhookSecret: undefined,
+      signMessages: false,
+      signDelimiter: '\n',
+      conversationPending: false,
+      reopenConversation: false,
+      ignoreJids: '',
     });
     expect(chatwootApi.createChatwootConfig).not.toHaveBeenCalled();
   });

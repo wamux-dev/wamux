@@ -29,6 +29,10 @@ import (
 	"net/http/pprof"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+	aiagent_handler "github.com/wamux-dev/wamux/pkg/aiagent/handler"
+	aiagent_model "github.com/wamux-dev/wamux/pkg/aiagent/model"
+	aiagent_repository "github.com/wamux-dev/wamux/pkg/aiagent/repository"
+	aiagent_service "github.com/wamux-dev/wamux/pkg/aiagent/service"
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
@@ -242,6 +246,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	labelRepository := label_repository.NewLabelRepository(db)
 	typebotRepository := typebot_repository.NewTypebotRepository(db)
 	chatwootRepository := chatwoot_repository.NewChatwootRepository(db)
+	aiagentRepository := aiagent_repository.NewAIRepository(db)
 
 	// Single-writer guard for horizontal scaling: one node connects an instance
 	// at a time. Postgres advisory locks hold it for the life of the instance.
@@ -369,6 +374,17 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	)
 	whatsmeowService.SetChatwootService(chatwootService)
 	cloudService.SetChatwootSink(chatwootService)
+
+	// AI agent replies through the same send router; one config per instance
+	// chooses OpenAI-compatible, Dify or webhook/n8n.
+	aiagentService := aiagent_service.NewAIService(
+		aiagentRepository,
+		sendMessageService,
+		config,
+		loggerWrapper,
+	)
+	whatsmeowService.SetAIService(aiagentService)
+	cloudService.SetAISink(aiagentService)
 
 	// NOVO: PollHandler usando PollService já inicializado no whatsmeowService (evita dupla inicialização)
 	pollHandler := poll_handler.NewPollHandler(whatsmeowService.GetPollService(), loggerWrapper)
@@ -504,6 +520,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		typebot_handler.NewTypebotHandler(typebotRepository, loggerWrapper),
 		cloudHandler,
 		chatwoot_handler.NewChatwootHandler(chatwootService, loggerWrapper),
+		aiagent_handler.NewAIHandler(aiagentService, loggerWrapper),
 	)
 	router.SetIdempotency(idempotency.New(messageRepository, loggerWrapper))
 	router.SetOutbox(outbox.NewHandler(outboxSvc, loggerWrapper))
@@ -644,6 +661,8 @@ func migrate(db *gorm.DB) {
 		&typebot_model.TypebotSession{},
 		&chatwoot_model.ChatwootConfig{},
 		&chatwoot_model.ChatwootSession{},
+		&aiagent_model.AIConfig{},
+		&aiagent_model.AISession{},
 	)
 
 	if err != nil {
