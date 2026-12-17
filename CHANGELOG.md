@@ -36,6 +36,13 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Labels expose `type` and `isActive`.** `GET /label/list` now returns the
+  WhatsApp label/list type (`type`: `5` CUSTOM, `4` PREDEFINED, `16` LEAD, `0`
+  NONE, `1` UNREAD, `2` GROUPS, `3` FAVORITES, etc.) and whether a built-in
+  list is active (`isActive`); existing rows default to type `0` and active.
+  `POST /label/edit` accepts optional `type` (0–17, validated) and `isActive`
+  fields, which are forwarded in the label edit app-state action. Migration
+  `0044_labels_type_active_chatwoot_phone_reply` adds the columns.
 - **Outbound video transcoding to MP4 H.264/AAC.** `/send/media` now converts
   non-MP4 videos (WebM, MOV/MKV, etc.) and MP4s carrying incompatible codecs
   (e.g. VP9/HEVC/Opus) to WhatsApp-friendly MP4 (H.264 video, AAC audio when

@@ -1110,6 +1110,19 @@ var steps = []migration{
 						THEN excluded.read_at ELSE chat_reads.read_at END`,
 		},
 	},
+	{
+		// Labels gain WhatsApp's list type and active flag (matching the
+		// LabelEditAction proto/Waha model), and Chatwoot config gains the
+		// per-instance phone-reply read toggle (default on). SQLite gets the
+		// columns from AutoMigrate.
+		Name: "0044_labels_type_active_chatwoot_phone_reply",
+		Postgres: []string{
+			`ALTER TABLE labels ADD COLUMN IF NOT EXISTS type INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE labels ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`,
+			`UPDATE labels SET is_active = TRUE WHERE is_active IS NULL`,
+			`ALTER TABLE chatwoot_configs ADD COLUMN IF NOT EXISTS mark_as_read_on_phone_reply BOOLEAN NOT NULL DEFAULT TRUE`,
+		},
+	},
 }
 
 const createMigrationsTable = `

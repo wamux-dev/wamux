@@ -37,6 +37,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waCompanionReg"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
+	"github.com/polymorfa/hypermeow/proto/waSyncAction"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
 	"github.com/polymorfa/hypermeow/types"
@@ -4064,12 +4065,22 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		postMap["event"] = "LabelEdit"
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Got label edit %s", mycli.userID, evt.LabelID)
 
+		labelType := int(waSyncAction.LabelEditAction_NONE)
+		if evt.Action.Type != nil {
+			labelType = int(evt.Action.GetType())
+		}
+		isActive := true
+		if evt.Action.IsActive != nil {
+			isActive = evt.Action.GetIsActive()
+		}
 		label := label_model.Label{
 			InstanceID:   mycli.userID,
 			LabelID:      evt.LabelID,
 			LabelName:    utils.GetStringValue(evt.Action.Name),
 			LabelColor:   fmt.Sprintf("%d", evt.Action.GetColor()),
 			PredefinedId: fmt.Sprintf("%d", evt.Action.GetPredefinedID()),
+			Type:         labelType,
+			IsActive:     isActive,
 		}
 
 		err := mycli.labelRepository.UpsertLabel(label)
