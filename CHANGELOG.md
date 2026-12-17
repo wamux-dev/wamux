@@ -35,6 +35,12 @@
   bytes`.
 
 ### ⚡ Performance
+- **Boot-time reconnects can be capped and jittered.** `STARTUP_CONNECT_CONCURRENCY`
+  limits how many paired instances are actually connecting at once during
+  `ConnectOnStartup` (`0` keeps the previous unlimited launch), and
+  `STARTUP_CONNECT_JITTER_MS` applies a per-instance random `0..N` ms delay. The
+  ownership lease is claimed only when the connection actually starts, never
+  while waiting on jitter or a concurrency slot.
 - **Lower idle CPU, database and log overhead.** GORM no longer logs expected
   `record not found` lookups and logs parameterized SQL only for errors or
   queries slower than 2s; Chatwoot caches the active config (including negative

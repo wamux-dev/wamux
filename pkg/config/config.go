@@ -36,33 +36,38 @@ type Config struct {
 	WebhookFiles            bool
 	// MediaLocalStore keeps attachment copies under <dataDir>/media for manager
 	// previews. Defaults to true; set MEDIA_LOCAL_STORE=false to disable.
-	MediaLocalStore      bool
-	ConnectOnStartup     bool
-	RerequestFromPhone   bool
-	OsName               string
-	AmqpUrl              string
-	AmqpGlobalEnabled    bool
-	WebhookUrl           string
-	ClientName           string
-	ApiAudioConverter    string
-	ApiAudioConverterKey string
-	MinioEndpoint        string
-	MinioAccessKey       string
-	MinioSecretKey       string
-	MinioBucket          string
-	MinioUseSSL          bool
-	MinioEnabled         bool
-	MinioRegion          string
-	WhatsappVersionMajor int
-	WhatsappVersionMinor int
-	WhatsappVersionPatch int
-	ProxyProtocol        string
-	ProxyHost            string
-	ProxyPort            string
-	ProxyUsername        string
-	ProxyPassword        string
-	AmqpGlobalEvents     []string
-	AmqpSpecificEvents   []string
+	MediaLocalStore  bool
+	ConnectOnStartup bool
+	// StartupConnectConcurrency caps concurrent connections during
+	// ConnectOnStartup (0 = unlimited). StartupConnectJitterMs spreads them
+	// with a random 0..N ms delay (0 = none).
+	StartupConnectConcurrency int
+	StartupConnectJitterMs    int
+	RerequestFromPhone        bool
+	OsName                    string
+	AmqpUrl                   string
+	AmqpGlobalEnabled         bool
+	WebhookUrl                string
+	ClientName                string
+	ApiAudioConverter         string
+	ApiAudioConverterKey      string
+	MinioEndpoint             string
+	MinioAccessKey            string
+	MinioSecretKey            string
+	MinioBucket               string
+	MinioUseSSL               bool
+	MinioEnabled              bool
+	MinioRegion               string
+	WhatsappVersionMajor      int
+	WhatsappVersionMinor      int
+	WhatsappVersionPatch      int
+	ProxyProtocol             string
+	ProxyHost                 string
+	ProxyPort                 string
+	ProxyUsername             string
+	ProxyPassword             string
+	AmqpGlobalEvents          []string
+	AmqpSpecificEvents        []string
 	// KafkaBrokers is the comma-separated Kafka broker list (KAFKA_BROKERS).
 	KafkaBrokers string
 	// Kafka SASL/TLS for managed clusters (KAFKA_SASL_*, KAFKA_TLS_*).
@@ -460,6 +465,8 @@ func Load() *Config {
 	// Instances deliberately disconnected through the API persist
 	// auto_reconnect=false and are left down (see ConnectOnStartup).
 	connectOnStartup := config_env.Bool(config_env.CONNECT_ON_STARTUP, true)
+	startupConnectConcurrency := nonNegativeIntEnv(os.Getenv(config_env.STARTUP_CONNECT_CONCURRENCY))
+	startupConnectJitterMs := nonNegativeIntEnv(os.Getenv(config_env.STARTUP_CONNECT_JITTER_MS))
 
 	osName := envOr(config_env.OS_NAME, "WaMux")
 
@@ -827,6 +834,8 @@ func Load() *Config {
 		WebhookFiles:                webhookFiles,
 		MediaLocalStore:             mediaLocalStore,
 		ConnectOnStartup:            connectOnStartup,
+		StartupConnectConcurrency:   startupConnectConcurrency,
+		StartupConnectJitterMs:      startupConnectJitterMs,
 		OsName:                      osName,
 		AmqpUrl:                     amqpUrl,
 		AmqpGlobalEnabled:           amqpGlobalEnabled,

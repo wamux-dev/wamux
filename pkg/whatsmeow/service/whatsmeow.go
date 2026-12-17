@@ -858,6 +858,10 @@ type ClientData struct {
 	IsProxy       bool
 	// QRCount carries the codes already shown across a restart.
 	QRCount int
+	// startupReady is invoked once the initial connection attempt finishes
+	// (connected or failed). ConnectOnStartup uses it to release a startup
+	// concurrency slot without holding it for the client's whole lifetime.
+	startupReady func()
 }
 
 type Values struct {
@@ -1348,6 +1352,15 @@ func (w whatsmeowService) replaceKillSwitch(instanceID string) *killswitch.Switc
 }
 
 func (w whatsmeowService) StartClient(cd *ClientData) {
+	var readyOnce sync.Once
+	markReady := func() {
+		if cd != nil && cd.startupReady != nil {
+			readyOnce.Do(cd.startupReady)
+		}
+	}
+	// Covers early returns and errors: the caller waiting on startup progress
+	// must still be released.
+	defer markReady()
 	if cd != nil && cd.Instance != nil && channel.Normalize(cd.Instance.Integration) == channel.KindCloud {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Not starting a WhatsApp Web client for a Cloud API instance", cd.Instance.Id)
 		return
@@ -1709,6 +1722,11 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		}
 
 	}
+
+	// The initial connection attempt is complete (connected or failed): let a
+	// startup coordinator release its concurrency slot before this client
+	// blocks for its whole lifetime on kill.Done().
+	markReady()
 
 	// Removed auto-reconnect logic to prevent infinite loops
 
@@ -4734,6 +4752,14 @@ func (w *whatsmeowService) claimInstance(instanceID string) (ownership.Held, *ow
 }
 
 func (w whatsmeowService) StartInstance(instanceId string) error {
+	return w.startInstance(instanceId, nil)
+}
+
+// startInstance is StartInstance with a completion callback fired once the
+// initial connect attempt finishes (or the startup aborts before connecting).
+// Ownership is claimed only inside the goroutine that starts the connection,
+// so callers waiting on jitter or a startup concurrency slot never hold a lease.
+func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 	instance, err := w.instanceRepository.GetInstanceByID(instanceId)
 	if err != nil {
 		return err
@@ -4821,6 +4847,14 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 		}
 	}
 
+	var readyOnce sync.Once
+	notifyReady := func() {
+		if ready != nil {
+			readyOnce.Do(ready)
+		}
+	}
+	clientData.startupReady = notifyReady
+
 	// The single-writer claim and the connection both run in the background:
 	// StartInstance must return promptly (ConnectOnStartup starts many instances
 	// in a loop), and the ownership retry can block for a while when another node
@@ -4833,10 +4867,12 @@ func (w whatsmeowService) StartInstance(instanceId string) error {
 			held, holder, err := w.claimInstance(instance.Id)
 			if err != nil {
 				w.loggerWrapper.GetLogger(instanceId).LogError("[%s] Ownership check failed: %v", instanceId, err)
+				notifyReady()
 				return
 			}
 			if !held.Held {
 				w.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Instance is owned by another node; not connecting", instanceId)
+				notifyReady()
 				return
 			}
 			w.ownershipHolders.Set(instance.Id, holder)
@@ -4872,15 +4908,35 @@ func (w whatsmeowService) ConnectOnStartup(clientName string) {
 	}
 
 	w.loggerWrapper.GetLogger(clientName).LogInfo("[%s] Found %d paired instances", clientName, len(instances))
+	if len(instances) == 0 {
+		return
+	}
 
-	for _, instance := range instances {
-		w.loggerWrapper.GetLogger(clientName).LogInfo("[%s] Starting client for user '%s'", clientName, instance.Id)
-
-		err := w.StartInstance(instance.Id)
-		if err != nil {
-			w.loggerWrapper.GetLogger(clientName).LogError("[%s] Error starting client: %s", clientName, err)
+	concurrency := 0
+	jitter := time.Duration(0)
+	if w.config != nil {
+		concurrency = w.config.StartupConnectConcurrency
+		if w.config.StartupConnectJitterMs > 0 {
+			jitter = time.Duration(w.config.StartupConnectJitterMs) * time.Millisecond
 		}
 	}
+	logger := w.loggerWrapper.GetLogger(clientName)
+	runner := startupConnectRunner{
+		concurrency: concurrency,
+		jitter:      jitter,
+		start: func(instanceID string, ready func()) error {
+			return w.startInstance(instanceID, ready)
+		},
+		sleep:     time.Sleep,
+		randFloat: rand.Float64,
+		logInfo: func(instanceID, message string) {
+			logger.LogInfo("[%s] %s", clientName, message)
+		},
+		logError: func(instanceID string, err error) {
+			logger.LogError("[%s] Error starting client %s: %s", clientName, instanceID, err)
+		},
+	}
+	runner.run(instances)
 }
 
 func getExtensionFromMimeType(mimeType string) string {
