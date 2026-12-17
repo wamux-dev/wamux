@@ -36,6 +36,7 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Webhook and event settings match Evolution API's per-channel model.** Instance settings now have an explicit webhook enable toggle, `webhookByEvents` (appends the event name to the webhook URL), and independent event subscriptions for Webhook, WebSocket, RabbitMQ, NATS, Kafka and SQS — stored in new `*_events` columns (migration `0043_instance_channel_events`). Each channel filters only the events selected for it; an empty channel list inherits the instance `events` for backwards compatibility, while `NONE` means explicitly no events (unmark all). The manager replaces the tri-state producer selects with switches (off by default), groups events per channel in tabs, adds Mark All / Unmark All and renders every backend-supported event as a switch, including `SEND_MESSAGE` (message sent), `BUTTON_CLICK`, `PICTURE`, `USER_ABOUT` and `PASSKEY` (pairing) which were previously missing from the UI. Chatwoot, Typebot and S3 options also use the same switches, and the advanced settings expose the existing reject-call message field.
 - **Settings updates no longer require connecting an instance.** `PUT /instance/settings`
   accepts the same `webhookUrl`, `subscribe`, producer and send-delay fields as
   `POST /instance/connect`, persists them, and updates a running client in place

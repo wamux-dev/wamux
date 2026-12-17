@@ -81,9 +81,16 @@ export const instanceSettingsNs: Namespace = {
       'Instância {name} conectada com sucesso!',
 
     'instanceSettings.webhook.title': 'Configurações de Webhook',
+    'instanceSettings.webhook.description':
+      'Ative o webhook e escolha quais eventos ele recebe. Os canais extras (WebSocket, RabbitMQ, NATS, Kafka e SQS) têm o próprio botão de ativação e a própria lista de eventos.',
+    'instanceSettings.webhook.enabled': 'Webhook ativado',
     'instanceSettings.webhook.url': 'URL do Webhook',
     'instanceSettings.webhook.urlPlaceholder': 'https://seu-servidor.com/webhook',
     'instanceSettings.webhook.urlHelp': 'URL que receberá os eventos do WhatsApp',
+    'instanceSettings.webhook.byEvents':
+      'Webhook por evento (Webhook by Events)',
+    'instanceSettings.webhook.byEventsHelp':
+      'Acrescenta o nome do evento ao final da URL (ex.: /message, /connected), permitindo uma rota por evento no seu servidor.',
     'instanceSettings.webhook.events': 'Eventos para Webhook',
     'instanceSettings.webhook.save': 'Salvar Webhook',
     'instanceSettings.webhook.pacingTitle': 'Ritmo de envio',
@@ -98,7 +105,11 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.behavior.save': 'Salvar comportamento',
 
     'instanceSettings.events.ALL': 'Todos',
+    'instanceSettings.events.selectedCount': '{count} de {total} eventos',
+    'instanceSettings.events.markAll': 'Marcar todos',
+    'instanceSettings.events.unmarkAll': 'Desmarcar todos',
     'instanceSettings.events.MESSAGE': 'Mensagem',
+    'instanceSettings.events.SEND_MESSAGE': 'Mensagem enviada',
     'instanceSettings.events.READ_RECEIPT': 'Confirmação de leitura',
     'instanceSettings.events.PRESENCE': 'Presença',
     'instanceSettings.events.HISTORY_SYNC': 'Sincronização de histórico',
@@ -113,6 +124,30 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.events.TEMPLATE': 'Template',
     'instanceSettings.events.CLOUD_ACCOUNT': 'Conta Cloud',
     'instanceSettings.events.IDENTITY': 'Identidade',
+    'instanceSettings.events.BUTTON_CLICK': 'Clique em botão',
+    'instanceSettings.events.PICTURE': 'Foto de perfil',
+    'instanceSettings.events.USER_ABOUT': 'Recado (About)',
+    'instanceSettings.events.PASSKEY': 'Passkey (pareamento)',
+
+    'instanceSettings.channels.title': 'Eventos por canal',
+    'instanceSettings.channels.description':
+      'Cada canal de entrega tem o próprio botão de ativação e a própria seleção de eventos, como na Evolution API. Todos são salvos junto com o webhook. As credenciais dos produtores ficam nas variáveis de ambiente do servidor.',
+    'instanceSettings.channels.enabled': 'Habilitar',
+    'instanceSettings.channels.websocket': 'WebSocket',
+    'instanceSettings.channels.websocketHelp':
+      'Publica os eventos em tempo real pelo endpoint /ws desta instância.',
+    'instanceSettings.channels.rabbitmq': 'RabbitMQ',
+    'instanceSettings.channels.rabbitmqHelp':
+      'Publica os eventos no RabbitMQ configurado no servidor (AMQP_URL).',
+    'instanceSettings.channels.nats': 'NATS',
+    'instanceSettings.channels.natsHelp':
+      'Publica os eventos no NATS configurado no servidor.',
+    'instanceSettings.channels.kafka': 'Kafka',
+    'instanceSettings.channels.kafkaHelp':
+      'Publica os eventos nos tópicos do Kafka configurado no servidor.',
+    'instanceSettings.channels.sqs': 'SQS',
+    'instanceSettings.channels.sqsHelp':
+      'Publica os eventos na fila SQS configurada no servidor.',
 
     'instanceSettings.option.default': 'Padrão',
     'instanceSettings.option.enabled': 'Habilitado',
@@ -154,6 +189,11 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.advanced.alwaysOnlineHelp': 'Manter sempre online no WhatsApp',
     'instanceSettings.advanced.rejectCall': 'Rejeitar Chamadas',
     'instanceSettings.advanced.rejectCallHelp': 'Rejeitar chamadas automaticamente',
+    'instanceSettings.advanced.msgRejectCall': 'Mensagem ao rejeitar chamada',
+    'instanceSettings.advanced.msgRejectCallPlaceholder':
+      'Ex.: Chamada recusada, envie uma mensagem.',
+    'instanceSettings.advanced.msgRejectCallHelp':
+      'Texto opcional enviado ao contato quando uma chamada é rejeitada.',
     'instanceSettings.advanced.readMessages': 'Ler Mensagens',
     'instanceSettings.advanced.readMessagesHelp': 'Marcar mensagens como lidas',
     'instanceSettings.advanced.ignoreGroups': 'Ignorar Grupos',
@@ -417,9 +457,15 @@ export const instanceSettingsNs: Namespace = {
       'Instance {name} connected successfully!',
 
     'instanceSettings.webhook.title': 'Webhook Settings',
+    'instanceSettings.webhook.description':
+      'Enable the webhook and choose which events it receives. Extra channels (WebSocket, RabbitMQ, NATS, Kafka and SQS) each have their own enable toggle and event list.',
+    'instanceSettings.webhook.enabled': 'Webhook enabled',
     'instanceSettings.webhook.url': 'Webhook URL',
     'instanceSettings.webhook.urlPlaceholder': 'https://your-server.com/webhook',
     'instanceSettings.webhook.urlHelp': 'URL that will receive WhatsApp events',
+    'instanceSettings.webhook.byEvents': 'Webhook by Events',
+    'instanceSettings.webhook.byEventsHelp':
+      'Appends the event name to the URL (e.g. /message, /connected), giving your server one route per event.',
     'instanceSettings.webhook.events': 'Webhook Events',
     'instanceSettings.webhook.save': 'Save Webhook',
     'instanceSettings.webhook.pacingTitle': 'Send pacing',
@@ -434,7 +480,11 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.behavior.save': 'Save behavior',
 
     'instanceSettings.events.ALL': 'All',
+    'instanceSettings.events.selectedCount': '{count} of {total} events',
+    'instanceSettings.events.markAll': 'Mark all',
+    'instanceSettings.events.unmarkAll': 'Unmark all',
     'instanceSettings.events.MESSAGE': 'Message',
+    'instanceSettings.events.SEND_MESSAGE': 'Sent message',
     'instanceSettings.events.READ_RECEIPT': 'Read receipt',
     'instanceSettings.events.PRESENCE': 'Presence',
     'instanceSettings.events.HISTORY_SYNC': 'History sync',
@@ -449,6 +499,30 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.events.TEMPLATE': 'Template',
     'instanceSettings.events.CLOUD_ACCOUNT': 'Cloud account',
     'instanceSettings.events.IDENTITY': 'Identity',
+    'instanceSettings.events.BUTTON_CLICK': 'Button click',
+    'instanceSettings.events.PICTURE': 'Profile picture',
+    'instanceSettings.events.USER_ABOUT': 'About (status text)',
+    'instanceSettings.events.PASSKEY': 'Passkey (pairing)',
+
+    'instanceSettings.channels.title': 'Events per channel',
+    'instanceSettings.channels.description':
+      'Each delivery channel has its own enable toggle and event selection, like Evolution API. All of them are saved together with the webhook. Producer credentials live in the server environment variables.',
+    'instanceSettings.channels.enabled': 'Enable',
+    'instanceSettings.channels.websocket': 'WebSocket',
+    'instanceSettings.channels.websocketHelp':
+      'Publishes events in real time through this instance\u2019s /ws endpoint.',
+    'instanceSettings.channels.rabbitmq': 'RabbitMQ',
+    'instanceSettings.channels.rabbitmqHelp':
+      'Publishes events to the server\u2019s RabbitMQ (AMQP_URL).',
+    'instanceSettings.channels.nats': 'NATS',
+    'instanceSettings.channels.natsHelp':
+      'Publishes events to the server\u2019s NATS.',
+    'instanceSettings.channels.kafka': 'Kafka',
+    'instanceSettings.channels.kafkaHelp':
+      'Publishes events to the server\u2019s Kafka topics.',
+    'instanceSettings.channels.sqs': 'SQS',
+    'instanceSettings.channels.sqsHelp':
+      'Publishes events to the server\u2019s SQS queue.',
 
     'instanceSettings.option.default': 'Default',
     'instanceSettings.option.enabled': 'Enabled',
@@ -490,6 +564,11 @@ export const instanceSettingsNs: Namespace = {
     'instanceSettings.advanced.alwaysOnlineHelp': 'Keep always online on WhatsApp',
     'instanceSettings.advanced.rejectCall': 'Reject Call',
     'instanceSettings.advanced.rejectCallHelp': 'Automatically reject calls',
+    'instanceSettings.advanced.msgRejectCall': 'Reject call message',
+    'instanceSettings.advanced.msgRejectCallPlaceholder':
+      'e.g. Call declined, please send a message.',
+    'instanceSettings.advanced.msgRejectCallHelp':
+      'Optional text sent to the contact when a call is rejected.',
     'instanceSettings.advanced.readMessages': 'Read Messages',
     'instanceSettings.advanced.readMessagesHelp': 'Mark messages as read',
     'instanceSettings.advanced.ignoreGroups': 'Ignore Groups',

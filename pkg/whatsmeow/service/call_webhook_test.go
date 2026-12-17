@@ -40,6 +40,7 @@ func (p *signingProducer) ProduceSigned(queue string, _ []byte, _ string, _ stri
 type routingFixture struct {
 	svc                       *whatsmeowService
 	rabbit, nats, ws, webhook *recordingProducer
+	kafka, sqs                *recordingProducer
 }
 
 func newRoutingFixture(t *testing.T) *routingFixture {
@@ -49,6 +50,7 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 	f := &routingFixture{
 		rabbit: &recordingProducer{}, nats: &recordingProducer{},
 		ws: &recordingProducer{}, webhook: &recordingProducer{},
+		kafka: &recordingProducer{}, sqs: &recordingProducer{},
 	}
 	f.svc = &whatsmeowService{
 		config:            &config.Config{},
@@ -58,6 +60,8 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 		natsProducer:      f.nats,
 		websocketProducer: f.ws,
 		webhookProducer:   f.webhook,
+		kafkaProducer:     f.kafka,
+		sqsProducer:       f.sqs,
 	}
 	return f
 }

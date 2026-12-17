@@ -23,14 +23,28 @@ type Instance struct {
 	// AES-256-GCM(Token) for recovery/display. Together they replace storing the
 	// plaintext credential. Token itself is retained for backwards compatibility
 	// during migration but is cleared once encrypted (see the token migration).
-	TokenHash       string `json:"-" gorm:"column:token_hash;index"`
-	TokenEnc        string `json:"-" gorm:"column:token_enc;type:text"`
-	Webhook         string `json:"webhook"`
+	TokenHash string `json:"-" gorm:"column:token_hash;index"`
+	TokenEnc  string `json:"-" gorm:"column:token_enc;type:text"`
+	Webhook   string `json:"webhook"`
+	// WebhookEnabled is the per-instance on/off switch for the webhook sink.
+	// Pointer so rows created before this setting (and struct literals in
+	// callers) keep the historical default of enabled.
+	WebhookEnabled *bool `json:"webhookEnabled,omitempty" gorm:"column:webhook_enabled;default:true"`
+	// WebhookByEvents appends the event name to the webhook URL (Evolution's
+	// "webhook by events" route per event).
+	WebhookByEvents bool   `json:"webhookByEvents" gorm:"column:webhook_by_events;not null;default:false"`
 	RabbitmqEnable  string `json:"rabbitmqEnable"`
 	WebSocketEnable string `json:"websocketEnable"`
 	NatsEnable      string `json:"natsEnable"`
 	KafkaEnable     string `json:"kafkaEnable"`
 	SqsEnable       string `json:"sqsEnable"`
+	// Per-channel event subscriptions. Empty means "inherit the instance's
+	// Events list" (backwards compatible); "NONE" means explicitly no events.
+	WebsocketEvents string `json:"websocketEvents" gorm:"column:websocket_events;type:text;not null;default:''"`
+	RabbitmqEvents  string `json:"rabbitmqEvents" gorm:"column:rabbitmq_events;type:text;not null;default:''"`
+	NatsEvents      string `json:"natsEvents" gorm:"column:nats_events;type:text;not null;default:''"`
+	KafkaEvents     string `json:"kafkaEvents" gorm:"column:kafka_events;type:text;not null;default:''"`
+	SqsEvents       string `json:"sqsEvents" gorm:"column:sqs_events;type:text;not null;default:''"`
 	Jid             string `json:"jid" gorm:"column:jid"`
 	Qrcode          string `json:"qrcode" gorm:"type:text"`
 	Connected       bool   `json:"connected"`

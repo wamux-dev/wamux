@@ -214,6 +214,8 @@ type ConnectStruct struct {
 	// omitted field leaves the current value untouched. "disabled" also
 	// disables delivery (see the dispatch check in the whatsmeow service).
 	WebhookUrl      *string  `json:"webhookUrl,omitempty"`
+	WebhookEnabled  *bool    `json:"webhookEnabled,omitempty"`
+	WebhookByEvents *bool    `json:"webhookByEvents,omitempty"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`
@@ -224,6 +226,13 @@ type ConnectStruct struct {
 	SendJitterMs    *int     `json:"sendJitterMs,omitempty"`
 	KafkaEnable     string   `json:"kafkaEnable"`
 	SqsEnable       string   `json:"sqsEnable"`
+	// Per-channel event lists. Pointer so omitted leaves the stored channel
+	// list untouched, while an explicit [] clears it (stored as NONE).
+	WebsocketEvents *[]string `json:"websocketEvents,omitempty"`
+	RabbitmqEvents  *[]string `json:"rabbitmqEvents,omitempty"`
+	NatsEvents      *[]string `json:"natsEvents,omitempty"`
+	KafkaEvents     *[]string `json:"kafkaEvents,omitempty"`
+	SqsEvents       *[]string `json:"sqsEvents,omitempty"`
 }
 
 type StatusStruct struct {
@@ -360,16 +369,18 @@ func (i instances) Create(data *CreateStruct) (*instance_model.Instance, error) 
 	if data.SendJitterMs != nil {
 		sendJitterMs = *data.SendJitterMs
 	}
+	webhookEnabled := true
 	instance := instance_model.Instance{
-		Id:            data.InstanceId,
-		Name:          data.Name,
-		Token:         data.Token,
-		Integration:   string(integration),
-		OsName:        i.config.OsName,
-		Proxy:         string(proxyJson),
-		Connected:     false,
-		AutoReconnect: integration != channel.KindCloud,
-		ClientName:    i.config.ClientName,
+		Id:             data.InstanceId,
+		Name:           data.Name,
+		Token:          data.Token,
+		Integration:    string(integration),
+		OsName:         i.config.OsName,
+		Proxy:          string(proxyJson),
+		Connected:      false,
+		AutoReconnect:  integration != channel.KindCloud,
+		ClientName:     i.config.ClientName,
+		WebhookEnabled: &webhookEnabled,
 
 		WebSocketEnable: data.WebSocketEnable,
 		SendDelayMs:     sendDelayMs,

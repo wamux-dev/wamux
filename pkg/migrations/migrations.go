@@ -1110,6 +1110,31 @@ var steps = []migration{
 						THEN excluded.read_at ELSE chat_reads.read_at END`,
 		},
 	},
+	{
+		// Per-instance webhook toggle + "webhook by events", and per-channel event
+		// subscriptions (WebSocket, RabbitMQ, NATS, Kafka, SQS). Empty channel
+		// events inherit the instance Events list; NONE means explicit none.
+		Name: "0043_instance_channel_events",
+		Postgres: []string{
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS webhook_enabled BOOLEAN NOT NULL DEFAULT TRUE`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS webhook_by_events BOOLEAN NOT NULL DEFAULT FALSE`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS websocket_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS rabbitmq_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS nats_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS kafka_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN IF NOT EXISTS sqs_events TEXT NOT NULL DEFAULT ''`,
+			`UPDATE instances SET webhook_enabled = FALSE WHERE webhook = 'disabled'`,
+		},
+		SQLite: []string{
+			`ALTER TABLE instances ADD COLUMN webhook_enabled BOOLEAN NOT NULL DEFAULT 1`,
+			`ALTER TABLE instances ADD COLUMN webhook_by_events BOOLEAN NOT NULL DEFAULT 0`,
+			`ALTER TABLE instances ADD COLUMN websocket_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN rabbitmq_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN nats_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN kafka_events TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE instances ADD COLUMN sqs_events TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 }
 
 const createMigrationsTable = `

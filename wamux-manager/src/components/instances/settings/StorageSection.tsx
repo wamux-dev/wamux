@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button } from "@/components/ui";
+import { Button, Switch } from "@/components/ui";
 import * as instancesApi from "@/services/api/instances";
 import { useI18n } from "@/i18n/I18nContext";
 import { useMountLoad } from "@/hooks/useMountLoad";
@@ -94,12 +94,9 @@ export default function StorageSection({ token }: { token: string }) {
               {t('instanceSettings.s3.description')}
             </p>
             <div className="space-y-4">
-              <label className="flex items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  {...register('enabled')}
-                />
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
                 {t('instanceSettings.s3.enabled')}
+                <Switch {...register('enabled')} />
               </label>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="text-sm">
@@ -158,12 +155,9 @@ export default function StorageSection({ token }: { token: string }) {
                     {...register('publicUrl')}
                   />
                 </label>
-                <label className="flex items-center gap-2 self-end text-sm text-foreground">
-                  <input
-                    type="checkbox"
-                    {...register('pathStyle')}
-                  />
+                <label className="flex cursor-pointer items-center justify-between gap-3 self-end rounded-lg border border-input/60 bg-background/40 px-3 py-2 text-sm text-foreground">
                   {t('instanceSettings.s3.pathStyle')}
+                  <Switch {...register('pathStyle')} />
                 </label>
               </div>
               <div className="flex flex-wrap gap-2">

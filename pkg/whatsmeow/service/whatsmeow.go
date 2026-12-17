@@ -4191,8 +4191,32 @@ func (mycli *MyClient) anyoneWants(postMap map[string]interface{}) bool {
 	if !ok {
 		return true
 	}
-	subscriptions, _ := parseSubscriptions(mycli.Instance.Events)
-	return webhookMayWant(subscriptions, event)
+	inst := mycli.Instance
+	webhookSubs, _ := parseSubscriptions(inst.Events)
+	if webhookMayWant(webhookSubs, event) {
+		return true
+	}
+	if sinkEnabled(inst.WebSocketEnable) &&
+		webhookMayWant(channelSubscriptions(inst.WebsocketEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.RabbitmqEnable) &&
+		webhookMayWant(channelSubscriptions(inst.RabbitmqEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.NatsEnable) &&
+		webhookMayWant(channelSubscriptions(inst.NatsEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.KafkaEnable) &&
+		webhookMayWant(channelSubscriptions(inst.KafkaEvents, inst.Events), event) {
+		return true
+	}
+	if sinkEnabled(inst.SqsEnable) &&
+		webhookMayWant(channelSubscriptions(inst.SqsEvents, inst.Events), event) {
+		return true
+	}
+	return false
 }
 
 // webhookEventMeta is the minimal view of an event payload CallWebhook needs in
@@ -4231,24 +4255,120 @@ func parseWebhookEvent(jsonData []byte) (eventType, dataChat, infoChat string, o
 	return "", "", "", false
 }
 
+// sinkEnabled reports whether a producer's per-instance enable string turns it on.
+func sinkEnabled(value string) bool {
+	return value == "enabled" || value == "true"
+}
+
+// channelSubscriptions resolves a channel's own event list, falling back to the
+// instance-level Events list when the channel has no override stored.
+func channelSubscriptions(override, fallback string) []string {
+	events := strings.TrimSpace(override)
+	if events == "" {
+		events = fallback
+	}
+	subs, _ := parseSubscriptions(events)
+	return subs
+}
+
+func webhookEnabled(instance *instance_model.Instance) bool {
+	if instance == nil || instance.Webhook == "disabled" {
+		return false
+	}
+	return instance.WebhookEnabled == nil || *instance.WebhookEnabled
+}
+
+func (w *whatsmeowService) webhookDeliveryPossible(instance *instance_model.Instance) bool {
+	if !webhookEnabled(instance) {
+		return false
+	}
+	if instance.Webhook != "" {
+		return true
+	}
+	return w.config != nil && w.config.WebhookUrl != ""
+}
+
+// eventSinks says which delivery channels accepted one event. Every sink has
+// its own event filter, like Evolution API's per-integration events list.
+type eventSinks struct {
+	webhook, websocket, rabbitmq, nats, kafka, sqs bool
+}
+
+func (s eventSinks) any() bool {
+	return s.webhook || s.websocket || s.rabbitmq || s.nats || s.kafka || s.sqs
+}
+
+// enabledSinks is the set of enabled channels without event filtering; used for
+// operational alerts that bypass CallWebhook's subscription routing.
+func (w *whatsmeowService) enabledSinks(instance *instance_model.Instance) eventSinks {
+	if instance == nil {
+		return eventSinks{}
+	}
+	return eventSinks{
+		webhook:   w.webhookDeliveryPossible(instance),
+		websocket: sinkEnabled(instance.WebSocketEnable),
+		rabbitmq:  sinkEnabled(instance.RabbitmqEnable),
+		nats:      sinkEnabled(instance.NatsEnable),
+		kafka:     sinkEnabled(instance.KafkaEnable),
+		sqs:       sinkEnabled(instance.SqsEnable),
+	}
+}
+
+// wantedEventSinks filters enabled channels by each channel's event list.
+func (w *whatsmeowService) wantedEventSinks(instance *instance_model.Instance, eventType, dataChat, infoChat string) eventSinks {
+	var s eventSinks
+	if instance == nil {
+		return s
+	}
+	webhookSubs, _ := parseSubscriptions(instance.Events)
+	s.webhook = w.webhookDeliveryPossible(instance) &&
+		webhookWanted(webhookSubs, eventType, dataChat, infoChat)
+	if sinkEnabled(instance.WebSocketEnable) {
+		s.websocket = webhookWanted(
+			channelSubscriptions(instance.WebsocketEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.RabbitmqEnable) {
+		s.rabbitmq = webhookWanted(
+			channelSubscriptions(instance.RabbitmqEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.NatsEnable) {
+		s.nats = webhookWanted(
+			channelSubscriptions(instance.NatsEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.KafkaEnable) {
+		s.kafka = webhookWanted(
+			channelSubscriptions(instance.KafkaEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	if sinkEnabled(instance.SqsEnable) {
+		s.sqs = webhookWanted(
+			channelSubscriptions(instance.SqsEvents, instance.Events),
+			eventType, dataChat, infoChat,
+		)
+	}
+	return s
+}
+
 func (w *whatsmeowService) CallWebhook(instance *instance_model.Instance, queueName string, jsonData []byte) {
 	eventType, dataChat, infoChat, ok := parseWebhookEvent(jsonData)
 	if !ok {
 		return
 	}
 
-	subscriptions, discarded := parseSubscriptions(instance.Events)
-	for _, arg := range discarded {
-		w.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Message type discarded: %s", instance.Id, arg)
-	}
-	if !contains(subscriptions, "ALL") {
-		w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] subscriptions %s eventType %s", instance.Id, subscriptions, eventType)
-	}
-	if !webhookWanted(subscriptions, eventType, dataChat, infoChat) {
+	sinks := w.wantedEventSinks(instance, eventType, dataChat, infoChat)
+	if !sinks.any() {
+		w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Event %s dropped: no channel subscribed", instance.Id, eventType)
 		return
 	}
 	w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Event received of type %s", instance.Id, eventType)
-	w.sendToQueueOrWebhook(instance, queueName, jsonData)
+	w.sendToEventSinks(instance, queueName, jsonData, eventType, sinks)
 }
 
 // parseSubscriptions turns an instance's comma-separated event list into the
@@ -4433,9 +4553,48 @@ func (w *whatsmeowService) SendOperationalEvent(instance *instance_model.Instanc
 }
 
 func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instance, queueName string, jsonData []byte) {
+	w.sendToEventSinks(instance, queueName, jsonData, "", w.enabledSinks(instance))
+}
+
+// appendEventToWebhookURLs adds "/<event>" to each configured webhook URL when
+// "webhook by events" is enabled, so consumers can route per event like
+// Evolution API. Multiple URLs keep the same accepted formats as the producer.
+func appendEventToWebhookURLs(raw, event string) string {
+	raw = strings.TrimSpace(raw)
+	event = strings.TrimSpace(event)
+	if raw == "" || raw == "disabled" || event == "" {
+		return raw
+	}
+	suffix := "/" + strings.ToLower(event)
+	var urls []string
+	if strings.HasPrefix(raw, "[") {
+		if err := json.Unmarshal([]byte(raw), &urls); err != nil {
+			urls = nil
+		}
+	}
+	if urls == nil {
+		urls = strings.FieldsFunc(raw, func(r rune) bool {
+			return r == '\n' || r == '\r' || r == ',' || r == ';'
+		})
+	}
+	out := make([]string, 0, len(urls))
+	for _, u := range urls {
+		u = strings.TrimSpace(u)
+		if u == "" || u == "disabled" {
+			continue
+		}
+		out = append(out, strings.TrimRight(u, "/")+suffix)
+	}
+	if len(out) == 0 {
+		return raw
+	}
+	return strings.Join(out, ",")
+}
+
+func (w *whatsmeowService) sendToEventSinks(instance *instance_model.Instance, queueName string, jsonData []byte, eventType string, sinks eventSinks) {
 	// Each sink is independent: a transient failure in one (e.g. RabbitMQ down)
 	// must not skip delivery to the others, so errors are logged and we continue.
-	if instance.RabbitmqEnable == "enabled" || instance.RabbitmqEnable == "true" {
+	if sinks.rabbitmq {
 		err := w.rabbitmqProducer.Produce(queueName, jsonData, instance.RabbitmqEnable, instance.Id)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to rabbitmq: %s", instance.Id, err)
@@ -4444,7 +4603,7 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 		}
 	}
 
-	if instance.NatsEnable == "enabled" || instance.NatsEnable == "true" {
+	if sinks.nats {
 		err := w.natsProducer.Produce(queueName, jsonData, instance.NatsEnable, instance.Id)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to nats: %s", instance.Id, err)
@@ -4453,7 +4612,7 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 		}
 	}
 
-	if instance.KafkaEnable == "enabled" || instance.KafkaEnable == "true" {
+	if sinks.kafka {
 		err := w.kafkaProducer.Produce(queueName, jsonData, instance.KafkaEnable, instance.Id)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to kafka: %s", instance.Id, err)
@@ -4461,7 +4620,7 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 			w.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Message sent to kafka successfully", instance.Id)
 		}
 	}
-	if instance.SqsEnable == "enabled" || instance.SqsEnable == "true" {
+	if sinks.sqs {
 		err := w.sqsProducer.Produce(queueName, jsonData, instance.SqsEnable, instance.Id)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to sqs: %s", instance.Id, err)
@@ -4470,7 +4629,7 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 		}
 	}
 
-	if instance.WebSocketEnable == "enabled" || instance.WebSocketEnable == "true" {
+	if sinks.websocket {
 		err := w.websocketProducer.Produce(queueName, jsonData, instance.Id, instance.Token)
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to websocket: %s", instance.Id, err)
@@ -4481,13 +4640,17 @@ func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instanc
 
 	// The producer sends to the global WEBHOOK_URL itself, so a global URL alone is
 	// reason enough to call it. "disabled" opts the instance out of both.
-	if instance.Webhook != "disabled" && (instance.Webhook != "" || w.config.WebhookUrl != "") {
+	if sinks.webhook && w.webhookDeliveryPossible(instance) {
+		webhookURL := instance.Webhook
+		if instance.WebhookByEvents && eventType != "" && webhookURL != "" && webhookURL != "disabled" {
+			webhookURL = appendEventToWebhookURLs(webhookURL, eventType)
+		}
 		key := w.webhookSigningKey(instance)
 		var err error
 		if signer, ok := w.webhookProducer.(producer_interfaces.SignedProducer); ok && len(key) > 0 {
-			err = signer.ProduceSigned(queueName, jsonData, instance.Webhook, instance.Id, key)
+			err = signer.ProduceSigned(queueName, jsonData, webhookURL, instance.Id, key)
 		} else {
-			err = w.webhookProducer.Produce(queueName, jsonData, instance.Webhook, instance.Id)
+			err = w.webhookProducer.Produce(queueName, jsonData, webhookURL, instance.Id)
 		}
 		if err != nil {
 			w.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to send message to webhook: %s", instance.Id, err)

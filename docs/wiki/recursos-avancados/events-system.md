@@ -685,6 +685,9 @@ curl -X POST http://localhost:8081/instance/connect \
 - `webhookUrl` - URL específica para esta instância
 - `subscribe` - Array com categorias de eventos: `MESSAGE`, `SEND_MESSAGE`, `READ_RECEIPT`, `PRESENCE`, `HISTORY_SYNC`, `CHAT_PRESENCE`, `CALL`, `CONNECTION`, `QRCODE`, `PASSKEY`, `LABEL`, `CONTACT`, `PICTURE`, `USER_ABOUT`, `GROUP`, `NEWSLETTER`, `BUTTON_CLICK`, `TEMPLATE`, `CLOUD_ACCOUNT`, `IDENTITY`, ou `ALL`
 - `subscribe` vazio equivale a `["MESSAGE", "SEND_MESSAGE"]`. Um nome desconhecido é descartado com um aviso no log da instância.
+- `webhookEnabled` - booleano que liga/desliga o webhook desta instância sem apagar a URL salva.
+- `webhookByEvents` - booleano que acrescenta o nome do evento ao final da URL do webhook (ex.: `https://meu-servidor.com/webhook/message`).
+- `websocketEvents`, `rabbitmqEvents`, `natsEvents`, `kafkaEvents`, `sqsEvents` - listas de eventos independentes por canal, no mesmo formato de `subscribe`. Campo omitido herda `events`/`subscribe` (compatível com instâncias antigas); lista vazia é gravada como `NONE` e não entrega nenhum evento àquele canal.
 - Um evento que nenhuma categoria assinada recebe não é nem serializado: recibos, presença e "digitando" de uma instância que só assina `MESSAGE` não custam nada. Filas globais (`AMQP_GLOBAL_ENABLED`/`NATS_GLOBAL_ENABLED`) continuam recebendo todos os eventos.
 
 ---

@@ -7,6 +7,46 @@ import (
 	event_types "github.com/wamux-dev/wamux/pkg/internal/event_types"
 )
 
+// normalizeEventSubscriptions turns a requested event list into the stored
+// comma-separated form. An explicit empty list is persisted as NONE so
+// "unmark all" can stop every event, ALL collapses the list to the literal ALL
+// fast-path, and unknown names are dropped.
+func normalizeEventSubscriptions(events []string) string {
+	if len(events) == 0 {
+		return event_types.NONE
+	}
+	out := make([]string, 0, len(events))
+	for _, arg := range events {
+		arg = strings.TrimSpace(arg)
+		if arg == "" {
+			continue
+		}
+		if arg == event_types.ALL {
+			return event_types.ALL
+		}
+		if arg == event_types.NONE {
+			return event_types.NONE
+		}
+		if !event_types.IsEventType(arg) {
+			continue
+		}
+		seen := false
+		for _, existing := range out {
+			if existing == arg {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			out = append(out, arg)
+		}
+	}
+	if len(out) == 0 {
+		return event_types.NONE
+	}
+	return strings.Join(out, ",")
+}
+
 // applyConnectSettings mutates instance only for fields explicitly provided.
 // Empty subscribe keeps existing Events; defaults to MESSAGE only when Events is empty.
 // Empty producer strings keep existing values; send "disabled" or "false" to turn off.
@@ -16,27 +56,8 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 		return updates
 	}
 
-	if len(data.Subscribe) > 0 {
-		var subscribedEvents []string
-		for _, arg := range data.Subscribe {
-			if arg == event_types.ALL {
-				// Persist the literal ALL so CallWebhook's fast-path — which
-				// forwards every event, including types added later — actually
-				// triggers. Previously ALL was only recognised as the *first*
-				// element and was expanded to AllEventTypes, which does not
-				// contain "ALL", so the literal was never stored and the
-				// fast-path never fired (issue #105). ALL in any other position
-				// used to be persisted literally, so this also removes that
-				// position-dependent behaviour.
-				subscribedEvents = []string{event_types.ALL}
-				break
-			}
-			if !event_types.IsEventType(arg) {
-				continue
-			}
-			subscribedEvents = append(subscribedEvents, arg)
-		}
-		eventString := strings.Join(subscribedEvents, ",")
+	if data.Subscribe != nil {
+		eventString := normalizeEventSubscriptions(data.Subscribe)
 		instance.Events = eventString
 		updates["events"] = eventString
 	} else if instance.Events == "" {
@@ -47,6 +68,22 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 	if data.WebhookUrl != nil {
 		instance.Webhook = *data.WebhookUrl
 		updates["webhook"] = *data.WebhookUrl
+		// Legacy clients disable the webhook by writing "disabled"; keep the
+		// explicit toggle in sync if they do not send webhookEnabled.
+		if *data.WebhookUrl == "disabled" && data.WebhookEnabled == nil {
+			disabled := false
+			instance.WebhookEnabled = &disabled
+			updates["webhook_enabled"] = false
+		}
+	}
+	if data.WebhookEnabled != nil {
+		enabled := *data.WebhookEnabled
+		instance.WebhookEnabled = &enabled
+		updates["webhook_enabled"] = enabled
+	}
+	if data.WebhookByEvents != nil {
+		instance.WebhookByEvents = *data.WebhookByEvents
+		updates["webhook_by_events"] = *data.WebhookByEvents
 	}
 	if data.RabbitmqEnable != "" {
 		instance.RabbitmqEnable = data.RabbitmqEnable
@@ -67,6 +104,31 @@ func applyConnectSettings(instance *instance_model.Instance, data *ConnectStruct
 	if data.WebSocketEnable != "" {
 		instance.WebSocketEnable = data.WebSocketEnable
 		updates["web_socket_enable"] = data.WebSocketEnable
+	}
+	if data.WebsocketEvents != nil {
+		value := normalizeEventSubscriptions(*data.WebsocketEvents)
+		instance.WebsocketEvents = value
+		updates["websocket_events"] = value
+	}
+	if data.RabbitmqEvents != nil {
+		value := normalizeEventSubscriptions(*data.RabbitmqEvents)
+		instance.RabbitmqEvents = value
+		updates["rabbitmq_events"] = value
+	}
+	if data.NatsEvents != nil {
+		value := normalizeEventSubscriptions(*data.NatsEvents)
+		instance.NatsEvents = value
+		updates["nats_events"] = value
+	}
+	if data.KafkaEvents != nil {
+		value := normalizeEventSubscriptions(*data.KafkaEvents)
+		instance.KafkaEvents = value
+		updates["kafka_events"] = value
+	}
+	if data.SqsEvents != nil {
+		value := normalizeEventSubscriptions(*data.SqsEvents)
+		instance.SqsEvents = value
+		updates["sqs_events"] = value
 	}
 	if data.SendDelayMs != nil {
 		instance.SendDelayMs = *data.SendDelayMs

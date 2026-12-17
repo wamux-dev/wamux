@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { Button, ConfirmDialog, Switch } from "@/components/ui";
 import * as typebotApi from "@/services/api/typebot";
 import { useI18n } from "@/i18n/I18nContext";
 import { useMountLoad } from "@/hooks/useMountLoad";
@@ -187,9 +187,9 @@ export default function TypebotSection({ token }: { token: string }) {
           {t("instanceSettings.typebot.description")}
         </p>
         <div className="space-y-4">
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" {...register("enabled")} />
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3 text-sm font-medium text-foreground">
             {t("instanceSettings.typebot.enabled")}
+            <Switch {...register("enabled")} />
           </label>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="text-sm">
@@ -239,13 +239,13 @@ export default function TypebotSection({ token }: { token: string }) {
             </label>
           </div>
           <div className="flex flex-col gap-2 text-sm text-foreground">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" {...register("listeningFromMe")} />
-              {t("instanceSettings.typebot.listeningFromMe")}
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3">
+              <span className="min-w-0">{t("instanceSettings.typebot.listeningFromMe")}</span>
+              <Switch {...register("listeningFromMe")} />
             </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" {...register("stopBotFromMe")} />
-              {t("instanceSettings.typebot.stopBotFromMe")}
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-input/60 bg-background/40 p-3">
+              <span className="min-w-0">{t("instanceSettings.typebot.stopBotFromMe")}</span>
+              <Switch {...register("stopBotFromMe")} />
             </label>
           </div>
 
