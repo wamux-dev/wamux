@@ -36,6 +36,11 @@
   handles the empty-table `MAX()` NULL without a scan error on health checks.
 
 ### ✨ Features
+- **Group Status arrives as a normal group `Message` event.** Statuses posted
+  to a group (`groupStatusMessage` / `groupStatusMessageV2` wrappers or a
+  `contextInfo.isGroupStatus` marker) are unwrapped to their normal content
+  (text/image/video/etc.) and flagged with `data.isGroupStatus: true` in the
+  Message webhook payload, while ordinary messages keep their exact payload.
 - **Chatwoot marks conversations read on phone replies.** New config field
   `markAsReadOnPhoneReply` (default `true`, accepted by `POST /chatwoot` and
   `PUT /chatwoot/:id`, added by migration `0044`) marks the mapped Chatwoot

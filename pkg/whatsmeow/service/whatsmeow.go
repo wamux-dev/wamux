@@ -2888,6 +2888,16 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				}
 			}
 		}
+		// Group statuses (WhatsApp's "post to group") arrive as regular group
+		// messages carrying a wrapper and/or ContextInfo.isGroupStatus. Unwrap
+		// to normal content and flag the payload additively.
+		isGroupStatus := false
+		if evt.Message != nil {
+			if inner, flagged := unwrapGroupStatusMessage(evt.Message); flagged {
+				evt.Message = inner
+				isGroupStatus = true
+			}
+		}
 
 		parsedMessageType := utils.GetMessageType(evt.Message)
 		if parsedMessageType == "ignore" || strings.HasPrefix(parsedMessageType, "unknown_protocol_") {
@@ -2902,6 +2912,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 
 		// Typed, so the payload is encoded once (see message_payload.go).
 		payload := newMessagePayload(evt)
+		payload.IsGroupStatus = isGroupStatus
 
 		if validDestJID != nil {
 			payload.setDestination(validDestJID.String(), evt.Info.IsGroup)

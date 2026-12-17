@@ -238,6 +238,41 @@ func TestLIDChatWithoutSenderAltUsesCanonicalPhoneFromStore(t *testing.T) {
 	}
 }
 
+func TestGroupStatusArrivesAsNormalGroupMessageWithFlag(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inGroup(t, inbound(t, "STATUS1", ""))
+	evt.Message = &waE2E.Message{GroupStatusMessageV2: &waE2E.FutureProofMessage{
+		Message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("grupo em destaque")}},
+	}}
+	got := h.one(t, evt)
+	wantField(t, got, testGroup, "data", "Info", "Chat")
+	wantField(t, got, "grupo em destaque", "data", "Message", "extendedTextMessage", "text")
+	wantField(t, got, true, "data", "isGroupStatus")
+	stored := h.messages.stored()
+	if len(stored) != 1 || stored[0].TextContent != "grupo em destaque" || stored[0].MessageType != "text" {
+		t.Fatalf("stored = %+v", stored)
+	}
+
+	// Ordinary group messages do not gain the flag.
+	h2 := newEventHarness(t)
+	normal := h2.one(t, inGroup(t, inbound(t, "MSG2", "oi")))
+	if field(normal, "data", "isGroupStatus") != nil {
+		t.Fatalf("ordinary group message has isGroupStatus: %v", normal)
+	}
+}
+
+func TestGroupStatusFlagFromContextInfo(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inGroup(t, inbound(t, "STATUS2", ""))
+	evt.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Caption:     proto.String("story"),
+		ContextInfo: &waE2E.ContextInfo{IsGroupStatus: proto.Bool(true)},
+	}}
+	got := h.one(t, evt)
+	wantField(t, got, true, "data", "isGroupStatus")
+	wantField(t, got, "story", "data", "Message", "imageMessage", "caption")
+}
+
 func TestPhoneReplyMarksChatwootReadOnTheRecipientChat(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inbound(t, "MSG1", "answered from the phone")
