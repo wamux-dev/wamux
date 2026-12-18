@@ -1729,11 +1729,12 @@ func (m *messageService) RecoverMedia(messageID string, instance *instance_model
 		if !m.tryRecoverySlot(syncKey, 10*time.Second) {
 			return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
 		}
+		syncStarted := time.Now()
 		if err := m.requestMediaHistorySync(instance, msg); err != nil {
 			m.clearRecoverySlot(syncKey)
 			return nil, err
 		}
-		m.startRecoveryWatcher(instance, messageID)
+		m.startRecoveryWatcher(instance, messageID, msg.ChatJid, syncStarted)
 		return &MediaRecoveryResult{Status: MediaRecoveryPending}, nil
 	}
 
@@ -2037,7 +2038,7 @@ func buildReverseHistoryRequest(chatJID string, fromMe bool, count int) *waE2E.M
 	}}
 }
 
-func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance, messageID string) {
+func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance, messageID, chatJid string, syncStarted time.Time) {
 	key := "watch:msg:" + instance.Id + "|" + messageID
 	m.recoveryMu.Lock()
 	if m.recoveryWatch == nil {
@@ -2069,6 +2070,14 @@ func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance,
 			if message_content.ParseMediaRef(row.MediaRef) != nil {
 				_, _ = m.RecoverMedia(messageID, instance)
 				return
+			}
+			if m.whatsmeowService != nil && !syncStarted.IsZero() {
+				at, _ := m.whatsmeowService.LastHistorySyncForChat(instance.Id, chatJid)
+				if at.After(syncStarted) {
+					_, _ = m.messageRepository.MarkMediaRefUnavailable(instance.Id, messageID)
+					m.clearRecoverySlot("sync:" + instance.Id + "|" + messageID)
+					return
+				}
 			}
 		}
 	}()
@@ -2137,9 +2146,11 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 		needRef = append(needRef, row)
 		pending++
 	}
+	var syncStarted time.Time
 	if len(needRef) > 0 {
 		syncKey := "batchsync:" + instance.Id + "|" + chatJid
 		if m.tryRecoverySlot(syncKey, 10*time.Second) {
+			syncStarted = time.Now()
 			if err := m.requestChatMediaHistorySync(instance, chatJid, needRef); err != nil {
 				m.clearRecoverySlot(syncKey)
 				return nil, err
@@ -2147,7 +2158,7 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 		}
 	}
 	if pending > 0 {
-		m.startChatRecoveryWatcher(instance, rows)
+		m.startChatRecoveryWatcher(instance, rows, syncStarted)
 	}
 	status := MediaRecoveryRecovered
 	if pending > 0 {
@@ -2183,7 +2194,7 @@ func (m *messageService) requestChatMediaHistorySync(instance *instance_model.In
 	return err
 }
 
-func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, targets []message_model.Message) {
+func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, targets []message_model.Message, syncStarted time.Time) {
 	if len(targets) == 0 {
 		return
 	}
@@ -2237,6 +2248,17 @@ func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Insta
 				}
 				if res != nil && res.Status == MediaRecoveryRecovered {
 					delete(pendingIDs, id)
+				}
+			}
+			if len(pendingIDs) > 0 && m.whatsmeowService != nil && !syncStarted.IsZero() {
+				at, messages := m.whatsmeowService.LastHistorySyncForChat(instance.Id, targets[0].ChatJid)
+				if at.After(syncStarted) && messages == 0 {
+					for id := range pendingIDs {
+						if row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, id); err == nil && row != nil && row.MediaUrl == "" {
+							_, _ = m.messageRepository.MarkMediaRefUnavailable(instance.Id, id)
+							delete(pendingIDs, id)
+						}
+					}
 				}
 			}
 			if len(pendingIDs) > 0 {

@@ -314,6 +314,16 @@ func TestHistorySyncMarksUnrecoverableMediaUnavailable(t *testing.T) {
 	}
 }
 
+func TestHistorySyncResultIsRecordedForRecoveryWatchers(t *testing.T) {
+	h := newEventHarness(t)
+	msg := webMessage("HIST-SEEN", false, "hello")
+	h.cli.recordHistorySyncResults(historyBatch(msg))
+	at, messages := h.cli.lastHistorySyncForChat(testContact)
+	if at.IsZero() || messages != 1 {
+		t.Fatalf("last history sync = %v, %d", at, messages)
+	}
+}
+
 func TestLiveMediaMessageKeepsMediaReference(t *testing.T) {
 	h := newEventHarness(t)
 	evt := inbound(t, "MEDIA-LIVE", "")

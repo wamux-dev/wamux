@@ -3,6 +3,7 @@ package message_service
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -12,15 +13,17 @@ import (
 	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
 type mediaRecoveryRepo struct {
 	message_repository.MessageRepository
-	row         *message_model.Message
-	missingRows []message_model.Message
-	updates     []string
-	updateErr   error
-	updateDone  bool
+	row               *message_model.Message
+	missingRows       []message_model.Message
+	updates           []string
+	unavailableMarked []string
+	updateErr         error
+	updateDone        bool
 }
 
 func (r *mediaRecoveryRepo) GetMessageByIDForInstance(_, _ string) (*message_model.Message, error) {
@@ -42,6 +45,23 @@ func (r *mediaRecoveryRepo) GetNextMessageInChat(_, _, _, _ string) (*message_mo
 
 func (r *mediaRecoveryRepo) ListMissingMediaMessages(_, _ string, _ int) ([]message_model.Message, error) {
 	return r.missingRows, nil
+}
+
+func (r *mediaRecoveryRepo) MarkMediaRefUnavailable(_, messageID string) (bool, error) {
+	r.unavailableMarked = append(r.unavailableMarked, messageID)
+	if r.row != nil && r.row.MessageID == messageID {
+		r.row.MediaRef = message_content.MediaRefUnavailableJSON()
+	}
+	return true, nil
+}
+
+type fakeHistorySyncService struct {
+	whatsmeow_service.WhatsmeowService
+	at time.Time
+}
+
+func (f *fakeHistorySyncService) LastHistorySyncForChat(string, ...string) (time.Time, int) {
+	return f.at, 0
 }
 
 func TestRecoverMediaRejectsMissingOrNonMediaRows(t *testing.T) {
@@ -141,6 +161,22 @@ func TestReverseHistoryRequestCarriesModeField(t *testing.T) {
 	}
 	if !foundMode {
 		t.Fatal("mode field 8=1 not present in marshalled request")
+	}
+}
+
+func TestRecoveryWatcherMarksTargetUnavailableAfterEmptyHistoryResponse(t *testing.T) {
+	repo := &mediaRecoveryRepo{row: &message_model.Message{
+		MessageID: "MSG1", MessageType: "image", ChatJid: "5511999999999@s.whatsapp.net",
+		SenderJid: "5511999999999@s.whatsapp.net",
+	}}
+	svc := &messageService{
+		messageRepository: repo,
+		whatsmeowService:  &fakeHistorySyncService{at: time.Now()},
+	}
+	svc.startRecoveryWatcher(&instance_model.Instance{Id: "inst"}, "MSG1", "5511999999999@s.whatsapp.net", time.Now().Add(-time.Second))
+	time.Sleep(1700 * time.Millisecond)
+	if len(repo.unavailableMarked) != 1 || repo.unavailableMarked[0] != "MSG1" {
+		t.Fatalf("unavailableMarked = %v", repo.unavailableMarked)
 	}
 }
 

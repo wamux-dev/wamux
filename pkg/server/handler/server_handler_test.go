@@ -69,6 +69,7 @@ func (fakeMessageRepo) AttachHistoryMediaRefs([]message_model.Message) (int64, e
 func (fakeMessageRepo) UpdateMessageMedia(string, string, string, string) (bool, error) {
 	return true, nil
 }
+func (fakeMessageRepo) MarkMediaRefUnavailable(string, string) (bool, error) { return true, nil }
 func (fakeMessageRepo) GetNextMessageInChat(string, string, string, string) (*message_model.Message, error) {
 	return nil, nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/patrickmn/go-cache"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,6 +35,9 @@ type MessageRepository interface {
 	AttachHistoryMediaRefs(messages []message_model.Message) (int64, error)
 	// UpdateMessageMedia records a recovered attachment on an existing row.
 	UpdateMessageMedia(instanceId, messageID, mediaURL, mimetype string) (bool, error)
+	// MarkMediaRefUnavailable records that WhatsApp returned no recoverable
+	// media descriptor for an existing row, ending recovery pending loops.
+	MarkMediaRefUnavailable(instanceId, messageID string) (bool, error)
 	// GetNextMessageInChat returns the first message newer than the given
 	// (timestamp, id) in the same chat, used as a history-sync cursor.
 	GetNextMessageInChat(instanceId, chatJid, timestamp, id string) (*message_model.Message, error)
@@ -634,6 +638,22 @@ func (m *messageRepository) InsertHistoryMessages(messages []message_model.Messa
 // live delivery that failed before the descriptor could be stored. It only
 // writes an empty descriptor, never a stored media URL, a tombstone, or any
 // other content, so a live row's state stays untouched.
+func (m *messageRepository) MarkMediaRefUnavailable(instanceId, messageID string) (bool, error) {
+	if instanceId == "" || messageID == "" {
+		return false, nil
+	}
+	res := m.writer().Model(&message_model.Message{}).
+		Where(
+			"instance_id = ? AND message_id = ? AND message_type <> ? AND COALESCE(media_url, '') = '' AND media_ref IS NULL",
+			instanceId, messageID, message_model.TypeDeleted,
+		).
+		Update("media_ref", message_content.MediaRefUnavailableJSON())
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
 func (m *messageRepository) AttachHistoryMediaRefs(messages []message_model.Message) (int64, error) {
 	candidates := make([]message_model.Message, 0, len(messages))
 	for _, row := range messages {

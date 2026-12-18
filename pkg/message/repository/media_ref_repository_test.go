@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 )
 
@@ -78,6 +79,30 @@ func TestListMissingMediaMessagesReturnsNewestMissingMedia(t *testing.T) {
 	limited, err := repo.ListMissingMediaMessages("sem", semChat, 1)
 	if err != nil || len(limited) != 1 || limited[0].MessageID != "sem-missing-newer" {
 		t.Fatalf("limited rows = %+v, err=%v", limited, err)
+	}
+}
+
+func TestMarkMediaRefUnavailableOnlyMarksMissingMedia(t *testing.T) {
+	repo := NewMessageRepository(realDB(t))
+	row := contentRow("sem-unavailable-missing", "")
+	row.MessageType = "image"
+	live := contentRow("sem-unavailable-live", "")
+	live.MessageType = "image"
+	live.MediaUrl = "/chat/media/sem-unavailable-live"
+	if err := repo.InsertMessages([]message_model.Message{row, live}); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := repo.MarkMediaRefUnavailable("sem", "sem-unavailable-missing")
+	if err != nil || !ok {
+		t.Fatalf("MarkMediaRefUnavailable = %v, %v", ok, err)
+	}
+	stored := storedRow(t, repo, "sem-unavailable-missing")
+	if !message_content.IsMediaRefUnavailable(stored.MediaRef) {
+		t.Fatalf("stored marker = %s", stored.MediaRef)
+	}
+	ok, err = repo.MarkMediaRefUnavailable("sem", "sem-unavailable-live")
+	if err != nil || ok {
+		t.Fatalf("stored media should not be marked: %v, %v", ok, err)
 	}
 }
 

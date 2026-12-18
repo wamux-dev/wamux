@@ -117,6 +117,11 @@ type WhatsmeowService interface {
 	RequestMediaRetry(instanceId string, info *types.MessageInfo, mediaKey []byte, media whatsmeow.DownloadableMessage) error
 	GetRetriedMedia(instanceId, messageID string) ([]byte, bool)
 	HandleMediaRetry(instanceId string, evt *events.MediaRetry)
+	// LastHistorySyncForChat reports when a history batch containing one of the
+	// given chats was processed and how many raw messages it carried. Media
+	// recovery watchers use it to end pending loops once the phone answered
+	// without returning a descriptor for the target row.
+	LastHistorySyncForChat(instanceId string, chatJids ...string) (time.Time, int)
 	CallWebhook(instance *instance_model.Instance, queueName string, jsonData []byte)
 	SendToGlobalQueues(event string, jsonData []byte, userId string)
 	ForceUpdateJid(instanceId string, number string) error
@@ -371,6 +376,11 @@ type sharedSQLStore struct {
 	err       error
 	sqliteDB  *sql.DB // kept alive when not using PostgresAuthDB
 }
+type historySyncResult struct {
+	at       time.Time
+	messages int
+}
+
 type MyClient struct {
 	service            WhatsmeowService
 	WAClient           *whatsmeow.Client
@@ -403,6 +413,8 @@ type MyClient struct {
 	websocketProducer producer_interfaces.Producer
 	mediaStorage      storage_interfaces.MediaStorage
 	processedMessages *cache.Cache
+	historySyncMu     sync.Mutex
+	historySyncSeen   map[string]historySyncResult
 	// presenceSubscribed tracks 1:1 peers (canonical JID) this session has
 	// already auto-subscribed to for presence/chatstate delivery. In-memory
 	// only: server subscriptions reset on reconnect, and the next inbound
@@ -4005,6 +4017,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			postMap["skippedAlbum"] = skipped.Album
 			postMap["skippedInvalidChat"] = skipped.InvalidChat
 		}
+		mycli.recordHistorySyncResults(evt.Data)
 	case *events.AppState:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] App state event received: %s", mycli.userID, appStateName(evt))
 	case *events.LoggedOut:
@@ -6087,6 +6100,14 @@ func (w *whatsmeowService) GetRetriedMedia(instanceId, messageID string) ([]byte
 		}
 	}
 	return nil, false
+}
+
+func (w *whatsmeowService) LastHistorySyncForChat(instanceId string, chatJids ...string) (time.Time, int) {
+	mycli, ok := w.myClientPointer.Lookup(instanceId)
+	if !ok || mycli == nil {
+		return time.Time{}, 0
+	}
+	return mycli.lastHistorySyncForChat(chatJids...)
 }
 
 // HandleMediaRetry decrypts a media-retry response, re-downloads the media from

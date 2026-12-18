@@ -513,6 +513,44 @@ func (mycli *MyClient) historyRows(data *waHistorySync.HistorySync) ([]message_m
 
 // historyCutoff is the oldest message worth storing: the retention job would delete
 // anything older on its next run. Zero means messages are kept forever.
+func (mycli *MyClient) recordHistorySyncResults(data *waHistorySync.HistorySync) {
+	if data == nil {
+		return
+	}
+	ctx := context.Background()
+	now := time.Now()
+	mycli.historySyncMu.Lock()
+	defer mycli.historySyncMu.Unlock()
+	if mycli.historySyncSeen == nil {
+		mycli.historySyncSeen = make(map[string]historySyncResult)
+	}
+	for _, conv := range data.GetConversations() {
+		raw, err := types.ParseJID(conv.GetID())
+		if err != nil {
+			continue
+		}
+		chat := CanonicalChatJID(ctx, mycli.WAClient, raw).ToNonAD().String()
+		mycli.historySyncSeen[chat] = historySyncResult{
+			at:       now,
+			messages: len(conv.GetMessages()),
+		}
+	}
+}
+
+func (mycli *MyClient) lastHistorySyncForChat(chatJids ...string) (time.Time, int) {
+	mycli.historySyncMu.Lock()
+	defer mycli.historySyncMu.Unlock()
+	var latest time.Time
+	messages := 0
+	for _, chat := range chatJids {
+		if result, ok := mycli.historySyncSeen[chat]; ok && result.at.After(latest) {
+			latest = result.at
+			messages = result.messages
+		}
+	}
+	return latest, messages
+}
+
 func (mycli *MyClient) historyCutoff() time.Time {
 	if mycli.config.MessageRetentionDays <= 0 {
 		return time.Time{}

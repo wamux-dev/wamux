@@ -12,7 +12,6 @@ import (
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/appstate"
 	"github.com/polymorfa/hypermeow/proto/waCommon"
-	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/types"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
@@ -20,7 +19,6 @@ import (
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/wamux-dev/wamux/pkg/utils"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
-	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -96,11 +94,6 @@ type HistorySyncRequestStruct struct {
 	Chat        string             `json:"chat,omitempty" example:"123456789@g.us"`
 	Timestamp   int64              `json:"timestamp,omitempty" example:"1763000000000"`
 	Count       int                `json:"count" example:"50"`
-	// Temporary probe knobs for reverse-history semantics.
-	Reverse             bool    `json:"reverse,omitempty"`
-	ReverseFromMe       bool    `json:"reverseFromMe,omitempty"`
-	ReverseTimestampSec *int64  `json:"reverseTimestampSec,omitempty"`
-	ReverseOldestMsgID  *string `json:"reverseOldestMsgID,omitempty"`
 }
 
 type LidMappingStruct struct {
@@ -388,34 +381,6 @@ func (c *chatService) HistorySyncRequest(ctx context.Context, data *HistorySyncR
 	}
 
 	histRequest := client.BuildHistorySyncRequest(&messageInfo, historySyncCount(data.Count))
-	if data.Reverse {
-		probe := &waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest{
-			ChatJID:          proto.String(messageInfo.Chat.String()),
-			OldestMsgFromMe:  proto.Bool(data.ReverseFromMe),
-			OnDemandMsgCount: proto.Int32(int32(historySyncCount(data.Count))),
-		}
-		if data.ReverseOldestMsgID != nil {
-			probe.OldestMsgID = proto.String(*data.ReverseOldestMsgID)
-		}
-		if data.ReverseTimestampSec != nil {
-			probe.OldestMsgTimestampMS = proto.Int64(*data.ReverseTimestampSec)
-		}
-		if raw, merr := proto.Marshal(probe); merr == nil {
-			raw = protowire.AppendTag(raw, 8, protowire.VarintType)
-			raw = protowire.AppendVarint(raw, 1)
-			var parsed waE2E.PeerDataOperationRequestMessage_HistorySyncOnDemandRequest
-			if uerr := proto.Unmarshal(raw, &parsed); uerr == nil {
-				probe = &parsed
-			}
-		}
-		histRequest = &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
-			Type: waE2E.ProtocolMessage_PEER_DATA_OPERATION_REQUEST_MESSAGE.Enum(),
-			PeerDataOperationRequestMessage: &waE2E.PeerDataOperationRequestMessage{
-				PeerDataOperationRequestType: waE2E.PeerDataOperationRequestType_HISTORY_SYNC_ON_DEMAND.Enum(),
-				HistorySyncOnDemandRequest:   probe,
-			},
-		}}
-	}
 
 	// On-demand history-sync requests must be sent to our OWN JID as a peer message, not to the
 	// contact. SendPeerMessage does exactly that (getOwnID().ToNonAD() + Peer:true). Sending it to
