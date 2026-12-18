@@ -1,7 +1,12 @@
 package message_service
 
 import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
 	"errors"
+	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,10 +25,15 @@ type mediaRecoveryRepo struct {
 	message_repository.MessageRepository
 	row               *message_model.Message
 	missingRows       []message_model.Message
+	storedRows        []message_model.Message
+	olderRows         []message_model.Message
+	newerRows         []message_model.Message
+	statsRows         []message_repository.MediaRecoveryChatStats
 	updates           []string
 	unavailableMarked []string
 	updateErr         error
 	updateDone        bool
+	mu                sync.Mutex
 }
 
 func (r *mediaRecoveryRepo) GetMessageByIDForInstance(_, _ string) (*message_model.Message, error) {
@@ -47,12 +57,36 @@ func (r *mediaRecoveryRepo) ListMissingMediaMessages(_, _ string, _ int) ([]mess
 	return r.missingRows, nil
 }
 
+func (r *mediaRecoveryRepo) MediaRecoveryChatStats(_, _ string, _ int) ([]message_repository.MediaRecoveryChatStats, error) {
+	return r.statsRows, nil
+}
+
+func (r *mediaRecoveryRepo) ListStoredMediaMessages(_, _ string, _ int) ([]message_model.Message, error) {
+	return r.storedRows, nil
+}
+
+func (r *mediaRecoveryRepo) ListMessagesFiltered(_, _ string, _ message_repository.MessageFilter) ([]message_model.Message, error) {
+	return r.olderRows, nil
+}
+
+func (r *mediaRecoveryRepo) ListMessagesNewer(_, _, _, _ string, _ int) ([]message_model.Message, error) {
+	return r.newerRows, nil
+}
+
 func (r *mediaRecoveryRepo) MarkMediaRefUnavailable(_, messageID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.unavailableMarked = append(r.unavailableMarked, messageID)
 	if r.row != nil && r.row.MessageID == messageID {
 		r.row.MediaRef = message_content.MediaRefUnavailableJSON()
 	}
 	return true, nil
+}
+
+func (r *mediaRecoveryRepo) markedIDs() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.unavailableMarked...)
 }
 
 type fakeHistorySyncService struct {
@@ -175,8 +209,8 @@ func TestRecoveryWatcherMarksTargetUnavailableAfterEmptyHistoryResponse(t *testi
 	}
 	svc.startRecoveryWatcher(&instance_model.Instance{Id: "inst"}, "MSG1", "5511999999999@s.whatsapp.net", time.Now().Add(-time.Second))
 	time.Sleep(1700 * time.Millisecond)
-	if len(repo.unavailableMarked) != 1 || repo.unavailableMarked[0] != "MSG1" {
-		t.Fatalf("unavailableMarked = %v", repo.unavailableMarked)
+	if marked := repo.markedIDs(); len(marked) != 1 || marked[0] != "MSG1" {
+		t.Fatalf("unavailableMarked = %v", marked)
 	}
 }
 
@@ -194,8 +228,12 @@ func TestRecoverChatMediaReportsUnavailableHistoryMedia(t *testing.T) {
 		t.Fatalf("RecoverChatMedia: %v", err)
 	}
 	if result == nil || result.Status != MediaRecoveryRecovered || result.Total != 1 ||
-		result.Pending != 0 || result.Unavailable != 1 {
+		result.Pending != 0 || result.Unavailable != 1 || result.JobID == "" {
 		t.Fatalf("result = %+v", result)
+	}
+	jobs := svc.ListMediaRecoveryJobs(&instance_model.Instance{Id: "inst"})
+	if len(jobs) != 1 || jobs[0].Unavailable != 1 || jobs[0].Status != MediaRecoveryJobPartial {
+		t.Fatalf("jobs = %+v", jobs)
 	}
 }
 
@@ -213,6 +251,202 @@ func TestRecoverChatMediaWithNothingMissing(t *testing.T) {
 	}
 	if _, err := svc.RecoverChatMedia(&RecoverChatMediaStruct{Chat: "not a jid"}, &instance_model.Instance{Id: "inst"}); err == nil {
 		t.Fatal("invalid chat should fail")
+	}
+}
+
+func TestMediaStateClassification(t *testing.T) {
+	cases := []struct {
+		name string
+		row  message_model.Message
+		want string
+	}{
+		{"stored", message_model.Message{MessageType: "image", MediaUrl: "/chat/media/m1"}, "stored"},
+		{"non-media", message_model.Message{MessageType: "text"}, ""},
+		{"unavailable", message_model.Message{MessageType: "image", MediaRef: message_content.MediaRefUnavailableJSON()}, "unavailable"},
+		{"needs sync", message_model.Message{MessageType: "image"}, "needs_history_sync"},
+	}
+	for _, tc := range cases {
+		if got := mediaStateOf(&tc.row); got != tc.want {
+			t.Errorf("%s: mediaStateOf = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	rows := []message_model.Message{{MessageType: "image"}, {MessageType: "text"}}
+	annotateMediaStates(rows)
+	if rows[0].MediaState != "needs_history_sync" || rows[1].MediaState != "" {
+		t.Fatalf("annotated = %+v", rows)
+	}
+}
+
+func TestFallbackHistoryRequestBuilders(t *testing.T) {
+	recent := buildRecentConversationsRequest(25, 20)
+	pm := recent.GetProtocolMessage()
+	if pm == nil || pm.GetPeerDataOperationRequestMessage() == nil {
+		t.Fatal("recent request missing peer message")
+	}
+	peer := pm.GetPeerDataOperationRequestMessage()
+	if int32(peer.GetPeerDataOperationRequestType()) != 15 {
+		t.Fatalf("recent type = %d", peer.GetPeerDataOperationRequestType())
+	}
+	raw, err := proto.Marshal(peer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundRecent := false
+	for len(raw) > 0 {
+		field, typ, n := protowire.ConsumeTag(raw)
+		if n < 0 {
+			t.Fatal("bad tag")
+		}
+		raw = raw[n:]
+		if typ == protowire.BytesType {
+			b, bn := protowire.ConsumeBytes(raw)
+			if bn < 0 {
+				t.Fatal("bad bytes")
+			}
+			if field == 13 {
+				foundRecent = len(b) > 0
+			}
+			raw = raw[bn:]
+		} else {
+			_, vn := protowire.ConsumeVarint(raw)
+			if vn < 0 {
+				t.Fatal("bad varint")
+			}
+			raw = raw[vn:]
+		}
+	}
+	if !foundRecent {
+		t.Fatal("recentConversationsOnDemandRequest (field 13) missing")
+	}
+
+	full := buildFullHistorySyncOnDemandRequest()
+	fp := full.GetProtocolMessage().GetPeerDataOperationRequestMessage()
+	if fp.GetPeerDataOperationRequestType() != waE2E.PeerDataOperationRequestType_FULL_HISTORY_SYNC_ON_DEMAND {
+		t.Fatalf("full type = %v", fp.GetPeerDataOperationRequestType())
+	}
+	if fp.GetFullHistorySyncOnDemandRequest().GetFullHistorySyncOnDemandConfig().GetHistoryDurationDays() != 365 {
+		t.Fatalf("full config = %+v", fp.GetFullHistorySyncOnDemandRequest())
+	}
+}
+
+func TestMediaAuditDryRunAndIdleStates(t *testing.T) {
+	repo := &mediaRecoveryRepo{statsRows: []message_repository.MediaRecoveryChatStats{
+		{ChatJid: "5511999999999@s.whatsapp.net", Total: 3, Recoverable: 1, NeedsHistorySync: 1, Unavailable: 1},
+	}}
+	svc := &messageService{messageRepository: repo}
+	if idle, err := svc.GetMediaAudit(&instance_model.Instance{Id: "inst"}); err != nil || idle.Status != MediaAuditIdle {
+		t.Fatalf("idle = %+v, err=%v", idle, err)
+	}
+	recover := false
+	started, err := svc.StartMediaAudit(&MediaAuditRequestStruct{Recover: &recover}, &instance_model.Instance{Id: "inst"})
+	if err != nil {
+		t.Fatalf("StartMediaAudit: %v", err)
+	}
+	if started.Totals.Total != 3 || started.Totals.Chats != 1 || len(started.Chats) != 1 {
+		t.Fatalf("started = %+v", started)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		state, _ := svc.GetMediaAudit(&instance_model.Instance{Id: "inst"})
+		if state.Status == MediaAuditCompleted {
+			if state.Chats[0].Processed == 0 || state.Chats[0].Status != "classified" {
+				t.Fatalf("completed state = %+v", state)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("audit did not complete")
+}
+
+func TestGetHistoryContextReturnsCenteredWindow(t *testing.T) {
+	target := &message_model.Message{
+		Id: "id-target", MessageID: "TARGET", ChatJid: "5511999999999@s.whatsapp.net",
+		MessageType: "image", Timestamp: "2026-01-02 10:00:00", MediaRef: message_content.MediaRefUnavailableJSON(),
+	}
+	repo := &mediaRecoveryRepo{
+		row: target,
+		olderRows: []message_model.Message{
+			{Id: "id-o1", MessageID: "O1", ChatJid: target.ChatJid, Timestamp: "2026-01-02 09:59:59", MessageType: "text"},
+			{Id: "id-o2", MessageID: "O2", ChatJid: target.ChatJid, Timestamp: "2026-01-02 09:59:58", MessageType: "text"},
+		},
+		newerRows: []message_model.Message{
+			{Id: "id-n2", MessageID: "N2", ChatJid: target.ChatJid, Timestamp: "2026-01-02 10:00:02", MessageType: "text"},
+			{Id: "id-n1", MessageID: "N1", ChatJid: target.ChatJid, Timestamp: "2026-01-02 10:00:01", MessageType: "text"},
+		},
+	}
+	svc := &messageService{messageRepository: repo}
+	result, err := svc.GetHistoryContext(
+		&HistoryContextQuery{Chat: target.ChatJid, MessageID: "TARGET", Limit: 3},
+		&instance_model.Instance{Id: "inst"},
+	)
+	if err != nil {
+		t.Fatalf("GetHistoryContext: %v", err)
+	}
+	if result.TargetMessageID != "TARGET" || len(result.Messages) != 3 {
+		t.Fatalf("result = %+v", result)
+	}
+	want := []string{"N1", "TARGET", "O1"}
+	for i, id := range want {
+		if result.Messages[i].MessageID != id {
+			t.Fatalf("messages[%d] = %s, want %s (all=%v)", i, result.Messages[i].MessageID, id, result.Messages)
+		}
+	}
+	if result.Messages[1].MediaState != "unavailable" || !result.HasOlder || !result.HasNewer {
+		t.Fatalf("flags/state = %+v", result)
+	}
+	// A target that belongs to a different chat is rejected.
+	other, err := svc.GetHistoryContext(
+		&HistoryContextQuery{Chat: "5511888888888@s.whatsapp.net", MessageID: "TARGET"},
+		&instance_model.Instance{Id: "inst"},
+	)
+	if !errors.Is(err, ErrMessageContextNotFound) || other != nil {
+		t.Fatalf("foreign chat target = %+v, %v", other, err)
+	}
+}
+
+func TestArchiveChatMediaIncludesManifest(t *testing.T) {
+	repo := &mediaRecoveryRepo{
+		storedRows: []message_model.Message{{
+			MessageID: "m1", Timestamp: "2026-01-02 10:00:00", MessageType: "image",
+			FileName: "photo.jpg", FileSize: 10, MediaMimetype: "image/jpeg", MediaUrl: "/chat/media/m1",
+		}},
+		missingRows: []message_model.Message{{
+			MessageID: "m2", Timestamp: "2026-01-02 10:01:00", MessageType: "image",
+			MediaRef: message_content.MediaRefUnavailableJSON(),
+		}},
+	}
+	svc := &messageService{messageRepository: repo}
+	var buf bytes.Buffer
+	written, err := svc.ArchiveChatMedia("5511999999999@s.whatsapp.net", &instance_model.Instance{Id: "inst"}, &buf)
+	if err != nil {
+		t.Fatalf("ArchiveChatMedia: %v", err)
+	}
+	if written != 0 {
+		t.Fatalf("written = %d, want 0 without a local file", written)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	if len(zr.File) != 1 || zr.File[0].Name != "manifest.json" {
+		t.Fatalf("entries = %+v", zr.File)
+	}
+	rc, err := zr.File[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(rc)
+	rc.Close()
+	var manifest struct {
+		Stored  []map[string]any `json:"stored"`
+		Missing []map[string]any `json:"missing"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.Stored) != 1 || manifest.Stored[0]["message_id"] != "m1" || len(manifest.Missing) != 1 || manifest.Missing[0]["message_id"] != "m2" {
+		t.Fatalf("manifest = %s", raw)
 	}
 }
 

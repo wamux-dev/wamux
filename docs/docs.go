@@ -1279,6 +1279,236 @@ const docTemplate = `{
                 }
             }
         },
+        "/chat/history-sync/jobs": {
+            "get": {
+                "description": "Returns queued, waiting, completed, failed, timed-out and cancelled history-sync jobs for this instance, newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "List background history-sync jobs",
+                "responses": {
+                    "200": {
+                        "description": "jobs",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Enqueues a history-sync request for one conversation. Jobs run one at a time per instance with a minimum send interval and can be polled, cancelled or resumed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "Queue a background history-sync job",
+                "parameters": [
+                    {
+                        "description": "History sync request",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncRequestStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "queued",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/history-sync/jobs/{jobId}": {
+            "get": {
+                "description": "Returns one job and its progress/outcome.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "Get a background history-sync job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "job",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Job not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Cancels a queued, running or waiting job. A later resume requeues it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "Cancel a background history-sync job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "cancelled job",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Job not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/history-sync/jobs/{jobId}/resume": {
+            "post": {
+                "description": "Requeues a cancelled, failed, timed-out or completed job so it is sent again respecting the per-instance rate limit.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "Resume a background history-sync job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "requeued job",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Job not found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/chat/history/capabilities": {
             "get": {
                 "description": "Returns the keyset cursor contract used by /chat/history and /chat/history/search.",
@@ -1306,6 +1536,72 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/history/context": {
+            "get": {
+                "description": "Returns up to limit messages centered around message_id so a deep search hit can be opened instantly instead of paging through every newer message.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Get message context around a hit",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Conversation JID",
+                        "name": "chat",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Target message id",
+                        "name": "message_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Window size (default 50, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "context",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryContextResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Message not found in chat",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
                     }
                 }
@@ -1505,6 +1801,195 @@ const docTemplate = `{
                         "description": "Internal server error",
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/media-recovery/archive": {
+            "get": {
+                "description": "Streams a ZIP with locally stored attachments plus manifest.json describing stored and missing media states.",
+                "produces": [
+                    "application/zip"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Download conversation media archive",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Conversation JID",
+                        "name": "chat",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ZIP archive",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/media-recovery/audit": {
+            "get": {
+                "description": "Returns the current/last audit status, classification totals and per-chat progress.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Get media recovery audit state",
+                "responses": {
+                    "200": {
+                        "description": "audit state",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Classifies missing attachments per conversation (recoverable, needs_history_sync, unavailable) and, unless recover=false, recovers the newest missing rows of up to 10 chats (or one specified chat). Poll GET /chat/media-recovery/audit for progress.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Start a media recovery audit",
+                "parameters": [
+                    {
+                        "description": "Audit options",
+                        "name": "message",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditRequestStruct"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "audit state",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/media-recovery/audit/cancel": {
+            "post": {
+                "description": "Cancels a running audit after its current chat; the partial report remains available.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Cancel a media recovery audit",
+                "responses": {
+                    "200": {
+                        "description": "audit state",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/media-recovery/jobs": {
+            "get": {
+                "description": "Returns progress counters for recent per-chat media recovery runs (pending, recovered, unavailable, errors).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "List recent media recovery jobs",
+                "responses": {
+                    "200": {
+                        "description": "jobs",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryJob"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -15690,6 +16175,53 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob": {
+            "type": "object",
+            "properties": {
+                "attempts": {
+                    "type": "integer"
+                },
+                "chat": {
+                    "type": "string"
+                },
+                "completed_at": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "instance_id": {
+                    "type": "string"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "messages": {
+                    "type": "integer"
+                },
+                "next_attempt_at": {
+                    "type": "string"
+                },
+                "sent_at": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncRequestStruct": {
             "type": "object",
             "properties": {
@@ -18397,6 +18929,115 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_message_model.Message": {
+            "type": "object",
+            "properties": {
+                "album_id": {
+                    "description": "AlbumID is the WhatsApp album container id; AlbumIndex is the item's\nposition. Both are empty/zero for non-album messages.",
+                    "type": "string"
+                },
+                "album_index": {
+                    "type": "integer"
+                },
+                "audio_media_url": {
+                    "description": "AudioMediaUrl/AudioMimetype point at the clip embedded in a\nsticker-with-sound message, stored separately from the sticker image.",
+                    "type": "string"
+                },
+                "audio_mimetype": {
+                    "type": "string"
+                },
+                "channel": {
+                    "description": "Channel is \"baileys\" for the existing WhatsApp Web path and \"cloud\" for\nthe official Cloud API. Existing rows default to baileys.",
+                    "type": "string"
+                },
+                "chat_jid": {
+                    "description": "ChatJid is the conversation (peer for a direct chat, the group JID for a\ngroup). SenderJid is the author of the message. Both are canonical,\nnon-device JIDs, so they join with the history endpoint's ` + "`" + `chat` + "`" + ` filter.",
+                    "type": "string"
+                },
+                "contact_id": {
+                    "description": "ContactID is the Cloud BSUID-first identity key. It is empty for Baileys.",
+                    "type": "string"
+                },
+                "file_name": {
+                    "description": "FileName and FileSize describe an attachment as WhatsApp reports it, so they\nare known even when the file itself was not stored.",
+                    "type": "string"
+                },
+                "file_size": {
+                    "type": "integer"
+                },
+                "file_thumbnail": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "instance_id": {
+                    "type": "string"
+                },
+                "is_forwarded": {
+                    "type": "boolean"
+                },
+                "is_from_me": {
+                    "type": "boolean"
+                },
+                "media_mimetype": {
+                    "type": "string"
+                },
+                "media_state": {
+                    "description": "MediaState is computed on read (not persisted): stored, recoverable,\nneeds_history_sync or unavailable. It lets the manager filter the media\ngallery without exposing the media descriptor itself.",
+                    "type": "string"
+                },
+                "media_url": {
+                    "type": "string"
+                },
+                "message_id": {
+                    "description": "A WhatsApp message id is only unique per account: two instances on this\nserver in the same conversation receive the same id, each with its own view\nof the message (direction, chat, status). Uniqueness is therefore per\ninstance, or one tenant's row would overwrite the other's.",
+                    "type": "string"
+                },
+                "message_type": {
+                    "description": "MessageType is the coarse type (text/image/video/...). TextContent holds\nthe body or caption. MediaUrl/MediaMimetype are set when the media was\nstored (e.g. MinIO). QuotedMessageID references a replied-to/reacted-to\nmessage. IsFromMe distinguishes sent from received.",
+                    "type": "string"
+                },
+                "page_count": {
+                    "description": "PageCount and FileThumbnail come with the message, so a document can show its\nlength and a preview without its file being downloaded.",
+                    "type": "integer"
+                },
+                "quoted_message_id": {
+                    "type": "string"
+                },
+                "recipient_user_id": {
+                    "type": "string"
+                },
+                "referral": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "sender_jid": {
+                    "type": "string"
+                },
+                "sender_user_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "text_content": {
+                    "type": "string"
+                },
+                "timestamp": {
+                    "description": "Timestamp is \"YYYY-MM-DD HH:MM:SS\" text, so it sorts and compares\nlexicographically. The index is what lets the retention job find the rows\nto delete with a range scan instead of a full table scan per batch.",
+                    "type": "string"
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_message_service.ChatPresenceStruct": {
             "type": "object",
             "properties": {
@@ -18510,6 +19151,26 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_message_service.HistoryContextResult": {
+            "type": "object",
+            "properties": {
+                "has_newer": {
+                    "type": "boolean"
+                },
+                "has_older": {
+                    "type": "boolean"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_model.Message"
+                    }
+                },
+                "target_message_id": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_message_service.MarkPlayedStruct": {
             "type": "object",
             "properties": {
@@ -18546,9 +19207,153 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaAuditChatState": {
+            "type": "object",
+            "properties": {
+                "chat_jid": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "errors": {
+                    "type": "integer"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "needs_history_sync": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "processed": {
+                    "type": "integer"
+                },
+                "recoverable": {
+                    "type": "integer"
+                },
+                "recovered": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "unavailable": {
+                    "type": "integer"
+                },
+                "unavailable_result": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaAuditRequestStruct": {
+            "type": "object",
+            "properties": {
+                "chat": {
+                    "type": "string",
+                    "example": "5511999999999@s.whatsapp.net"
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "recover": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState": {
+            "type": "object",
+            "properties": {
+                "chats": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditChatState"
+                    }
+                },
+                "current_chat": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "errors": {
+                    "type": "integer"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "processed": {
+                    "type": "integer"
+                },
+                "recover": {
+                    "type": "boolean"
+                },
+                "recovered": {
+                    "type": "integer"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditTotals"
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "unavailable": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaAuditTotals": {
+            "type": "object",
+            "properties": {
+                "chats": {
+                    "type": "integer"
+                },
+                "needs_history_sync": {
+                    "type": "integer"
+                },
+                "recoverable": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "unavailable": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult": {
             "type": "object",
             "properties": {
+                "job_id": {
+                    "type": "string",
+                    "example": "8b1e..."
+                },
                 "pending": {
                     "type": "integer",
                     "example": 9
@@ -18568,6 +19373,47 @@ const docTemplate = `{
                 "unavailable": {
                     "type": "integer",
                     "example": 1
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryJob": {
+            "type": "object",
+            "properties": {
+                "chat_jid": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "errors": {
+                    "type": "integer"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "recovered": {
+                    "type": "integer"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "unavailable": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },

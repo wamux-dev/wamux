@@ -96,6 +96,12 @@ type Observability struct {
 	eventsLastAge     *metrics.GaugeVec
 	eventLastDelivery sync.Map // broker -> *atomic.Int64 (unix seconds)
 
+	// Media recovery, audit and background history-sync metrics.
+	mediaRecovery      *metrics.CounterVec2
+	mediaAudit         *metrics.CounterVec
+	historySyncJobs    *metrics.CounterVec
+	historySyncMessage *metrics.Counter
+
 	// Call lifecycle and media bridge metrics.
 	callsActive      *metrics.GaugeVec
 	callsTotal       *metrics.CounterVec2
@@ -150,6 +156,10 @@ func NewObservability(provider MetricsProvider, webhook MetricsSource) *Observab
 		eventsDuration:        reg.HistogramVec("wamux_events_delivery_duration_seconds", "Event dispatch duration in seconds by broker", metrics.DurationBuckets, "broker"),
 		eventsDLQ:             reg.CounterVec2("wamux_events_dlq_total", "Events permanently failed to deliver, by broker and reason", "broker", "reason"),
 		eventsLastAge:         reg.GaugeVec("wamux_events_last_delivery_age_seconds", "Seconds since the last successful event dispatch, by broker", "broker"),
+		mediaRecovery:         reg.CounterVec2("wamux_media_recovery_total", "Media recovery outcomes by kind and result", "kind", "result"),
+		mediaAudit:            reg.CounterVec("wamux_media_audit_runs_total", "Media audit runs by final status", "status"),
+		historySyncJobs:       reg.CounterVec("wamux_history_sync_jobs_total", "Background history-sync jobs by result", "result"),
+		historySyncMessage:    reg.Counter("wamux_history_sync_messages_total", "Raw messages carried by completed background history-sync jobs"),
 		callsActive:           reg.GaugeVec("wamux_calls_active", "Active calls per instance", "instance"),
 		callsTotal:            reg.CounterVec2("wamux_calls_total", "Calls by direction and result", "direction", "result"),
 		callSetup:             reg.HistogramVec("wamux_call_setup_duration_seconds", "Time from call offer to answer in seconds", []float64{0.25, 0.5, 1, 2, 5, 10, 30}),
@@ -162,6 +172,35 @@ func NewObservability(provider MetricsProvider, webhook MetricsSource) *Observab
 	}
 	o.startedAt.Store(time.Now().Unix())
 	return o
+}
+
+// ObserveMediaRecovery records one media-recovery outcome batch.
+func (o *Observability) ObserveMediaRecovery(kind, result string, n int) {
+	if o == nil || o.mediaRecovery == nil || n <= 0 {
+		return
+	}
+	for range n {
+		o.mediaRecovery.Inc(kind, result)
+	}
+}
+
+// ObserveMediaAudit records a finished media audit by final status.
+func (o *Observability) ObserveMediaAudit(result string) {
+	if o == nil || o.mediaAudit == nil || result == "" {
+		return
+	}
+	o.mediaAudit.WithLabelInc(result)
+}
+
+// ObserveHistorySyncJob records a background history-sync job outcome.
+func (o *Observability) ObserveHistorySyncJob(result string, messages int) {
+	if o == nil || o.historySyncJobs == nil || result == "" {
+		return
+	}
+	o.historySyncJobs.WithLabelInc(result)
+	if messages > 0 && o.historySyncMessage != nil {
+		o.historySyncMessage.Add(int64(messages))
+	}
 }
 
 // ObserveSend implements send_service.SendObserver: it records the send

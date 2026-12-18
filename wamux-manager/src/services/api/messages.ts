@@ -15,6 +15,88 @@ export type HistoryCursor = {
   beforeId: string;
 };
 
+/** One page of messages centered around a search hit (GET /chat/history/context). */
+export interface HistoryContextResult {
+  messages: HistoryMessage[];
+  hasOlder: boolean;
+  hasNewer: boolean;
+  targetMessageId: string;
+}
+
+export interface MediaRecoveryJob {
+  job_id: string;
+  chat_jid: string;
+  status: 'pending' | 'recovered' | 'partial' | 'failed' | string;
+  total: number;
+  recovered: number;
+  pending: number;
+  unavailable: number;
+  errors: number;
+  error?: string;
+  started_at: string;
+  updated_at: string;
+  finished_at?: string;
+}
+
+export interface MediaAuditChatState {
+  chat_jid: string;
+  total: number;
+  recoverable: number;
+  needs_history_sync: number;
+  unavailable: number;
+  processed: number;
+  recovered: number;
+  pending: number;
+  unavailable_result: number;
+  errors: number;
+  job_id?: string;
+  status: string;
+  error?: string;
+}
+
+export interface MediaAuditState {
+  job_id?: string;
+  status: 'idle' | 'running' | 'completed' | 'cancelled' | 'failed' | string;
+  started_at?: string;
+  finished_at?: string;
+  updated_at: string;
+  totals: {
+    chats: number;
+    total: number;
+    recoverable: number;
+    needs_history_sync: number;
+    unavailable: number;
+  };
+  chats: MediaAuditChatState[];
+  recover: boolean;
+  limit: number;
+  current_chat?: string;
+  processed: number;
+  recovered: number;
+  pending: number;
+  unavailable: number;
+  errors: number;
+  error?: string;
+  truncated?: boolean;
+}
+
+export interface HistorySyncJob {
+  job_id: string;
+  instance_id: string;
+  chat: string;
+  status: 'queued' | 'running' | 'waiting' | 'completed' | 'timeout' | 'failed' | 'cancelled' | string;
+  count: number;
+  messages?: number;
+  attempts: number;
+  error?: string;
+  created_at: string;
+  started_at?: string;
+  sent_at?: string;
+  completed_at?: string;
+  updated_at: string;
+  next_attempt_at?: string;
+}
+
 /** The server's page plus the exact has_more flag. The array shape keeps the
  * existing consumers and tests working; hasMore is absent on mocked arrays. */
 export type HistoryPageArray = HistoryMessage[] & { hasMore?: boolean };
@@ -85,6 +167,34 @@ export const getHistory = async (
   return Object.assign(data, {
     hasMore: response.data.has_more ?? data.length >= limit,
   });
+};
+
+/** One history page centered around a search hit. GET /chat/history/context */
+export const getHistoryContext = async (
+  instanceToken: string,
+  chat: string,
+  messageId: string,
+  limit = 50
+): Promise<HistoryContextResult> => {
+  const response = await apiClient.get<{
+    message: string;
+    data: {
+      messages?: HistoryMessage[];
+      has_older?: boolean;
+      has_newer?: boolean;
+      target_message_id?: string;
+    };
+  }>('/chat/history/context', {
+    ...asInstance(instanceToken),
+    params: { chat, message_id: messageId, limit },
+  });
+  const data = response.data.data ?? {};
+  return {
+    messages: data.messages ?? [],
+    hasOlder: Boolean(data.has_older),
+    hasNewer: Boolean(data.has_newer),
+    targetMessageId: data.target_message_id || messageId,
+  };
 };
 
 /**
@@ -261,6 +371,7 @@ export const recoverMessageMedia = async (
 
 export interface ChatMediaRecoveryResult {
   status: 'recovered' | 'pending';
+  job_id?: string;
   total: number;
   recovered: number;
   pending: number;
@@ -441,4 +552,148 @@ export const requestHistorySync = async (
     asInstance(instanceToken)
   );
   return response.data.data;
+};
+
+export const createHistorySyncJob = async (
+  instanceToken: string,
+  payload: {
+    chat?: string;
+    count?: number;
+    messageInfo?: Record<string, unknown>;
+    timestamp?: number;
+  }
+): Promise<HistorySyncJob> => {
+  const response = await apiClient.post<{ message: string; data: HistorySyncJob }>(
+    '/chat/history-sync/jobs',
+    payload,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const listHistorySyncJobs = async (
+  instanceToken: string
+): Promise<HistorySyncJob[]> => {
+  const response = await apiClient.get<{ message: string; data: HistorySyncJob[] }>(
+    '/chat/history-sync/jobs',
+    asInstance(instanceToken)
+  );
+  return response.data.data ?? [];
+};
+
+export const cancelHistorySyncJob = async (
+  instanceToken: string,
+  jobId: string
+): Promise<HistorySyncJob> => {
+  const response = await apiClient.delete<{ message: string; data: HistorySyncJob }>(
+    `/chat/history-sync/jobs/${encodeURIComponent(jobId)}`,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const resumeHistorySyncJob = async (
+  instanceToken: string,
+  jobId: string
+): Promise<HistorySyncJob> => {
+  const response = await apiClient.post<{ message: string; data: HistorySyncJob }>(
+    `/chat/history-sync/jobs/${encodeURIComponent(jobId)}/resume`,
+    null,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const sendStatusText = async (
+  instanceToken: string,
+  text: string
+): Promise<unknown> => {
+  const response = await apiClient.post<{ message: string; data: unknown }>(
+    '/send/status/text',
+    { text },
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const sendStatusMedia = async (
+  instanceToken: string,
+  payload: { file: File; type: 'image' | 'video'; caption?: string },
+  onProgress?: (percent: number) => void
+): Promise<unknown> => {
+  const form = new FormData();
+  form.append('type', payload.type);
+  if (payload.caption) form.append('caption', payload.caption);
+  form.append('file', payload.file, payload.file.name);
+  const response = await apiClient.post<{ message: string; data: unknown }>(
+    '/send/status/media',
+    form,
+    {
+      headers: { apikey: instanceToken, 'Content-Type': null },
+      timeout: 0,
+      onUploadProgress: (event) => {
+        if (!onProgress) return;
+        const total = event.total ?? 0;
+        if (total <= 0) return;
+        onProgress(Math.min(100, Math.round((event.loaded / total) * 100)));
+      },
+    }
+  );
+  return response.data.data;
+};
+
+export const listMediaRecoveryJobs = async (
+  instanceToken: string
+): Promise<MediaRecoveryJob[]> => {
+  const response = await apiClient.get<{ message: string; data: MediaRecoveryJob[] }>(
+    '/chat/media-recovery/jobs',
+    asInstance(instanceToken)
+  );
+  return response.data.data ?? [];
+};
+
+export const startMediaAudit = async (
+  instanceToken: string,
+  options: { chat?: string; limit?: number; recover?: boolean } = {}
+): Promise<MediaAuditState> => {
+  const response = await apiClient.post<{ message: string; data: MediaAuditState }>(
+    '/chat/media-recovery/audit',
+    options,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const getMediaAudit = async (
+  instanceToken: string
+): Promise<MediaAuditState> => {
+  const response = await apiClient.get<{ message: string; data: MediaAuditState }>(
+    '/chat/media-recovery/audit',
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const cancelMediaAudit = async (
+  instanceToken: string
+): Promise<MediaAuditState> => {
+  const response = await apiClient.post<{ message: string; data: MediaAuditState }>(
+    '/chat/media-recovery/audit/cancel',
+    null,
+    asInstance(instanceToken)
+  );
+  return response.data.data;
+};
+
+export const downloadChatMediaArchive = async (
+  instanceToken: string,
+  chat: string
+): Promise<Blob> => {
+  const response = await apiClient.get<Blob>('/chat/media-recovery/archive', {
+    ...asInstance(instanceToken),
+    params: { chat },
+    responseType: 'blob',
+    timeout: 0,
+  });
+  return response.data;
 };

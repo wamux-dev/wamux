@@ -3,6 +3,7 @@ package message_handler
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,18 +12,27 @@ import (
 	"github.com/gin-gonic/gin"
 
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_service "github.com/wamux-dev/wamux/pkg/message/service"
 )
 
 type stubMediaRecoveryService struct {
 	message_service.MessageService
-	messageID  string
-	result     *message_service.MediaRecoveryResult
-	batchChat  string
-	batchLimit int
-	batch      *message_service.MediaBatchRecoveryResult
-	batchErr   error
-	err        error
+	messageID      string
+	result         *message_service.MediaRecoveryResult
+	batchChat      string
+	batchLimit     int
+	batch          *message_service.MediaBatchRecoveryResult
+	batchErr       error
+	err            error
+	audit          *message_service.MediaAuditState
+	auditOptions   *message_service.MediaAuditRequestStruct
+	jobs           []message_service.MediaRecoveryJob
+	archiveChat    string
+	archivePayload string
+	contextQuery   *message_service.HistoryContextQuery
+	contextResult  *message_service.HistoryContextResult
+	contextErr     error
 }
 
 func (s *stubMediaRecoveryService) RecoverMedia(messageID string, _ *instance_model.Instance) (*message_service.MediaRecoveryResult, error) {
@@ -42,6 +52,56 @@ func (s *stubMediaRecoveryService) RecoverChatMedia(data *message_service.Recove
 	return s.batch, nil
 }
 
+func (s *stubMediaRecoveryService) ListMediaRecoveryJobs(_ *instance_model.Instance) []message_service.MediaRecoveryJob {
+	return s.jobs
+}
+
+func (s *stubMediaRecoveryService) StartMediaAudit(data *message_service.MediaAuditRequestStruct, _ *instance_model.Instance) (*message_service.MediaAuditState, error) {
+	s.auditOptions = data
+	if s.err != nil {
+		return nil, s.err
+	}
+	if s.audit == nil {
+		s.audit = &message_service.MediaAuditState{Status: message_service.MediaAuditRunning}
+	}
+	return s.audit, nil
+}
+
+func (s *stubMediaRecoveryService) GetMediaAudit(_ *instance_model.Instance) (*message_service.MediaAuditState, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	if s.audit == nil {
+		s.audit = &message_service.MediaAuditState{Status: message_service.MediaAuditIdle}
+	}
+	return s.audit, nil
+}
+
+func (s *stubMediaRecoveryService) CancelMediaAudit(_ *instance_model.Instance) (*message_service.MediaAuditState, error) {
+	if s.audit == nil {
+		s.audit = &message_service.MediaAuditState{Status: message_service.MediaAuditIdle}
+	}
+	s.audit.Status = message_service.MediaAuditCancelled
+	return s.audit, nil
+}
+
+func (s *stubMediaRecoveryService) ArchiveChatMedia(chat string, _ *instance_model.Instance, w io.Writer) (int, error) {
+	s.archiveChat = chat
+	if s.err != nil {
+		return 0, s.err
+	}
+	_, err := io.WriteString(w, s.archivePayload)
+	return 1, err
+}
+
+func (s *stubMediaRecoveryService) GetHistoryContext(data *message_service.HistoryContextQuery, _ *instance_model.Instance) (*message_service.HistoryContextResult, error) {
+	s.contextQuery = data
+	if s.contextErr != nil {
+		return nil, s.contextErr
+	}
+	return s.contextResult, nil
+}
+
 func newMediaRecoveryRouter(svc message_service.MessageService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -51,6 +111,12 @@ func newMediaRecoveryRouter(svc message_service.MessageService) *gin.Engine {
 	h := NewMessageHandler(svc, "test-secret")
 	r.POST("/chat/media/recover", h.RecoverChatMedia)
 	r.POST("/chat/media/:messageId/retry", h.RecoverMedia)
+	r.GET("/chat/media-recovery/jobs", h.ListMediaRecoveryJobs)
+	r.POST("/chat/media-recovery/audit", h.StartMediaAudit)
+	r.GET("/chat/media-recovery/audit", h.GetMediaAudit)
+	r.POST("/chat/media-recovery/audit/cancel", h.CancelMediaAudit)
+	r.GET("/chat/media-recovery/archive", h.ArchiveChatMedia)
+	r.GET("/chat/history/context", h.GetHistoryContext)
 	return r
 }
 
@@ -158,6 +224,87 @@ func TestRecoverMediaMapsServiceErrors(t *testing.T) {
 				t.Fatalf("unrecoverable response lacks code: %s", w.Body.String())
 			}
 		})
+	}
+}
+
+func TestMediaRecoveryJobsAuditAndArchiveRoutes(t *testing.T) {
+	svc := &stubMediaRecoveryService{
+		jobs:           []message_service.MediaRecoveryJob{{JobID: "job-1", ChatJid: "c1", Status: "pending"}},
+		audit:          &message_service.MediaAuditState{Status: message_service.MediaAuditRunning, Totals: message_service.MediaAuditTotals{Total: 4}},
+		archivePayload: "PK zip",
+	}
+	router := newMediaRecoveryRouter(svc)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/media-recovery/jobs", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"job_id":"job-1"`) {
+		t.Fatalf("jobs: %d %s", w.Code, w.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/chat/media-recovery/audit", strings.NewReader(`{"limit":15,"recover":false}`))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || svc.auditOptions == nil || svc.auditOptions.Limit != 15 || svc.auditOptions.Recover == nil || *svc.auditOptions.Recover {
+		t.Fatalf("audit start: %d %s options=%+v", w.Code, w.Body.String(), svc.auditOptions)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/media-recovery/audit", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"total":4`) {
+		t.Fatalf("audit get: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/chat/media-recovery/audit/cancel", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"cancelled"`) {
+		t.Fatalf("audit cancel: %d %s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/media-recovery/archive?chat=5511999999999%40s.whatsapp.net", nil))
+	if w.Code != http.StatusOK || svc.archiveChat != "5511999999999@s.whatsapp.net" || w.Body.String() != "PK zip" {
+		t.Fatalf("archive: %d body=%q chat=%q", w.Code, w.Body.String(), svc.archiveChat)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/zip" {
+		t.Fatalf("content-type = %q", ct)
+	}
+	if cd := w.Header().Get("Content-Disposition"); !strings.Contains(cd, "wamux-media-") {
+		t.Fatalf("content-disposition = %q", cd)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/media-recovery/archive", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("missing chat status = %d", w.Code)
+	}
+}
+
+func TestGetHistoryContextRoute(t *testing.T) {
+	svc := &stubMediaRecoveryService{
+		contextResult: &message_service.HistoryContextResult{
+			Messages:        []message_model.Message{{MessageID: "m1"}},
+			TargetMessageID: "m1",
+			HasNewer:        true,
+		},
+	}
+	router := newMediaRecoveryRouter(svc)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/history/context?chat=5511999999999%40s.whatsapp.net&message_id=m1&limit=30", nil))
+	if w.Code != http.StatusOK || svc.contextQuery == nil || svc.contextQuery.Limit != 30 || svc.contextQuery.MessageID != "m1" {
+		t.Fatalf("context: %d %s query=%+v", w.Code, w.Body.String(), svc.contextQuery)
+	}
+	if !strings.Contains(w.Body.String(), `"has_newer":true`) {
+		t.Fatalf("body = %s", w.Body.String())
+	}
+
+	svc.contextErr = message_service.ErrMessageContextNotFound
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/history/context?chat=c&message_id=missing", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("not found status = %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/history/context", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("missing query status = %d", w.Code)
 	}
 }
 

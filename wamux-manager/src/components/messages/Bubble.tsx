@@ -1,11 +1,12 @@
 import { Fragment, useRef, useState } from 'react';
-import { AlertCircle, Check, CheckCheck, Copy, Download, Forward, Loader2, Maximize2, MoreVertical, Pencil, Reply, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, Copy, Download, Forward, Loader2, Maximize2, MoreVertical, Pencil, Reply, Share2, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ChatAvatar from '@/components/messages/ChatAvatar';
 import FileCard from '@/components/messages/FileCard';
 import { useI18n } from '@/i18n/I18nContext';
 import { useMediaSrc } from '@/hooks/useMediaSrc';
+import * as messagesApi from '@/services/api/messages';
 import type { HistoryMessage, ReactionSummary } from '@/types/messages';
 import { jidUser } from '@/utils/chatTitle';
 import { captionOf, showsInline } from '@/utils/fileInfo';
@@ -302,6 +303,41 @@ export default function Bubble({
     setPickerOpen(false);
     onReact?.(emoji === myReaction ? '' : emoji);
   };
+  const shareMessage = async () => {
+    const text = caption || message.text_content || '';
+    let sharedUrl = '';
+    if (message.media_url) {
+      try {
+        sharedUrl = await messagesApi.getMediaDownloadUrl(token, message);
+      } catch {
+        sharedUrl = '';
+      }
+    }
+    const title = t('messages.shareTitle');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title,
+          ...(text ? { text } : {}),
+          ...(sharedUrl ? { url: sharedUrl } : {}),
+        });
+        return;
+      } catch (error) {
+        if ((error as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+    const payload = [text, sharedUrl].filter(Boolean).join('\n');
+    if (payload && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(payload);
+        toast.success(t('messages.sharedCopied'));
+        return;
+      } catch {
+        // Fall through to the error toast.
+      }
+    }
+    toast.error(t('messages.shareError'));
+  };
 
   return (
     <div
@@ -341,7 +377,7 @@ export default function Bubble({
               >
                 <Smile className="h-3.5 w-3.5" />
               </button>
-              {(onReply || onEdit || onDeleteRequest || caption) && (
+              {(onReply || onEdit || onDeleteRequest || caption || message.media_url) && (
                 <>
                   {menuOpen && (
                     <button
@@ -393,6 +429,20 @@ export default function Bubble({
                         >
                           <Pencil className="mr-2 h-4 w-4" />
                           {t('messages.editMessage')}
+                        </button>
+                      )}
+                      {(caption || message.media_url) && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void shareMessage();
+                          }}
+                        >
+                          <Share2 className="mr-2 h-4 w-4" />
+                          {t('messages.shareMessage')}
                         </button>
                       )}
                       {caption && (

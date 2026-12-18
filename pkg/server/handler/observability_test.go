@@ -212,6 +212,28 @@ func TestCloudMetricsAndHealthShape(t *testing.T) {
 	}
 }
 
+func TestMediaRecoveryAndHistorySyncMetrics(t *testing.T) {
+	o := NewObservability(nil, nil)
+	o.ObserveMediaRecovery("batch", "recovered", 2)
+	o.ObserveMediaRecovery("batch", "unavailable", 1)
+	o.ObserveMediaAudit("completed")
+	o.ObserveHistorySyncJob("completed", 5)
+	o.ObserveHistorySyncJob("timeout", 0)
+	body := o.Render()
+	for _, want := range []string{
+		`wamux_media_recovery_total{kind="batch",result="recovered"} 2`,
+		`wamux_media_recovery_total{kind="batch",result="unavailable"} 1`,
+		`wamux_media_audit_runs_total{status="completed"} 1`,
+		`wamux_history_sync_jobs_total{result="completed"} 1`,
+		`wamux_history_sync_jobs_total{result="timeout"} 1`,
+		`wamux_history_sync_messages_total 5`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in:\n%s", want, body)
+		}
+	}
+}
+
 func TestGaugeInt64NeverWraps(t *testing.T) {
 	if got := gaugeInt64(^uint64(0)); got != math.MaxInt64 {
 		t.Fatalf("gaugeInt64(max uint64) = %d, want MaxInt64", got)

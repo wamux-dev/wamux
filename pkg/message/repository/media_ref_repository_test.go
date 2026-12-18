@@ -82,6 +82,40 @@ func TestListMissingMediaMessagesReturnsNewestMissingMedia(t *testing.T) {
 	}
 }
 
+func TestMediaRecoveryStatsStoredListAndOlderNewer(t *testing.T) {
+	repo := NewMessageRepository(realDB(t))
+	older := contentRow("sem-stats-older", "hit")
+	older.Timestamp = "2026-10-01 09:00:00"
+	older.MessageType = "image"
+	older.MediaRef = json.RawMessage(`{"type":"image","direct_path":"/direct/a","media_key":"AQID"}`)
+	unavailable := contentRow("sem-stats-unavailable", "")
+	unavailable.Timestamp = "2026-10-01 09:01:00"
+	unavailable.MessageType = "video"
+	unavailable.MediaRef = message_content.MediaRefUnavailableJSON()
+	stored := contentRow("sem-stats-stored", "")
+	stored.Timestamp = "2026-10-01 09:02:00"
+	stored.MessageType = "document"
+	stored.MediaUrl = "/chat/media/sem-stats-stored"
+	if err := repo.InsertMessages([]message_model.Message{older, unavailable, stored}); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := repo.MediaRecoveryChatStats("sem", semChat, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stats) != 1 || stats[0].Total != 2 || stats[0].Recoverable != 1 || stats[0].Unavailable != 1 || stats[0].NeedsHistorySync != 0 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	storedRows, err := repo.ListStoredMediaMessages("sem", semChat, 10)
+	if err != nil || len(storedRows) != 1 || storedRows[0].MessageID != "sem-stats-stored" {
+		t.Fatalf("stored rows = %+v, err=%v", storedRows, err)
+	}
+	newer, err := repo.ListMessagesNewer("sem", semChat, older.Timestamp, older.Id, 10)
+	if err != nil || len(newer) < 2 || newer[0].MessageID != "sem-stats-unavailable" {
+		t.Fatalf("newer rows = %+v, err=%v", newer, err)
+	}
+}
+
 func TestMarkMediaRefUnavailableOnlyMarksMissingMedia(t *testing.T) {
 	repo := NewMessageRepository(realDB(t))
 	row := contentRow("sem-unavailable-missing", "")

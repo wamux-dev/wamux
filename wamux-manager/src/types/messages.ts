@@ -75,6 +75,8 @@ export interface HistoryMessage {
   /** Album container id and item position, when this message is an album item. */
   album_id?: string;
   album_index?: number;
+  /** Computed attachment classification: stored, recoverable, needs_history_sync or unavailable. */
+  media_state?: 'stored' | 'recoverable' | 'needs_history_sync' | 'unavailable' | '';
 }
 
 /** One frame from /ws: `{ queue, payload }`, payload being the event JSON. */

@@ -49,6 +49,7 @@ type MessageService interface {
 	// History readback.
 	GetHistory(data *HistoryQuery, instance *instance_model.Instance) (*HistoryPage, error)
 	SearchHistory(data *HistorySearchQuery, instance *instance_model.Instance) (*HistoryPage, error)
+	GetHistoryContext(data *HistoryContextQuery, instance *instance_model.Instance) (*HistoryContextResult, error)
 	ListChats(instance *instance_model.Instance, limit int) ([]message_repository.ChatSummary, error)
 	MarkChatRead(data *ChatReadStruct, instance *instance_model.Instance) error
 	// Contacts lists the known contacts/groups for the instance's picker, with
@@ -66,12 +67,26 @@ type MessageService interface {
 	GetStoredAudioMedia(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, string, error)
 	StoredMediaName(messageID string, instance *instance_model.Instance) string
 	GetMediaPreview(messageID string, instance *instance_model.Instance) (*os.File, fs.FileInfo, error)
+	// SetRecoveryObserver wires optional metrics for recovery/audit outcomes.
+	SetRecoveryObserver(observer MediaRecoveryObserver)
 	// RecoverMedia downloads a missing attachment using its stored WhatsApp
 	// media reference, or requests history sync when no reference exists yet.
 	RecoverMedia(messageID string, instance *instance_model.Instance) (*MediaRecoveryResult, error)
 	// RecoverChatMedia asks once for a history batch covering the chat's
 	// missing media rows and downloads the attachments that become available.
 	RecoverChatMedia(data *RecoverChatMediaStruct, instance *instance_model.Instance) (*MediaBatchRecoveryResult, error)
+	// ListMediaRecoveryJobs returns recent per-chat recovery jobs for progress UI.
+	ListMediaRecoveryJobs(instance *instance_model.Instance) []MediaRecoveryJob
+	// StartMediaAudit launches a bounded background audit/recovery pass for an
+	// instance (or one chat), classifying missing media and recovering it.
+	StartMediaAudit(data *MediaAuditRequestStruct, instance *instance_model.Instance) (*MediaAuditState, error)
+	// GetMediaAudit returns the current or last audit state for an instance.
+	GetMediaAudit(instance *instance_model.Instance) (*MediaAuditState, error)
+	// CancelMediaAudit asks a running audit to stop after the current item.
+	CancelMediaAudit(instance *instance_model.Instance) (*MediaAuditState, error)
+	// ArchiveChatMedia streams a ZIP archive of stored media in a chat plus a
+	// manifest describing stored and missing attachments.
+	ArchiveChatMedia(chat string, instance *instance_model.Instance, w io.Writer) (int, error)
 }
 
 var (
@@ -105,6 +120,7 @@ type RecoverChatMediaStruct struct {
 // the chat and how many still need work (the watcher completes pending ones).
 type MediaBatchRecoveryResult struct {
 	Status      string `json:"status" example:"pending"`
+	JobID       string `json:"job_id,omitempty" example:"8b1e..."`
 	Total       int    `json:"total" example:"12"`
 	Recovered   int    `json:"recovered" example:"2"`
 	Pending     int    `json:"pending" example:"9"`
@@ -121,6 +137,26 @@ type messageService struct {
 	recoveryMu    sync.Mutex
 	recoveryAt    map[string]time.Time
 	recoveryWatch map[string]struct{}
+
+	jobsMu       sync.Mutex
+	recoveryJobs map[string]*MediaRecoveryJob
+
+	auditMu   sync.Mutex
+	auditRuns map[string]*mediaAuditRun
+
+	recoveryObserver MediaRecoveryObserver
+}
+
+// MediaRecoveryObserver receives lightweight outcome counters for /metrics.
+// It is optional and all methods must be cheap; nil is safe.
+type MediaRecoveryObserver interface {
+	ObserveMediaRecovery(kind, result string, n int)
+	ObserveMediaAudit(result string)
+}
+
+// SetRecoveryObserver wires recovery/audit outcome metrics.
+func (m *messageService) SetRecoveryObserver(observer MediaRecoveryObserver) {
+	m.recoveryObserver = observer
 }
 
 type ReactStruct struct {
@@ -1421,6 +1457,7 @@ func (m *messageService) GetHistory(data *HistoryQuery, instance *instance_model
 		merged = wholeSecondPage(merged, limit)
 		hasMore = len(merged) >= limit
 	}
+	annotateMediaStates(merged)
 	return historyPage(merged, limit, hasMore, keyset), nil
 }
 
@@ -1487,6 +1524,7 @@ func (m *messageService) SearchHistory(data *HistorySearchQuery, instance *insta
 		merged = wholeSecondPage(merged, limit)
 		hasMore = len(merged) >= limit
 	}
+	annotateMediaStates(merged)
 	return historyPage(merged, limit, hasMore, keyset), nil
 }
 
@@ -2058,6 +2096,8 @@ func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance,
 			m.recoveryMu.Unlock()
 		}()
 		deadline := time.Now().Add(90 * time.Second)
+		fallbackTried := false
+		var fallbackAt time.Time
 		for time.Now().Before(deadline) {
 			time.Sleep(1500 * time.Millisecond)
 			row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, messageID)
@@ -2071,9 +2111,22 @@ func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance,
 				_, _ = m.RecoverMedia(messageID, instance)
 				return
 			}
+			if fallbackTried && time.Since(fallbackAt) > 15*time.Second {
+				_, _ = m.messageRepository.MarkMediaRefUnavailable(instance.Id, messageID)
+				m.clearRecoverySlot("sync:" + instance.Id + "|" + messageID)
+				return
+			}
 			if m.whatsmeowService != nil && !syncStarted.IsZero() {
 				at, _ := m.whatsmeowService.LastHistorySyncForChat(instance.Id, chatJid)
 				if at.After(syncStarted) {
+					if !fallbackTried {
+						fallbackTried = true
+						fallbackAt = time.Now()
+						if ferr := m.requestNewestHistoryFallback(instance, chatJid); ferr == nil {
+							syncStarted = fallbackAt
+							continue
+						}
+					}
 					_, _ = m.messageRepository.MarkMediaRefUnavailable(instance.Id, messageID)
 					m.clearRecoverySlot("sync:" + instance.Id + "|" + messageID)
 					return
@@ -2127,7 +2180,7 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 	}
 
 	var needRef []message_model.Message
-	pending := 0
+	unresolvedIDs := make(map[string]struct{}, len(rows))
 	recovered := 0
 	unavailable := 0
 	for _, row := range rows {
@@ -2139,13 +2192,29 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 			unavailable++
 			continue
 		}
-		if message_content.ParseMediaRef(row.MediaRef) != nil {
-			pending++
-			continue
+		unresolvedIDs[row.MessageID] = struct{}{}
+		if message_content.ParseMediaRef(row.MediaRef) == nil {
+			needRef = append(needRef, row)
 		}
-		needRef = append(needRef, row)
-		pending++
 	}
+	pending := len(unresolvedIDs)
+	started := time.Now()
+	jobID := newRecoveryJobID()
+	job := &MediaRecoveryJob{
+		JobID:       jobID,
+		ChatJid:     chatJid,
+		Status:      MediaRecoveryJobPending,
+		Total:       len(rows),
+		Recovered:   recovered,
+		Pending:     pending,
+		Unavailable: unavailable,
+		StartedAt:   started,
+		UpdatedAt:   started,
+	}
+	if pending == 0 {
+		finishRecoveryJobLocked(job)
+	}
+	m.putRecoveryJob(job)
 	var syncStarted time.Time
 	if len(needRef) > 0 {
 		syncKey := "batchsync:" + instance.Id + "|" + chatJid
@@ -2153,19 +2222,20 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 			syncStarted = time.Now()
 			if err := m.requestChatMediaHistorySync(instance, chatJid, needRef); err != nil {
 				m.clearRecoverySlot(syncKey)
+				m.failRecoveryJob(jobID, err.Error())
 				return nil, err
 			}
 		}
 	}
 	if pending > 0 {
-		m.startChatRecoveryWatcher(instance, rows, syncStarted)
+		m.startChatRecoveryWatcher(instance, rows, syncStarted, jobID, unresolvedIDs)
 	}
 	status := MediaRecoveryRecovered
 	if pending > 0 {
 		status = MediaRecoveryPending
 	}
 	return &MediaBatchRecoveryResult{
-		Status: status, Total: len(rows), Recovered: recovered, Pending: pending, Unavailable: unavailable,
+		Status: status, JobID: jobID, Total: len(rows), Recovered: recovered, Pending: pending, Unavailable: unavailable,
 	}, nil
 }
 
@@ -2194,11 +2264,11 @@ func (m *messageService) requestChatMediaHistorySync(instance *instance_model.In
 	return err
 }
 
-func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, targets []message_model.Message, syncStarted time.Time) {
-	if len(targets) == 0 {
+func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Instance, targets []message_model.Message, syncStarted time.Time, jobID string, pending map[string]struct{}) {
+	if len(targets) == 0 || len(pending) == 0 {
 		return
 	}
-	key := "watch:chat:" + instance.Id + "|" + targets[0].ChatJid
+	key := "watch:chat:" + instance.Id + "|" + targets[0].ChatJid + "|" + jobID
 	m.recoveryMu.Lock()
 	if m.recoveryWatch == nil {
 		m.recoveryWatch = make(map[string]struct{})
@@ -2219,20 +2289,30 @@ func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Insta
 		// Only the rows selected when the action was clicked are processed; new
 		// missing rows that appear while the watcher runs must not extend the
 		// batch indefinitely.
-		pendingIDs := make(map[string]struct{}, len(targets))
-		for _, row := range targets {
-			pendingIDs[row.MessageID] = struct{}{}
+		pendingIDs := make(map[string]struct{}, len(pending))
+		for id := range pending {
+			pendingIDs[id] = struct{}{}
 		}
 		deadline := time.Now().Add(90 * time.Second)
+		fallbackTried := false
+		var fallbackAt time.Time
 		for time.Now().Before(deadline) && len(pendingIDs) > 0 {
+			recoveredDelta, unavailableDelta, errorDelta := 0, 0, 0
 			for id := range pendingIDs {
 				row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, id)
 				if err != nil || row == nil {
 					delete(pendingIDs, id)
+					errorDelta++
 					continue
 				}
-				if row.MediaUrl != "" || message_content.IsMediaRefUnavailable(row.MediaRef) {
+				if row.MediaUrl != "" {
 					delete(pendingIDs, id)
+					recoveredDelta++
+					continue
+				}
+				if message_content.IsMediaRefUnavailable(row.MediaRef) {
+					delete(pendingIDs, id)
+					unavailableDelta++
 					continue
 				}
 				if message_content.ParseMediaRef(row.MediaRef) == nil {
@@ -2243,26 +2323,57 @@ func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Insta
 					if errors.Is(rerr, ErrMediaNotRecoverable) || errors.Is(rerr, ErrMediaNotFound) ||
 						errors.Is(rerr, ErrMediaTooLarge) || errors.Is(rerr, ErrMediaStorageNotConfigured) {
 						delete(pendingIDs, id)
+						if errors.Is(rerr, ErrMediaNotRecoverable) {
+							unavailableDelta++
+						} else {
+							errorDelta++
+						}
 					}
 					continue
 				}
 				if res != nil && res.Status == MediaRecoveryRecovered {
 					delete(pendingIDs, id)
+					recoveredDelta++
 				}
 			}
 			if len(pendingIDs) > 0 && m.whatsmeowService != nil && !syncStarted.IsZero() {
-				at, messages := m.whatsmeowService.LastHistorySyncForChat(instance.Id, targets[0].ChatJid)
-				if at.After(syncStarted) && messages == 0 {
-					for id := range pendingIDs {
-						if row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, id); err == nil && row != nil && row.MediaUrl == "" {
-							_, _ = m.messageRepository.MarkMediaRefUnavailable(instance.Id, id)
-							delete(pendingIDs, id)
+				at, _ := m.whatsmeowService.LastHistorySyncForChat(instance.Id, targets[0].ChatJid)
+				if fallbackTried && time.Since(fallbackAt) > 15*time.Second {
+					at = time.Now()
+				}
+				if at.After(syncStarted) {
+					if !fallbackTried {
+						fallbackTried = true
+						fallbackAt = time.Now()
+						if ferr := m.requestNewestHistoryFallback(instance, targets[0].ChatJid); ferr == nil {
+							syncStarted = fallbackAt
+						} else {
+							syncStarted = fallbackAt
+						}
+					} else {
+						for id := range pendingIDs {
+							row, err := m.messageRepository.GetMessageByIDForInstance(instance.Id, id)
+							if err == nil && row != nil && row.MediaUrl == "" && message_content.ParseMediaRef(row.MediaRef) == nil {
+								if _, merr := m.messageRepository.MarkMediaRefUnavailable(instance.Id, id); merr == nil {
+									delete(pendingIDs, id)
+									unavailableDelta++
+								}
+							}
 						}
 					}
 				}
 			}
+			if recoveredDelta+unavailableDelta+errorDelta > 0 || len(pendingIDs) == 0 || jobID != "" {
+				m.updateRecoveryJobDelta(jobID, len(pendingIDs), recoveredDelta, unavailableDelta, errorDelta)
+			}
 			if len(pendingIDs) > 0 {
 				time.Sleep(2 * time.Second)
+			}
+		}
+		if len(pendingIDs) > 0 || jobID != "" {
+			m.updateRecoveryJobDelta(jobID, len(pendingIDs), 0, 0, 0)
+			if len(pendingIDs) > 0 {
+				m.closeRecoveryJob(jobID, MediaRecoveryJobPartial)
 			}
 		}
 	}()

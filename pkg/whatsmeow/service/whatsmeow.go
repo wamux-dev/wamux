@@ -6123,14 +6123,24 @@ func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.Media
 	}
 	entry := v.(mediaRetryEntry)
 	logger := w.loggerWrapper.GetLogger(instanceId)
+	markUnavailable := func(reason string) {
+		if w.messageRepository != nil {
+			if ok, merr := w.messageRepository.MarkMediaRefUnavailable(instanceId, string(evt.MessageID)); merr == nil && ok {
+				logger.LogWarn("[%s] media retry for %s marked unavailable (%s)", instanceId, evt.MessageID, reason)
+			}
+		}
+		w.mediaRetryPending.Delete(key)
+	}
 
 	notif, err := whatsmeow.DecryptMediaRetryNotification(evt, entry.mediaKey)
 	if err != nil {
 		logger.LogWarn("[%s] media retry response for %s could not be decrypted: %v", instanceId, evt.MessageID, err)
+		markUnavailable("retry response could not be decrypted")
 		return
 	}
 	if notif.GetResult() != waMmsRetry.MediaRetryNotification_SUCCESS {
 		logger.LogWarn("[%s] media retry for %s was refused (result %v)", instanceId, evt.MessageID, notif.GetResult())
+		markUnavailable("phone refused media retry")
 		return
 	}
 
@@ -6181,6 +6191,11 @@ func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.Media
 			logger.LogWarn("[%s] media retry for %s exceeds the upload limit", instanceId, evt.MessageID)
 		} else {
 			logger.LogWarn("[%s] media re-download after retry failed for %s: %v", instanceId, evt.MessageID, err)
+			if errors.Is(err, whatsmeow.ErrInvalidMediaHMAC) || errors.Is(err, whatsmeow.ErrInvalidMediaEncSHA256) ||
+				errors.Is(err, whatsmeow.ErrInvalidMediaSHA256) || errors.Is(err, whatsmeow.ErrInvalidUnencryptedMediaSHA256) ||
+				errors.Is(err, whatsmeow.ErrNoURLPresent) {
+				markUnavailable("re-downloaded media failed integrity check")
+			}
 		}
 		return
 	}

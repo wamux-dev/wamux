@@ -79,6 +79,10 @@ type Message struct {
 	// position. Both are empty/zero for non-album messages.
 	AlbumID    string `json:"album_id,omitempty" gorm:"column:album_id"`
 	AlbumIndex int    `json:"album_index,omitempty" gorm:"column:album_index"`
+	// MediaState is computed on read (not persisted): stored, recoverable,
+	// needs_history_sync or unavailable. It lets the manager filter the media
+	// gallery without exposing the media descriptor itself.
+	MediaState string `json:"media_state,omitempty" gorm:"-"`
 }
 
 // ChatRead is how far a conversation has been read in the manager: inbound messages

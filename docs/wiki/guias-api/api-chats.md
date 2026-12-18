@@ -321,6 +321,22 @@ Solicita sincronização de histórico de mensagens antigas (WhatsApp Multi-Devi
 
 **Nota**: Este endpoint é usado para sincronizar mensagens antigas do histórico do WhatsApp Multi-Device. Requer uma mensagem de referência válida.
 
+### Fila de Sincronização de Histórico
+
+Para pedidos em segundo plano com fila, limite de frequência, status, cancelamento e retomada:
+
+- `POST /chat/history-sync/jobs` — enfileira `{"chat":"...","count":50}` (ou `messageInfo`), retorna `202` com `job_id` e status `queued`.
+- `GET /chat/history-sync/jobs` — lista os trabalhos recentes da instância.
+- `GET /chat/history-sync/jobs/{jobId}` — consulta um trabalho (`queued`, `running`, `waiting`, `completed`, `timeout`, `failed` ou `cancelled`).
+- `DELETE /chat/history-sync/jobs/{jobId}` — cancela um trabalho enfileirado/em andamento.
+- `POST /chat/history-sync/jobs/{jobId}/resume` — reenfileira um trabalho cancelado, com falha, timeout ou concluído.
+
+O servidor processa um trabalho por vez por instância, com intervalo mínimo entre envios ao celular; cada resposta registra `messages` (quantidade devolvida) e tentativas. O painel de configurações da instância mostra o diagnóstico dessa fila.
+
+### Contexto ao redor de uma mensagem
+
+`GET /chat/history/context?chat=...&message_id=...&limit=50` devolve uma janela de mensagens centralizada no acerto da busca (`has_older`/`has_newer`), permitindo que o gerenciador abra um resultado antigo sem buscar todas as páginas intermediárias.
+
 **Resposta de Sucesso (200)**:
 ```json
 {
@@ -415,7 +431,18 @@ curl -X POST http://localhost:8081/chat/media/recover \
 ```
 
 - `limit` é opcional (padrão 50, máximo 100) e limita quantas linhas ausentes recentes são consideradas.
+- `job_id` identifica o trabalho de recuperação; `GET /chat/media-recovery/jobs` devolve o progresso (`pending`, `recovered`, `unavailable`, `errors`).
 - `pending > 0` indica que o lote de histórico e/ou os downloads ainda estão em andamento; o gerenciador atualiza a conversa automaticamente por alguns instantes. `unavailable` conta anexos que o WhatsApp não conseguiu fornecer.
+
+### Auditoria e arquivo de mídias da instância
+
+- `POST /chat/media-recovery/audit` — inicia uma auditoria limitada em segundo plano (`{"chat":"opcional","limit":20,"recover":true}`), classificando ausentes como `recoverable`, `needs_history_sync` e `unavailable` e recuperando os chats mais afetados (até 10) quando `recover` não é `false`. Retorna o estado inicial/sumário.
+- `GET /chat/media-recovery/audit` — estado da auditoria atual/última (totais, por conversa, conversa atual, erros).
+- `POST /chat/media-recovery/audit/cancel` — solicita cancelamento após a conversa atual.
+- `GET /chat/media-recovery/jobs` — trabalhos de recuperação em lote recentes e seus contadores.
+- `GET /chat/media-recovery/archive?chat=...` — transmite um `.zip` com os anexos armazenados localmente e `manifest.json` listando mídias armazenadas e ausentes (com `media_state`).
+
+O histórico também expõe `media_state` calculado em cada mensagem (`stored`, `recoverable`, `needs_history_sync`, `unavailable`) para a galeria do gerenciador filtrar anexos e indicar os que podem ser recuperados.
 
 ---
 

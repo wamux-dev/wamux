@@ -9,6 +9,8 @@ import * as messagesApi from '@/services/api/messages';
 import * as serverApi from '@/services/api/server';
 import type { ChatSummary, HistoryMessage } from '@/types/messages';
 import type { WsStatus } from '@/hooks/useInstanceEvents';
+import { clearThreadCache } from '@/utils/threadCache';
+import { clearQueuedSendsForTests } from '@/utils/sendQueue';
 import Messages from './Messages';
 
 
@@ -61,10 +63,16 @@ vi.mock('@/services/api/messages', async (original) => ({
   searchHistory: vi.fn(),
   getSenderNames: vi.fn(),
   sendMedia: vi.fn(),
+  sendText: vi.fn(),
   fetchMediaObjectUrl: vi.fn(),
   getMediaDownloadUrl: vi.fn(),
   recoverMessageMedia: vi.fn(),
   recoverChatMedia: vi.fn(),
+  listMediaRecoveryJobs: vi.fn(),
+  getHistoryContext: vi.fn(),
+  sendStatusText: vi.fn(),
+  sendStatusMedia: vi.fn(),
+  downloadChatMediaArchive: vi.fn(),
 }));
 
 vi.mock('@/services/api/server', async (original) => ({
@@ -171,6 +179,7 @@ describe('Messages page', () => {
     toastSuccess.mockClear();
     toastError.mockClear();
     vi.mocked(messagesApi.sendMedia).mockReset();
+    vi.mocked(messagesApi.sendText).mockReset().mockResolvedValue({});
     vi.mocked(messagesApi.fetchMediaObjectUrl).mockReset().mockResolvedValue('blob:x');
     vi.mocked(messagesApi.getMediaDownloadUrl).mockReset();
     vi.mocked(messagesApi.recoverMessageMedia)
@@ -179,6 +188,18 @@ describe('Messages page', () => {
     vi.mocked(messagesApi.recoverChatMedia)
       .mockReset()
       .mockResolvedValue({ status: 'recovered', total: 0, recovered: 0, pending: 0 });
+    vi.mocked(messagesApi.listMediaRecoveryJobs).mockReset().mockResolvedValue([]);
+    vi.mocked(messagesApi.getHistoryContext).mockReset().mockResolvedValue({
+      messages: [],
+      hasOlder: false,
+      hasNewer: false,
+      targetMessageId: '',
+    });
+    vi.mocked(messagesApi.sendStatusText).mockReset().mockResolvedValue({});
+    vi.mocked(messagesApi.sendStatusMedia).mockReset().mockResolvedValue({});
+    vi.mocked(messagesApi.downloadChatMediaArchive)
+      .mockReset()
+      .mockResolvedValue(new Blob(['zip'], { type: 'application/zip' }));
     vi.mocked(serverApi.fetchServerStats).mockReset().mockResolvedValue({ system: {}, messages: {} });
     vi.mocked(messagesApi.listChats).mockReset().mockResolvedValue([chat]);
     vi.mocked(messagesApi.getHistory)
@@ -210,6 +231,9 @@ describe('Messages page', () => {
     ui.unmount();
     ui.host.remove();
     document.body.innerHTML = '';
+    clearThreadCache();
+    clearQueuedSendsForTests();
+    localStorage.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -424,15 +448,21 @@ describe('Messages page', () => {
     expect(document.body.textContent).toContain('Nenhuma mensagem encontrada.');
   });
 
-  it('loads older pages to open a hit that is not loaded yet', async () => {
+  it('opens a deep hit instantly with a server context window instead of paging back to it', async () => {
     const full = Array.from({ length: 50 }, (_, i) => row(`p${i}`, `row ${i}`));
-    vi.mocked(messagesApi.getHistory)
-      .mockReset()
-      .mockResolvedValueOnce(full)
-      .mockResolvedValue([row('old', 'older hit', { timestamp: '2025-01-01 10:00:00' })]);
+    vi.mocked(messagesApi.getHistory).mockReset().mockResolvedValue(full);
     vi.mocked(messagesApi.searchHistory).mockResolvedValue([
       row('old', 'older hit', { timestamp: '2025-01-01 10:00:00' }),
     ]);
+    vi.mocked(messagesApi.getHistoryContext).mockResolvedValue({
+      messages: [
+        row('m2', 'second', { timestamp: '2026-01-02 10:00:02' }),
+        row('old', 'older hit', { timestamp: '2025-01-01 10:00:00' }),
+      ],
+      hasOlder: false,
+      hasNewer: true,
+      targetMessageId: 'old',
+    });
     await render();
     await openChat();
     await search('older');
@@ -440,7 +470,14 @@ describe('Messages page', () => {
     await act(async () => document.querySelector('mark')?.closest('button')?.click());
     await flush();
 
-    expect(messagesApi.getHistory).toHaveBeenCalledTimes(2);
+    expect(messagesApi.getHistory).toHaveBeenCalledTimes(1);
+    expect(messagesApi.getHistoryContext).toHaveBeenCalledWith(
+      'instance-token',
+      CHAT,
+      'old',
+      50
+    );
+    expect(document.querySelector('[data-testid="jump-context-banner"]')).not.toBeNull();
     const bubble = document.querySelector('[data-message-id="old"]');
     expect(bubble?.querySelector('.ring-2')).not.toBeNull();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
@@ -449,21 +486,27 @@ describe('Messages page', () => {
     expect(bubble?.querySelector('.ring-2')).toBeNull();
   });
 
-  it('refreshes only the newest page on a live event, with older pages loaded', async () => {
+  it('refreshes only the newest page on a live event while a jump context is open, then returns to latest', async () => {
     const full = Array.from({ length: 50 }, (_, i) => row(`p${i}`, `row ${i}`));
     vi.mocked(messagesApi.getHistory)
       .mockReset()
       .mockResolvedValueOnce(full)
-      .mockResolvedValueOnce([row('old', 'older hit', { timestamp: '2025-01-01 10:00:00' })])
       .mockResolvedValue([row('new', 'just arrived', { timestamp: '2027-01-01 10:00:00' }), ...full]);
     vi.mocked(messagesApi.searchHistory).mockResolvedValue([
       row('old', 'older hit', { timestamp: '2025-01-01 10:00:00' }),
     ]);
+    vi.mocked(messagesApi.getHistoryContext).mockResolvedValue({
+      messages: [row('old', 'older hit', { timestamp: '2025-01-01 10:00:00' })],
+      hasOlder: false,
+      hasNewer: false,
+      targetMessageId: 'old',
+    });
     await render();
     await openChat();
     await search('older');
     await act(async () => document.querySelector('mark')?.closest('button')?.click());
     await flush();
+    expect(document.querySelector('[data-message-id="old"]')).not.toBeNull();
     vi.mocked(messagesApi.getHistory).mockClear();
 
     await act(async () => live.onEvent({ event: 'Message' }));
@@ -471,8 +514,10 @@ describe('Messages page', () => {
 
     expect(messagesApi.getHistory).toHaveBeenCalledTimes(1);
     expect(messagesApi.getHistory).toHaveBeenCalledWith('instance-token', CHAT, 50);
+    expect(document.querySelector('[data-testid="jump-context-banner"]')).not.toBeNull();
+    await act(async () => button('Voltar para as mais recentes').click());
+    await flush();
     expect(document.querySelector('[data-message-id="new"]')).not.toBeNull();
-    expect(document.querySelector('[data-message-id="old"]')).not.toBeNull();
   });
 
   it('opens the original when the hit is an edit', async () => {
@@ -489,19 +534,9 @@ describe('Messages page', () => {
     expect(document.querySelector('[data-message-id="m1"] .ring-2')).not.toBeNull();
   });
 
-  it('explains when a hit is too far back to open', async () => {
-    let page = 0;
-    vi.mocked(messagesApi.getHistory)
-      .mockReset()
-      .mockImplementation(async () => {
-        page += 1;
-        return Array.from({ length: 50 }, (_, i) =>
-          row(`p${page}-${i}`, 'x', {
-            timestamp: `20${String(50 - page).padStart(2, '0')}-01-01 10:00:00`,
-          })
-        );
-      });
+  it('explains when a hit context cannot be found', async () => {
     vi.mocked(messagesApi.searchHistory).mockResolvedValue([row('ancient', 'ancient hit')]);
+    vi.mocked(messagesApi.getHistoryContext).mockRejectedValue(new Error('not found'));
     await render();
     await openChat();
     await search('ancient');
@@ -509,11 +544,9 @@ describe('Messages page', () => {
     await act(async () => document.querySelector('mark')?.closest('button')?.click());
     await flush();
 
-    expect(page).toBe(41);
     expect(toastInfo).toHaveBeenCalledOnce();
-    // 41 pages x 50 bubbles in jsdom exceeds the default timeout under
-    // full-suite parallel load; the work itself is the assertion.
-  }, 20000);
+    expect(document.querySelector('[data-testid="jump-context-banner"]')).toBeNull();
+  });
 
   it.each([
     ['a large MP4 stays a video', 'clip.mp4', 'video/mp4', 'video'],
@@ -656,13 +689,14 @@ describe('Messages page', () => {
     expect(messagesApi.recoverMessageMedia).toHaveBeenCalledWith('instance-token', 'vid');
   });
 
-  it('recovers all missing attachments in a conversation with one batch action', async () => {
+  it('recovers all missing attachments in a conversation with one batch action and polls job progress', async () => {
     vi.mocked(messagesApi.getHistory).mockResolvedValue([
-      row('vid', '', { message_type: 'video', media_url: '' }),
-      row('img', '', { message_type: 'image', media_url: '' }),
+      row('vid', '', { message_type: 'video', media_url: '', media_state: 'needs_history_sync' }),
+      row('img', '', { message_type: 'image', media_url: '', media_state: 'needs_history_sync' }),
     ]);
     vi.mocked(messagesApi.recoverChatMedia).mockResolvedValue({
       status: 'pending',
+      job_id: 'job-1',
       total: 2,
       recovered: 0,
       pending: 2,
@@ -677,11 +711,124 @@ describe('Messages page', () => {
     await flush();
 
     expect(messagesApi.recoverChatMedia).toHaveBeenCalledWith('instance-token', CHAT, 50);
-    expect(toastInfo).toHaveBeenCalledWith(
-      'Recuperação solicitada. As mídias aparecerão conforme chegarem.'
-    );
-    await flush(2500);
+    expect(document.querySelector('[data-testid="media-recovery-progress"]')).not.toBeNull();
+
+    vi.mocked(messagesApi.listMediaRecoveryJobs).mockResolvedValue([
+      {
+        job_id: 'job-1',
+        chat_jid: CHAT,
+        status: 'recovered',
+        total: 2,
+        recovered: 2,
+        pending: 0,
+        unavailable: 0,
+        errors: 0,
+        started_at: '2026-01-02T10:00:00Z',
+        updated_at: '2026-01-02T10:00:02Z',
+      },
+    ]);
+    await flush(1200);
+    expect(messagesApi.listMediaRecoveryJobs).toHaveBeenCalled();
     expect(messagesApi.getHistory).toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith(
+      'Mídias: 2 recuperada(s), 0 pendente(s), 0 indisponível(is).'
+    );
+  });
+
+  it('queues an offline text send visibly and retries it on demand', async () => {
+    vi.mocked(messagesApi.sendText).mockRejectedValueOnce({
+      code: 'ERR_NETWORK',
+      isAxiosError: true,
+      message: 'Network Error',
+    });
+    await render();
+    await openChat();
+    const input = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Digite uma mensagem…"]'
+    ) as HTMLInputElement;
+    await typeInto(input, 'mensagem offline');
+    await act(async () => button('Enviar').click());
+    await flush();
+
+    expect(toastInfo).toHaveBeenCalledWith(
+      'Sem conexão: mensagem na fila para reenvio.'
+    );
+    const queue = document.querySelector('[data-testid="send-queue"]');
+    expect(queue?.textContent).toContain('Fila de envio (1)');
+    expect(queue?.textContent).toContain('mensagem offline');
+
+    await act(async () => button('Tentar novamente').click());
+    await flush();
+    expect(messagesApi.sendText).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="send-queue"]')).toBeNull();
+  });
+
+  it('shares message text through the action menu', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    await render();
+    await openChat();
+    const toggle = document.querySelector<HTMLButtonElement>(
+      '[data-testid="message-actions-toggle"]'
+    );
+    expect(toggle).not.toBeNull();
+    await act(async () => toggle?.click());
+    const share = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.includes('Compartilhar')
+    );
+    expect(share).toBeTruthy();
+    await act(async () => share?.click());
+    await flush();
+    expect(writeText).toHaveBeenCalledWith('first');
+    expect(toastSuccess).toHaveBeenCalledWith('Conteúdo copiado para compartilhar.');
+  });
+
+  it('shows the media archive download action in the gallery and retries a missing item', async () => {
+    vi.mocked(messagesApi.getHistory).mockImplementation(async (_token, _chat, _limit, _cursor, type) => {
+      if (type === 'image') {
+        return [
+          row('missing-img', '', {
+            message_type: 'image',
+            media_url: '',
+            media_state: 'needs_history_sync',
+          }),
+        ];
+      }
+      return [];
+    });
+    vi.mocked(messagesApi.recoverMessageMedia).mockResolvedValue({
+      status: 'recovered',
+      media_url: '/chat/media/missing-img',
+      media_mimetype: 'image/jpeg',
+    });
+    const createObjectUrl = vi.fn(() => 'blob:archive');
+    const revoke = vi.fn();
+    URL.createObjectURL = createObjectUrl;
+    URL.revokeObjectURL = revoke;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await render();
+    await openChat();
+
+    await act(async () => button('Mídia da conversa').click());
+    await flush();
+
+    expect(document.body.textContent).toContain('Ausentes (1)');
+    await act(async () => button('Baixar arquivo .zip').click());
+    await flush();
+    expect(messagesApi.downloadChatMediaArchive).toHaveBeenCalledWith('instance-token', CHAT);
+    expect(click).toHaveBeenCalled();
+
+    const missingTile = document.querySelector<HTMLButtonElement>(
+      '[aria-label="Obter arquivo"]'
+    );
+    expect(missingTile).not.toBeNull();
+    await act(async () => missingTile?.click());
+    await flush();
+    expect(messagesApi.recoverMessageMedia).toHaveBeenCalledWith('instance-token', 'missing-img');
+    click.mockRestore();
   });
 
   it('windows long loaded threads and reveals earlier loaded messages on demand', async () => {
@@ -763,13 +910,66 @@ describe('Messages page', () => {
     expect(story?.textContent).toContain('Olá status');
     // Consecutive stories from the same author stay grouped under one header.
     expect(document.querySelector('[data-message-id="s2"]')?.textContent).not.toContain('Ana');
-    // Status threads are read-only and do not expose the chat composer or actions.
+    // Status threads expose the dedicated composer instead of normal chat actions.
     expect(document.querySelector('input[placeholder="Digite uma mensagem…"]')).toBeNull();
-    expect(document.body.textContent).toContain(
-      'Atualizações de status são somente leitura aqui.'
+    const statusInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Escreva um status…"]'
     );
+    expect(statusInput).not.toBeNull();
+    expect(button('Publicar')).toBeTruthy();
     expect(story?.querySelector('[title="Responder"]')).toBeNull();
     expect(story?.querySelector('[title="Editar"]')).toBeNull();
+
+    await typeInto(statusInput as HTMLInputElement, 'Novo status');
+    await act(async () => button('Publicar').click());
+    await flush();
+    expect(messagesApi.sendStatusText).toHaveBeenCalledWith('instance-token', 'Novo status');
+    expect(toastSuccess).toHaveBeenCalledWith('Status publicado.');
+  });
+
+  it('posts a media status with its caption', async () => {
+    const statusChat: ChatSummary = {
+      chat_jid: 'status@broadcast',
+      last_message_id: 's1',
+      last_text_content: 'Olá status',
+      last_message_type: 'text',
+      last_timestamp: '2026-01-02 11:00:00',
+      message_count: 1,
+    } as ChatSummary;
+    vi.mocked(messagesApi.listChats).mockResolvedValue([chat, statusChat]);
+    vi.mocked(messagesApi.getHistory).mockResolvedValue([
+      row('s1', 'Olá status', {
+        chat_jid: 'status@broadcast',
+        timestamp: '2026-01-02 11:00:00',
+      }),
+    ]);
+    await render();
+    await flush(50);
+    const statusEntry = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Atualizações de status')
+    );
+    await act(async () => statusEntry?.click());
+    await flush();
+
+    const fileInput = document.querySelector<HTMLInputElement>(
+      'input[type="file"][accept="image/*,video/mp4"]'
+    );
+    expect(fileInput).not.toBeNull();
+    const image = new File(['image'], 'story.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(fileInput, 'files', { value: [image], configurable: true });
+    await act(async () => fileInput?.dispatchEvent(new Event('change', { bubbles: true })));
+    const statusInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Escreva um status…"]'
+    ) as HTMLInputElement;
+    await typeInto(statusInput, 'Legenda');
+    await act(async () => button('Publicar').click());
+    await flush();
+
+    expect(messagesApi.sendStatusMedia).toHaveBeenCalledWith(
+      'instance-token',
+      expect.objectContaining({ file: expect.any(File), type: 'image', caption: 'Legenda' }),
+      expect.any(Function)
+    );
   });
 
   it('does not repeat a caption that is just the file name', async () => {

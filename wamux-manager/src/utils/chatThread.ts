@@ -2,8 +2,9 @@ import type { ChatSummary, HistoryMessage, ReactionSummary } from '@/types/messa
 
 const MAX_IN_MEMORY_BYTES = 64 * 1024 * 1024;
 import type { InfiniteData } from '@tanstack/react-query';
+import type { HistoryCursor } from '@/services/api/messages';
 
-export type ThreadData = InfiniteData<HistoryMessage[], string | undefined>;
+export type ThreadData = InfiniteData<HistoryMessage[], HistoryCursor | undefined>;
 
 export function fileKind(file: File): 'image' | 'video' | 'audio' | 'document' {
   if (file.size > MAX_IN_MEMORY_BYTES) {

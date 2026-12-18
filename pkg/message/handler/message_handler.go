@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -42,8 +43,14 @@ type MessageHandler interface {
 	MediaDownloadLink(ctx *gin.Context)
 	MediaPreview(ctx *gin.Context)
 	DownloadStoredMedia(ctx *gin.Context)
+	GetHistoryContext(ctx *gin.Context)
 	RecoverMedia(ctx *gin.Context)
 	RecoverChatMedia(ctx *gin.Context)
+	ListMediaRecoveryJobs(ctx *gin.Context)
+	StartMediaAudit(ctx *gin.Context)
+	GetMediaAudit(ctx *gin.Context)
+	CancelMediaAudit(ctx *gin.Context)
+	ArchiveChatMedia(ctx *gin.Context)
 }
 
 type messageHandler struct {
@@ -807,6 +814,53 @@ func (m *messageHandler) RecoverMedia(ctx *gin.Context) {
 		default:
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		}
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": result})
+}
+
+// GetHistoryContext returns a window of messages around one search hit.
+//
+// @Summary Get message context around a hit
+// @Description Returns up to limit messages centered around message_id so a deep search hit can be opened instantly instead of paging through every newer message.
+// @Tags Message
+// @Produce json
+// @Param chat query string true "Conversation JID"
+// @Param message_id query string true "Target message id"
+// @Param limit query int false "Window size (default 50, max 100)"
+// @Success 200 {object} docmodels.Envelope{data=message_service.HistoryContextResult} "context"
+// @Failure 400 {object} docmodels.ErrorResponse "Invalid request"
+// @Failure 404 {object} docmodels.ErrorResponse "Message not found in chat"
+// @Router /chat/history/context [get]
+func (m *messageHandler) GetHistoryContext(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	limit := 0
+	if raw := ctx.Query("limit"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			limit = parsed
+		}
+	}
+	data := &message_service.HistoryContextQuery{
+		Chat: ctx.Query("chat"), MessageID: ctx.Query("message_id"), Limit: limit,
+	}
+	if strings.TrimSpace(data.Chat) == "" || strings.TrimSpace(data.MessageID) == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chat and message_id are required"})
+		return
+	}
+	result, err := m.messageService.GetHistoryContext(data, instance)
+	if errors.Is(err, message_service.ErrMessageContextNotFound) {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "message not found in chat"})
+		return
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "invalid") {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": result})
