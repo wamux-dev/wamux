@@ -722,7 +722,7 @@ export default function Messages() {
           : undefined)
       );
     },
-    [namesForChat, activeKind, activeChat?.name]
+    [namesForChat, activeKind, activeChat]
   );
   const missingSenderKey = useMemo(() => {
     const users = new Set<string>();
