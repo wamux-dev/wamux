@@ -110,7 +110,8 @@ func TestMediaRecoveryStatsStoredListAndOlderNewer(t *testing.T) {
 	if err != nil || len(storedRows) != 1 || storedRows[0].MessageID != "sem-stats-stored" {
 		t.Fatalf("stored rows = %+v, err=%v", storedRows, err)
 	}
-	newer, err := repo.ListMessagesNewer("sem", semChat, older.Timestamp, older.Id, 10)
+	storedOlder := storedRow(t, repo, "sem-stats-older")
+	newer, err := repo.ListMessagesNewer("sem", semChat, storedOlder.Timestamp, storedOlder.Id, 10)
 	if err != nil || len(newer) < 2 || newer[0].MessageID != "sem-stats-unavailable" {
 		t.Fatalf("newer rows = %+v, err=%v", newer, err)
 	}
