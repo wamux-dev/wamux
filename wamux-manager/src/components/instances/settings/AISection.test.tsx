@@ -25,7 +25,7 @@ const EXISTING: aiApi.AIConfig = {
   name: 'Atendente',
   baseUrl: 'https://api.openai.com/v1',
   apiKeyConfigured: true,
-  model: 'gpt-4o-mini',
+  model: 'gpt-6-luna',
   systemPrompt: 'Seja breve',
   contextMessages: 12,
   temperature: 0.7,
@@ -104,7 +104,7 @@ describe('AISection', () => {
     await render();
 
     await typeInto(inputByPlaceholder('https://api.openai.com/v1'), 'https://llm.example.com/v1');
-    await typeInto(inputByPlaceholder('gpt-4o-mini'), 'llama-3.1');
+    await typeInto(inputByPlaceholder('gpt-6-luna'), 'llama-3.1');
     const apiKey = document.querySelector<HTMLInputElement>('input[type="password"]')!;
     await typeInto(apiKey, 'sk-secret');
 

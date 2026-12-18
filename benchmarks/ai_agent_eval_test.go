@@ -21,14 +21,16 @@ import (
 // against a baseline model and a candidate model with identical prompts and
 // parameters, scores both answers with deterministic expectations, and fails
 // when the candidate regresses overall or on any critical case. This is the
-// gate to run before changing the agent model (e.g. gpt-4o-mini -> gpt-6-luna
-// when the former shuts down).
+// gate to run before changing the agent model (e.g. when a provider retires
+// the current model). The baseline is supplied explicitly via
+// AI_EVAL_BASELINE_MODEL (typically the previous model); the candidate
+// defaults to gpt-6-luna.
 //
 // The live test skips unless a key is available, matching the DSN-gated
 // database scenarios:
 //
 //	AI_EVAL_API_KEY=sk-... \
-//	AI_EVAL_BASELINE_MODEL=gpt-4o-mini AI_EVAL_CANDIDATE_MODEL=gpt-6-luna \
+//	AI_EVAL_BASELINE_MODEL=<previous-model> AI_EVAL_CANDIDATE_MODEL=gpt-6-luna \
 //	  go test ./benchmarks/ -run '^TestAIAgentModelEval$' -v
 //
 // Optional: AI_EVAL_BASE_URL (default https://api.openai.com/v1, or
@@ -382,8 +384,11 @@ func evalModelConfigFromEnv(label, modelEnv, fallbackModel string) evalModelConf
 // unless AI_EVAL_API_KEY (or OPENAI_API_KEY) is set, so CI without model
 // credentials never calls a paid API.
 func TestAIAgentModelEval(t *testing.T) {
-	baseline := evalModelConfigFromEnv("baseline", "AI_EVAL_BASELINE_MODEL", "gpt-4o-mini")
+	baseline := evalModelConfigFromEnv("baseline", "AI_EVAL_BASELINE_MODEL", "")
 	candidate := evalModelConfigFromEnv("candidate", "AI_EVAL_CANDIDATE_MODEL", "gpt-6-luna")
+	if baseline.Model == "" {
+		t.Skip("AI_EVAL_BASELINE_MODEL not set: skipping live agent model eval (set it to the current/previous model to compare against the candidate)")
+	}
 	if baseline.APIKey == "" {
 		t.Skip("AI_EVAL_API_KEY (or OPENAI_API_KEY) not set: skipping live agent model eval")
 	}

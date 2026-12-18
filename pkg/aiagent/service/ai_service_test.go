@@ -208,7 +208,7 @@ func TestOpenAIProcessMessageKeepsHistory(t *testing.T) {
 	svc := newTestAIService(t, repo, sender)
 	repo.cfg = &aiagent_model.AIConfig{
 		Id: "cfg-1", InstanceID: "inst-1", Enabled: true, Provider: aiagent_model.ProviderOpenAI,
-		BaseURL: srv.URL + "/v1", APIKey: mustEncryptKey(t, svc, "sk-test"), Model: "gpt-4o-mini",
+		BaseURL: srv.URL + "/v1", APIKey: mustEncryptKey(t, svc, "sk-test"), Model: "gpt-6-luna",
 		SystemPrompt: "Seja breve", ContextMessages: 4, Temperature: 0.2, TimeoutMs: 2000, IgnoreGroups: true,
 	}
 
@@ -240,7 +240,7 @@ func TestOpenAIProcessMessageKeepsHistory(t *testing.T) {
 	if msgs[2].(map[string]any)["content"] != "Olá!" {
 		t.Fatalf("history not sent: %v", msgs)
 	}
-	if requests[0]["model"] != "gpt-4o-mini" {
+	if requests[0]["model"] != "gpt-6-luna" {
 		t.Fatalf("model = %v", requests[0]["model"])
 	}
 
@@ -370,7 +370,7 @@ func TestAIConfigCRUDValidationAndSecretHandling(t *testing.T) {
 	temp := 0.3
 	ctx := 5
 	_, err := svc.CreateConfig("inst-1", &aiagent_model.AIConfigRequest{
-		Provider: aiagent_model.ProviderOpenAI, APIKey: "secret-key", Model: "gpt-4o-mini",
+		Provider: aiagent_model.ProviderOpenAI, APIKey: "secret-key", Model: "gpt-6-luna",
 		Enabled: &enabled, Temperature: &temp, ContextMessages: &ctx,
 	})
 	if err != nil {

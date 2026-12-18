@@ -30,7 +30,7 @@ const EMPTY_FORM: AIFormValues = {
   name: "",
   baseUrl: "https://api.openai.com/v1",
   apiKey: "",
-  model: "gpt-4o-mini",
+  model: "gpt-6-luna",
   systemPrompt: "",
   contextMessages: 12,
   temperature: 0.7,
@@ -279,7 +279,7 @@ export default function AISection({ token }: { token: string }) {
                   <input
                     className={inputClass}
                     {...register("model")}
-                    placeholder={provider === "flowise" ? "chatflow-id" : "gpt-4o-mini"}
+                    placeholder={provider === "flowise" ? "chatflow-id" : "gpt-6-luna"}
                   />
                 </label>
                 <label className="text-sm sm:col-span-2">

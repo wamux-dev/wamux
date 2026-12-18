@@ -69,7 +69,7 @@ casos críticos.
 
 ```bash
 AI_EVAL_API_KEY=sk-... \
-AI_EVAL_BASELINE_MODEL=gpt-4o-mini AI_EVAL_CANDIDATE_MODEL=gpt-6-luna \
+AI_EVAL_BASELINE_MODEL=<modelo-anterior> AI_EVAL_CANDIDATE_MODEL=gpt-6-luna \
   go test ./benchmarks/ -run '^TestAIAgentModelEval$' -v
 ```
 
