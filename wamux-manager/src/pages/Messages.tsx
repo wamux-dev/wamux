@@ -717,10 +717,12 @@ export default function Messages() {
       const user = jidUser(jid);
       return (
         namesForChat[user] ||
-        (activeKind === 'contact' ? activeHeading.title : undefined)
+        (activeKind === 'contact' && activeChat?.name?.trim()
+          ? activeChat.name.trim()
+          : undefined)
       );
     },
-    [namesForChat, activeKind, activeHeading.title]
+    [namesForChat, activeKind, activeChat?.name]
   );
   const missingSenderKey = useMemo(() => {
     const users = new Set<string>();
