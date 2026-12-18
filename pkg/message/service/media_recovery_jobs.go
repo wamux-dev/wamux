@@ -725,6 +725,15 @@ func (m *messageService) GetHistoryContext(data *HistoryContextQuery, instance *
 	if end > len(all) {
 		end = len(all)
 	}
+	// Near an edge (for example the newest message has no newer rows), use
+	// the unused half of the requested window on the available side.
+	if missing := limit - (end - start); missing > 0 {
+		if start == 0 {
+			end = min(len(all), end+missing)
+		} else if end == len(all) {
+			start = max(0, start-missing)
+		}
+	}
 	window := all[start:end]
 	annotateMediaStates(window)
 	return &HistoryContextResult{

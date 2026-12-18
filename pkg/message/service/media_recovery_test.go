@@ -395,6 +395,27 @@ func TestGetHistoryContextReturnsCenteredWindow(t *testing.T) {
 	if result.Messages[1].MediaState != "unavailable" || !result.HasOlder || !result.HasNewer {
 		t.Fatalf("flags/state = %+v", result)
 	}
+	// At the newest edge the unused newer half of the window is filled with
+	// older messages instead of returning a short page.
+	edgeTarget := &message_model.Message{
+		Id: "id-newest", MessageID: "NEWEST", ChatJid: "5511999999999@s.whatsapp.net",
+		Timestamp: "2026-01-02 10:00:00", MessageType: "text",
+	}
+	repo.row = edgeTarget
+	repo.newerRows = nil
+	repo.olderRows = []message_model.Message{
+		{Id: "id-o1", MessageID: "O1", ChatJid: edgeTarget.ChatJid, Timestamp: "2026-01-02 09:59:59", MessageType: "text"},
+		{Id: "id-o2", MessageID: "O2", ChatJid: edgeTarget.ChatJid, Timestamp: "2026-01-02 09:59:58", MessageType: "text"},
+		{Id: "id-o3", MessageID: "O3", ChatJid: edgeTarget.ChatJid, Timestamp: "2026-01-02 09:59:57", MessageType: "text"},
+		{Id: "id-o4", MessageID: "O4", ChatJid: edgeTarget.ChatJid, Timestamp: "2026-01-02 09:59:56", MessageType: "text"},
+	}
+	edge, err := svc.GetHistoryContext(
+		&HistoryContextQuery{Chat: edgeTarget.ChatJid, MessageID: "NEWEST", Limit: 5},
+		&instance_model.Instance{Id: "inst"},
+	)
+	if err != nil || len(edge.Messages) != 5 || edge.Messages[0].MessageID != "NEWEST" {
+		t.Fatalf("edge context = %+v, %v", edge, err)
+	}
 	// A target that belongs to a different chat is rejected.
 	other, err := svc.GetHistoryContext(
 		&HistoryContextQuery{Chat: "5511888888888@s.whatsapp.net", MessageID: "TARGET"},
