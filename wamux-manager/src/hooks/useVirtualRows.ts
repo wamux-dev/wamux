@@ -175,37 +175,49 @@ export function useVirtualRows({
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element || !active) return;
-    const nodes = element.querySelectorAll<HTMLElement>('[data-message-row]');
-    const containerTop = element.getBoundingClientRect().top;
-    const updates = new Map<string, number>();
-    for (const node of nodes) {
-      const key = node.dataset.messageRow;
-      if (!key) continue;
-      const height = node.getBoundingClientRect().height;
-      if (!height || height <= 0) continue;
-      const previous = heights.get(key) ?? estimateHeight;
-      if (Math.abs(height - previous) <= 1) continue;
-      const rowTop = node.getBoundingClientRect().top;
-      if (rowTop < containerTop) {
-        element.scrollTop += height - previous;
+    let disposed = false;
+    const measure = () => {
+      if (disposed) return;
+      const nodes = element.querySelectorAll<HTMLElement>('[data-message-row]');
+      const containerTop = element.getBoundingClientRect().top;
+      const updates = new Map<string, number>();
+      for (const node of nodes) {
+        const key = node.dataset.messageRow;
+        if (!key) continue;
+        const height = node.getBoundingClientRect().height;
+        if (!height || height <= 0) continue;
+        const previous = heights.get(key) ?? estimateHeight;
+        if (Math.abs(height - previous) <= 1) continue;
+        const rowTop = node.getBoundingClientRect().top;
+        if (rowTop < containerTop) {
+          // Keep the row the reader is looking at stable when a media item
+          // above the viewport finishes loading or changes height.
+          element.scrollTop += height - previous;
+        }
+        updates.set(key, height);
       }
-      updates.set(key, height);
-    }
-    if (updates.size > 0) {
-      let cancelled = false;
+      if (updates.size === 0) return;
       queueMicrotask(() => {
-        if (cancelled) return;
+        if (disposed) return;
         setHeights((previous) => {
           const next = new Map(previous);
           for (const [key, height] of updates) next.set(key, height);
           return next;
         });
       });
-      return () => {
-        cancelled = true;
-      };
+    };
+    measure();
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => measure());
+      for (const node of element.querySelectorAll<HTMLElement>('[data-message-row]')) {
+        observer.observe(node);
+      }
     }
-    return undefined;
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+    };
   }, [keys, range.start, range.end, active, estimateHeight, scrollRef, heights]);
 
   const scrollToKey = useCallback(

@@ -44,6 +44,10 @@ func (c *chatHandler) CreateHistorySyncJob(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "messageInfo.chat or chat is required"})
 		return
 	}
+	if errors.Is(err, chat_service.ErrHistorySyncQueueFull) {
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": "history sync job queue is full"})
+		return
+	}
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

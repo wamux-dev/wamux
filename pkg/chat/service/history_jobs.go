@@ -118,6 +118,9 @@ func (c *chatService) CreateHistorySyncJob(data *HistorySyncRequestStruct, insta
 	if data.MessageInfo == nil && strings.TrimSpace(data.Chat) == "" {
 		return nil, ErrInvalidHistorySync
 	}
+	if c.jobStore != nil {
+		return c.createHistorySyncJobDurable(data, instance)
+	}
 	request := copyHistorySyncRequest(data)
 	request.Count = historySyncCount(request.Count)
 	chat := strings.TrimSpace(data.Chat)
@@ -186,6 +189,9 @@ func (c *chatService) ListHistorySyncJobs(instance *instance_model.Instance) []H
 	if c == nil || instance == nil {
 		return []HistorySyncJob{}
 	}
+	if c.jobStore != nil {
+		return c.listHistorySyncJobsDurable(instance)
+	}
 	c.jobsMu.Lock()
 	defer c.jobsMu.Unlock()
 	out := make([]HistorySyncJob, 0)
@@ -202,6 +208,9 @@ func (c *chatService) GetHistorySyncJob(jobID string, instance *instance_model.I
 	if c == nil || instance == nil || jobID == "" {
 		return nil, ErrHistorySyncJobNotFound
 	}
+	if c.jobStore != nil {
+		return c.getHistorySyncJobDurable(jobID, instance)
+	}
 	c.jobsMu.Lock()
 	defer c.jobsMu.Unlock()
 	job := c.historyJobs[jobID]
@@ -215,6 +224,9 @@ func (c *chatService) GetHistorySyncJob(jobID string, instance *instance_model.I
 func (c *chatService) CancelHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error) {
 	if c == nil || instance == nil || jobID == "" {
 		return nil, ErrHistorySyncJobNotFound
+	}
+	if c.jobStore != nil {
+		return c.cancelHistorySyncJobDurable(jobID, instance)
 	}
 	c.jobsMu.Lock()
 	defer c.jobsMu.Unlock()
@@ -240,6 +252,9 @@ func (c *chatService) CancelHistorySyncJob(jobID string, instance *instance_mode
 func (c *chatService) ResumeHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error) {
 	if c == nil || instance == nil || jobID == "" {
 		return nil, ErrHistorySyncJobNotFound
+	}
+	if c.jobStore != nil {
+		return c.resumeHistorySyncJobDurable(jobID, instance)
 	}
 	c.jobsMu.Lock()
 	defer c.jobsMu.Unlock()

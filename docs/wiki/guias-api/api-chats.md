@@ -331,11 +331,19 @@ Para pedidos em segundo plano com fila, limite de frequência, status, cancelame
 - `DELETE /chat/history-sync/jobs/{jobId}` — cancela um trabalho enfileirado/em andamento.
 - `POST /chat/history-sync/jobs/{jobId}/resume` — reenfileira um trabalho cancelado, com falha, timeout ou concluído.
 
-O servidor processa um trabalho por vez por instância, com intervalo mínimo entre envios ao celular; cada resposta registra `messages` (quantidade devolvida) e tentativas. O painel de configurações da instância mostra o diagnóstico dessa fila.
+Os trabalhos são persistidos na tabela PostgreSQL `background_jobs` (migração 0053), com lease por nó, retomada automática após reinício/expiração de lease, retry automático com backoff (até 3 tentativas), limite de 25 trabalhos ativos por instância e retenção de 7 dias para finalizados. O servidor processa um trabalho por vez por instância, com intervalo mínimo entre envios ao celular; cada resposta registra `messages` (quantidade devolvida) e tentativas. O painel de configurações da instância mostra o diagnóstico dessa fila.
 
 ### Contexto ao redor de uma mensagem
 
-`GET /chat/history/context?chat=...&message_id=...&limit=50` devolve uma janela de mensagens centralizada no acerto da busca (`has_older`/`has_newer`), permitindo que o gerenciador abra um resultado antigo sem buscar todas as páginas intermediárias.
+`GET /chat/history/context?chat=...&message_id=...&limit=50` devolve uma janela de mensagens centralizada no acerto da busca (`has_older`/`has_newer`), permitindo que o gerenciador abra um resultado antigo sem buscar todas as páginas intermediárias. Com `direction=older` ou `direction=newer`, retorna a página adjacente ao `message_id` para carregar mais mensagens ao redor do contexto. O gerenciador também mescla novas mensagens recebidas em tempo real nesse contexto.
+
+### Galeria paginada de mídias
+
+`GET /chat/media-gallery?chat=...&limit=60` é uma paginação real por keyset (cursor `before`/`before_id`, `has_more`, `next_cursor`) com filtros opcionais `from`/`until` (data ISO ou timestamp salvo), `sender` (número/JID), `type` (`image|video|audio|document|sticker`) e `state` (`stored|missing|recoverable|needs_history_sync|unavailable`). Cada linha inclui `media_state` calculado. Também é permitida para instâncias Cloud porque lê o histórico salvo.
+
+### Informações do contato
+
+`GET /chat/contact-info?jid=...` resolve um remetente de mensagem/status para `name`, `phone`/`number`, `chat_jid` canônico (conversa direta) e `jid`, usando contatos, PushName e mapeamento LID→número da instância. Exige WhatsApp Web (WA Web); o gerenciador usa fallback local se indisponível.
 
 **Resposta de Sucesso (200)**:
 ```json
@@ -435,6 +443,8 @@ curl -X POST http://localhost:8081/chat/media/recover \
 - `pending > 0` indica que o lote de histórico e/ou os downloads ainda estão em andamento; o gerenciador atualiza a conversa automaticamente por alguns instantes. `unavailable` conta anexos que o WhatsApp não conseguiu fornecer.
 
 ### Auditoria e arquivo de mídias da instância
+
+Os trabalhos de recuperação em lote e as execuções de auditoria também são persistidos em `background_jobs` (mesmo lease/retomada/retry/retenção; limite de 50 recuperações ativas por instância). Jobs interrompidos por reinício ou queda de nó são recolocados na fila automaticamente e continuam a partir do estado persistido; o histórico de estado sobrevive a reinícios.
 
 - `POST /chat/media-recovery/audit` — inicia uma auditoria limitada em segundo plano (`{"chat":"opcional","limit":20,"recover":true}`), classificando ausentes como `recoverable`, `needs_history_sync` e `unavailable` e recuperando os chats mais afetados (até 10) quando `recover` não é `false`. Retorna o estado inicial/sumário.
 - `GET /chat/media-recovery/audit` — estado da auditoria atual/última (totais, por conversa, conversa atual, erros).

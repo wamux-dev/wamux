@@ -80,6 +80,14 @@ export interface MediaAuditState {
   truncated?: boolean;
 }
 
+export interface ContactInfoResult {
+  jid: string;
+  chat_jid: string;
+  name: string;
+  phone?: string;
+  number: string;
+}
+
 export interface HistorySyncJob {
   job_id: string;
   instance_id: string;
@@ -174,7 +182,8 @@ export const getHistoryContext = async (
   instanceToken: string,
   chat: string,
   messageId: string,
-  limit = 50
+  limit = 50,
+  direction?: 'older' | 'newer'
 ): Promise<HistoryContextResult> => {
   const response = await apiClient.get<{
     message: string;
@@ -186,7 +195,7 @@ export const getHistoryContext = async (
     };
   }>('/chat/history/context', {
     ...asInstance(instanceToken),
-    params: { chat, message_id: messageId, limit },
+    params: { chat, message_id: messageId, limit, ...(direction ? { direction } : {}) },
   });
   const data = response.data.data ?? {};
   return {
@@ -194,6 +203,57 @@ export const getHistoryContext = async (
     hasOlder: Boolean(data.has_older),
     hasNewer: Boolean(data.has_newer),
     targetMessageId: data.target_message_id || messageId,
+  };
+};
+
+export interface MediaGalleryParams {
+  limit?: number;
+  cursor?: HistoryCursor;
+  type?: string;
+  sender?: string;
+  state?: string;
+  from?: string;
+  until?: string;
+}
+
+/** One filtered, keyset-paginated media gallery page. GET /chat/media-gallery */
+export const getMediaGallery = async (
+  instanceToken: string,
+  chat: string,
+  params: MediaGalleryParams = {}
+): Promise<{ messages: HistoryMessage[]; hasMore: boolean; nextCursor?: HistoryCursor }> => {
+  const response = await apiClient.get<{
+    message: string;
+    data: {
+      messages?: HistoryMessage[];
+      has_more?: boolean;
+      next_cursor?: { before?: string; before_id?: string } | null;
+    };
+  }>('/chat/media-gallery', {
+    ...asInstance(instanceToken),
+    params: {
+      chat,
+      keyset: true,
+      limit: params.limit ?? 60,
+      ...(params.cursor
+        ? { before: params.cursor.before, before_id: params.cursor.beforeId }
+        : {}),
+      ...(params.type ? { type: params.type } : {}),
+      ...(params.sender ? { sender: params.sender } : {}),
+      ...(params.state ? { state: params.state } : {}),
+      ...(params.from ? { from: params.from } : {}),
+      ...(params.until ? { until: params.until } : {}),
+    },
+  });
+  const data = response.data.data ?? {};
+  const cursor = data.next_cursor;
+  return {
+    messages: data.messages ?? [],
+    hasMore: Boolean(data.has_more),
+    nextCursor:
+      cursor?.before && cursor.before_id
+        ? { before: cursor.before, beforeId: cursor.before_id }
+        : undefined,
   };
 };
 
@@ -215,6 +275,18 @@ export const listChatContacts = async (
  * Map a conversation's senders (by JID user part) to display names.
  * GET /chat/senders
  */
+/** Resolve a message author / quoted sender to name, number and direct chat. */
+export const getContactInfo = async (
+  instanceToken: string,
+  jid: string
+): Promise<ContactInfoResult> => {
+  const response = await apiClient.get<{ message: string; data: ContactInfoResult }>(
+    '/chat/contact-info',
+    { ...asInstance(instanceToken), params: { jid } }
+  );
+  return response.data.data;
+};
+
 export const getSenderNames = async (
   instanceToken: string,
   chat: string

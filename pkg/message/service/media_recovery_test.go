@@ -28,6 +28,8 @@ type mediaRecoveryRepo struct {
 	storedRows        []message_model.Message
 	olderRows         []message_model.Message
 	newerRows         []message_model.Message
+	galleryRows       []message_model.Message
+	galleryFilters    []message_repository.GalleryFilter
 	statsRows         []message_repository.MediaRecoveryChatStats
 	updates           []string
 	unavailableMarked []string
@@ -71,6 +73,15 @@ func (r *mediaRecoveryRepo) ListMessagesFiltered(_, _ string, _ message_reposito
 
 func (r *mediaRecoveryRepo) ListMessagesNewer(_, _, _, _ string, _ int) ([]message_model.Message, error) {
 	return r.newerRows, nil
+}
+
+func (r *mediaRecoveryRepo) ListGalleryMessages(_, _ string, filter message_repository.GalleryFilter) ([]message_model.Message, error) {
+	r.galleryFilters = append(r.galleryFilters, filter)
+	limit := filter.Limit
+	if limit > len(r.galleryRows) {
+		limit = len(r.galleryRows)
+	}
+	return r.galleryRows[:limit], nil
 }
 
 func (r *mediaRecoveryRepo) MarkMediaRefUnavailable(_, messageID string) (bool, error) {
@@ -486,5 +497,110 @@ func TestFallbackMediaMimeUsesMessageType(t *testing.T) {
 	}
 	if got := fallbackMediaMime("image", "image/png"); got != "image/png" {
 		t.Errorf("existing mime was not kept: %q", got)
+	}
+}
+
+func TestGetMediaGalleryFilterForwardingAndPagination(t *testing.T) {
+	repo := &mediaRecoveryRepo{galleryRows: []message_model.Message{
+		{Id: "q1", MessageID: "M1", MessageType: "image", Timestamp: "2026-01-03 10:00:00",
+			SenderJid: "5511999999999@s.whatsapp.net", MediaRef: message_content.MediaRefUnavailableJSON()},
+		{Id: "q2", MessageID: "M2", MessageType: "image", Timestamp: "2026-01-02 10:00:00",
+			SenderJid: "5511999999999@s.whatsapp.net", MediaUrl: "/chat/media/M2"},
+		{Id: "q3", MessageID: "M3", MessageType: "image", Timestamp: "2026-01-02 09:00:00",
+			SenderJid: "5511888888888@s.whatsapp.net"},
+	}}
+	svc := &messageService{messageRepository: repo}
+	inst := &instance_model.Instance{Id: "inst"}
+	page, err := svc.GetMediaGallery(&MediaGalleryQuery{
+		Chat: "5511999999999@s.whatsapp.net", Limit: 2, Type: "image", Sender: "+5511999999999@s.whatsapp.net",
+		State: "unavailable", From: "2026-01-01", Until: "2026-01-03",
+	}, inst)
+	if err != nil {
+		t.Fatalf("GetMediaGallery: %v", err)
+	}
+	if len(repo.galleryFilters) != 1 {
+		t.Fatalf("filters = %+v", repo.galleryFilters)
+	}
+	f := repo.galleryFilters[0]
+	if f.Limit != 3 || f.Type != "image" || f.Sender != "5511999999999" || f.State != "unavailable" ||
+		f.From != "2026-01-01 00:00:00" || f.Until != "2026-01-03 23:59:59" {
+		t.Fatalf("forwarded filter = %+v", f)
+	}
+	if !page.HasMore || len(page.Messages) != 2 || page.NextCursor == nil || page.NextCursor.BeforeID != "q2" {
+		t.Fatalf("page = %+v", page)
+	}
+	if page.Messages[0].MediaState != "unavailable" || page.Messages[1].MediaState != "stored" {
+		t.Fatalf("states = %+v", page.Messages)
+	}
+	page2, err := svc.GetMediaGallery(&MediaGalleryQuery{
+		Chat: "5511999999999@s.whatsapp.net", Limit: 3, Before: page.NextCursor.Before, BeforeID: page.NextCursor.BeforeID,
+	}, inst)
+	if err != nil || page2.HasMore {
+		t.Fatalf("page2 = %+v, err=%v", page2, err)
+	}
+	if got := repo.galleryFilters[1]; got.Before != page.NextCursor.Before || got.BeforeID != page.NextCursor.BeforeID {
+		t.Fatalf("cursor filter = %+v", got)
+	}
+	if _, err := svc.GetMediaGallery(&MediaGalleryQuery{Chat: "5511999999999@s.whatsapp.net", State: "bogus"}, inst); err == nil {
+		t.Fatal("invalid state should fail")
+	}
+	if _, err := svc.GetMediaGallery(&MediaGalleryQuery{Chat: "5511999999999@s.whatsapp.net", From: "2026-01-04", Until: "2026-01-03"}, inst); err == nil {
+		t.Fatal("invalid date range should fail")
+	}
+}
+
+func TestGetHistoryContextDirectionalPages(t *testing.T) {
+	target := &message_model.Message{
+		Id: "id-target", MessageID: "TARGET", ChatJid: "5511999999999@s.whatsapp.net",
+		MessageType: "text", Timestamp: "2026-01-02 10:00:00",
+	}
+	repo := &mediaRecoveryRepo{
+		row: target,
+		olderRows: []message_model.Message{
+			{Id: "id-o3", MessageID: "O3", ChatJid: target.ChatJid, Timestamp: "2026-01-02 09:59:57", MessageType: "text"},
+			{Id: "id-o2", MessageID: "O2", ChatJid: target.ChatJid, Timestamp: "2026-01-02 09:59:58", MessageType: "text"},
+			{Id: "id-o1", MessageID: "O1", ChatJid: target.ChatJid, Timestamp: "2026-01-02 09:59:59", MessageType: "text"},
+		},
+		newerRows: []message_model.Message{
+			{Id: "id-n1", MessageID: "N1", ChatJid: target.ChatJid, Timestamp: "2026-01-02 10:00:01", MessageType: "text"},
+			{Id: "id-n2", MessageID: "N2", ChatJid: target.ChatJid, Timestamp: "2026-01-02 10:00:02", MessageType: "text"},
+			{Id: "id-n3", MessageID: "N3", ChatJid: target.ChatJid, Timestamp: "2026-01-02 10:00:03", MessageType: "text"},
+		},
+	}
+	svc := &messageService{messageRepository: repo}
+	inst := &instance_model.Instance{Id: "inst"}
+	older, err := svc.GetHistoryContext(&HistoryContextQuery{
+		Chat: target.ChatJid, MessageID: "TARGET", Limit: 2, Direction: "older",
+	}, inst)
+	if err != nil || len(older.Messages) != 2 || !older.HasOlder || older.HasNewer ||
+		older.Messages[0].MessageID != "O1" || older.Messages[1].MessageID != "O2" {
+		t.Fatalf("older = %+v, err=%v", older, err)
+	}
+	newer, err := svc.GetHistoryContext(&HistoryContextQuery{
+		Chat: target.ChatJid, MessageID: "TARGET", Limit: 2, Direction: "newer",
+	}, inst)
+	if err != nil || len(newer.Messages) != 2 || newer.HasOlder || !newer.HasNewer ||
+		newer.Messages[0].MessageID != "N2" || newer.Messages[1].MessageID != "N1" {
+		t.Fatalf("newer = %+v, err=%v", newer, err)
+	}
+	if _, err := svc.GetHistoryContext(&HistoryContextQuery{
+		Chat: target.ChatJid, MessageID: "TARGET", Direction: "sideways",
+	}, inst); err == nil {
+		t.Fatal("invalid direction should fail")
+	}
+}
+
+func TestContactInfoParsesPhoneWithoutLiveClient(t *testing.T) {
+	svc := &messageService{}
+	info, err := svc.ContactInfo(&instance_model.Instance{Id: "inst"}, "5511999999999@s.whatsapp.net")
+	if err != nil {
+		t.Fatalf("ContactInfo: %v", err)
+	}
+	if info.Jid != "5511999999999@s.whatsapp.net" || info.ChatJid != "5511999999999@s.whatsapp.net" ||
+		info.Phone != "5511999999999" || info.Number != "5511999999999" || info.Name != "5511999999999" {
+		t.Fatalf("info = %+v", info)
+	}
+	if _, err := svc.ContactInfo(&instance_model.Instance{Id: "inst"}, "not a jid"); err == nil {
+		t.Fatal("invalid jid should fail")
 	}
 }

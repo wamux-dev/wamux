@@ -86,6 +86,9 @@ type MessageRepository interface {
 	SearchMessagesPage(instanceId, chatJid, text, before, beforeID string, limit int) ([]message_model.Message, error)
 	// Filtered variants add timestamp range, message type and direction.
 	ListMessagesFiltered(instanceId, chatJid string, filter MessageFilter) ([]message_model.Message, error)
+	// ListGalleryMessages returns a keyset page of media rows for the manager
+	// gallery, with optional date range, sender, type and media-state filters.
+	ListGalleryMessages(instanceId, chatJid string, filter GalleryFilter) ([]message_model.Message, error)
 	// SearchMessagesFiltered searches one chat with filters.
 	SearchMessagesFiltered(instanceId, chatJid, text string, filter MessageFilter) ([]message_model.Message, error)
 	// SearchMessagesInstance searches every chat of one instance. It is the
@@ -166,6 +169,19 @@ func clampHistoryLimit(limit int) int {
 		return maxHistoryLimit
 	}
 	return limit
+}
+
+// GalleryFilter narrows the conversation media gallery. State is one of
+// stored, missing, recoverable, needs_history_sync or unavailable.
+type GalleryFilter struct {
+	Before   string
+	BeforeID string
+	From     string
+	Until    string
+	Type     string
+	Sender   string
+	State    string
+	Limit    int
 }
 
 // StatKV is a label/count pair used by the dashboard aggregations.
@@ -969,6 +985,59 @@ func (m *messageRepository) ListMessagesFiltered(instanceId, chatJid string, fil
 	return m.pageMessages(func() *gorm.DB {
 		return m.db.Where("instance_id = ? AND chat_jid = ?", instanceId, chatJid)
 	}, filter)
+}
+
+func (m *messageRepository) ListGalleryMessages(instanceId, chatJid string, filter GalleryFilter) ([]message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return make([]message_model.Message, 0), nil
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 60
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	q := m.db.Where(
+		"instance_id = ? AND chat_jid = ? AND message_type IN ? AND message_type <> ?",
+		instanceId, chatJid,
+		[]string{"image", "video", "audio", "document", "sticker"},
+		message_model.TypeDeleted,
+	)
+	if filter.Type != "" {
+		q = q.Where("message_type = ?", filter.Type)
+	}
+	if filter.Before != "" {
+		if filter.BeforeID != "" {
+			q = q.Where(`("timestamp" < ? OR ("timestamp" = ? AND id < ?))`, filter.Before, filter.Before, filter.BeforeID)
+		} else {
+			q = q.Where(`"timestamp" < ?`, filter.Before)
+		}
+	}
+	if filter.From != "" {
+		q = q.Where(`"timestamp" >= ?`, filter.From)
+	}
+	if filter.Until != "" {
+		q = q.Where(`"timestamp" <= ?`, filter.Until)
+	}
+	if filter.Sender != "" {
+		q = q.Where("sender_jid LIKE ?", filter.Sender+"@%")
+	}
+	switch filter.State {
+	case "stored":
+		q = q.Where("COALESCE(media_url, '') <> ''")
+	case "missing":
+		q = q.Where("COALESCE(media_url, '') = ''")
+	case "unavailable":
+		q = q.Where("COALESCE(media_url, '') = '' AND CAST(media_ref AS TEXT) LIKE ?", "%unavailable%")
+	case "recoverable":
+		q = q.Where("COALESCE(media_url, '') = '' AND media_ref IS NOT NULL AND CAST(media_ref AS TEXT) NOT LIKE ?", "%unavailable%")
+	case "needs_history_sync":
+		q = q.Where("COALESCE(media_url, '') = '' AND media_ref IS NULL")
+	}
+	out := make([]message_model.Message, 0)
+	err := q.Order(`"timestamp" DESC`).Order("id DESC").Limit(limit).Find(&out).Error
+	return out, err
 }
 
 func (m *messageRepository) SearchMessagesFiltered(instanceId, chatJid, text string, filter MessageFilter) ([]message_model.Message, error) {

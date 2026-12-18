@@ -21,6 +21,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/vincent-petithory/dataurl"
+	backgroundjobs "github.com/wamux-dev/wamux/pkg/backgroundjobs"
 	"github.com/wamux-dev/wamux/pkg/config"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
@@ -50,6 +51,7 @@ type MessageService interface {
 	GetHistory(data *HistoryQuery, instance *instance_model.Instance) (*HistoryPage, error)
 	SearchHistory(data *HistorySearchQuery, instance *instance_model.Instance) (*HistoryPage, error)
 	GetHistoryContext(data *HistoryContextQuery, instance *instance_model.Instance) (*HistoryContextResult, error)
+	GetMediaGallery(data *MediaGalleryQuery, instance *instance_model.Instance) (*HistoryPage, error)
 	ListChats(instance *instance_model.Instance, limit int) ([]message_repository.ChatSummary, error)
 	MarkChatRead(data *ChatReadStruct, instance *instance_model.Instance) error
 	// Contacts lists the known contacts/groups for the instance's picker, with
@@ -58,6 +60,7 @@ type MessageService interface {
 	// SenderNames maps the authors of one conversation (by JID user part) to a
 	// display name, so a group thread can label who wrote each message.
 	SenderNames(instance *instance_model.Instance, chat string) (map[string]string, error)
+	ContactInfo(instance *instance_model.Instance, jid string) (*ContactInfoResult, error)
 
 	// GetStoredMedia opens a locally stored attachment for a message, scoped to
 	// the given instance. It also returns the stored content type.
@@ -87,6 +90,8 @@ type MessageService interface {
 	// ArchiveChatMedia streams a ZIP archive of stored media in a chat plus a
 	// manifest describing stored and missing attachments.
 	ArchiveChatMedia(chat string, instance *instance_model.Instance, w io.Writer) (int, error)
+	SetJobRuntime(store *backgroundjobs.Store, ownerID string, ownership backgroundjobs.OwnershipChecker)
+	StartBackgroundJobs()
 }
 
 var (
@@ -145,6 +150,13 @@ type messageService struct {
 	auditRuns map[string]*mediaAuditRun
 
 	recoveryObserver MediaRecoveryObserver
+
+	runnerMu      sync.Mutex
+	jobStore      *backgroundjobs.Store
+	jobRunner     *backgroundjobs.Runner
+	jobOwnerID    string
+	jobOwnership  backgroundjobs.OwnershipChecker
+	runnerStarted bool
 }
 
 // MediaRecoveryObserver receives lightweight outcome counters for /metrics.
@@ -2196,6 +2208,9 @@ func (m *messageService) RecoverChatMedia(data *RecoverChatMediaStruct, instance
 		if message_content.ParseMediaRef(row.MediaRef) == nil {
 			needRef = append(needRef, row)
 		}
+	}
+	if m.jobStore != nil {
+		return m.startDurableRecoveryJob(instance, chatJid, limit, len(rows), recovered, unavailable, unresolvedIDs)
 	}
 	pending := len(unresolvedIDs)
 	started := time.Now()

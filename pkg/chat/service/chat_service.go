@@ -14,6 +14,7 @@ import (
 	"github.com/polymorfa/hypermeow/appstate"
 	"github.com/polymorfa/hypermeow/proto/waCommon"
 	"github.com/polymorfa/hypermeow/types"
+	backgroundjobs "github.com/wamux-dev/wamux/pkg/backgroundjobs"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
@@ -39,6 +40,8 @@ type ChatService interface {
 	CancelHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error)
 	ResumeHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error)
 	SetHistorySyncObserver(observer HistorySyncObserver)
+	SetJobRuntime(store *backgroundjobs.Store, ownerID string, ownership backgroundjobs.OwnershipChecker)
+	StartBackgroundJobs()
 	LidMapping(ctx context.Context, data *LidMappingStruct, instance *instance_model.Instance) (*LidMappingResult, error)
 }
 
@@ -56,6 +59,13 @@ type chatService struct {
 	historyObserver    HistorySyncObserver
 	historyJobSender   func(context.Context, *HistorySyncRequestStruct, *instance_model.Instance) (*whatsmeow.SendResponse, error)
 	historyJobResponse func(instanceID, chat string) (time.Time, int)
+
+	runnerMu      sync.Mutex
+	jobStore      *backgroundjobs.Store
+	jobRunner     *backgroundjobs.Runner
+	jobOwnerID    string
+	jobOwnership  backgroundjobs.OwnershipChecker
+	runnerStarted bool
 }
 
 type BodyStruct struct {

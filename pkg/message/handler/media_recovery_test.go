@@ -33,6 +33,10 @@ type stubMediaRecoveryService struct {
 	contextQuery   *message_service.HistoryContextQuery
 	contextResult  *message_service.HistoryContextResult
 	contextErr     error
+	galleryQuery   *message_service.MediaGalleryQuery
+	galleryPage    *message_service.HistoryPage
+	contactJid     string
+	contactInfo    *message_service.ContactInfoResult
 }
 
 func (s *stubMediaRecoveryService) RecoverMedia(messageID string, _ *instance_model.Instance) (*message_service.MediaRecoveryResult, error) {
@@ -102,6 +106,22 @@ func (s *stubMediaRecoveryService) GetHistoryContext(data *message_service.Histo
 	return s.contextResult, nil
 }
 
+func (s *stubMediaRecoveryService) GetMediaGallery(data *message_service.MediaGalleryQuery, _ *instance_model.Instance) (*message_service.HistoryPage, error) {
+	s.galleryQuery = data
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.galleryPage, nil
+}
+
+func (s *stubMediaRecoveryService) ContactInfo(_ *instance_model.Instance, jid string) (*message_service.ContactInfoResult, error) {
+	s.contactJid = jid
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.contactInfo, nil
+}
+
 func newMediaRecoveryRouter(svc message_service.MessageService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -117,6 +137,8 @@ func newMediaRecoveryRouter(svc message_service.MessageService) *gin.Engine {
 	r.POST("/chat/media-recovery/audit/cancel", h.CancelMediaAudit)
 	r.GET("/chat/media-recovery/archive", h.ArchiveChatMedia)
 	r.GET("/chat/history/context", h.GetHistoryContext)
+	r.GET("/chat/media-gallery", h.GetMediaGallery)
+	r.GET("/chat/contact-info", h.ContactInfo)
 	return r
 }
 
@@ -277,6 +299,45 @@ func TestMediaRecoveryJobsAuditAndArchiveRoutes(t *testing.T) {
 	}
 }
 
+func TestMediaGalleryAndContactInfoRoutes(t *testing.T) {
+	svc := &stubMediaRecoveryService{
+		galleryPage: &message_service.HistoryPage{
+			Messages:   []message_model.Message{{MessageID: "m1", MediaState: "unavailable"}},
+			HasMore:    true,
+			NextCursor: &message_service.HistoryCursor{Before: "2026-01-02 10:00:00", BeforeID: "uuid-1"},
+		},
+		contactInfo: &message_service.ContactInfoResult{
+			Jid: "5511999999999@s.whatsapp.net", ChatJid: "5511999999999@s.whatsapp.net",
+			Name: "Maria Silva", Phone: "5511999999999", Number: "5511999999999",
+		},
+	}
+	router := newMediaRecoveryRouter(svc)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet,
+		"/chat/media-gallery?chat=5511999999999%40s.whatsapp.net&limit=20&type=image&state=unavailable&sender=5511&from=2026-01-01&until=2026-01-03", nil))
+	if w.Code != http.StatusOK || svc.galleryQuery == nil || svc.galleryQuery.Limit != 20 ||
+		svc.galleryQuery.Type != "image" || svc.galleryQuery.State != "unavailable" ||
+		svc.galleryQuery.Sender != "5511" || !strings.Contains(w.Body.String(), `"media_state":"unavailable"`) {
+		t.Fatalf("gallery: %d %s query=%+v", w.Code, w.Body.String(), svc.galleryQuery)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/media-gallery", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("gallery missing chat = %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/contact-info?jid=5511999999999%40s.whatsapp.net", nil))
+	if w.Code != http.StatusOK || svc.contactJid != "5511999999999@s.whatsapp.net" ||
+		!strings.Contains(w.Body.String(), `"name":"Maria Silva"`) {
+		t.Fatalf("contact info: %d %s jid=%q", w.Code, w.Body.String(), svc.contactJid)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/contact-info", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("contact missing jid = %d", w.Code)
+	}
+}
+
 func TestGetHistoryContextRoute(t *testing.T) {
 	svc := &stubMediaRecoveryService{
 		contextResult: &message_service.HistoryContextResult{
@@ -287,8 +348,8 @@ func TestGetHistoryContextRoute(t *testing.T) {
 	}
 	router := newMediaRecoveryRouter(svc)
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/history/context?chat=5511999999999%40s.whatsapp.net&message_id=m1&limit=30", nil))
-	if w.Code != http.StatusOK || svc.contextQuery == nil || svc.contextQuery.Limit != 30 || svc.contextQuery.MessageID != "m1" {
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/chat/history/context?chat=5511999999999%40s.whatsapp.net&message_id=m1&limit=30&direction=older", nil))
+	if w.Code != http.StatusOK || svc.contextQuery == nil || svc.contextQuery.Limit != 30 || svc.contextQuery.MessageID != "m1" || svc.contextQuery.Direction != "older" {
 		t.Fatalf("context: %d %s query=%+v", w.Code, w.Body.String(), svc.contextQuery)
 	}
 	if !strings.Contains(w.Body.String(), `"has_newer":true`) {

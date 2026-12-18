@@ -35,6 +35,7 @@ import (
 	aiagent_repository "github.com/wamux-dev/wamux/pkg/aiagent/repository"
 	aiagent_service "github.com/wamux-dev/wamux/pkg/aiagent/service"
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
+	"github.com/wamux-dev/wamux/pkg/backgroundjobs"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	call_recording "github.com/wamux-dev/wamux/pkg/call/recording"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
@@ -382,6 +383,11 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	chatService := chat_service.NewChatService(clientPointer, whatsmeowService, messageRepository, loggerWrapper)
 	messageService.SetRecoveryObserver(observability)
 	chatService.SetHistorySyncObserver(observability)
+	jobStore := backgroundjobs.NewStore(db)
+	messageService.SetJobRuntime(jobStore, config.NodeID, ownershipStore)
+	chatService.SetJobRuntime(jobStore, config.NodeID, ownershipStore)
+	messageService.StartBackgroundJobs()
+	chatService.StartBackgroundJobs()
 	groupService := group_service.NewGroupService(clientPointer, whatsmeowService, loggerWrapper)
 	callService := call_service.NewCallService(clientPointer, whatsmeowService, loggerWrapper)
 	callService.SetObserver(observability)
@@ -740,6 +746,7 @@ func migrate(db *gorm.DB) {
 		&aiagent_model.AISession{},
 		&proxy_pool_model.ProxyPoolEntry{},
 		&proxy_pool_model.ProxyPoolAssignment{},
+		&backgroundjobs.Job{},
 	)
 
 	if err != nil {

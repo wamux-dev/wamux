@@ -12,6 +12,8 @@ export interface QueuedSend {
   fileName?: string;
   fileType?: string;
   fileSize?: number;
+  /** True for a WhatsApp Status post (status@broadcast) rather than a chat message. */
+  statusPost?: boolean;
   status: QueuedSendStatus;
   attempts: number;
   error?: string;
@@ -83,6 +85,7 @@ export function enqueueQueuedSend(input: {
   fileName?: string;
   fileType?: string;
   fileSize?: number;
+  statusPost?: boolean;
 }): QueuedSend {
   const item: QueuedSend = {
     id: `queue-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -94,6 +97,7 @@ export function enqueueQueuedSend(input: {
     fileName: input.fileName,
     fileType: input.fileType,
     fileSize: input.fileSize,
+    statusPost: input.statusPost,
     status: 'queued',
     attempts: 0,
     createdAt: Date.now(),

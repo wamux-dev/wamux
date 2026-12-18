@@ -41,6 +41,7 @@ var cloudAllowed = map[string]bool{
 	"POST /chat/read":                    true,
 	"GET /chat/contacts":                 true,
 	"GET /chat/senders":                  true,
+	"GET /chat/media-gallery":            true,
 	"GET /chat/media/:messageId":         true,
 	"POST /chat/media/:messageId/link":   true,
 	"GET /chat/media/:messageId/preview": true,

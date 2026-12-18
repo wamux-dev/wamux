@@ -39,11 +39,13 @@ type MessageHandler interface {
 	MarkChatRead(ctx *gin.Context)
 	Contacts(ctx *gin.Context)
 	SenderNames(ctx *gin.Context)
+	ContactInfo(ctx *gin.Context)
 	ServeMedia(ctx *gin.Context)
 	MediaDownloadLink(ctx *gin.Context)
 	MediaPreview(ctx *gin.Context)
 	DownloadStoredMedia(ctx *gin.Context)
 	GetHistoryContext(ctx *gin.Context)
+	GetMediaGallery(ctx *gin.Context)
 	RecoverMedia(ctx *gin.Context)
 	RecoverChatMedia(ctx *gin.Context)
 	ListMediaRecoveryJobs(ctx *gin.Context)
@@ -770,6 +772,83 @@ func (m *messageHandler) SenderNames(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": names})
 }
 
+// GetMediaGallery returns a filtered, keyset-paginated conversation media page.
+//
+// @Summary Paginated media gallery
+// @Description Returns stored/missing media rows for one conversation (newest first), with date range, sender, media type and attachment-state filters and a keyset cursor for infinite scrolling.
+// @Tags Message
+// @Produce json
+// @Param chat query string true "Conversation JID"
+// @Param limit query int false "Page size (default 60, max 200)"
+// @Param before query string false "Cursor timestamp of the last returned row"
+// @Param before_id query string false "Cursor id of the last returned row"
+// @Param from query string false "Start date (YYYY-MM-DD or stored timestamp)"
+// @Param until query string false "End date (YYYY-MM-DD or stored timestamp)"
+// @Param type query string false "image|video|audio|document|sticker"
+// @Param sender query string false "Sender number or JID"
+// @Param state query string false "stored|missing|recoverable|needs_history_sync|unavailable"
+// @Success 200 {object} docmodels.Envelope{data=message_service.HistoryPage} "Gallery page"
+// @Failure 400 {object} docmodels.ErrorResponse "Invalid request"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /chat/media-gallery [get]
+func (m *messageHandler) GetMediaGallery(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	data := &message_service.MediaGalleryQuery{}
+	if err := ctx.ShouldBindQuery(data); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if strings.TrimSpace(data.Chat) == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chat is required"})
+		return
+	}
+	page, err := m.messageService.GetMediaGallery(data, instance)
+	if err != nil {
+		if strings.Contains(err.Error(), "invalid") {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": page})
+}
+
+// ContactInfo resolves a sender JID to display name, number and direct-chat JID.
+// @Summary Resolve a contact identity
+// @Description Resolves a message author or quoted sender to its display name, phone/number and canonical direct-chat JID for the manager contact sidebar.
+// @Tags Message
+// @Produce json
+// @Param jid query string true "Sender JID"
+// @Success 200 {object} docmodels.Envelope{data=message_service.ContactInfoResult} "Contact info"
+// @Failure 400 {object} docmodels.ErrorResponse "Invalid JID"
+// @Failure 500 {object} docmodels.ErrorResponse "Internal server error"
+// @Router /chat/contact-info [get]
+func (m *messageHandler) ContactInfo(ctx *gin.Context) {
+	instance, ok := auth_middleware.Instance(ctx)
+	if !ok {
+		return
+	}
+	jid := strings.TrimSpace(ctx.Query("jid"))
+	if jid == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "jid is required"})
+		return
+	}
+	info, err := m.messageService.ContactInfo(instance, jid)
+	if err != nil {
+		if strings.Contains(err.Error(), "invalid") {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": info})
+}
+
 // RecoverMedia tries to fetch and store a missing attachment for a stored
 // @Summary Recover a missing attachment
 // @Description Downloads a stored message's attachment using its saved WhatsApp media reference, or requests a small on-demand history sync when no reference is stored yet. Returns data.status "recovered" when the file is now stored, or "pending" when WhatsApp was asked and the caller should retry shortly.
@@ -828,6 +907,7 @@ func (m *messageHandler) RecoverMedia(ctx *gin.Context) {
 // @Param chat query string true "Conversation JID"
 // @Param message_id query string true "Target message id"
 // @Param limit query int false "Window size (default 50, max 100)"
+// @Param direction query string false "empty for centered window; older|newer loads adjacent page around message_id"
 // @Success 200 {object} docmodels.Envelope{data=message_service.HistoryContextResult} "context"
 // @Failure 400 {object} docmodels.ErrorResponse "Invalid request"
 // @Failure 404 {object} docmodels.ErrorResponse "Message not found in chat"
@@ -845,6 +925,7 @@ func (m *messageHandler) GetHistoryContext(ctx *gin.Context) {
 	}
 	data := &message_service.HistoryContextQuery{
 		Chat: ctx.Query("chat"), MessageID: ctx.Query("message_id"), Limit: limit,
+		Direction: ctx.Query("direction"),
 	}
 	if strings.TrimSpace(data.Chat) == "" || strings.TrimSpace(data.MessageID) == "" {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chat and message_id are required"})
@@ -893,6 +974,10 @@ func (m *messageHandler) RecoverChatMedia(ctx *gin.Context) {
 	}
 	result, err := m.messageService.RecoverChatMedia(data, instance)
 	if err != nil {
+		if errors.Is(err, message_service.ErrMediaRecoveryQueueFull) {
+			ctx.JSON(http.StatusTooManyRequests, gin.H{"error": "media recovery job queue is full"})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

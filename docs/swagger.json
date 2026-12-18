@@ -1064,6 +1064,59 @@
                 }
             }
         },
+        "/chat/contact-info": {
+            "get": {
+                "description": "Resolves a message author or quoted sender to its display name, phone/number and canonical direct-chat JID for the manager contact sidebar.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Resolve a contact identity",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sender JID",
+                        "name": "jid",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Contact info",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.ContactInfoResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid JID",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/chat/contacts": {
             "get": {
                 "description": "Known contacts and groups for the conversation picker, with best-effort display names. Requires DATABASE_SAVE_MESSAGES.",
@@ -1563,6 +1616,12 @@
                         "description": "Window size (default 50, max 100)",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "empty for centered window; older|newer loads adjacent page around message_id",
+                        "name": "direction",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1785,6 +1844,107 @@
                     },
                     "400": {
                         "description": "Error on validation",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/chat/media-gallery": {
+            "get": {
+                "description": "Returns stored/missing media rows for one conversation (newest first), with date range, sender, media type and attachment-state filters and a keyset cursor for infinite scrolling.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Message"
+                ],
+                "summary": "Paginated media gallery",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Conversation JID",
+                        "name": "chat",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 60, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cursor timestamp of the last returned row",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cursor id of the last returned row",
+                        "name": "before_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Start date (YYYY-MM-DD or stored timestamp)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "End date (YYYY-MM-DD or stored timestamp)",
+                        "name": "until",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "image|video|audio|document|sticker",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sender number or JID",
+                        "name": "sender",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "stored|missing|recoverable|needs_history_sync|unavailable",
+                        "name": "state",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Gallery page",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryPage"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
                         "schema": {
                             "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse"
                         }
@@ -19065,6 +19225,26 @@
                 }
             }
         },
+        "github_com_wamux-dev_wamux_pkg_message_service.ContactInfoResult": {
+            "type": "object",
+            "properties": {
+                "chat_jid": {
+                    "type": "string"
+                },
+                "jid": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_wamux-dev_wamux_pkg_message_service.DownloadMediaStruct": {
             "type": "object",
             "properties": {
@@ -19160,6 +19340,39 @@
                 },
                 "target_message_id": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.HistoryCursor": {
+            "type": "object",
+            "properties": {
+                "before": {
+                    "type": "string",
+                    "example": "2026-05-09 10:00:00"
+                },
+                "before_id": {
+                    "type": "string",
+                    "example": "3EB0A1B2C3D4E5F6A7B8C9"
+                }
+            }
+        },
+        "github_com_wamux-dev_wamux_pkg_message_service.HistoryPage": {
+            "type": "object",
+            "properties": {
+                "contract_version": {
+                    "type": "string"
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_model.Message"
+                    }
+                },
+                "next_cursor": {
+                    "$ref": "#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryCursor"
                 }
             }
         },

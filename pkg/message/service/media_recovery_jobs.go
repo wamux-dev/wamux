@@ -263,6 +263,9 @@ func (m *messageService) ListMediaRecoveryJobs(instance *instance_model.Instance
 	if instance == nil {
 		return []MediaRecoveryJob{}
 	}
+	if m.jobStore != nil {
+		return m.listMediaRecoveryJobsDurable(instance)
+	}
 	m.jobsMu.Lock()
 	defer m.jobsMu.Unlock()
 	out := make([]MediaRecoveryJob, 0, len(m.recoveryJobs))
@@ -294,6 +297,9 @@ func cloneAuditState(state MediaAuditState) *MediaAuditState {
 func (m *messageService) GetMediaAudit(instance *instance_model.Instance) (*MediaAuditState, error) {
 	if instance == nil {
 		return nil, errors.New("invalid instance")
+	}
+	if m.jobStore != nil {
+		return m.getMediaAuditDurable(instance)
 	}
 	m.auditMu.Lock()
 	defer m.auditMu.Unlock()
@@ -336,6 +342,11 @@ func (m *messageService) StartMediaAudit(data *MediaAuditRequestStruct, instance
 		canonicalFilter, ok = m.canonicalChat(instance.Id, chatFilter)
 		if !ok {
 			return nil, errors.New("invalid chat")
+		}
+	}
+	if m.jobStore != nil {
+		if active := m.activeDurableAudit(instance); active != nil {
+			return cloneAuditState(*active), nil
 		}
 	}
 	statsByChat := make(map[string]message_repository.MediaRecoveryChatStats)
@@ -404,6 +415,11 @@ func (m *messageService) StartMediaAudit(data *MediaAuditRequestStruct, instance
 	}
 	if len(state.Chats) > mediaAuditMaxChats && canonicalFilter == "" {
 		state.Truncated = true
+	}
+	if m.jobStore != nil {
+		return m.startDurableMediaAuditJob(instance, state, mediaAuditPayload{
+			Limit: limit, Recover: recover, SingleChat: canonicalFilter != "", CanonicalChat: canonicalFilter,
+		})
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -513,6 +529,9 @@ func (m *messageService) runMediaAudit(ctx context.Context, instance *instance_m
 func (m *messageService) CancelMediaAudit(instance *instance_model.Instance) (*MediaAuditState, error) {
 	if instance == nil {
 		return nil, errors.New("invalid instance")
+	}
+	if m.jobStore != nil {
+		return m.cancelMediaAuditDurable(instance)
 	}
 	m.auditMu.Lock()
 	defer m.auditMu.Unlock()
@@ -625,6 +644,9 @@ type HistoryContextQuery struct {
 	Chat      string `json:"chat"`
 	MessageID string `json:"message_id"`
 	Limit     int    `json:"limit,omitempty"`
+	// Direction is empty for a centered window, or "older"/"newer" to load a
+	// page adjacent to message_id while inspecting a jump context.
+	Direction string `json:"direction,omitempty"`
 }
 
 // HistoryContextResult is a window around a target message, newest first.
@@ -674,6 +696,58 @@ func (m *messageService) GetHistoryContext(data *HistoryContextQuery, instance *
 	}
 	if limit > 100 {
 		limit = 100
+	}
+	direction := strings.ToLower(strings.TrimSpace(data.Direction))
+	if direction != "" && direction != "older" && direction != "newer" {
+		return nil, errors.New("invalid direction")
+	}
+	if direction == "older" {
+		var rows []message_model.Message
+		for _, variant := range variants {
+			part, ferr := m.messageRepository.ListMessagesFiltered(instance.Id, variant, message_repository.MessageFilter{
+				Before: target.Timestamp, BeforeID: target.Id, Limit: limit + 1, Exact: true,
+			})
+			if ferr != nil {
+				return nil, ferr
+			}
+			rows = append(rows, part...)
+		}
+		rows = mergeMessagesByID(rows)
+		hasMore := len(rows) > limit
+		if hasMore {
+			rows = rows[:limit]
+		}
+		annotateMediaStates(rows)
+		return &HistoryContextResult{
+			Messages: rows, HasOlder: hasMore, HasNewer: false, TargetMessageID: target.MessageID,
+		}, nil
+	}
+	if direction == "newer" {
+		var rows []message_model.Message
+		for _, variant := range variants {
+			part, ferr := m.messageRepository.ListMessagesNewer(instance.Id, variant, target.Timestamp, target.Id, limit+1)
+			if ferr != nil {
+				return nil, ferr
+			}
+			rows = append(rows, part...)
+		}
+		rows = mergeMessagesByID(rows)
+		// Keep the nearest newer rows to the cursor, not the far newest tail.
+		sort.Slice(rows, func(i, j int) bool {
+			if rows[i].Timestamp != rows[j].Timestamp {
+				return rows[i].Timestamp < rows[j].Timestamp
+			}
+			return rows[i].Id < rows[j].Id
+		})
+		hasMore := len(rows) > limit
+		if hasMore {
+			rows = rows[:limit]
+		}
+		rows = mergeMessagesByID(rows)
+		annotateMediaStates(rows)
+		return &HistoryContextResult{
+			Messages: rows, HasOlder: false, HasNewer: hasMore, TargetMessageID: target.MessageID,
+		}, nil
 	}
 	var olderRows, newerRows []message_model.Message
 	for _, variant := range variants {

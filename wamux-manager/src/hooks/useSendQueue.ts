@@ -57,14 +57,27 @@ export function useSendQueue({
           const file = new File([blob], item.fileName || 'attachment', {
             type: item.fileType || blob.type || 'application/octet-stream',
           });
-          await messagesApi.sendMedia(token, {
-            number: item.chat,
-            type: fileKind(file),
-            caption: item.text || undefined,
-            filename: file.name,
-            file,
-            quoted: item.quoted,
-          });
+          if (item.statusPost) {
+            if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+              throw new Error('status media must be an image or video');
+            }
+            await messagesApi.sendStatusMedia(token, {
+              file,
+              type: file.type.startsWith('video/') ? 'video' : 'image',
+              caption: item.text || undefined,
+            });
+          } else {
+            await messagesApi.sendMedia(token, {
+              number: item.chat,
+              type: fileKind(file),
+              caption: item.text || undefined,
+              filename: file.name,
+              file,
+              quoted: item.quoted,
+            });
+          }
+        } else if (item.statusPost) {
+          await messagesApi.sendStatusText(token, item.text);
         } else {
           await messagesApi.sendText(token, {
             number: item.chat,
