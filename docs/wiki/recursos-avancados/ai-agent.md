@@ -55,3 +55,25 @@ aninhados e arrays no formato do n8n também são aceitos).
 - Grupos são ignorados por padrão; desative `ignoreGroups` para responder neles.
 - Requisições para rede privada (ex.: Ollama no mesmo Docker) exigem
   `INTEGRATIONS_ALLOW_PRIVATE=true`, como Typebot e Chatwoot.
+
+## Avaliar a troca de modelo do agente
+
+Antes de trocar o modelo de um agente (por exemplo, migrando por depreciação
+do provedor), compare o modelo atual com o candidato usando o benchmark em
+`benchmarks/ai_agent_eval_test.go`. Ele roda casos sintéticos e realistas de
+atendimento no WhatsApp (horário, preços, troca, reclamação, contexto, idioma
+e guardas contra inventar informações) contra os dois modelos com o mesmo
+prompt, histórico e temperatura, pontua as respostas de forma determinística
+e **falha se o candidato pontuar abaixo do modelo atual** no geral ou nos
+casos críticos.
+
+```bash
+AI_EVAL_API_KEY=sk-... \
+AI_EVAL_BASELINE_MODEL=gpt-4o-mini AI_EVAL_CANDIDATE_MODEL=gpt-6-luna \
+  go test ./benchmarks/ -run '^TestAIAgentModelEval$' -v
+```
+
+Sem `AI_EVAL_API_KEY` (ou `OPENAI_API_KEY`) o teste live é pulado; em CI roda
+apenas `TestAIAgentEvalScoring`, que fixa o avaliador offline. Detalhes e
+variáveis (`AI_EVAL_REPEATS`, `AI_EVAL_VERBOSE=1` para ver as respostas) estão
+em `benchmarks/README.md`.

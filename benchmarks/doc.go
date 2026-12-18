@@ -9,7 +9,8 @@
 // runs the same code path once and asserts its output, so a benchmark never
 // measures a path that is silently broken. Benchmarks that need a real database
 // skip unless EVO_BENCH_POSTGRES_DSN is set, matching the convention already
-// used by pkg/message/repository.
+// used by pkg/message/repository. Live AI model evaluations
+// (ai_agent_eval_test.go) skip unless AI_EVAL_API_KEY is set.
 //
 // See README.md for how to run each scenario and how to read the results.
 package benchmarks

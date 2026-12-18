@@ -1161,12 +1161,12 @@ func openAIBaseURL() string {
 	return "https://api.openai.com/v1"
 }
 
-// openAITranscribeModel defaults to whisper-1.
+// openAITranscribeModel defaults to gpt-transcribe.
 func openAITranscribeModel() string {
 	if v := strings.TrimSpace(os.Getenv(config_env.OPENAI_TRANSCRIBE_MODEL)); v != "" {
 		return v
 	}
-	return "whisper-1"
+	return "gpt-transcribe"
 }
 
 // mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 2 so a

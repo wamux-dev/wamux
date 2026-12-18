@@ -96,7 +96,7 @@ be a drop-in replacement.
 ### 3.2 Integration breadth
 
 - **Channels:** Baileys, official WhatsApp Cloud API, stateless webhook channel.
-- **Chatbots:** Chatwoot, Typebot, OpenAI (+ Whisper), Dify, Flowise, N8N,
+- **Chatbots:** Chatwoot, Typebot, OpenAI (+ transcrição de áudio), Dify, Flowise, N8N,
   EvoAI, EvolutionBot.
 - **Event sinks:** webhook, WebSocket, RabbitMQ, NATS, Kafka, SQS, Pusher.
 - **Infrastructure:** Redis cache, PostgreSQL/MySQL/PgBouncer.
