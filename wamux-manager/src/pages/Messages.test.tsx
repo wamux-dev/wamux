@@ -937,6 +937,14 @@ describe('Messages page', () => {
     expect(sidebar?.textContent).toContain('Informações do contato');
     expect(sidebar?.textContent).toContain('Maria Silva');
     expect(sidebar?.textContent).toContain('5511999990000');
+    // The panel is scoped to the chat area on the right, shrinks the chat on
+    // wide screens and keeps the conversation visible while open.
+    const chatSection = sidebar?.closest('section');
+    expect(chatSection).not.toBeNull();
+    expect(chatSection?.className).toContain('sm:pr-80');
+    expect(sidebar?.className).toContain('right-0');
+    expect(document.querySelector('[data-testid="contact-info-overlay"]')).toBeNull();
+    expect(document.querySelector('[data-message-id="quote"]')).not.toBeNull();
 
     await act(async () => button('Copiar número').click());
     expect(writeText).toHaveBeenCalledWith('5511999990000');

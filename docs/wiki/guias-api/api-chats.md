@@ -343,7 +343,7 @@ Os trabalhos são persistidos na tabela PostgreSQL `background_jobs` (migração
 
 ### Informações do contato
 
-`GET /chat/contact-info?jid=...` resolve um remetente de mensagem/status para `name`, `phone`/`number`, `chat_jid` canônico (conversa direta) e `jid`, usando contatos, PushName e mapeamento LID→número da instância. Exige WhatsApp Web (WA Web); o gerenciador usa fallback local se indisponível.
+`GET /chat/contact-info?jid=...` resolve um remetente de mensagem/status para `name`, `phone`/`number`, `chat_jid` canônico (conversa direta) e `jid`, usando contatos, PushName e mapeamento LID→número da instância. Exige WhatsApp Web (WA Web); o gerenciador exibe um painel à direita limitado à área da conversa (redimensionando o chat em telas largas para continuar utilizável) e usa fallback local se indisponível.
 
 **Resposta de Sucesso (200)**:
 ```json

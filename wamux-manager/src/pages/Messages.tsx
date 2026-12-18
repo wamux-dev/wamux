@@ -2226,7 +2226,11 @@ export default function Messages() {
 
         {/* Thread */}
         <section
-          className={`relative min-h-0 flex-col ${mobileThread ? 'flex' : 'hidden lg:flex'}`}
+          className={cn(
+            'relative min-h-0 flex-col',
+            mobileThread ? 'flex' : 'hidden lg:flex',
+            contactTarget && selectedChat && 'sm:pr-80'
+          )}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -2237,6 +2241,14 @@ export default function Messages() {
           }}
           onDrop={handleDrop}
         >
+          {selectedChat && (
+            <ContactInfoPanel
+              contact={contactTarget}
+              token={token}
+              onClose={() => setContactTarget(null)}
+              onOpenChat={(chatJid, name) => openChat(chatJid, name)}
+            />
+          )}
           {!selectedChat ? (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
               {t('messages.selectChat')}
@@ -3102,13 +3114,6 @@ export default function Messages() {
       <div aria-live="polite" className="sr-only">
         {announce}
       </div>
-
-      <ContactInfoPanel
-        contact={contactTarget}
-        token={token}
-        onClose={() => setContactTarget(null)}
-        onOpenChat={(chatJid, name) => openChat(chatJid, name)}
-      />
 
       <MediaGallery
         open={galleryOpen}

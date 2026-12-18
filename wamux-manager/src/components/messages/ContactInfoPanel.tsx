@@ -15,10 +15,11 @@ export interface ContactTarget {
 }
 
 /**
- * Small left sidebar with a message author's contact information, opened by
- * clicking a sender or quoted-reply name. Resolves the canonical name/number
- * from WhatsApp stores and offers buttons to copy the number or open a direct
- * conversation with the person.
+ * Right-side contact panel scoped to the active chat area. On sufficiently
+ * wide screens the chat column shrinks beside it so the conversation stays
+ * usable while the panel is open; on narrow screens it covers only the chat
+ * pane. Resolves the canonical name/number from WhatsApp stores and offers
+ * buttons to copy the number or open a direct conversation.
  */
 export default function ContactInfoPanel({
   contact,
@@ -61,19 +62,12 @@ export default function ContactInfoPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex" data-testid="contact-info-overlay">
-      <button
-        type="button"
-        aria-label={t('common.close')}
-        className="fixed inset-0 cursor-default bg-black/30"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        data-testid="contact-info-sidebar"
-        aria-label={t('messages.contactInfoTitle')}
-        className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-r border-border bg-background shadow-xl"
-      >
+    <aside
+      role="dialog"
+      data-testid="contact-info-sidebar"
+      aria-label={t('messages.contactInfoTitle')}
+      className="absolute inset-y-0 right-0 z-30 flex w-full flex-col border-l border-border bg-background shadow-xl sm:w-80 sm:shadow-none"
+    >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">
             {t('messages.contactInfoTitle')}
@@ -143,7 +137,6 @@ export default function ContactInfoPanel({
             <dd className="font-mono tabular-nums text-foreground">{displayNumber}</dd>
           </div>
         </dl>
-      </aside>
-    </div>
+    </aside>
   );
 }
