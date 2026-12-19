@@ -347,7 +347,6 @@ func TestQRCodesRotateAndThenTimeOut(t *testing.T) {
 	h := newEventHarness(t)
 	h.cli.qrLifetime = time.Millisecond
 	h.cli.WAClient.Store.ID = nil
-	h.cli.config.LogType = "json"
 	h.cli.processEvent(&events.QR{Codes: []string{"code-1", "code-2"}})
 
 	ds := h.deliveries(t, 3)

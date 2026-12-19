@@ -24,17 +24,11 @@ import (
 type Config struct {
 	PostgresAuthDB       string
 	postgresUsersDB      string
-	PostgresHost         string
-	PostgresPort         string
-	PostgresUser         string
-	PostgresPassword     string
-	PostgresDB           string
 	DatabaseSaveMessages bool
 	// DatabaseSaveHistorySync also stores the batches a history sync delivers.
 	DatabaseSaveHistorySync bool
 	GlobalApiKey            string
 	WaDebug                 string
-	LogType                 string
 	WebhookFiles            bool
 	// MediaLocalStore keeps attachment copies under <dataDir>/media for manager
 	// previews. Defaults to true; set MEDIA_LOCAL_STORE=false to disable.
@@ -251,17 +245,13 @@ type Config struct {
 	CloudAPIAppSecret           string
 	CloudAPIVerifyToken         string
 	CloudAPIHTTPTimeout         time.Duration
-	CloudAPIHeaderTimeout       time.Duration
 	CloudAPIMediaTimeout        time.Duration
 	CloudAPIMaxWebhookBytes     int64
-	CloudAPIMaxResponseBytes    int64
 	CloudAPIMaxHeaderBytes      int64
 	CloudAPIMaxMediaBytes       int64
 	CloudAPIMediaWorkers        int
 	CloudAPIWindowHours         int
-	CloudAPIEnforceWindow       bool
 	CloudAPIRPS                 float64
-	CloudAPIRetryMax            int
 	CloudAPIEmbeddedConfigID    string
 	CloudAPIEmbeddedRedirectURI string
 	// Separate programs. Parsed and documented now so a deployment can reserve
@@ -426,9 +416,8 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	applog.Logger.LogDebug("Connecting to database on: %s", c.postgresUsersDB)
 
 	dbDSN := c.postgresUsersDB
-
-	if c.postgresUsersDB == "" {
-		dbDSN = fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", c.PostgresHost, c.PostgresPort, c.PostgresUser, c.PostgresPassword, c.PostgresDB)
+	if dbDSN == "" {
+		return nil, fmt.Errorf("POSTGRES_USERS_DB is required")
 	}
 
 	if err := ensureDBExists(dbDSN); err != nil {
@@ -462,15 +451,8 @@ func Load() *Config {
 	postgresAuthDB := os.Getenv(config_env.POSTGRES_AUTH_DB)
 
 	postgresUsersDB := os.Getenv(config_env.POSTGRES_USERS_DB)
-
-	postgresHost := os.Getenv(config_env.POSTGRES_HOST)
-	postgresPort := os.Getenv(config_env.POSTGRES_PORT)
-	postgresUser := os.Getenv(config_env.POSTGRES_USER)
-	postgresPassword := os.Getenv(config_env.POSTGRES_PASSWORD)
-	postgresDB := os.Getenv(config_env.POSTGRES_DB)
-
-	if postgresUsersDB == "" && (postgresHost == "" || postgresPort == "" || postgresUser == "" || postgresPassword == "" || postgresDB == "") {
-		applog.Logger.LogFatal("[CONFIG] required database configuration variables are missing. Please check your environment configuration.")
+	if postgresUsersDB == "" {
+		applog.Logger.LogFatal("[CONFIG] required database configuration variable POSTGRES_USERS_DB is missing. Please check your environment configuration.")
 	}
 
 	databaseSaveMessages := config_env.Bool(config_env.DATABASE_SAVE_MESSAGES, true)
@@ -483,8 +465,6 @@ func Load() *Config {
 	clientName := envOr(config_env.CLIENT_NAME, "wamux")
 
 	waDebug := whatsmeowLogLevel(os.Getenv(config_env.WA_DEBUG))
-
-	logType := os.Getenv(config_env.LOGTYPE)
 
 	webhookFiles := config_env.Bool(config_env.WEBHOOKFILES, true)
 
@@ -849,22 +829,15 @@ func Load() *Config {
 		cloudGraphVersion = "v27.0"
 	}
 	cloudAPITimeout := envInt("CLOUD_API_HTTP_TIMEOUT_SECONDS", 30)
-	cloudAPIHeaderTimeout := envInt("CLOUD_API_RESPONSE_HEADER_TIMEOUT_SECONDS", 60)
 	cloudAPIMediaTimeout := envInt("CLOUD_API_MEDIA_TIMEOUT_SECONDS", 120)
 	cloudAPIMaxWebhookBytes := int64(envInt("CLOUD_API_MAX_WEBHOOK_BYTES", 4<<20))
-	cloudAPIMaxResponseBytes := int64(envInt("CLOUD_API_MAX_RESPONSE_BYTES", 10<<20))
 	cloudAPIMaxHeaderBytes := int64(envInt("CLOUD_API_MAX_RESPONSE_HEADER_BYTES", 1<<20))
 	cloudAPIMaxMediaBytes := int64(envInt("CLOUD_API_MAX_MEDIA_BYTES", 100<<20))
 	cloudAPIMediaWorkers := envInt("CLOUD_API_MEDIA_WORKERS", 2)
 	cloudAPIWindowHours := envInt("CLOUD_API_WINDOW_HOURS", 24)
-	cloudAPIEnforceWindow := config_env.Bool("CLOUD_API_ENFORCE_WINDOW", true)
 	cloudAPIRPS, _ := strconv.ParseFloat(strings.TrimSpace(os.Getenv("CLOUD_API_RPS")), 64)
 	if cloudAPIRPS <= 0 {
 		cloudAPIRPS = 8
-	}
-	cloudAPIRetryMax := envInt("CLOUD_API_RETRY_MAX", 3)
-	if cloudAPIRetryMax < 1 {
-		cloudAPIRetryMax = 3
 	}
 
 	// Auxiliary-table retention. Off unless configured; send operations get a
@@ -882,7 +855,6 @@ func Load() *Config {
 		DatabaseSaveHistorySync:     databaseSaveHistorySync,
 		GlobalApiKey:                globalApiKey,
 		WaDebug:                     waDebug,
-		LogType:                     logType,
 		WebhookFiles:                webhookFiles,
 		MediaLocalStore:             mediaLocalStore,
 		ConnectOnStartup:            connectOnStartup,
@@ -895,11 +867,6 @@ func Load() *Config {
 		ClientName:                  clientName,
 		ApiAudioConverter:           apiAudioConverter,
 		ApiAudioConverterKey:        apiAudioConverterKey,
-		PostgresHost:                postgresHost,
-		PostgresPort:                postgresPort,
-		PostgresUser:                postgresUser,
-		PostgresPassword:            postgresPassword,
-		PostgresDB:                  postgresDB,
 		WhatsappVersionMajor:        major,
 		WhatsappVersionMinor:        minor,
 		WhatsappVersionPatch:        patch,
@@ -1001,17 +968,13 @@ func Load() *Config {
 		CloudAPIAppSecret:           os.Getenv("CLOUD_API_APP_SECRET"),
 		CloudAPIVerifyToken:         os.Getenv("CLOUD_API_VERIFY_TOKEN"),
 		CloudAPIHTTPTimeout:         time.Duration(cloudAPITimeout) * time.Second,
-		CloudAPIHeaderTimeout:       time.Duration(cloudAPIHeaderTimeout) * time.Second,
 		CloudAPIMediaTimeout:        time.Duration(cloudAPIMediaTimeout) * time.Second,
 		CloudAPIMaxWebhookBytes:     cloudAPIMaxWebhookBytes,
-		CloudAPIMaxResponseBytes:    cloudAPIMaxResponseBytes,
 		CloudAPIMaxHeaderBytes:      cloudAPIMaxHeaderBytes,
 		CloudAPIMaxMediaBytes:       cloudAPIMaxMediaBytes,
 		CloudAPIMediaWorkers:        cloudAPIMediaWorkers,
 		CloudAPIWindowHours:         cloudAPIWindowHours,
-		CloudAPIEnforceWindow:       cloudAPIEnforceWindow,
 		CloudAPIRPS:                 cloudAPIRPS,
-		CloudAPIRetryMax:            cloudAPIRetryMax,
 		CloudAPIEmbeddedConfigID:    strings.TrimSpace(os.Getenv("CLOUD_API_EMBEDDED_CONFIG_ID")),
 		CloudAPIEmbeddedRedirectURI: strings.TrimSpace(os.Getenv("CLOUD_API_EMBEDDED_REDIRECT_URI")),
 		CloudGroupsEnabled:          config_env.Bool("CLOUD_GROUPS", false),

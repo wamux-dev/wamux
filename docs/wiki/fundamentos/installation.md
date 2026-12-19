@@ -163,7 +163,6 @@ POSTGRES_USERS_DB=postgresql://postgres:postgres@localhost:5432/wamux_users?sslm
 DATABASE_SAVE_MESSAGES=false
 
 DEBUG_ENABLED=DEBUG
-LOG_TYPE=console
 CONNECT_ON_STARTUP=true
 WEBHOOK_FILES=true
 OS_NAME=Linux

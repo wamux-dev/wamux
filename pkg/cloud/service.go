@@ -143,7 +143,7 @@ func (s *Service) Client() *Client         { return s.client }
 
 func (s *Service) requireCodec() error {
 	if s.codec == nil {
-		return errors.New("cloud: DATA_ENCRYPTION_KEY is required for Cloud API credentials")
+		return errors.New("cloud: no encryption key configured (set WEBHOOK_HMAC_ENCRYPTION_KEY)")
 	}
 	return nil
 }

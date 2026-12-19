@@ -21,7 +21,6 @@ Guia para resolver problemas comuns no WaMux.
 ```env
 # .env
 DEBUG_ENABLED=DEBUG
-LOG_TYPE=console  # ou 'file'
 ```
 
 ### Visualizar Logs

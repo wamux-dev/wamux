@@ -66,7 +66,7 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 
 | Variável | Padrão | Valores | Descrição |
 |----------|--------|---------|-----------|
-| `DEBUG_ENABLED` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível de log do protocolo (whatsmeow) e do log do processo |
+| `DEBUG_ENABLED` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` (ou `true`/`1` = `DEBUG`) | Nível de log do protocolo (whatsmeow) e do log do processo |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível mínimo dos logs por instância (arquivos e visualizador do painel). `WARN` deixa de escrever as linhas informativas de cada evento e reduz em cerca de 25% a CPU de cada mensagem |
 | `WAMUX_MEDIA_CONCURRENCY` | `2` | Inteiro positivo | Teto global de operações pesadas de mídia simultâneas (downloads, uploads, conversões ffmpeg) |
 | `WAMUX_MEDIA_TMPDIR` | _(raiz da store ou temp do SO)_ | Caminho | Diretório de todos os arquivos temporários/spool de mídia: downloads de entrada, álbuns, transcrição, conversão de GIF/vídeo e uploads Cloud |
@@ -77,7 +77,6 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | `OPENAI_API_KEY` | _(vazio)_ | Segredo | Chave para o endpoint `POST /send/transcribe`; vazio desabilita (503) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | URL | Base da API OpenAI-compatível de transcrição |
 | `OPENAI_TRANSCRIBE_MODEL` | `gpt-transcribe` | Modelo | Modelo de transcrição do endpoint OpenAI-compatível |
-| `LOG_TYPE` | `console` | `console`, `file` | Destino de saída |
 | `LOG_DIRECTORY` | `/app/logs` | - | Diretório de arquivos de log |
 | `LOG_MAX_SIZE` | `100` | - | Tamanho máximo por arquivo (MB) |
 | `LOG_MAX_BACKUPS` | `5` | - | Arquivos de backup a manter |
@@ -132,7 +131,7 @@ Além das séries por instância e Cloud, o `/metrics` expõe
 | `WATCHDOG_MODE` | `report` | `off`, `report` (só registra o que faria) ou `on` (reconstrói o socket travado sem logout) |
 | `WATCHDOG_MAX_REBUILDS` | `5` | Reconstruções consecutivas sem socket saudável antes de desistir daquela instância |
 | `INSTANCE_IDLE_EVICT_MINUTES` | `0` | Remove o cliente em memória de uma instância desconectada após N minutos; banco, JID e sessão são mantidos. `0` desliga |
-| `QRCODE_TERMINAL` | `true` | Desenha o QR Code no log da instância e no terminal (`docker logs`). Com `LOG_TYPE=json`, só no log da instância |
+| `QRCODE_TERMINAL` | `true` | Desenha o QR Code no log da instância e no terminal (`docker logs`). `false` suprime nos dois |
 | `QRCODE_MAX_COUNT` | `5` | Tentativas máximas de QR Code |
 | `CHECK_USER_EXISTS` | `true` | Validar destinatário antes de enviar |
 
@@ -282,7 +281,6 @@ POSTGRES_USERS_DB=postgresql://postgres:senha@postgres:5432/wamux_users?sslmode=
 
 # Logs
 DEBUG_ENABLED=INFO
-LOG_TYPE=console
 
 # Comportamento
 CONNECT_ON_STARTUP=true
@@ -322,9 +320,11 @@ MINIO_USE_SSL=false
 
 ## WhatsApp Cloud API (WABA)
 
-O canal oficial da Meta é opcional e desabilitado por padrão. O `DATA_ENCRYPTION_KEY`
-(ou a chave derivada de `GLOBAL_ENCRYPTION_KEY`/`GLOBAL_API_KEY`) é obrigatório
-para armazenar o token de acesso criptografado.
+O canal oficial da Meta é opcional e desabilitado por padrão. Os segredos da
+Meta são cifrados em repouso com `WEBHOOK_HMAC_ENCRYPTION_KEY` (ou o fallback
+legado `GLOBAL_ENCRYPTION_KEY`, ou a chave derivada de `GLOBAL_API_KEY` quando
+nenhum dos dois está definido; definir `WEBHOOK_HMAC_ENCRYPTION_KEY` permite
+rotacionar a chave admin sem perder os segredos salvos).
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
@@ -335,17 +335,13 @@ para armazenar o token de acesso criptografado.
 | `CLOUD_API_APP_SECRET` | vazio | App secret inicial; criptografado no banco |
 | `CLOUD_API_VERIFY_TOKEN` | vazio | Verify token inicial; o valor é salvo como hash |
 | `CLOUD_API_HTTP_TIMEOUT_SECONDS` | `30` | Timeout de requisições JSON |
-| `CLOUD_API_RESPONSE_HEADER_TIMEOUT_SECONDS` | `60` | Timeout para o primeiro header |
 | `CLOUD_API_MEDIA_TIMEOUT_SECONDS` | `120` | Timeout de transferência de mídia |
 | `CLOUD_API_MAX_WEBHOOK_BYTES` | `4194304` | Limite do corpo do webhook (a Meta documenta 3 MB) |
-| `CLOUD_API_MAX_RESPONSE_BYTES` | `10485760` | Limite de resposta JSON do Graph |
 | `CLOUD_API_MAX_RESPONSE_HEADER_BYTES` | `1048576` | Limite de headers de resposta |
 | `CLOUD_API_MAX_MEDIA_BYTES` | `104857600` | Limite de mídia de entrada |
 | `CLOUD_API_MEDIA_WORKERS` | `2` | Workers de download de mídia |
 | `CLOUD_API_WINDOW_HOURS` | `24` | Janela de atendimento |
-| `CLOUD_API_ENFORCE_WINDOW` | `true` | Bloqueia mensagens livres fora da janela |
 | `CLOUD_API_RPS` | `8` | Piso do limitador adaptativo |
-| `CLOUD_API_RETRY_MAX` | `3` | Tentativas para requisições idempotentes |
 | `CLOUD_API_EMBEDDED_CONFIG_ID` | vazio | Configuration ID do Facebook Login for Business para Embedded Signup |
 | `CLOUD_API_EMBEDDED_REDIRECT_URI` | vazio | Redirect URI exato do Embedded Signup |
 | `CLOUD_GROUPS` | `false` | Flag do programa separado de Groups; não altera o envio core |

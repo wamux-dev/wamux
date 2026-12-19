@@ -143,7 +143,6 @@ DATABASE_SAVE_MESSAGES=false
 
 # Logs
 DEBUG_ENABLED=DEBUG
-LOG_TYPE=console
 
 # Configurações de desenvolvimento
 CONNECT_ON_STARTUP=true

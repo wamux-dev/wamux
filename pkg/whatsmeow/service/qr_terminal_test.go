@@ -116,24 +116,13 @@ func TestQRIsDrawnWhenThePairingCodeArrives(t *testing.T) {
 	}
 }
 
-func TestQRStaysOffTheTerminal(t *testing.T) {
-	for name, set := range map[string]func(h *eventHarness){
-		"turned off": func(h *eventHarness) {},
-		"json logs": func(h *eventHarness) {
-			h.cli.config.QrcodeTerminal = true
-			h.cli.config.LogType = "json"
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			out := captureQROutput(t)
-			h := newEventHarness(t)
-			set(h)
+func TestQRStaysOffTheTerminalWhenDisabled(t *testing.T) {
+	out := captureQROutput(t)
+	h := newEventHarness(t)
 
-			h.cli.logQRCode(testPairingCode)
+	h.cli.logQRCode(testPairingCode)
 
-			if out.Len() != 0 {
-				t.Fatalf("printed %q", out.String())
-			}
-		})
+	if out.Len() != 0 {
+		t.Fatalf("printed %q", out.String())
 	}
 }

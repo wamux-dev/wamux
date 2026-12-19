@@ -9,7 +9,6 @@ import (
 func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 	cfg := &Config{
 		GlobalApiKey:             "super-secret-global-key",
-		PostgresPassword:         "super-secret-db-password",
 		MinioSecretKey:           "super-secret-minio-key",
 		WebhookHmacGlobalKey:     "super-secret-hmac-key",
 		WebhookHmacEncryptionKey: []byte("secret-encryption-key-material"),
@@ -35,7 +34,7 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 	}
 	out := string(raw)
 	for _, secret := range []string{
-		"super-secret-global-key", "super-secret-db-password", "super-secret-minio-key",
+		"super-secret-global-key", "super-secret-minio-key",
 		"super-secret-hmac-key", "secret-encryption-key", "secret-data-key",
 		"super-secret-amqp", "sk-super-secret-openai", "super-secret-meta-app",
 	} {
@@ -46,7 +45,7 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 
 	// Only the explicit allowlist may appear in the response.
 	allowed := map[string]bool{
-		"GLOBAL_API_KEY": false, "POSTGRES_PASSWORD": false, "WEBHOOK_HMAC_KEY": false,
+		"GLOBAL_API_KEY": false, "POSTGRES_USERS_DB": false, "WEBHOOK_HMAC_KEY": false,
 		"OPENAI_API_KEY": false, "AMQP_URL": false, "MINIO_SECRET_KEY": false,
 	}
 	seen := map[string]PublicValue{}
