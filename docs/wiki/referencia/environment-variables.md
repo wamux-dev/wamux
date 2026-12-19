@@ -67,7 +67,8 @@ O job de limpeza roda a cada 6 horas. `evo_cleanup_deleted_total{table}` no
 | Variável | Padrão | Valores | Descrição |
 |----------|--------|---------|-----------|
 | `DEBUG_ENABLED` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` (ou `true`/`1` = `DEBUG`) | Nível de log do protocolo (whatsmeow) e do log do processo |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível mínimo dos logs por instância (arquivos e visualizador do painel). `WARN` deixa de escrever as linhas informativas de cada evento e reduz em cerca de 25% a CPU de cada mensagem |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` | Nível mínimo dos logs por instância. `WARN` deixa de escrever as linhas informativas de cada evento e reduz em cerca de 25% a CPU de cada mensagem |
+| `LOG_OUTPUT` | `file` | `file`, `console`, `both` | Destino dos logs por instância: arquivo em `LOG_DIRECTORY`, stderr (console) ou ambos. `console`/`both` gravam linhas JSON em stderr; `console` desabilita os arquivos lidos pelo visualizador do manager e `GET /instance/logs`. Logs do processo continuam em stderr |
 | `WAMUX_MEDIA_CONCURRENCY` | `2` | Inteiro positivo | Teto global de operações pesadas de mídia simultâneas (downloads, uploads, conversões ffmpeg) |
 | `WAMUX_MEDIA_TMPDIR` | _(raiz da store ou temp do SO)_ | Caminho | Diretório de todos os arquivos temporários/spool de mídia: downloads de entrada, álbuns, transcrição, conversão de GIF/vídeo e uploads Cloud |
 | `WAMUX_SEND_DELAY_MS` | `0` | Inteiro não-negativo (ms) | Atraso base entre envios quando a instância não define `sendDelayMs` (máx. 60s) |

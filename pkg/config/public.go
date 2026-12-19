@@ -74,6 +74,7 @@ func (c *Config) PublicValues() []PublicValue {
 		{Key: "METRICS_AUTH", Value: c.MetricsAuth},
 		{Key: "PPROF_ENABLED", Value: boolValue(c.PprofEnabled)},
 		{Key: "HTTP_ACCESS_LOG", Value: c.HttpAccessLog},
+		{Key: "LOG_OUTPUT", Value: c.LogOutputMode()},
 		{Key: "TYPEBOT_CONTACT_RATE_LIMIT", Value: intValue(c.TypebotContactRateLimit)},
 	}
 }

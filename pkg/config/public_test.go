@@ -66,6 +66,29 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 	}
 }
 
+func TestNormalizeLogOutput(t *testing.T) {
+	for raw, want := range map[string]string{
+		"": "file", "file": "file", " FILE ": "file",
+		"console": "console", "Console": "console",
+		"both": "both", "invalid": "file",
+	} {
+		cfg := &Config{LogOutput: raw}
+		if got := cfg.LogOutputMode(); got != want {
+			t.Errorf("LogOutputMode(%q) = %q, want %q", raw, got, want)
+		}
+		if got := cfg.LogsToFile(); got != (want == "file" || want == "both") {
+			t.Errorf("LogsToFile(%q) = %v", raw, got)
+		}
+		if got := cfg.LogsToConsole(); got != (want == "console" || want == "both") {
+			t.Errorf("LogsToConsole(%q) = %v", raw, got)
+		}
+	}
+	var nilCfg *Config
+	if nilCfg.LogOutputMode() != "file" || !nilCfg.LogsToFile() || nilCfg.LogsToConsole() {
+		t.Fatal("nil Config should default to file output")
+	}
+}
+
 func TestPublicValuesNilConfig(t *testing.T) {
 	var cfg *Config
 	if got := cfg.PublicValues(); len(got) != 0 {

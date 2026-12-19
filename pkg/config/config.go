@@ -176,7 +176,10 @@ type Config struct {
 	LogMaxBackups int
 	LogMaxAge     int
 	LogDirectory  string
-	LogCompress   bool
+	// LogOutput selects where per-instance logs are written: "file" (default),
+	// "console" (stderr) or "both". Process-level logs always go to stderr.
+	LogOutput   string
+	LogCompress bool
 	// LogLevel is the lowest level the per-instance logs keep: DEBUG, INFO,
 	// WARN or ERROR (LOG_LEVEL, default INFO).
 	LogLevel string
@@ -640,6 +643,16 @@ func Load() *Config {
 		natsStream = "WAMUX_EVENTS"
 	}
 
+	logOutputRaw := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.LOG_OUTPUT)))
+	logOutput := "file"
+	if logOutputRaw != "" {
+		if mode, ok := normalizeLogOutput(logOutputRaw); ok {
+			logOutput = mode
+		} else {
+			applog.Logger.LogWarn("[CONFIG] invalid %s=%q; using file", config_env.LOG_OUTPUT, logOutputRaw)
+		}
+	}
+
 	// Logger configurations
 	logMaxSize, _ := strconv.Atoi(os.Getenv(config_env.LOG_MAX_SIZE))
 	if logMaxSize == 0 {
@@ -936,6 +949,7 @@ func Load() *Config {
 		LogMaxBackups:               logMaxBackups,
 		LogMaxAge:                   logMaxAge,
 		LogDirectory:                logDirectory,
+		LogOutput:                   logOutput,
 		LogLevel:                    instanceLogLevel(os.Getenv(config_env.LOG_LEVEL)),
 		LogCompress:                 logCompress,
 		DashboardCacheTTL:           dashboardCacheTTL,
@@ -1219,6 +1233,47 @@ func tracingEndpoint() string {
 		return "localhost:4317"
 	}
 	return ep
+}
+
+// normalizeLogOutput accepts the three documented destinations. Empty is not
+// valid here; callers choose the default. Values are case-insensitive/trimmed.
+func normalizeLogOutput(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "file":
+		return "file", true
+	case "console":
+		return "console", true
+	case "both":
+		return "both", true
+	default:
+		return "", false
+	}
+}
+
+// LogOutputMode returns the normalized per-instance log destination. Empty or
+// unknown values fall back to "file" so tests and zero-value configs keep the
+// historical file-logging behaviour.
+func (c *Config) LogOutputMode() string {
+	if c == nil {
+		return "file"
+	}
+	if mode, ok := normalizeLogOutput(c.LogOutput); ok {
+		return mode
+	}
+	return "file"
+}
+
+// LogsToFile reports whether per-instance log lines are written to
+// <LOG_DIRECTORY>/<instanceId>/instance.log.
+func (c *Config) LogsToFile() bool {
+	mode := c.LogOutputMode()
+	return mode == "file" || mode == "both"
+}
+
+// LogsToConsole reports whether per-instance log lines are written to stderr.
+func (c *Config) LogsToConsole() bool {
+	mode := c.LogOutputMode()
+	return mode == "console" || mode == "both"
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,

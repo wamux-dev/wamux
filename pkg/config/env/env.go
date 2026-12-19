@@ -188,7 +188,10 @@ const (
 	LOG_MAX_BACKUPS = "LOG_MAX_BACKUPS"
 	LOG_MAX_AGE     = "LOG_MAX_AGE"
 	LOG_DIRECTORY   = "LOG_DIRECTORY"
-	LOG_COMPRESS    = "LOG_COMPRESS"
+	// LOG_OUTPUT selects where per-instance logs are written: file (default),
+	// console (stderr) or both. Process-level logs always go to stderr.
+	LOG_OUTPUT   = "LOG_OUTPUT"
+	LOG_COMPRESS = "LOG_COMPRESS"
 	// LOG_LEVEL is the lowest level written to the per-instance logs.
 	LOG_LEVEL = "LOG_LEVEL"
 
