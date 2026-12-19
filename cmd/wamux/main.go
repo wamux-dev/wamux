@@ -226,11 +226,40 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 	sqsProducer = sqs_producer.NewSQSProducer(config.SqsQueueURL, config.SqsRegion, config.AwsAccessKeyID, config.AwsSecretKey, config.AwsSessionToken, loggerWrapper)
 
+	// The dashboard's storage panel and default paths use the data dir (the
+	// parent of LOG_DIRECTORY, i.e. the mounted volume), falling back to the
+	// executable's directory when the logs path is relative.
+	dataDir := exPath
+	if config.LogDirectory != "" {
+		if parent := filepath.Dir(config.LogDirectory); parent != "" && parent != "." {
+			dataDir = parent
+		}
+	}
+
 	// Permanently failed webhooks go to a dead-letter queue, but only when
 	// RabbitMQ is configured (there is nowhere to publish them otherwise).
 	var webhookOpts []webhook_producer.Option
 	if config.AmqpUrl != "" {
 		webhookOpts = append(webhookOpts, webhook_producer.WithDeadLetterQueue(rabbitmqProducer, config.WebhookErrorQueueName))
+	}
+	if config.WebhookBacklogBackend == "sqlite" {
+		backlogPath := config.WebhookBacklogPath
+		if backlogPath == "" {
+			backlogPath = filepath.Join(dataDir, "dbdata", "webhook_backlog.db")
+		}
+		backlogStore, berr := webhook_producer.OpenSQLiteBacklog(
+			backlogPath,
+			config.DataEncryptionKey,
+			int64(config.WebhookBacklogMaxRows),
+			config.WebhookBacklogMaxBytes,
+		)
+		if berr != nil {
+			log.Fatalf("[WEBHOOK] could not open durable backlog at %s: %v", backlogPath, berr)
+		}
+		webhookOpts = append(webhookOpts, webhook_producer.WithSQLiteBacklog(backlogStore))
+		applog.Logger.LogInfo("[WEBHOOK] durable SQLite backlog enabled at %s (max rows %d, max bytes %d)", backlogPath, config.WebhookBacklogMaxRows, config.WebhookBacklogMaxBytes)
+	} else {
+		applog.Logger.LogInfo("[WEBHOOK] webhook backlog backend: memory")
 	}
 	webhookProducer := webhook_producer.NewWebhookProducer(config.WebhookUrl, loggerWrapper, webhookOpts...)
 	websocketProducer := websocket_producer.NewWebsocketProducer(loggerWrapper)
@@ -518,15 +547,8 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	r.GET("/license/activate", licenseStatus)
 
 	// The dashboard's storage panel reports the size of the app's data directory
-	// (the parent of LOG_DIRECTORY, i.e. the mounted volume) and of the disk that
-	// holds it. Fall back to the executable's directory when the logs path is
-	// relative, so the numbers stay meaningful outside Docker.
-	dataDir := exPath
-	if config.LogDirectory != "" {
-		if parent := filepath.Dir(config.LogDirectory); parent != "" && parent != "." {
-			dataDir = parent
-		}
-	}
+	// (dataDir is resolved before the event producers so the database and the
+	// durable webhook backlog share the same volume).
 	mediaBackend := ""
 	if config.MinioEnabled {
 		mediaBackend = "minio:" + config.MinioBucket

@@ -146,6 +146,10 @@ Além das séries por instância e Cloud, o `/metrics` expõe
 | `EVENT_IGNORE_STATUS` | `true` | Ignorar eventos de status/stories |
 | `WEBHOOK_URL` | - | URL para callbacks HTTP |
 | `WEBHOOK_INCLUDE_TOKEN` | `true` | Inclui o token da instância no payload de eventos. `false` remove o token de webhooks, RabbitMQ, NATS e WebSocket; `instanceId`/`instanceName` continuam |
+| `WEBHOOK_BACKLOG_BACKEND` | `memory` | Backend do backlog de webhooks: `memory` (atual, em RAM) ou `sqlite` (durável em disco; sobrevive a restart/crash e faz replay no boot) |
+| `WEBHOOK_BACKLOG_PATH` | `<dataDir>/dbdata/webhook_backlog.db` | Arquivo SQLite do backlog durável (modo `sqlite`) |
+| `WEBHOOK_BACKLOG_MAX_ROWS` | `100000` | Teto global de entregas pendentes no backlog durável; excedente cai em DLQ (`queue_full`) |
+| `WEBHOOK_BACKLOG_MAX_BYTES` | `1073741824` | Teto global de bytes de payload/spool no backlog durável (1 GiB) |
 
 ---
 

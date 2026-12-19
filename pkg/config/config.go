@@ -111,6 +111,15 @@ type Config struct {
 	// WebhookErrorQueueName is the RabbitMQ queue for webhooks that failed
 	// permanently. Empty disables the dead-letter path.
 	WebhookErrorQueueName string
+	// WebhookBacklogBackend selects the webhook backlog: "memory" (default) or
+	// "sqlite" (durable across restarts/crashes).
+	WebhookBacklogBackend string
+	// WebhookBacklogPath is the SQLite file path (default resolved next to the
+	// data dir: <dataDir>/dbdata/webhook_backlog.db).
+	WebhookBacklogPath    string
+	WebhookBacklogMaxRows int
+	// WebhookBacklogMaxBytes bounds the durable backlog payload/spool bytes.
+	WebhookBacklogMaxBytes int64
 
 	// Typebot flood/loop protections. See pkg/typebot/service/protection.go.
 	TypebotContactRateLimit  int
@@ -571,6 +580,18 @@ func Load() *Config {
 		webhookErrorQueueName = "webhook_errors"
 	}
 
+	webhookBacklogBackend := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.WEBHOOK_BACKLOG_BACKEND)))
+	if webhookBacklogBackend == "" {
+		webhookBacklogBackend = "memory"
+	}
+	if webhookBacklogBackend != "memory" && webhookBacklogBackend != "sqlite" {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q; using memory", config_env.WEBHOOK_BACKLOG_BACKEND, webhookBacklogBackend)
+		webhookBacklogBackend = "memory"
+	}
+	webhookBacklogPath := strings.TrimSpace(os.Getenv(config_env.WEBHOOK_BACKLOG_PATH))
+	webhookBacklogMaxRows := positiveIntOr(os.Getenv(config_env.WEBHOOK_BACKLOG_MAX_ROWS), 100000)
+	webhookBacklogMaxBytes := webhookBacklogMaxBytesEnv()
+
 	// Swagger is served by default; set SWAGGER_ENABLED=false to disable it. The
 	// docs are public (no apikey), so this is the switch for locking down /swagger
 	// on an internet-facing deployment.
@@ -940,6 +961,10 @@ func Load() *Config {
 		WebhookHmacEncryptionKey:    webhookHmacEncryptionKey,
 		DataEncryptionKey:           webhookHmacEncryptionKey,
 		WebhookErrorQueueName:       webhookErrorQueueName,
+		WebhookBacklogBackend:       webhookBacklogBackend,
+		WebhookBacklogPath:          webhookBacklogPath,
+		WebhookBacklogMaxRows:       webhookBacklogMaxRows,
+		WebhookBacklogMaxBytes:      webhookBacklogMaxBytes,
 		LogMaxSize:                  logMaxSize,
 		LogMaxBackups:               logMaxBackups,
 		LogMaxAge:                   logMaxAge,
@@ -1101,6 +1126,21 @@ func webhookBase64MaxBytes() int64 {
 
 // DefaultMaxUploadBytes is the size usually quoted as WhatsApp's own limit.
 const DefaultMaxUploadBytes = 2 << 30
+
+// webhookBacklogMaxBytesEnv parses WEBHOOK_BACKLOG_MAX_BYTES (default 1 GiB).
+func webhookBacklogMaxBytesEnv() int64 {
+	const fallback = int64(1 << 30)
+	raw := strings.TrimSpace(os.Getenv(config_env.WEBHOOK_BACKLOG_MAX_BYTES))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q, using the default of %d", config_env.WEBHOOK_BACKLOG_MAX_BYTES, raw, fallback)
+		return fallback
+	}
+	return n
+}
 
 func maxUploadBytes() int64 {
 	raw := strings.TrimSpace(os.Getenv(config_env.MAX_UPLOAD_BYTES))

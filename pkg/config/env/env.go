@@ -105,9 +105,19 @@ const (
 	// which failed permanently (all retries exhausted, or a non-retryable
 	// response). Used only when AMQP_URL is set.
 	WEBHOOK_ERROR_QUEUE_NAME = "WEBHOOK_ERROR_QUEUE_NAME"
-	CLIENT_NAME              = "CLIENT_NAME"
-	API_AUDIO_CONVERTER      = "API_AUDIO_CONVERTER"
-	API_AUDIO_CONVERTER_KEY  = "API_AUDIO_CONVERTER_KEY"
+	// WEBHOOK_BACKLOG_BACKEND selects the webhook delivery backlog: "memory"
+	// (default) or "sqlite" (durable across restarts/crashes).
+	WEBHOOK_BACKLOG_BACKEND = "WEBHOOK_BACKLOG_BACKEND"
+	// WEBHOOK_BACKLOG_PATH is the SQLite file for the durable backlog (default
+	// <dataDir>/dbdata/webhook_backlog.db).
+	WEBHOOK_BACKLOG_PATH = "WEBHOOK_BACKLOG_PATH"
+	// WEBHOOK_BACKLOG_MAX_ROWS / _MAX_BYTES bound the durable backlog; inserts
+	// beyond the quota are rejected (queue_full dead-letter reason).
+	WEBHOOK_BACKLOG_MAX_ROWS  = "WEBHOOK_BACKLOG_MAX_ROWS"
+	WEBHOOK_BACKLOG_MAX_BYTES = "WEBHOOK_BACKLOG_MAX_BYTES"
+	CLIENT_NAME               = "CLIENT_NAME"
+	API_AUDIO_CONVERTER       = "API_AUDIO_CONVERTER"
+	API_AUDIO_CONVERTER_KEY   = "API_AUDIO_CONVERTER_KEY"
 	// OPENAI_* configure the optional audio transcription endpoint
 	// (POST /send/transcribe). No key configured means the endpoint
 	// answers 503.
