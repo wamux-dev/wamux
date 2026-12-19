@@ -555,7 +555,7 @@ func (g *callHandler) MediaBridge(ctx *gin.Context) {
 	if err != nil {
 		return
 	}
-	defer conn.CloseNow()
+	defer func() { _ = conn.CloseNow() }()
 
 	var writeMu sync.Mutex
 	sendFrame := func(kind byte, payload []byte) error {

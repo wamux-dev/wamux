@@ -118,7 +118,14 @@ func (c *chatService) historyJobFromDurableRow(row *backgroundjobs.Job) HistoryS
 		job.Status = HistorySyncJobQueued
 		job.CompletedAt = nil
 	case backgroundjobs.StatusRunning:
-		if job.Status == "" || job.Status == HistorySyncJobQueued {
+		// Only the runner's row transition makes a job terminal. The handler
+		// may persist a terminal state just before returning, while the row is
+		// still running until the runner finalizes it; reporting completed
+		// there would let API polls observe a state the durable row has not
+		// committed yet (and a crash in that window would see running).
+		switch job.Status {
+		case "", HistorySyncJobQueued, HistorySyncJobCompleted, HistorySyncJobTimeout,
+			HistorySyncJobFailed, HistorySyncJobCancelled:
 			job.Status = HistorySyncJobRunning
 		}
 		if row.StartedAt != nil {
