@@ -472,6 +472,13 @@ func (o *Observability) Render() string {
 
 	if o.webhook != nil {
 		setGauge(o.registry, "evo_webhook_inflight", "Webhook deliveries currently in flight", int64(o.webhook.QueueDepth()))
+		if stats, ok := o.webhook.(interface {
+			BacklogStats() (int64, float64)
+		}); ok {
+			backlogBytes, oldestAge := stats.BacklogStats()
+			setGauge(o.registry, "wamux_webhook_backlog_bytes", "Webhook payload bytes queued (RAM-held plus spooled logical size)", backlogBytes)
+			setGauge(o.registry, "wamux_webhook_backlog_oldest_age_seconds", "Age of the oldest queued webhook delivery in seconds", int64(oldestAge))
+		}
 	}
 
 	if o.eventsLastAge != nil {

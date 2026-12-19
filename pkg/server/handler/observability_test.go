@@ -25,6 +25,39 @@ type fakeDepthSource struct{ depth int }
 
 func (f fakeDepthSource) QueueDepth() int { return f.depth }
 
+type fakeBacklogSource struct {
+	fakeDepthSource
+	bytes int64
+	age   float64
+}
+
+func (f fakeBacklogSource) BacklogStats() (int64, float64) { return f.bytes, f.age }
+
+func TestMetricsExposeWebhookBacklogGauges(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &serverHandler{
+		observability: NewObservability(nil, fakeBacklogSource{
+			fakeDepthSource: fakeDepthSource{depth: 2},
+			bytes:           72 << 20,
+			age:             12.9,
+		}),
+	}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	h.MetricsHandler(c)
+
+	body := w.Body.String()
+	for _, want := range []string{
+		"evo_webhook_inflight 2",
+		"wamux_webhook_backlog_bytes 75497472",
+		"wamux_webhook_backlog_oldest_age_seconds 12",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in:\n%s", want, body)
+		}
+	}
+}
+
 func TestMetricsHandlerRendersLiveValues(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := &serverHandler{

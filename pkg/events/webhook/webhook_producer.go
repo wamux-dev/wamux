@@ -49,8 +49,10 @@ const (
 	// endpointConcurrency bounds goroutines and sockets per URL.
 	endpointConcurrency = 8
 
-	// endpointQueueSize and maxEndpointQueueBytes bound the backlog per URL. Bytes
-	// matter as well as count: an event can carry base64 media.
+	// endpointQueueSize and maxEndpointQueueBytes bound the backlog per URL.
+	// The byte budget bounds RAM-held payloads: spooled deliveries already
+	// live on disk, so they count only toward the count cap (their logical
+	// size is still tracked separately for observability/disk accounting).
 	endpointQueueSize     = 256
 	maxEndpointQueueBytes = 64 << 20
 )
@@ -75,13 +77,28 @@ type delivery struct {
 	userID  string
 	hmacKey []byte
 	eventID string
+	// enqueuedAt stamps queue entry for backlog-age observability. Zero for
+	// deliveries that bypass the backlog (direct retry calls in tests).
+	enqueuedAt time.Time
 }
 
-func (d delivery) payloadSize() int {
+// ramBytes is the in-memory cost of this delivery while queued. Spooled
+// payloads live on disk, so they contribute nothing to the RAM byte budget;
+// they are bounded by the count cap instead.
+func (d delivery) ramBytes() int {
 	if d.spool != nil {
-		return int(d.spool.size)
+		return 0
 	}
 	return len(d.payload)
+}
+
+// spoolBytes is the on-disk logical size of a spooled payload (0 for
+// in-memory deliveries), tracked for backlog observability.
+func (d delivery) spoolBytes() int64 {
+	if d.spool == nil {
+		return 0
+	}
+	return d.spool.size
 }
 
 func (d delivery) releaseSpool() {
@@ -119,9 +136,12 @@ type deadLetterMetadata struct {
 // endpoint is one URL's backlog and running workers, guarded by webhookProducer.mu.
 // It only exists while it has work.
 type endpoint struct {
-	backlog      []delivery
-	backlogBytes int
-	workers      int
+	backlog []delivery
+	// backlogBytes counts RAM-held payload bytes queued (the budgeted
+	// resource); backlogSpoolBytes counts spooled payloads' logical size.
+	backlogBytes      int
+	backlogSpoolBytes int64
+	workers           int
 }
 
 type webhookProducer struct {
@@ -343,7 +363,7 @@ func (p *webhookProducer) deliverEvent(url string, payload []byte, userID string
 		p.publishDeadLetter(url, payload, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
 		return
 	}
-	if p.enqueue(delivery{url: url, payload: payload, userID: userID, hmacKey: hmacKey, eventID: eventID}) {
+	if p.enqueue(delivery{url: url, payload: payload, userID: userID, hmacKey: hmacKey, eventID: eventID, enqueuedAt: time.Now()}) {
 		return
 	}
 	// Closing can begin between the check above and enqueue; report it as a
@@ -424,14 +444,17 @@ func (p *webhookProducer) enqueue(d delivery) bool {
 	}
 
 	// A lone oversized event is still accepted: the byte budget exists to stop a
-	// backlog building up, not to make a large event undeliverable.
-	overBudget := ep.backlogBytes > 0 && ep.backlogBytes+d.payloadSize() > maxEndpointQueueBytes
+	// backlog building up, not to make a large event undeliverable. Spooled
+	// deliveries cost no RAM while queued, so they skip the byte budget and
+	// are bounded by the count cap alone.
+	overBudget := ep.backlogBytes > 0 && ep.backlogBytes+d.ramBytes() > maxEndpointQueueBytes
 	if len(ep.backlog) >= endpointQueueSize || overBudget {
 		return false
 	}
 
 	ep.backlog = append(ep.backlog, d)
-	ep.backlogBytes += d.payloadSize()
+	ep.backlogBytes += d.ramBytes()
+	ep.backlogSpoolBytes += d.spoolBytes()
 	p.pending.Add(1)
 
 	if ep.workers < endpointConcurrency {
@@ -472,7 +495,8 @@ func (p *webhookProducer) next(url string, ep *endpoint) (delivery, bool) {
 	d := ep.backlog[0]
 	ep.backlog[0] = delivery{} // release the payload
 	ep.backlog = ep.backlog[1:]
-	ep.backlogBytes -= d.payloadSize()
+	ep.backlogBytes -= d.ramBytes()
+	ep.backlogSpoolBytes -= d.spoolBytes()
 	return d, true
 }
 
@@ -637,7 +661,7 @@ func (p *webhookProducer) deliverEventFile(url string, spool *spoolPayload, user
 		spool.release()
 		return
 	}
-	if p.enqueue(delivery{url: url, spool: spool, userID: userID, hmacKey: hmacKey, eventID: eventID}) {
+	if p.enqueue(delivery{url: url, spool: spool, userID: userID, hmacKey: hmacKey, eventID: eventID, enqueuedAt: time.Now()}) {
 		return
 	}
 	if p.closing.Load() {
@@ -829,6 +853,30 @@ func (p *webhookProducer) sendWebhook(url string, body []byte, hmacKey []byte, e
 // across every endpoint. A sustained high value means an endpoint is slow.
 func (p *webhookProducer) QueueDepth() int {
 	return int(p.pending.Load())
+}
+
+// BacklogStats reports the queued payload bytes across endpoints (RAM-held
+// payloads plus spooled payloads' logical size) and the age of the oldest
+// queued delivery. In-flight deliveries (already popped by a worker) are not
+// counted in either value.
+func (p *webhookProducer) BacklogStats() (bytes int64, oldestAgeSeconds float64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	for _, ep := range p.endpoints {
+		bytes += int64(ep.backlogBytes) + ep.backlogSpoolBytes
+		if len(ep.backlog) == 0 {
+			continue
+		}
+		at := ep.backlog[0].enqueuedAt
+		if at.IsZero() {
+			continue
+		}
+		if age := now.Sub(at).Seconds(); age > oldestAgeSeconds {
+			oldestAgeSeconds = age
+		}
+	}
+	return bytes, oldestAgeSeconds
 }
 
 func (p *webhookProducer) CreateGlobalQueues() error {
