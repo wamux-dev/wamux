@@ -802,7 +802,7 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 		applog.Logger.LogWarn("Auto-setup auth DB failed (will try connecting anyway): %v", err)
 	}
 
-	db, err := sql.Open("postgres", config.PostgresAuthDB)
+	db, err := sql.Open("pgx", config.PostgresAuthDB)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to AUTH PostgreSQL DB: %v", err)
 	}

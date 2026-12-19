@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	_ "github.com/lib/pq"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"gorm.io/driver/postgres"
@@ -16,7 +16,7 @@ import (
 )
 
 // Scenario: the storage layer. WaMux uses GORM; apime uses hand-written SQL
-// (pgx/lib/pq). These benchmarks run the same upsert and read against the same
+// (pgx). These benchmarks run the same upsert and read against the same
 // Postgres table, once through the repository (GORM) and once through
 // database/sql, to quantify the ORM overhead on the hot message path.
 //
@@ -41,7 +41,7 @@ SELECT id, message_id, instance_id, timestamp, status, source, chat_jid, sender_
 FROM messages WHERE instance_id=$1 AND message_id=$2`
 
 // rawBatchColumnTypes mirrors the column order in the insert above; the casts
-// are required for multi-row VALUES with lib/pq.
+// are required for multi-row VALUES with pgx.
 var rawBatchColumnTypes = []string{
 	"uuid", "text", "text", "text", "text", "text", "text",
 	"text", "text", "text", "text", "text", "text", "boolean",
@@ -60,7 +60,7 @@ func benchRawSQL(b *testing.B) *sql.DB {
 	if err := gdb.AutoMigrate(&message_model.Message{}, &message_model.ChatRead{}, &message_model.ChatState{}); err != nil {
 		b.Fatalf("migrate: %v", err)
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		b.Fatalf("open sql: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestStorageLayerEquivalence(t *testing.T) {
 	if err := gdb.AutoMigrate(&message_model.Message{}, &message_model.ChatRead{}, &message_model.ChatState{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		t.Fatalf("open sql: %v", err)
 	}

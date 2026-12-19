@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/lib/pq"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
@@ -155,7 +155,7 @@ func main() {
 			if err != nil {
 				fail(2, "cannot derive the HMAC encryption key: %v", err)
 			}
-			db, err := sql.Open("postgres", *postgresDSN)
+			db, err := sql.Open("pgx", *postgresDSN)
 			if err != nil {
 				fail(1, "open users database: %v", err)
 			}

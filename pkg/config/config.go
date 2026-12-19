@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
+
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -334,7 +336,7 @@ func ensureDBExists(dsn string) error {
 		return err
 	}
 
-	db, err := sql.Open("postgres", adminDSN)
+	db, err := sql.Open("pgx", adminDSN)
 	if err != nil {
 		return fmt.Errorf("failed to connect to postgres for auto-setup: %v", err)
 	}
