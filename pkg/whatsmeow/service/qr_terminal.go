@@ -35,7 +35,7 @@ func (mycli *MyClient) logQRCode(code string) {
 		return
 	}
 
-	title := fmt.Sprintf("Instance %s, QR code #%d", mycli.Instance.Name, mycli.qrcodeCount)
+	title := fmt.Sprintf("Instance %s, QR code #%d", mycli.Instance.Name, mycli.qrcodeCount.Load())
 	logger.LogInfo("[%s] %s\n\n%s", mycli.userID, title, art)
 	// JSON logs are read by machines, and a drawing would break the stream.
 	if mycli.config.LogType != "json" {

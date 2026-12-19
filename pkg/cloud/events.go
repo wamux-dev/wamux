@@ -10,6 +10,7 @@ import (
 
 	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 func (s *Service) publishMessage(inst *instance_model.Instance, value messageValue, msg inboundMessage, contactID string, contact webhookContact, ts time.Time, messageType, text string, media *mediaObject) {
@@ -239,13 +240,15 @@ func (s *Service) emit(inst *instance_model.Instance, queueSuffix string, payloa
 	if err != nil {
 		return
 	}
-	go s.events.CallWebhook(inst, strings.ToLower(inst.Id+"."+queueSuffix), data)
+	safego.Go("cloud-webhook-dispatch", func() {
+		s.events.CallWebhook(inst, strings.ToLower(inst.Id+"."+queueSuffix), data)
+	})
 	// Like the whatsmeow channel, only hand off to the global queues when one is
 	// on; SendToGlobalQueues checks again, but would cost a goroutine and a log
 	// line per event otherwise.
 	if s.cfg != nil && (s.cfg.AmqpGlobalEnabled || s.cfg.NatsGlobalEnabled) {
 		if event, _ := payload["event"].(string); event != "" {
-			go s.events.SendToGlobalQueues(event, data, inst.Id)
+			safego.Go("cloud-global-queues", func() { s.events.SendToGlobalQueues(event, data, inst.Id) })
 		}
 	}
 }
@@ -273,7 +276,7 @@ func (s *Service) RunMediaWorker(ctx context.Context) {
 				case <-ctx.Done():
 					return
 				case <-t.C:
-					s.runMediaBatch(ctx)
+					safego.Run("cloud-media-worker", func() { s.runMediaBatch(ctx) })
 				}
 			}
 		}()

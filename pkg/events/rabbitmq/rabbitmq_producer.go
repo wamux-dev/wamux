@@ -12,6 +12,7 @@ import (
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // publishChannels caps the channels kept open for reuse. Opening one per event cost
@@ -114,7 +115,7 @@ func (p *rabbitMQProducer) reconnect() error {
 			applog.Logger.LogInfo("Reconectado com sucesso ao RabbitMQ com heartbeat de 30s")
 
 			// Set up connection close notification
-			go p.handleConnectionClose(p.conn)
+			safego.Go("rabbitmq-close-watch", func() { p.handleConnectionClose(p.conn) })
 			return nil
 		}
 

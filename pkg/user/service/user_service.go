@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	"golang.org/x/sync/singleflight"
 
@@ -721,7 +722,7 @@ func (u *userService) GetAvatars(ctx context.Context, data *GetAvatarsStruct, in
 	for _, jid := range order {
 		idxs := groups[jid.String()]
 		wg.Add(1)
-		go func(jid types.JID, idxs []int) {
+		safego.Go("avatar-batch", func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -734,7 +735,7 @@ func (u *userService) GetAvatars(ctx context.Context, data *GetAvatarsStruct, in
 				}
 				results[idx].Error = code
 			}
-		}(jid, idxs)
+		})
 	}
 	wg.Wait()
 

@@ -8,6 +8,7 @@ import (
 
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/ownership"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // Handler executes one claimed job. Returning nil completes the job; returning
@@ -188,7 +189,7 @@ func (r *Runner) workerLoop() {
 	ticker := time.NewTicker(r.Poll)
 	defer ticker.Stop()
 	for {
-		r.runAvailable()
+		safego.Run("backgroundjobs-worker", r.runAvailable)
 		select {
 		case <-r.ctx.Done():
 			return
@@ -243,6 +244,7 @@ func (r *Runner) runJob(job *Job) {
 	leaseDone := make(chan struct{})
 	go func() {
 		defer close(leaseDone)
+		defer safego.Recover("backgroundjobs-lease")
 		interval := r.Lease / 3
 		if interval < 50*time.Millisecond {
 			interval = 50 * time.Millisecond
@@ -272,7 +274,7 @@ func (r *Runner) runJob(job *Job) {
 		}
 	}()
 
-	err := r.Handler(ctx, job)
+	err := safego.RunErr("backgroundjobs:"+job.Kind, func() error { return r.Handler(ctx, job) })
 	close(leaseStop)
 	<-leaseDone
 	cancel()

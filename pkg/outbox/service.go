@@ -14,6 +14,7 @@ import (
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	"github.com/wamux-dev/wamux/pkg/ownership"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	send_service "github.com/wamux-dev/wamux/pkg/sendMessage/service"
 )
 
@@ -96,7 +97,7 @@ func (s *Service) workerLoop() {
 	ticker := time.NewTicker(s.poll)
 	defer ticker.Stop()
 	for {
-		s.processAvailable(s.ctx)
+		safego.Run("outbox-worker", func() { s.processAvailable(s.ctx) })
 		select {
 		case <-s.ctx.Done():
 			return

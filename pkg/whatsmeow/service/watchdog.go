@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // Watchdog thresholds. The watchdog only acts while the stored state reads
@@ -180,12 +182,13 @@ func (w whatsmeowService) StartWatchdog(ctx context.Context) {
 					w.loggerWrapper.GetLogger(id).LogWarn("[%s] watchdog would rebuild the socket (%s); WATCHDOG_MODE=report, no action", id, decision.Reason)
 				case "rebuild":
 					w.loggerWrapper.GetLogger(id).LogWarn("[%s] watchdog rebuilding the socket (%s, attempt %d/%d)", id, decision.Reason, decision.Count, w.config.WatchdogMaxRebuilds)
-					go func(instanceID string) {
+					instanceID := id
+					safego.Go("watchdog-rebuild", func() {
 						defer policy.rebuildFinished()
 						if err := w.ReconnectClient(instanceID); err != nil {
 							w.loggerWrapper.GetLogger(instanceID).LogError("[%s] watchdog rebuild failed: %v", instanceID, err)
 						}
-					}(id)
+					})
 				case "give-up":
 					w.loggerWrapper.GetLogger(id).LogError("[%s] watchdog gave up after %d rebuilds without a healthy socket (%s)", id, decision.Count, decision.Reason)
 				}

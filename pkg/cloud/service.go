@@ -25,6 +25,7 @@ import (
 	localmedia "github.com/wamux-dev/wamux/pkg/media"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/ssrf"
 	storage_interfaces "github.com/wamux-dev/wamux/pkg/storage/interfaces"
 	tokencrypt "github.com/wamux-dev/wamux/pkg/tokencrypt"
@@ -1178,11 +1179,11 @@ func (s *Service) recordOutbound(instance *instance_model.Instance, c *cloud_mod
 		msg.MediaUrl = mediaURL
 	}
 	if s.messages != nil {
-		go func() {
+		safego.Go("cloud-persist-outbound", func() {
 			if err := s.messages.InsertMessage(msg); err != nil && s.logger != nil {
 				s.logger.GetLogger(instance.Id).LogWarn("[%s] failed to persist Cloud outbound %s: %v", instance.Id, id, err)
 			}
-		}()
+		})
 	}
 	if s.events != nil {
 		post := map[string]any{
@@ -1203,8 +1204,10 @@ func (s *Service) recordOutbound(instance *instance_model.Instance, c *cloud_mod
 			post["instanceToken"] = instance.Token
 		}
 		if data, err := json.Marshal(post); err == nil {
-			go s.events.CallWebhook(instance, strings.ToLower(instance.Id+".sendmessage"), data)
-			go s.events.SendToGlobalQueues("SendMessage", data, instance.Id)
+			safego.Go("cloud-webhook-dispatch", func() {
+				s.events.CallWebhook(instance, strings.ToLower(instance.Id+".sendmessage"), data)
+			})
+			safego.Go("cloud-global-queues", func() { s.events.SendToGlobalQueues("SendMessage", data, instance.Id) })
 		}
 	}
 	return result, nil
@@ -2091,7 +2094,7 @@ func (s *Service) callWebhookHook(instanceID, field string, raw []byte) {
 	cp := append([]byte(nil), raw...)
 	for _, hook := range hooks {
 		h := hook
-		go h(instanceID, field, cp)
+		safego.Go("cloud-webhook-hook", func() { h(instanceID, field, cp) })
 	}
 }
 

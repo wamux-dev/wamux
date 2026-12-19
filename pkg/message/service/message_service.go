@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	"io"
 	"io/fs"
@@ -2101,7 +2102,7 @@ func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance,
 	m.recoveryWatch[key] = struct{}{}
 	m.recoveryMu.Unlock()
 
-	go func() {
+	safego.Go("media-recovery-watcher", func() {
 		defer func() {
 			m.recoveryMu.Lock()
 			delete(m.recoveryWatch, key)
@@ -2145,7 +2146,7 @@ func (m *messageService) startRecoveryWatcher(instance *instance_model.Instance,
 				}
 			}
 		}
-	}()
+	})
 }
 
 func (m *messageService) listMissingMediaRows(instance *instance_model.Instance, chatJid string, limit int) ([]message_model.Message, error) {
@@ -2295,7 +2296,7 @@ func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Insta
 	m.recoveryWatch[key] = struct{}{}
 	m.recoveryMu.Unlock()
 
-	go func() {
+	safego.Go("media-recovery-batch-watcher", func() {
 		defer func() {
 			m.recoveryMu.Lock()
 			delete(m.recoveryWatch, key)
@@ -2391,7 +2392,7 @@ func (m *messageService) startChatRecoveryWatcher(instance *instance_model.Insta
 				m.closeRecoveryJob(jobID, MediaRecoveryJobPartial)
 			}
 		}
-	}()
+	})
 }
 
 func parseHistoryTimestamp(value string) time.Time {

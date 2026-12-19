@@ -3,6 +3,8 @@ package whatsmeow_service
 import (
 	"context"
 	"time"
+
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 const idleEvictCheck = time.Minute
@@ -41,7 +43,7 @@ func (w whatsmeowService) StartIdleEviction(ctx context.Context) {
 					continue
 				}
 				connected := mycli.WAClient.IsConnected()
-				pairing := mycli.qrcodeCount > 0 && (mycli.Instance == nil || mycli.Instance.Jid == "")
+				pairing := mycli.qrcodeCount.Load() > 0 && (mycli.Instance == nil || mycli.Instance.Jid == "")
 				if mycli.passkeyCeremony != nil && mycli.passkeyCeremony.HasActiveByInstance(id) {
 					pairing = true
 				}
@@ -60,7 +62,7 @@ func (w whatsmeowService) StartIdleEviction(ctx context.Context) {
 				if err := w.instanceRepository.UpdateConnected(id, false, "Runtime evicted while idle; connect again to resume"); err != nil {
 					w.loggerWrapper.GetLogger(id).LogWarn("[%s] could not record idle eviction: %v", id, err)
 				}
-				go w.StopClientRuntime(id)
+				safego.Go("idle-evict", func() { w.StopClientRuntime(id) })
 			}
 		}
 	}

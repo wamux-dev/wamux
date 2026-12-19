@@ -21,6 +21,7 @@ import (
 	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 const (
@@ -432,7 +433,9 @@ func (m *messageService) StartMediaAudit(data *MediaAuditRequestStruct, instance
 	out := cloneAuditState(run.state)
 	m.auditMu.Unlock()
 
-	go m.runMediaAudit(ctx, instance, run, canonicalFilter != "", limit, recover)
+	safego.Go("media-audit", func() {
+		m.runMediaAudit(ctx, instance, run, canonicalFilter != "", limit, recover)
+	})
 	return out, nil
 }
 

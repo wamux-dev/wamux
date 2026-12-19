@@ -11,6 +11,7 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
@@ -286,7 +287,7 @@ func (c *chatService) ensureHistoryWorkerLocked(instanceID string) {
 		return
 	}
 	c.historyWorkers[instanceID] = true
-	go c.historyJobWorker(instanceID)
+	safego.Go("in-memory-history-worker", func() { c.historyJobWorker(instanceID) })
 }
 
 func (c *chatService) nextQueuedHistoryJob(instanceID string) *HistorySyncJob {
@@ -315,7 +316,7 @@ func (c *chatService) historyJobWorker(instanceID string) {
 		if job == nil {
 			return
 		}
-		c.processHistorySyncJob(instanceID, job.ID)
+		safego.Run("history-sync-job", func() { c.processHistorySyncJob(instanceID, job.ID) })
 	}
 }
 

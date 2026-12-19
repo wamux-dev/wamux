@@ -12,6 +12,7 @@ import (
 	"github.com/coder/websocket"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 const (
@@ -161,11 +162,11 @@ func ServeWs(w http.ResponseWriter, r *http.Request, instanceId string, producer
 		producer.addClient(instanceId, c)
 	}
 
-	go c.writePump()
+	safego.Go("websocket-write", c.writePump)
 
 	// Deregistration is keyed on this exact connection so sibling subscribers of
 	// the same instance keep receiving events.
-	go func() {
+	safego.Go("websocket-read", func() {
 		defer func() {
 			if instanceId == "" {
 				producer.removeBroadcastClient(c)
@@ -175,7 +176,7 @@ func ServeWs(w http.ResponseWriter, r *http.Request, instanceId string, producer
 			c.close()
 		}()
 		c.readPump()
-	}()
+	})
 }
 
 func (p *websocketProducer) addBroadcastClient(c *client) {

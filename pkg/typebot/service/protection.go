@@ -8,6 +8,7 @@ import (
 
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	instance_repository "github.com/wamux-dev/wamux/pkg/instance/repository"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // Motivos de pausa automática. Vão no campo PausedReason da sessão e no evento
@@ -113,10 +114,10 @@ func (c *selfJidCache) refreshAsync() {
 		c.refreshing.Store(false)
 		return
 	}
-	go func() {
+	safego.Go("self-jid-refresh", func() {
 		defer c.refreshing.Store(false)
 		c.refresh()
-	}()
+	})
 }
 
 // refresh reloads the JID set from the repository. The query runs without the

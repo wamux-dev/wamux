@@ -21,6 +21,7 @@ import (
 	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/ssrf"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
@@ -646,7 +647,7 @@ func (p *webhookProducer) enqueue(d delivery) bool {
 
 	if ep.workers < endpointConcurrency {
 		ep.workers++
-		go p.drain(d.url, ep)
+		safego.Go("webhook-drain", func() { p.drain(d.url, ep) })
 	}
 	return true
 }

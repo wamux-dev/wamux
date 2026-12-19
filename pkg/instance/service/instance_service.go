@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/wamux-dev/wamux/pkg/killswitch"
 	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	"github.com/wamux-dev/wamux/pkg/tokencrypt"
 	"io"
@@ -571,11 +572,11 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 			client := i.clientPointer.Get(instance.Id)
 			if client == nil || !client.IsConnected() || !client.IsLoggedIn() {
 				i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Paired instance has a down runtime client; restarting it", instance.Id)
-				go func(id string) {
-					if err := i.whatsmeowService.ReconnectClient(id); err != nil {
-						i.loggerWrapper.GetLogger(id).LogError("[%s] Failed to resume the instance: %v", id, err)
+				safego.Go("resume-instance", func() {
+					if err := i.whatsmeowService.ReconnectClient(instance.Id); err != nil {
+						i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to resume the instance: %v", instance.Id, err)
 					}
-				}(instance.Id)
+				})
 				return instance, instance.Jid, eventString, nil
 			}
 		}
@@ -605,7 +606,7 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 			}
 		}
 
-		go i.whatsmeowService.StartClient(clientData)
+		safego.Go("instance-start-client", func() { i.whatsmeowService.StartClient(clientData) })
 	} else {
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance already running, settings updated without restarting client", instance.Id)
 	}
@@ -1319,7 +1320,7 @@ func (i instances) SetProxy(id string, proxyConfig *ProxyConfig) error {
 	i.invalidateAuthCache()
 
 	// Reconnect to apply proxy changes
-	go i.reconnectForProxy(instance)
+	safego.Go("proxy-reconnect", func() { i.reconnectForProxy(instance) })
 
 	return nil
 }
@@ -1363,7 +1364,7 @@ func (i instances) RemoveProxy(id string) error {
 
 	i.invalidateAuthCache()
 
-	go i.reconnectForProxy(instance)
+	safego.Go("proxy-reconnect", func() { i.reconnectForProxy(instance) })
 
 	return nil
 }
@@ -1452,7 +1453,7 @@ func (i instances) ForceReconnect(instanceId string, number string) error {
 		i.killChannel.Delete(instance.Id)
 	}
 
-	go i.whatsmeowService.StartClient(clientData)
+	safego.Go("instance-start-client", func() { i.whatsmeowService.StartClient(clientData) })
 
 	// Wait for the client to actually connect and log in instead of guessing
 	// with a fixed sleep. StartClient runs asynchronously, so this first waits

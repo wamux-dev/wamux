@@ -17,6 +17,7 @@ import (
 	websocket_producer "github.com/wamux-dev/wamux/pkg/events/websocket"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	auth_middleware "github.com/wamux-dev/wamux/pkg/middleware"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // Keep docmodels and recording referenced so the imports are not dropped: swag
@@ -587,14 +588,14 @@ func (g *callHandler) MediaBridge(ctx *gin.Context) {
 	// socket reads (backpressure drops to a disconnect past the bound).
 	audioQueue := make(chan []byte, 256)
 	pumpDone := make(chan struct{})
-	go func() {
+	safego.Go("call-audio-pump", func() {
 		defer close(pumpDone)
 		for chunk := range audioQueue {
 			if err := pushAudio(chunk); err != nil {
 				return
 			}
 		}
-	}()
+	})
 	defer func() {
 		close(audioQueue)
 		<-pumpDone

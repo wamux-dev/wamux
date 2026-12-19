@@ -78,7 +78,7 @@ func TestQRReachesTheTerminalAndTheInstanceLog(t *testing.T) {
 	h := newEventHarness(t)
 	h.cli.WAClient.Store.ID = nil
 	h.cli.config.QrcodeTerminal = true
-	h.cli.qrcodeCount = 2
+	h.cli.qrcodeCount.Store(2)
 	logs := t.TempDir()
 	h.cli.loggerWrapper = logger_wrapper.NewLoggerManager(&config.Config{LogDirectory: logs})
 

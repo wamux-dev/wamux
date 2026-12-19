@@ -3,6 +3,8 @@ package ownership
 import (
 	"context"
 	"time"
+
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // Heartbeat periodically renews this node's leases so they do not expire while
@@ -41,7 +43,7 @@ func StartHeartbeat(store *Store, interval time.Duration) *Heartbeat {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				h.renewAll(ctx)
+				safego.Run("ownership-heartbeat", func() { h.renewAll(ctx) })
 			}
 		}
 	}()

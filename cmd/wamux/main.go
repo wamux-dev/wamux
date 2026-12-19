@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	message_router "github.com/wamux-dev/wamux/pkg/message/router"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	user_router "github.com/wamux-dev/wamux/pkg/user/router"
 	"log"
@@ -629,10 +630,10 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	router.SetProxyPool(proxy_pool_handler.NewHandler(proxyPoolService))
 	router.AssignRoutes(r)
 
-	go whatsmeowService.BackfillLIDMessages()
+	safego.Go("backfill-lid-messages", whatsmeowService.BackfillLIDMessages)
 
 	if config.ConnectOnStartup {
-		go whatsmeowService.ConnectOnStartup(config.ClientName)
+		safego.Go("connect-on-startup", func() { whatsmeowService.ConnectOnStartup(config.ClientName) })
 	}
 
 	r.POST("/ws/ticket", func(c *gin.Context) {
@@ -988,10 +989,10 @@ func main() {
 	defer stopWorkers()
 
 	r, whatsmeowService, eventDrainers, observability, mediaStorage, cloudService := setupRouter(db, authDB, sqliteDB, cfg, conn, exPath, messageRepository)
-	go whatsmeowService.StartWatchdog(workersCtx)
-	go whatsmeowService.StartIdleEviction(workersCtx)
-	go cloudService.RunMediaWorker(workersCtx)
-	go cloudService.RunCleanup(workersCtx)
+	safego.Go("watchdog", func() { whatsmeowService.StartWatchdog(workersCtx) })
+	safego.Go("idle-eviction", func() { whatsmeowService.StartIdleEviction(workersCtx) })
+	safego.Go("cloud-media-worker", func() { cloudService.RunMediaWorker(workersCtx) })
+	safego.Go("cloud-cleanup", func() { cloudService.RunCleanup(workersCtx) })
 
 	// Retention for the auxiliary tables (0 keeps a table forever). The
 	// identifiers are constants here, never caller input.
