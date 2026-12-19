@@ -1,14 +1,15 @@
 package call_handler
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	call_recording "github.com/wamux-dev/wamux/pkg/call/recording"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
 	"github.com/wamux-dev/wamux/pkg/channel"
@@ -56,12 +57,6 @@ type callHandler struct {
 	callService call_service.CallService
 	globalKey   string
 	byToken     instanceByToken
-}
-
-var mediaUpgrader = websocket.Upgrader{
-	ReadBufferSize:  4096,
-	WriteBufferSize: 4096,
-	CheckOrigin:     func(r *http.Request) bool { return true },
 }
 
 // Reject call
@@ -556,29 +551,32 @@ func (g *callHandler) MediaBridge(ctx *gin.Context) {
 		}
 	}
 
-	conn, err := mediaUpgrader.Upgrade(ctx.Writer, ctx.Request, nil)
+	conn, err := websocket.Accept(ctx.Writer, ctx.Request, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer conn.CloseNow()
 
 	var writeMu sync.Mutex
 	sendFrame := func(kind byte, payload []byte) error {
 		writeMu.Lock()
 		defer writeMu.Unlock()
-		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		wctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
 		frame := make([]byte, 1+len(payload))
 		frame[0] = kind
 		copy(frame[1:], payload)
-		return conn.WriteMessage(websocket.BinaryMessage, frame)
+		return conn.Write(wctx, websocket.MessageBinary, frame)
 	}
 
 	pushAudio, pushVideo, detach, err := g.callService.AttachMedia(instanceID, callID, sendFrame)
 	if err != nil {
 		writeMu.Lock()
-		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		_ = conn.WriteMessage(websocket.CloseMessage,
-			websocket.FormatCloseMessage(websocket.CloseNormalClosure, err.Error()))
+		reason := err.Error()
+		if len(reason) > 120 {
+			reason = reason[:120]
+		}
+		_ = conn.Close(websocket.StatusNormalClosure, reason)
 		writeMu.Unlock()
 		return
 	}
@@ -603,8 +601,10 @@ func (g *callHandler) MediaBridge(ctx *gin.Context) {
 	}()
 
 	conn.SetReadLimit(1 << 20)
+	readCtx, cancelRead := context.WithCancel(context.Background())
+	defer cancelRead()
 	for {
-		_, msg, err := conn.ReadMessage()
+		_, msg, err := conn.Read(readCtx)
 		if err != nil {
 			return
 		}
