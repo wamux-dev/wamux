@@ -50,7 +50,7 @@ import { toast } from 'sonner';
 import { Button, ConfirmDialog, Input, Skeleton } from '@/components/ui';
 import NewChatDialog from '@/components/messages/NewChatDialog';
 import MediaViewer from '@/components/messages/MediaViewer';
-import Bubble from '@/components/messages/Bubble';
+import ThreadBubble from '@/components/messages/ThreadBubble';
 import VoiceWaveform from '@/components/messages/VoiceWaveform';
 import ChatAvatar from '@/components/messages/ChatAvatar';
 import FeatureNotice from '@/components/messages/FeatureNotice';
@@ -80,6 +80,15 @@ import { unreadLabel, unreadMessages } from '@/utils/unread';
 import { chatHeading, chatKind, jidUser, type ChatKind } from '@/utils/chatTitle';
 import { humanSize, showsInline } from '@/utils/fileInfo';
 import { mergeNewestPage } from '@/utils/threadMerge';
+import {
+  applyLiveMessageToChats,
+  applyReceiptToChats,
+  eventChatJid,
+  eventToHistoryMessage,
+  mergeLiveMessageThread,
+  patchThreadStatuses,
+  receiptUpdate,
+} from '@/utils/liveUpdates';
 import { cachedThreadData, saveThreadCache } from '@/utils/threadCache';
 import {
   addOptimisticMessage,
@@ -335,6 +344,7 @@ export default function Messages() {
   const prevChatRef = useRef('');
   const prevCountRef = useRef(0);
   const refreshTimer = useRef<number | undefined>(undefined);
+  const chatsRefreshTimer = useRef<number | undefined>(undefined);
   const batchRefreshTimers = useRef<number[]>([]);
   const pendingPrependRef = useRef<{
     height: number;
@@ -457,23 +467,131 @@ export default function Messages() {
     [instanceId, queryClient, selectedChat, token, refreshNewestPage]
   );
 
+  // Coalesce conversation-list refreshes for new/unknown chats instead of
+  // invalidating the list on every live event.
+  const invalidateChatsSoon = useCallback(() => {
+    if (!instanceId) return;
+    if (chatsRefreshTimer.current) window.clearTimeout(chatsRefreshTimer.current);
+    chatsRefreshTimer.current = window.setTimeout(() => {
+      chatsRefreshTimer.current = undefined;
+      void queryClient.invalidateQueries({
+        queryKey: messageKeys.chats(instanceId),
+      });
+    }, 400);
+  }, [instanceId, queryClient]);
+
   const wsStatus = useInstanceEvents(instance?.id, (event) => {
     if (event.event === 'Message' || event.event === 'SendMessage') {
-      refreshThreadAndChats(true);
+      const liveMessage = eventToHistoryMessage(event, instanceId);
+      if (liveMessage) {
+        const msgChat = liveMessage.chat_jid;
+        let chatsPatched = false;
+        if (instanceId) {
+          const chatsKey = messageKeys.chats(instanceId);
+          const existingChats = queryClient.getQueryData<ChatSummary[]>(chatsKey);
+          if (existingChats) {
+            const nextChats = applyLiveMessageToChats(
+              existingChats,
+              liveMessage,
+              selectedChat
+            );
+            if (nextChats) {
+              if (nextChats !== existingChats) {
+                queryClient.setQueryData(chatsKey, nextChats);
+              }
+              chatsPatched = true;
+            }
+          }
+        }
+        if (!chatsPatched) {
+          invalidateChatsSoon();
+          // Unknown chat (for example an alternate LID spelling of the open
+          // conversation): refresh the open thread as the safe fallback.
+          if (
+            selectedChat &&
+            msgChat !== selectedChat &&
+            instanceId &&
+            token
+          ) {
+            void refreshNewestPage(instanceId, selectedChat, token);
+          }
+        }
+
+        if (selectedChat && msgChat === selectedChat) {
+          const jumpOpen = Boolean(jumpContext && jumpContext.chat === selectedChat);
+          if (jumpOpen) {
+            // The context window streams unseen newest-page rows via the
+            // existing newest-page refresh.
+            refreshThreadAndChats(false);
+          } else if (instanceId) {
+            const threadKey = messageKeys.thread(instanceId, selectedChat);
+            if (queryClient.getQueryData<ThreadData>(threadKey)) {
+              queryClient.setQueryData<ThreadData>(threadKey, (old) =>
+                mergeLiveMessageThread(old, liveMessage)
+              );
+            } else if (token) {
+              void refreshNewestPage(instanceId, selectedChat, token);
+            }
+          }
+        }
+      } else {
+        // Events whose stored form is not derivable from the payload (edits,
+        // revokes, reactions, media still downloading) fall back to the
+        // newest-page refresh. Unrelated chats only need their list refreshed.
+        const msgChat = eventChatJid(event);
+        if (!msgChat || msgChat === selectedChat) {
+          refreshThreadAndChats(true);
+        } else {
+          const knownChat = Boolean(
+            instanceId &&
+              queryClient
+                .getQueryData<ChatSummary[]>(messageKeys.chats(instanceId))
+                ?.some((c) => c.chat_jid === msgChat)
+          );
+          if (!knownChat && selectedChat && instanceId && token) {
+            void refreshNewestPage(instanceId, selectedChat, token);
+          }
+          invalidateChatsSoon();
+        }
+      }
+
       // Screen-reader announcement for messages arriving outside the open
-      // conversation (the thread refresh above is silent to AT users).
+      // conversation (thread updates above are silent to AT users).
       // selectedChat is read from the closure; useInstanceEvents keeps the
       // latest callback, so it never goes stale.
       if (event.event === 'Message') {
         const info = (event.data as { Info?: { Chat?: unknown } } | undefined)?.Info;
-        const chat = typeof info?.Chat === 'string' ? info.Chat : '';
+        const chat =
+          typeof info?.Chat === 'string' ? info.Chat : eventChatJid(event);
         if (chat && chat !== selectedChat) {
           const feed = toFeedEvent(event, Date.now(), Date.now());
           setAnnounce(`${chat.split('@')[0]}: ${feed.summary}`);
         }
       }
     } else if (event.event === 'Receipt') {
-      refreshThreadAndChats(false);
+      const update = receiptUpdate(event);
+      if (update) {
+        if (instanceId && selectedChat) {
+          const threadKey = messageKeys.thread(instanceId, selectedChat);
+          if (queryClient.getQueryData<ThreadData>(threadKey)) {
+            queryClient.setQueryData<ThreadData>(threadKey, (old) =>
+              patchThreadStatuses(old, update.ids, update.status)
+            );
+          }
+        }
+        if (instanceId) {
+          const chatsKey = messageKeys.chats(instanceId);
+          const existingChats = queryClient.getQueryData<ChatSummary[]>(chatsKey);
+          if (existingChats) {
+            const nextChats = applyReceiptToChats(existingChats, update.ids, update.status);
+            if (nextChats !== existingChats) {
+              queryClient.setQueryData(chatsKey, nextChats);
+            }
+          }
+        }
+      } else {
+        refreshThreadAndChats(false);
+      }
     }
   });
   // An open socket proves nothing when the instance publishes no events to it.
@@ -482,6 +600,7 @@ export default function Messages() {
   useEffect(
     () => () => {
       if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+      if (chatsRefreshTimer.current) window.clearTimeout(chatsRefreshTimer.current);
       for (const timer of batchRefreshTimers.current) window.clearTimeout(timer);
       batchRefreshTimers.current = [];
     },
@@ -1040,7 +1159,15 @@ export default function Messages() {
       }
       toast.info(t('messages.searchTooOld'));
     },
-    [threadQuery, token, selectedChat, t]
+    [
+      threadQuery,
+      token,
+      selectedChat,
+      t,
+      setJumpContext,
+      setFocusMessageId,
+      setJumpTarget,
+    ]
   );
 
   const loadJumpContext = useCallback(
@@ -1089,7 +1216,15 @@ export default function Messages() {
         setJumpContextLoading('');
       }
     },
-    [jumpContext, jumpContextLoading, selectedChat, token, t]
+    [
+      jumpContext,
+      jumpContextLoading,
+      selectedChat,
+      token,
+      t,
+      setJumpContext,
+      setJumpContextLoading,
+    ]
   );
 
   useEffect(() => {
@@ -1543,6 +1678,28 @@ export default function Messages() {
     }
   };
 
+  // Stable dispatchers for memoized bubbles. The ref always carries the latest
+  // closures, so callbacks never go stale and never change identity per render.
+  const liveBubbleActions = useRef({ handleReact, startReply, startEdit });
+  useEffect(() => {
+    liveBubbleActions.current = { handleReact, startReply, startEdit };
+  });
+  const handleBubbleReact = useCallback((message: HistoryMessage, emoji: string) => {
+    void liveBubbleActions.current.handleReact(message, emoji);
+  }, []);
+  const handleBubbleReply = useCallback((message: HistoryMessage) => {
+    liveBubbleActions.current.startReply(message);
+  }, []);
+  const handleBubbleEdit = useCallback((message: HistoryMessage) => {
+    liveBubbleActions.current.startEdit(message);
+  }, []);
+  const handleBubbleDelete = useCallback(
+    (message: HistoryMessage) => {
+      setDeleteTarget(message);
+    },
+    [setDeleteTarget]
+  );
+
   const manualRefresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
@@ -1867,18 +2024,21 @@ export default function Messages() {
     </span>
   );
 
-  const openMedia = (message: HistoryMessage) => {
-    const index = mediaMessages.findIndex(
-      (m) => m.message_id === message.message_id
-    );
-    // Gallery hits may be older than the loaded pages: show the item alone
-    // rather than pointing the viewer at the wrong message.
-    setViewer(
-      index >= 0
-        ? { items: mediaMessages, index }
-        : { items: [message], index: 0 }
-    );
-  };
+  const openMedia = useCallback(
+    (message: HistoryMessage) => {
+      const index = mediaMessages.findIndex(
+        (m) => m.message_id === message.message_id
+      );
+      // Gallery hits may be older than the loaded pages: show the item alone
+      // rather than pointing the viewer at the wrong message.
+      setViewer(
+        index >= 0
+          ? { items: mediaMessages, index }
+          : { items: [message], index: 0 }
+      );
+    },
+    [mediaMessages, setViewer]
+  );
 
   const acceptStatusMedia = (file: File | null | undefined) => {
     if (!file) return;
@@ -2503,7 +2663,7 @@ export default function Messages() {
                               ? messagesById.get(item.quoted_message_id)
                               : undefined;
                             return (
-                              <Bubble
+                              <ThreadBubble
                                 key={item.message_id}
                                 message={item}
                                 token={token}
@@ -2537,25 +2697,21 @@ export default function Messages() {
                                 reactions={reactionsByTarget.get(item.message_id)?.reactions}
                                 myReaction={reactionsByTarget.get(item.message_id)?.mine}
                                 onReact={
-                                  activeKind === 'status'
-                                    ? undefined
-                                    : (emoji) => void handleReact(item, emoji)
+                                  activeKind === 'status' ? undefined : handleBubbleReact
                                 }
                                 onReply={
-                                  activeKind === 'status'
-                                    ? undefined
-                                    : () => startReply(item)
+                                  activeKind === 'status' ? undefined : handleBubbleReply
                                 }
                                 onEdit={
                                   activeKind !== 'status' &&
                                   item.is_from_me &&
                                   item.message_type === 'text'
-                                    ? () => startEdit(item)
+                                    ? handleBubbleEdit
                                     : undefined
                                 }
                                 onDeleteRequest={
                                   activeKind !== 'status' && item.is_from_me
-                                    ? () => setDeleteTarget(item)
+                                    ? handleBubbleDelete
                                     : undefined
                                 }
                               />

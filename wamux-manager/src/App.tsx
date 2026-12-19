@@ -2,13 +2,17 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import ErrorBoundary from '@/components/base/ErrorBoundary';
-import Layout from '@/components/base/Layout';
+import LoadingScreen from '@/components/base/LoadingScreen';
 import useAuth from '@/hooks/useAuth';
 import { DarkModeProvider } from '@/contexts/ThemeContext';
 
 // Every page is code-split. Home and Login are lazy too: a signed-in visit
 // (the common case, since the key is remembered) never needs them, and Login is
 // what pulls zod and react-hook-form into the bundle (~35 kB gzipped).
+// The authenticated shell pulls in Radix overlays, the command palette, and the
+// live-notifications socket; keep it behind the auth branch so public pages
+// never download it.
+const Layout = lazy(() => import('@/components/base/Layout'));
 const Home = lazy(() => import('@/pages/Home'));
 const Login = lazy(() => import('@/pages/Login'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
@@ -55,7 +59,14 @@ function App() {
 
               {/* Manager Protected Routes - require a valid API key */}
               {isAuthenticated ? (
-                <Route path="/manager" element={<Layout />}>
+                <Route
+                  path="/manager"
+                  element={
+                    <Suspense fallback={<LoadingScreen />}>
+                      <Layout />
+                    </Suspense>
+                  }
+                >
                   <Route index element={<Dashboard />} />
                   <Route path="instances" element={<Instances />} />
                   <Route path="instances/:instanceId/settings" element={<InstanceSettings />} />

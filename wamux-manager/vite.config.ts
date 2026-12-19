@@ -35,7 +35,19 @@ export default defineConfig({
           // Icons, uuid and date helpers are tiny per use and imported by single pages;
           // grouping them would put every page's icons in the startup chunk.
           if (/[\\/]node_modules[\\/](lucide-react|uuid)[\\/]/.test(id)) return undefined;
-          if (id.includes('@radix-ui')) return 'vendor-radix';
+          // Split lightweight primitives (Slot/Label used by Button/Input on
+          // public pages) from overlay primitives, which are only reachable
+          // behind the lazy authenticated layout.
+          if (id.includes('@radix-ui') || id.includes('@floating-ui')) {
+            if (
+              /@radix-ui[\\/]react-(dialog|dropdown-menu|menu|popper|dismissable-layer|focus-scope|portal|presence|roving-focus|focus-guards|remove-scroll)|@floating-ui/.test(
+                id
+              )
+            ) {
+              return 'vendor-radix-overlays';
+            }
+            return 'vendor-radix';
+          }
           if (/[\\/]node_modules[\\/](react-hook-form|@hookform|zod)[\\/]/.test(id))
             return 'vendor-forms';
           return 'vendor';

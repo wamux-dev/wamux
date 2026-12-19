@@ -36,6 +36,231 @@ export function parseFrame(raw: string): InstanceEvent | null {
   }
 }
 
+interface Subscriber {
+  instanceId: string;
+  onEvent: (event: InstanceEvent) => void;
+  onStatus: (status: WsStatus) => void;
+}
+
+interface Connection {
+  hub: Hub;
+  scope: string;
+  subscribers: Set<Subscriber>;
+  ws: WebSocket | null;
+  retryTimer: number | undefined;
+  attempt: number;
+  stopped: boolean;
+  open: boolean;
+}
+
+interface Hub {
+  key: string;
+  apiUrl: string;
+  apiKey: string;
+  subscribers: Set<Subscriber>;
+  connections: Map<string, Connection>;
+}
+
+/**
+ * One hub per (apiUrl, apiKey), keyed by the ticket scope. Subscribers asking
+ * for the same instance share a socket; while any subscriber wants every
+ * instance, all of them share that single unfiltered socket instead of opening
+ * a second one. Events from the all-instances socket are filtered by their
+ * `instanceId` field before reaching instance-scoped subscribers.
+ */
+const hubs = new Map<string, Hub>();
+
+function notifyStatus(conn: Connection, subscribers: Iterable<Subscriber> = conn.subscribers) {
+  const status: WsStatus = conn.open ? 'open' : 'connecting';
+  for (const subscriber of subscribers) subscriber.onStatus(status);
+}
+
+function closeConnection(conn: Connection) {
+  conn.stopped = true;
+  if (conn.retryTimer !== undefined) {
+    window.clearTimeout(conn.retryTimer);
+    conn.retryTimer = undefined;
+  }
+  const ws = conn.ws;
+  conn.ws = null;
+  conn.open = false;
+  if (ws) {
+    // Detach handlers before closing so cleanup does not schedule a retry that
+    // outlives the connection.
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onclose = null;
+    ws.onerror = null;
+    ws.close();
+  }
+  conn.subscribers = new Set();
+}
+
+function retryConnection(conn: Connection) {
+  if (conn.stopped) return;
+  conn.attempt = Math.min(conn.attempt + 1, 6);
+  if (conn.retryTimer !== undefined) window.clearTimeout(conn.retryTimer);
+  conn.retryTimer = window.setTimeout(() => {
+    conn.retryTimer = undefined;
+    void connectConnection(conn);
+  }, conn.attempt * 1000);
+}
+
+function eventInstanceId(event: InstanceEvent): string {
+  const raw = event.raw as { instanceId?: unknown };
+  return typeof raw.instanceId === 'string' ? raw.instanceId : '';
+}
+
+function dispatch(conn: Connection, event: InstanceEvent) {
+  const sourceId = eventInstanceId(event);
+  for (const subscriber of conn.subscribers) {
+    if (conn.scope === ALL_INSTANCES) {
+      if (subscriber.instanceId !== ALL_INSTANCES && subscriber.instanceId !== sourceId) {
+        continue;
+      }
+    } else if (
+      subscriber.instanceId !== ALL_INSTANCES &&
+      subscriber.instanceId !== conn.scope
+    ) {
+      continue;
+    }
+    subscriber.onEvent(event);
+  }
+}
+
+async function connectConnection(conn: Connection) {
+  if (conn.stopped) return;
+
+  let ticket: string;
+  try {
+    const response = await apiClient.post<{ ticket: string }>('/ws/ticket', null, {
+      baseURL: conn.hub.apiUrl,
+      headers: { apikey: conn.hub.apiKey },
+    });
+    ticket = response.data.ticket;
+  } catch {
+    if (!conn.stopped) retryConnection(conn);
+    return;
+  }
+  if (conn.stopped) return;
+
+  const scope =
+    conn.scope === ALL_INSTANCES
+      ? ''
+      : `&instanceId=${encodeURIComponent(conn.scope)}`;
+  const ws = new WebSocket(
+    `${conn.hub.apiUrl.replace(/^http/, 'ws')}/ws?ticket=${encodeURIComponent(ticket)}${scope}`
+  );
+  conn.ws = ws;
+
+  ws.onopen = () => {
+    if (conn.stopped || conn.ws !== ws) return;
+    conn.attempt = 0;
+    conn.open = true;
+    notifyStatus(conn);
+  };
+
+  ws.onmessage = (ev: MessageEvent<string>) => {
+    if (conn.stopped || conn.ws !== ws) return;
+    const parsed = parseFrame(ev.data);
+    if (parsed) dispatch(conn, parsed);
+  };
+
+  ws.onclose = () => {
+    if (conn.stopped || conn.ws !== ws) return;
+    conn.ws = null;
+    conn.open = false;
+    notifyStatus(conn);
+    retryConnection(conn);
+  };
+
+  ws.onerror = () => {
+    // onclose fires next and schedules the retry.
+    if (conn.ws === ws) ws.close();
+  };
+}
+
+function createConnection(hub: Hub, scope: string): Connection {
+  return {
+    hub,
+    scope,
+    subscribers: new Set(),
+    ws: null,
+    retryTimer: undefined,
+    attempt: 0,
+    stopped: false,
+    open: false,
+  };
+}
+
+function reconcile(hub: Hub) {
+  if (hub.subscribers.size === 0) {
+    for (const conn of hub.connections.values()) closeConnection(conn);
+    hub.connections.clear();
+    hubs.delete(hub.key);
+    return;
+  }
+
+  const hasAll = [...hub.subscribers].some((s) => s.instanceId === ALL_INSTANCES);
+  const desired = new Map<string, Set<Subscriber>>();
+  if (hasAll) {
+    desired.set(ALL_INSTANCES, new Set(hub.subscribers));
+  } else {
+    for (const subscriber of hub.subscribers) {
+      let set = desired.get(subscriber.instanceId);
+      if (!set) {
+        set = new Set();
+        desired.set(subscriber.instanceId, set);
+      }
+      set.add(subscriber);
+    }
+  }
+
+  for (const [scope, conn] of [...hub.connections]) {
+    if (!desired.has(scope)) {
+      closeConnection(conn);
+      hub.connections.delete(scope);
+    }
+  }
+
+  for (const [scope, subscribers] of desired) {
+    let conn = hub.connections.get(scope);
+    if (!conn) {
+      conn = createConnection(hub, scope);
+      conn.subscribers = new Set(subscribers);
+      hub.connections.set(scope, conn);
+      notifyStatus(conn);
+      void connectConnection(conn);
+    } else {
+      const previous = conn.subscribers;
+      conn.subscribers = new Set(subscribers);
+      const added = [...subscribers].filter((s) => !previous.has(s));
+      if (added.length > 0) notifyStatus(conn, added);
+    }
+  }
+}
+
+function subscribeHub(apiUrl: string, apiKey: string, subscriber: Subscriber): () => void {
+  const key = `${apiUrl}|${apiKey}`;
+  let hub = hubs.get(key);
+  if (!hub) {
+    hub = {
+      key,
+      apiUrl,
+      apiKey,
+      subscribers: new Set(),
+      connections: new Map(),
+    };
+    hubs.set(key, hub);
+  }
+  hub.subscribers.add(subscriber);
+  reconcile(hub);
+  return () => {
+    if (!hub || !hub.subscribers.delete(subscriber)) return;
+    reconcile(hub);
+  };
+}
+
 /**
  * Subscribes to one instance's events over /ws, or to all of them with
  * ALL_INSTANCES, and reports the connection status.
@@ -57,9 +282,9 @@ export default function useInstanceEvents(
   // reported as "connecting" immediately, with no state written during the
   // effect body or its cleanup.
   const targetKey = `${apiUrl ?? ''}|${instanceId ?? ''}|${apiKey ?? ''}`;
-  const [conn, setConn] = useState<{ key: string; open: boolean }>({
+  const [conn, setConn] = useState<{ key: string; status: WsStatus }>({
     key: '',
-    open: false,
+    status: 'closed',
   });
 
   // Keep the latest callback in the ref on every render so a changing callback
@@ -68,86 +293,27 @@ export default function useInstanceEvents(
     handler.current = onEvent;
   });
 
+  const enabled = Boolean(instanceId && apiKey && apiUrl);
+
   useEffect(() => {
-    if (!instanceId || !apiKey || !apiUrl) return;
-
-    const scope =
-      instanceId === ALL_INSTANCES ? '' : `&instanceId=${encodeURIComponent(instanceId)}`;
-
-    let stopped = false;
-    let attempt = 0;
-    let retryTimer: number | undefined;
-    let ws: WebSocket | null = null;
-
-    const retry = () => {
-      attempt = Math.min(attempt + 1, 6);
-      retryTimer = window.setTimeout(() => void connect(), attempt * 1000);
-    };
-
-    const connect = async () => {
-      if (stopped) return;
-
-      let ticket: string;
-      try {
-        const response = await apiClient.post<{ ticket: string }>('/ws/ticket', null, {
-          baseURL: apiUrl,
-          headers: { apikey: apiKey },
-        });
-        ticket = response.data.ticket;
-      } catch {
-        if (!stopped) retry();
-        return;
-      }
-      if (stopped) return;
-
-      ws = new WebSocket(
-        `${apiUrl.replace(/^http/, 'ws')}/ws?ticket=${encodeURIComponent(ticket)}${scope}`
-      );
-
-      // State is written only from the socket's own callbacks, never
-      // synchronously in this effect body. Between attempts the public status is
-      // the derived "connecting" below, so no extra render is needed to leave
-      // "closed".
-      ws.onopen = () => {
-        attempt = 0;
-        setConn({ key: targetKey, open: true });
-      };
-
-      ws.onmessage = (ev: MessageEvent<string>) => {
-        const parsed = parseFrame(ev.data);
-        if (parsed) handler.current(parsed);
-      };
-
-      ws.onclose = () => {
-        if (stopped) return;
-        setConn({ key: targetKey, open: false });
-        retry();
-      };
-
-      ws.onerror = () => {
-        // onclose fires next and schedules the retry.
-        ws?.close();
-      };
-    };
-
-    void connect();
-
-    return () => {
-      stopped = true;
-      if (retryTimer) window.clearTimeout(retryTimer);
-      // Detach onclose before closing so the cleanup itself does not schedule a
-      // retry that outlives this effect.
-      if (ws) {
-        ws.onclose = null;
-        ws.close();
-      }
-    };
-  }, [apiUrl, apiKey, instanceId, targetKey]);
+    if (!enabled || !instanceId || !apiKey || !apiUrl) return;
+    const key = `${apiUrl}|${instanceId}|${apiKey}`;
+    return subscribeHub(apiUrl, apiKey, {
+      instanceId,
+      onEvent: (event) => handler.current(event),
+      onStatus: (status) =>
+        setConn((previous) =>
+          previous.key === key && previous.status === status
+            ? previous
+            : { key, status }
+        ),
+    });
+  }, [apiUrl, apiKey, instanceId, enabled]);
 
   // No credentials to connect with: there is no socket, so the connection is
   // simply closed (and not a pending attempt).
-  if (!instanceId || !apiKey || !apiUrl) return 'closed';
+  if (!enabled) return 'closed';
   // A connection record for a different target belongs to the previous socket;
   // this one is already "connecting".
-  return conn.key === targetKey && conn.open ? 'open' : 'connecting';
+  return conn.key === targetKey ? conn.status : 'connecting';
 }

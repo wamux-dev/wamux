@@ -532,6 +532,46 @@ describe('Messages page', () => {
     expect(document.querySelector('[data-message-id="new"]')).not.toBeNull();
   });
 
+  it('folds a live text message and receipt into the open thread without refetching history', async () => {
+    await render();
+    await openChat();
+    vi.mocked(messagesApi.getHistory).mockClear();
+    vi.mocked(messagesApi.listChats).mockClear();
+    const send = live.onEvent as (event: unknown) => void;
+
+    await act(async () =>
+      send({
+        event: 'Message',
+        data: {
+          Info: {
+            ID: 'm9',
+            Chat: CHAT,
+            Sender: CHAT,
+            IsFromMe: false,
+            Timestamp: '2026-01-02T10:05:00Z',
+          },
+          Message: { conversation: 'live text' },
+        },
+        raw: { event: 'Message', instanceId: 'inst' },
+      })
+    );
+    await flush(1000);
+    expect(document.body.textContent).toContain('live text');
+    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(messagesApi.listChats).not.toHaveBeenCalled();
+
+    await act(async () =>
+      send({
+        event: 'Receipt',
+        data: { MessageIDs: ['m9'], Type: 'delivered' },
+        raw: { event: 'Receipt', instanceId: 'inst', state: 'Delivered' },
+      })
+    );
+    await flush(1000);
+    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(messagesApi.listChats).not.toHaveBeenCalled();
+  });
+
   it('opens the original when the hit is an edit', async () => {
     vi.mocked(messagesApi.searchHistory).mockResolvedValue([
       row('edit-row', 'new text', { message_type: 'edit', quoted_message_id: 'm1' }),
