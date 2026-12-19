@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 
@@ -69,6 +69,9 @@ function ThreadSearch({
     });
   }, [search.data]);
 
+  // Keep the previous result list + highlight query paired in one deferred
+  // snapshot so rendering a large result set never blocks typing.
+  const rendered = useDeferredValue({ results, query });
   const searching = query.length >= MIN_LENGTH;
 
   return (
@@ -108,11 +111,11 @@ function ThreadSearch({
             <p className="p-3 text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : search.isError ? (
             <p className="p-3 text-sm text-destructive">{t('messages.searchError')}</p>
-          ) : results.length === 0 ? (
+          ) : rendered.results.length === 0 ? (
             <p className="p-3 text-sm text-muted-foreground">{t('messages.searchEmpty')}</p>
           ) : (
             <ul>
-              {results.map((message) => (
+              {rendered.results.map((message) => (
                 <li key={message.message_id} className="border-b border-border last:border-b-0">
                   <button
                     type="button"
@@ -124,7 +127,10 @@ function ThreadSearch({
                   >
                     <span className="block text-xs text-muted-foreground">{message.timestamp}</span>
                     <span className="block break-words">
-                      {highlightParts(snippetAround(message.text_content, query), query).map(
+                      {highlightParts(
+                        snippetAround(message.text_content, rendered.query),
+                        rendered.query
+                      ).map(
                         (part, index) =>
                           index % 2 === 1 ? (
                             <mark key={index} className="rounded-sm bg-primary/25 text-foreground">
