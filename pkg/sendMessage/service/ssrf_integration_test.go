@@ -17,7 +17,7 @@ import (
 func withGuardedMediaClient(t *testing.T) {
 	t.Helper()
 	oldMedia, oldSticker := mediaHTTPClient, stickerHTTPClient
-	// An explicitly enforcing guard, independent of the SSRF_PROTECTION default:
+	// An explicitly enforcing guard, independent of the integration opt-in:
 	// this proves the fetch path consults the guard's dialer at all.
 	guarded := ssrf.New()
 	mediaHTTPClient = guarded.Client(5 * time.Second)

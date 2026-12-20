@@ -25,9 +25,9 @@
 //
 // The default guard always blocks private destinations. Every caller-supplied
 // media/link/avatar URL goes through it, so a tenant cannot use an endpoint as a
-// proxy into the server's network. Configured internal services that
-// deliberately fetch private hosts can use Configured(), which still honours
-// SSRF_PROTECTION=false as an explicit escape hatch.
+// proxy into the server's network. Tenant-configured integration endpoints
+// (webhook URLs, Typebot/S3 destinations) use Integrations(), which requires
+// INTEGRATIONS_ALLOW_PRIVATE=true to reach private addresses.
 package ssrf
 
 import (
@@ -51,8 +51,8 @@ var ErrBlockedAddress = errors.New("ssrf: refused to connect to a private, loopb
 type Option func(*Guard)
 
 // WithAllowPrivateNetworks disables the address checks. It exists for tests
-// (httptest servers listen on 127.0.0.1) and for the SSRF_PROTECTION=false
-// escape hatch; production code should not use it.
+// (httptest servers listen on 127.0.0.1) and for Integrations' explicit opt-in;
+// production caller-URL paths should not use it.
 func WithAllowPrivateNetworks(allow bool) Option {
 	return func(g *Guard) { g.allowPrivate = allow }
 }
@@ -78,23 +78,11 @@ func New(opts ...Option) *Guard {
 // always refused.
 func Default() *Guard { return New() }
 
-// Configured returns a guard that honours SSRF_PROTECTION. It exists for
-// explicitly configured internal services (for example a self-hosted media
-// store) that intentionally fetch private hosts. Caller-supplied URLs must use
-// Default instead. SSRF_PROTECTION=true keeps the strict behaviour; the
-// default false allows private networks for those configured integrations.
-func Configured() *Guard {
-	enabled := config_env.Bool(config_env.SSRF_PROTECTION, false)
-	return New(WithAllowPrivateNetworks(!enabled))
-}
-
 // Integrations returns the guard for tenant-configured integration endpoints
 // (webhook URLs, Typebot URLs, per-instance S3). Those destinations are chosen
 // by an instance token, so they are as untrusted as a caller-supplied URL.
 // Private destinations require an explicit opt-in:
-// INTEGRATIONS_ALLOW_PRIVATE=true. This is deliberately separate from
-// SSRF_PROTECTION, which keeps its historical meaning for operator-configured
-// services.
+// INTEGRATIONS_ALLOW_PRIVATE=true.
 func Integrations() *Guard {
 	return New(WithAllowPrivateNetworks(config_env.Bool(config_env.INTEGRATIONS_ALLOW_PRIVATE, false)))
 }

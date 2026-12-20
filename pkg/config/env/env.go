@@ -3,21 +3,13 @@ package config_env
 const (
 	POSTGRES_AUTH_DB           = "POSTGRES_AUTH_DB"
 	POSTGRES_USERS_DB          = "POSTGRES_USERS_DB"
-	POSTGRES_HOST              = "POSTGRES_HOST"
-	POSTGRES_PORT              = "POSTGRES_PORT"
-	POSTGRES_USER              = "POSTGRES_USER"
-	POSTGRES_PASSWORD          = "POSTGRES_PASSWORD"
-	POSTGRES_DB                = "POSTGRES_DB"
 	DATABASE_SAVE_MESSAGES     = "DATABASE_SAVE_MESSAGES"
 	DATABASE_SAVE_HISTORY_SYNC = "DATABASE_SAVE_HISTORY_SYNC"
 	GLOBAL_API_KEY             = "GLOBAL_API_KEY"
 	WA_DEBUG                   = "DEBUG_ENABLED"
-	// SSRF_PROTECTION, when true, refuses outbound fetches to private/loopback hosts.
-	SSRF_PROTECTION = "SSRF_PROTECTION"
 	// INTEGRATIONS_ALLOW_PRIVATE lets tenant-configured webhook/Typebot/S3
 	// destinations reach private addresses. Off by default.
 	INTEGRATIONS_ALLOW_PRIVATE = "INTEGRATIONS_ALLOW_PRIVATE"
-	LOGTYPE                    = "LOG_TYPE"
 	WEBHOOKFILES               = "WEBHOOK_FILES"
 	// WEBHOOK_BASE64_MAX_BYTES is the largest file embedded as base64 in an event.
 	// Larger files are streamed to storage and the event carries mediaUrl instead.
@@ -96,18 +88,30 @@ const (
 	// WEBHOOK_HMAC_KEY is a process-global webhook signing key. It is used for
 	// instances that have no per-instance key configured.
 	WEBHOOK_HMAC_KEY = "WEBHOOK_HMAC_KEY"
-	// WEBHOOK_HMAC_ENCRYPTION_KEY (or GLOBAL_ENCRYPTION_KEY) encrypts the
-	// per-instance HMAC keys at rest. When neither is set the key is derived
-	// from GLOBAL_API_KEY so the service works with no extra configuration.
+	// WEBHOOK_HMAC_ENCRYPTION_KEY encrypts per-instance secrets at rest. When
+	// unset, the legacy GLOBAL_ENCRYPTION_KEY name is still read as a fallback
+	// so existing deployments keep decrypting their stored secrets; when both
+	// are unset the key is derived from GLOBAL_API_KEY.
 	WEBHOOK_HMAC_ENCRYPTION_KEY = "WEBHOOK_HMAC_ENCRYPTION_KEY"
-	GLOBAL_ENCRYPTION_KEY       = "GLOBAL_ENCRYPTION_KEY"
+	// GLOBAL_ENCRYPTION_KEY is a legacy fallback for WEBHOOK_HMAC_ENCRYPTION_KEY.
+	GLOBAL_ENCRYPTION_KEY = "GLOBAL_ENCRYPTION_KEY"
 	// WEBHOOK_ERROR_QUEUE_NAME is the RabbitMQ queue that receives webhooks
 	// which failed permanently (all retries exhausted, or a non-retryable
 	// response). Used only when AMQP_URL is set.
 	WEBHOOK_ERROR_QUEUE_NAME = "WEBHOOK_ERROR_QUEUE_NAME"
-	CLIENT_NAME              = "CLIENT_NAME"
-	API_AUDIO_CONVERTER      = "API_AUDIO_CONVERTER"
-	API_AUDIO_CONVERTER_KEY  = "API_AUDIO_CONVERTER_KEY"
+	// WEBHOOK_BACKLOG_BACKEND selects the webhook delivery backlog: "memory"
+	// (default) or "sqlite" (durable across restarts/crashes).
+	WEBHOOK_BACKLOG_BACKEND = "WEBHOOK_BACKLOG_BACKEND"
+	// WEBHOOK_BACKLOG_PATH is the SQLite file for the durable backlog (default
+	// <dataDir>/dbdata/webhook_backlog.db).
+	WEBHOOK_BACKLOG_PATH = "WEBHOOK_BACKLOG_PATH"
+	// WEBHOOK_BACKLOG_MAX_ROWS / _MAX_BYTES bound the durable backlog; inserts
+	// beyond the quota are rejected (queue_full dead-letter reason).
+	WEBHOOK_BACKLOG_MAX_ROWS  = "WEBHOOK_BACKLOG_MAX_ROWS"
+	WEBHOOK_BACKLOG_MAX_BYTES = "WEBHOOK_BACKLOG_MAX_BYTES"
+	CLIENT_NAME               = "CLIENT_NAME"
+	API_AUDIO_CONVERTER       = "API_AUDIO_CONVERTER"
+	API_AUDIO_CONVERTER_KEY   = "API_AUDIO_CONVERTER_KEY"
 	// OPENAI_* configure the optional audio transcription endpoint
 	// (POST /send/transcribe). No key configured means the endpoint
 	// answers 503.
@@ -184,7 +188,10 @@ const (
 	LOG_MAX_BACKUPS = "LOG_MAX_BACKUPS"
 	LOG_MAX_AGE     = "LOG_MAX_AGE"
 	LOG_DIRECTORY   = "LOG_DIRECTORY"
-	LOG_COMPRESS    = "LOG_COMPRESS"
+	// LOG_OUTPUT selects where per-instance logs are written: file (default),
+	// console (stderr) or both. Process-level logs always go to stderr.
+	LOG_OUTPUT   = "LOG_OUTPUT"
+	LOG_COMPRESS = "LOG_COMPRESS"
 	// LOG_LEVEL is the lowest level written to the per-instance logs.
 	LOG_LEVEL = "LOG_LEVEL"
 

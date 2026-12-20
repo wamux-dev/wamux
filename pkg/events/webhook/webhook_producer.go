@@ -20,6 +20,8 @@ import (
 
 	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	localmedia "github.com/wamux-dev/wamux/pkg/media"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/ssrf"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
@@ -49,8 +51,10 @@ const (
 	// endpointConcurrency bounds goroutines and sockets per URL.
 	endpointConcurrency = 8
 
-	// endpointQueueSize and maxEndpointQueueBytes bound the backlog per URL. Bytes
-	// matter as well as count: an event can carry base64 media.
+	// endpointQueueSize and maxEndpointQueueBytes bound the backlog per URL.
+	// The byte budget bounds RAM-held payloads: spooled deliveries already
+	// live on disk, so they count only toward the count cap (their logical
+	// size is still tracked separately for observability/disk accounting).
 	endpointQueueSize     = 256
 	maxEndpointQueueBytes = 64 << 20
 )
@@ -75,13 +79,35 @@ type delivery struct {
 	userID  string
 	hmacKey []byte
 	eventID string
+	// enqueuedAt stamps queue entry for backlog-age observability. Zero for
+	// deliveries that bypass the backlog (direct retry calls in tests).
+	enqueuedAt time.Time
+	// Durable backend fields. A durable metadata delivery has only the row id
+	// and URL/identity; payload/spool/hmac key are loaded from SQLite by the
+	// worker per delivery (and remain in RAM at most while one attempt runs).
+	durableStore *SQLiteBacklog
+	dbID         int64
+	attempts     int64
+	notBefore    time.Time
 }
 
-func (d delivery) payloadSize() int {
+// ramBytes is the in-memory cost of this delivery while queued. Spooled
+// payloads live on disk, so they contribute nothing to the RAM byte budget;
+// they are bounded by the count cap instead.
+func (d delivery) ramBytes() int {
 	if d.spool != nil {
-		return int(d.spool.size)
+		return 0
 	}
 	return len(d.payload)
+}
+
+// spoolBytes is the on-disk logical size of a spooled payload (0 for
+// in-memory deliveries), tracked for backlog observability.
+func (d delivery) spoolBytes() int64 {
+	if d.spool == nil {
+		return 0
+	}
+	return d.spool.size
 }
 
 func (d delivery) releaseSpool() {
@@ -96,10 +122,13 @@ type spoolPayload struct {
 	path      string
 	size      int64
 	remaining atomic.Int64
+	// detached marks a file-backed payload owned by the durable store rather
+	// than a per-producer reference count; releasing it must not remove the file.
+	detached bool
 }
 
 func (s *spoolPayload) release() {
-	if s == nil {
+	if s == nil || s.detached {
 		return
 	}
 	if s.remaining.Add(-1) == 0 {
@@ -119,9 +148,12 @@ type deadLetterMetadata struct {
 // endpoint is one URL's backlog and running workers, guarded by webhookProducer.mu.
 // It only exists while it has work.
 type endpoint struct {
-	backlog      []delivery
-	backlogBytes int
-	workers      int
+	backlog []delivery
+	// backlogBytes counts RAM-held payload bytes queued (the budgeted
+	// resource); backlogSpoolBytes counts spooled payloads' logical size.
+	backlogBytes      int
+	backlogSpoolBytes int64
+	workers           int
 }
 
 type webhookProducer struct {
@@ -157,6 +189,10 @@ type webhookProducer struct {
 
 	// observer receives deliver/DLQ outcomes for metrics. Optional.
 	observer producer_interfaces.Observer
+
+	// backlog, when set, persists every accepted delivery in SQLite before it
+	// enters the in-memory work queue so pending work survives restarts/crashes.
+	backlog *SQLiteBacklog
 }
 
 // SetObserver wires the metrics observer after construction.
@@ -187,6 +223,15 @@ func WithDeadLetterQueue(publisher producer_interfaces.Producer, queueName strin
 	}
 }
 
+// WithSQLiteBacklog enables the durable SQLite backlog: accepted deliveries are
+// committed to disk before entering the work queue and pending rows are
+// replayed on construction.
+func WithSQLiteBacklog(store *SQLiteBacklog) Option {
+	return func(p *webhookProducer) {
+		p.backlog = store
+	}
+}
+
 func NewWebhookProducer(
 	url string,
 	loggerWrapper *logger_wrapper.LoggerManager,
@@ -212,7 +257,41 @@ func NewWebhookProducer(
 	// connections warm instead of paying a TLS handshake per delivery.
 	transport.MaxIdleConnsPerHost = 16
 	p.client = &http.Client{Transport: transport, Timeout: deliveryTimeout}
+	if p.backlog != nil {
+		p.restoreBacklog()
+	}
 	return p
+}
+
+// restoreBacklog rebuilds the endpoint work queues from durable rows left by a
+// previous process. Only metadata is read here; payloads are loaded by workers
+// when they deliver, so startup heap stays bounded even with a large backlog.
+func (p *webhookProducer) restoreBacklog() {
+	pending, err := p.backlog.ListPending()
+	if err != nil {
+		p.loggerWrapper.GetLogger("").LogError("[webhook] failed to load durable backlog: %v", err)
+		return
+	}
+	for _, m := range pending {
+		d := delivery{
+			url:          m.Endpoint,
+			userID:       m.UserID,
+			eventID:      m.EventID,
+			durableStore: p.backlog,
+			dbID:         m.ID,
+			attempts:     m.Attempts,
+			enqueuedAt:   time.UnixMilli(m.EnqueuedAt),
+		}
+		if m.NextAttemptAt > 0 {
+			d.notBefore = time.UnixMilli(m.NextAttemptAt)
+		}
+		if !p.enqueue(d) {
+			p.loggerWrapper.GetLogger(m.UserID).LogWarn("[webhook] durable row %d ignored during restore (shutting down)", m.ID)
+		}
+	}
+	if len(pending) > 0 {
+		p.loggerWrapper.GetLogger("").LogInfo("[webhook] restored %d durable backlog delivery(ies)", len(pending))
+	}
 }
 
 // Produce fans one event out to the global webhook and the instance's own.
@@ -270,6 +349,10 @@ func (p *webhookProducer) produce(
 	// and the webhook body already carries the event. It used to be parsed here
 	// and anything without a dot was dropped, which silently discarded events
 	// posted under a bare name such as "sendstatus".
+	if p.backlog != nil {
+		return p.produceDurable(payload, webhookUrl, userID, hmacKey, eventID)
+	}
+
 	if p.url != "" {
 		p.deliverEvent(p.url, payload, userID, hmacKey, eventID)
 	}
@@ -286,6 +369,118 @@ func (p *webhookProducer) produce(
 	}
 
 	return nil
+}
+
+// produceDurable persists one row per endpoint before queueing its lightweight
+// metadata. Large []byte payloads are spilled once to a temp file shared by the
+// endpoint rows, so neither SQLite nor the heap holds the body for the whole
+// retry window.
+func (p *webhookProducer) produceDurable(payload []byte, webhookUrl, userID string, hmacKey []byte, eventID string) error {
+	urls := make([]string, 0, 2)
+	if p.url != "" {
+		urls = append(urls, p.url)
+	}
+	for _, url := range splitWebhookURLs(webhookUrl) {
+		if url == p.url {
+			continue
+		}
+		urls = append(urls, url)
+	}
+	if len(urls) == 0 {
+		return nil
+	}
+
+	var spoolPath string
+	var spoolSize int64
+	if len(payload) > durableInlinePayloadLimit {
+		f, err := localmedia.CreateTempPattern("wamux-webhook-*.json")
+		if err != nil {
+			p.loggerWrapper.GetLogger(userID).LogError("[%s] webhook durable backlog: could not create payload spool: %v", userID, err)
+			return err
+		}
+		spoolPath = f.Name()
+		if _, err := f.Write(payload); err != nil {
+			_ = f.Close()
+			_ = os.Remove(spoolPath)
+			p.loggerWrapper.GetLogger(userID).LogError("[%s] webhook durable backlog: could not write payload spool: %v", userID, err)
+			return err
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(spoolPath)
+			p.loggerWrapper.GetLogger(userID).LogError("[%s] webhook durable backlog: could not close payload spool: %v", userID, err)
+			return err
+		}
+		spoolSize = int64(len(payload))
+	}
+
+	accepted := 0
+	for _, url := range urls {
+		if p.deliverDurable(url, payload, spoolPath, spoolSize, userID, hmacKey, eventID) {
+			accepted++
+		}
+	}
+	if spoolPath != "" && accepted == 0 {
+		_ = os.Remove(spoolPath)
+	}
+	return nil
+}
+
+// deliverDurable persists one endpoint delivery and queues its metadata.
+// It returns true when a durable row was accepted.
+func (p *webhookProducer) deliverDurable(url string, payload []byte, spoolPath string, spoolSize int64, userID string, hmacKey []byte, eventID string) bool {
+	logger := p.loggerWrapper.GetLogger(userID)
+	deadLetterBody := func() []byte {
+		if spoolPath != "" {
+			body, err := os.ReadFile(spoolPath)
+			if err != nil {
+				logger.LogError("[%s] failed to read spooled webhook payload for dead-letter - url: %s: %v", userID, url, err)
+				return nil
+			}
+			return body
+		}
+		return payload
+	}
+	if p.closing.Load() {
+		logger.LogWarn("[%s] webhook produced during shutdown - url: %s", userID, url)
+		p.publishDeadLetter(url, deadLetterBody(), userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+		return false
+	}
+	var inline []byte
+	if spoolPath == "" {
+		inline = payload
+	}
+	now := p.now()
+	id, err := p.backlog.Enqueue(backlogRow{
+		Endpoint:   url,
+		EventID:    eventID,
+		UserID:     userID,
+		Payload:    inline,
+		SpoolPath:  spoolPath,
+		SpoolSize:  spoolSize,
+		HMACKey:    hmacKey,
+		EnqueuedAt: now.UnixMilli(),
+	})
+	if err != nil {
+		logger.LogError("[%s] webhook durable backlog enqueue failed - url: %s: %v", userID, url, err)
+		p.publishDeadLetter(url, deadLetterBody(), userID, 0, nil, err, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+		return false
+	}
+	d := delivery{
+		url:          url,
+		userID:       userID,
+		eventID:      eventID,
+		enqueuedAt:   now,
+		durableStore: p.backlog,
+		dbID:         id,
+	}
+	if !p.enqueue(d) {
+		body := deadLetterBody()
+		_ = p.backlog.Delete(id)
+		logger.LogWarn("[%s] webhook produced during shutdown - url: %s", userID, url)
+		p.publishDeadLetter(url, body, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
+		return false
+	}
+	return true
 }
 
 // splitWebhookURLs splits an instance's webhook field into one or more URLs.
@@ -343,7 +538,7 @@ func (p *webhookProducer) deliverEvent(url string, payload []byte, userID string
 		p.publishDeadLetter(url, payload, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
 		return
 	}
-	if p.enqueue(delivery{url: url, payload: payload, userID: userID, hmacKey: hmacKey, eventID: eventID}) {
+	if p.enqueue(delivery{url: url, payload: payload, userID: userID, hmacKey: hmacKey, eventID: eventID, enqueuedAt: time.Now()}) {
 		return
 	}
 	// Closing can begin between the check above and enqueue; report it as a
@@ -393,16 +588,25 @@ func (p *webhookProducer) Drain(ctx context.Context) error {
 	p.mu.Unlock()
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
+	var retErr error
 	for {
 		if p.pending.Load() == 0 {
-			return nil
+			break
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			retErr = ctx.Err()
+			goto done
 		case <-ticker.C:
 		}
 	}
+done:
+	if p.backlog != nil {
+		if cerr := p.backlog.Close(); cerr != nil && p.loggerWrapper != nil {
+			p.loggerWrapper.GetLogger("").LogError("[webhook] failed to close durable backlog: %v", cerr)
+		}
+	}
+	return retErr
 }
 
 // enqueue adds d to its endpoint's backlog, starting a worker if the endpoint has
@@ -423,20 +627,27 @@ func (p *webhookProducer) enqueue(d delivery) bool {
 		p.endpoints[d.url] = ep
 	}
 
-	// A lone oversized event is still accepted: the byte budget exists to stop a
-	// backlog building up, not to make a large event undeliverable.
-	overBudget := ep.backlogBytes > 0 && ep.backlogBytes+d.payloadSize() > maxEndpointQueueBytes
-	if len(ep.backlog) >= endpointQueueSize || overBudget {
-		return false
+	if d.durableStore == nil {
+		// A lone oversized event is still accepted: the byte budget exists to stop a
+		// backlog building up, not to make a large event undeliverable. Spooled
+		// deliveries cost no RAM while queued, so they skip the byte budget and
+		// are bounded by the count cap alone.
+		overBudget := ep.backlogBytes > 0 && ep.backlogBytes+d.ramBytes() > maxEndpointQueueBytes
+		if len(ep.backlog) >= endpointQueueSize || overBudget {
+			return false
+		}
+		ep.backlogBytes += d.ramBytes()
+		ep.backlogSpoolBytes += d.spoolBytes()
 	}
-
+	// Durable deliveries hold only metadata in RAM; the global row/byte quota
+	// is enforced by the SQLite backlog on insert, so the in-memory count/byte
+	// caps do not apply to them.
 	ep.backlog = append(ep.backlog, d)
-	ep.backlogBytes += d.payloadSize()
 	p.pending.Add(1)
 
 	if ep.workers < endpointConcurrency {
 		ep.workers++
-		go p.drain(d.url, ep)
+		safego.Go("webhook-drain", func() { p.drain(d.url, ep) })
 	}
 	return true
 }
@@ -449,9 +660,47 @@ func (p *webhookProducer) drain(url string, ep *endpoint) {
 		if !ok {
 			return
 		}
+		if d.durableStore != nil {
+			loaded, err := p.loadDurableDelivery(d)
+			if err != nil {
+				p.loggerWrapper.GetLogger(d.userID).LogError("[%s] webhook durable row %d could not be loaded: %v", d.userID, d.dbID, err)
+				p.pending.Add(-1)
+				continue
+			}
+			d = loaded
+			if wait := time.Until(d.notBefore); wait > 0 {
+				time.Sleep(wait)
+			}
+		}
 		p.sendDeliveryWithRetry(d)
 		p.pending.Add(-1)
 	}
+}
+
+// loadDurableDelivery reads the full row (payload/spool/HMAC key) for a queued
+// metadata delivery right before it is attempted.
+func (p *webhookProducer) loadDurableDelivery(d delivery) (delivery, error) {
+	row, err := d.durableStore.Load(d.dbID)
+	if err != nil {
+		return d, err
+	}
+	d.url = row.Endpoint
+	d.eventID = row.EventID
+	d.userID = row.UserID
+	d.hmacKey = row.HMACKey
+	d.attempts = row.Attempts
+	d.enqueuedAt = time.UnixMilli(row.EnqueuedAt)
+	d.notBefore = time.Time{}
+	if row.NextAttemptAt > 0 {
+		d.notBefore = time.UnixMilli(row.NextAttemptAt)
+	}
+	d.payload = row.Payload
+	if row.SpoolPath != "" {
+		d.spool = &spoolPayload{path: row.SpoolPath, size: row.SpoolSize, detached: true}
+	} else {
+		d.spool = nil
+	}
+	return d, nil
 }
 
 // next pops the oldest delivery, or retires this worker when there is none.
@@ -472,7 +721,8 @@ func (p *webhookProducer) next(url string, ep *endpoint) (delivery, bool) {
 	d := ep.backlog[0]
 	ep.backlog[0] = delivery{} // release the payload
 	ep.backlog = ep.backlog[1:]
-	ep.backlogBytes -= d.payloadSize()
+	ep.backlogBytes -= d.ramBytes()
+	ep.backlogSpoolBytes -= d.spoolBytes()
 	return d, true
 }
 
@@ -483,11 +733,34 @@ func (p *webhookProducer) sendWebhookWithRetry(url string, body []byte, userID s
 // sendDeliveryWithRetry runs one delivery to completion (success, permanent
 // refusal or retries exhausted). File-backed deliveries stream from the spool
 // file on every attempt and release their spool reference on return.
+func (p *webhookProducer) retryDelayFor(attempt int) time.Duration {
+	delay := p.baseDelay
+	for i := 1; i < attempt; i++ {
+		if delay >= p.maxDelay {
+			return p.maxDelay
+		}
+		delay *= 2
+	}
+	if delay > p.maxDelay {
+		delay = p.maxDelay
+	}
+	return delay
+}
+
+// finishDurable removes the durable row after a terminal delivery outcome.
+func (p *webhookProducer) finishDurable(d *delivery) {
+	if d.durableStore == nil {
+		return
+	}
+	if err := d.durableStore.Delete(d.dbID); err != nil {
+		p.loggerWrapper.GetLogger(d.userID).LogError("[%s] webhook durable row %d could not be removed: %v", d.userID, d.dbID, err)
+	}
+}
+
 func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 	defer d.releaseSpool()
 	url, userID, hmacKey := d.url, d.userID, d.hmacKey
 	logger := p.loggerWrapper.GetLogger(userID)
-	delay := p.baseDelay
 	startedAt := time.Now()
 	if d.spool != nil {
 		d.eventID = p.ensureEventIDFile(d.eventID, d.spool)
@@ -495,6 +768,10 @@ func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 		d.eventID = p.ensureEventID(d.eventID, d.payload)
 	}
 	eventID := d.eventID
+	startAttempt := 1
+	if d.durableStore != nil {
+		startAttempt = int(d.attempts) + 1
+	}
 	reportDelivery := func(result string) {
 		if p.observer != nil {
 			p.observer.ObserveEventDelivery("webhook", result, time.Since(startedAt))
@@ -518,7 +795,17 @@ func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 	var lastAttempt int
 	var lastTimestamp int64
 
-	for attempt := 1; attempt <= p.maxAttempts; attempt++ {
+	if startAttempt > p.maxAttempts {
+		logger.LogError("[%s] webhook retries exhausted before attempt %d - url: %s", userID, startAttempt, url)
+		reportDelivery("error")
+		p.publishDeadLetter(url, deadLetterBody(), userID, lastStatus, lastResponse, errors.New("retries exhausted"), deadLetterMetadata{
+			eventID: eventID, attempt: int(d.attempts), timestamp: p.nowUnix(),
+		})
+		p.finishDurable(&d)
+		return
+	}
+
+	for attempt := startAttempt; attempt <= p.maxAttempts; attempt++ {
 		// The timestamp is resolved per attempt; retries refresh it while the
 		// event id stays identical and attempt increments.
 		timestamp := p.nowUnix()
@@ -539,6 +826,7 @@ func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 				userID, url, statusCode, attempt, string(responseBody),
 			)
 			reportDelivery("ok")
+			p.finishDurable(&d)
 			return
 		}
 
@@ -553,6 +841,7 @@ func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 			p.publishDeadLetter(url, deadLetterBody(), userID, lastStatus, lastResponse, lastErr, deadLetterMetadata{
 				eventID: eventID, attempt: lastAttempt, timestamp: lastTimestamp,
 			})
+			p.finishDurable(&d)
 			return
 		}
 
@@ -560,18 +849,18 @@ func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 			break
 		}
 
+		delay := p.retryDelayFor(attempt)
 		logger.LogWarn(
 			"[%s] webhook failed, retrying in %s - url: %s, attempt: %d/%d, error: %v",
 			userID, delay, url, attempt, p.maxAttempts, err,
 		)
-		time.Sleep(delay)
-
-		if delay < p.maxDelay {
-			delay *= 2
-			if delay > p.maxDelay {
-				delay = p.maxDelay
+		if d.durableStore != nil {
+			if rerr := d.durableStore.RecordAttempt(d.dbID, int64(attempt), time.Now().Add(delay).UnixMilli(), err.Error()); rerr != nil {
+				logger.LogError("[%s] webhook durable row %d attempt could not be recorded: %v", userID, d.dbID, rerr)
 			}
+			d.attempts = int64(attempt)
 		}
+		time.Sleep(delay)
 	}
 
 	logger.LogError("[%s] webhook failed after %d attempts - url: %s", userID, p.maxAttempts, url)
@@ -579,6 +868,7 @@ func (p *webhookProducer) sendDeliveryWithRetry(d delivery) {
 	p.publishDeadLetter(url, deadLetterBody(), userID, lastStatus, lastResponse, lastErr, deadLetterMetadata{
 		eventID: eventID, attempt: lastAttempt, timestamp: lastTimestamp,
 	})
+	p.finishDurable(&d)
 }
 
 // ProduceSignedEventFile delivers a payload that lives in a seekable spool file
@@ -606,6 +896,19 @@ func (p *webhookProducer) ProduceSignedEventFile(
 	}
 	if len(urls) == 0 {
 		_ = os.Remove(filePath)
+		return nil
+	}
+	if p.backlog != nil {
+		eventID = p.ensureEventID(eventID, nil)
+		accepted := 0
+		for _, url := range urls {
+			if p.deliverDurable(url, nil, filePath, size, userID, hmacKey, eventID) {
+				accepted++
+			}
+		}
+		if accepted == 0 {
+			_ = os.Remove(filePath)
+		}
 		return nil
 	}
 	spool := &spoolPayload{path: filePath, size: size}
@@ -637,7 +940,7 @@ func (p *webhookProducer) deliverEventFile(url string, spool *spoolPayload, user
 		spool.release()
 		return
 	}
-	if p.enqueue(delivery{url: url, spool: spool, userID: userID, hmacKey: hmacKey, eventID: eventID}) {
+	if p.enqueue(delivery{url: url, spool: spool, userID: userID, hmacKey: hmacKey, eventID: eventID, enqueuedAt: time.Now()}) {
 		return
 	}
 	if p.closing.Load() {
@@ -829,6 +1132,33 @@ func (p *webhookProducer) sendWebhook(url string, body []byte, hmacKey []byte, e
 // across every endpoint. A sustained high value means an endpoint is slow.
 func (p *webhookProducer) QueueDepth() int {
 	return int(p.pending.Load())
+}
+
+// BacklogStats reports the queued payload bytes across endpoints (RAM-held
+// payloads plus spooled payloads' logical size) and the age of the oldest
+// queued delivery. In-flight deliveries (already popped by a worker) are not
+// counted in either value.
+func (p *webhookProducer) BacklogStats() (bytes int64, oldestAgeSeconds float64) {
+	if p.backlog != nil {
+		return p.backlog.BacklogStats()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	for _, ep := range p.endpoints {
+		bytes += int64(ep.backlogBytes) + ep.backlogSpoolBytes
+		if len(ep.backlog) == 0 {
+			continue
+		}
+		at := ep.backlog[0].enqueuedAt
+		if at.IsZero() {
+			continue
+		}
+		if age := now.Sub(at).Seconds(); age > oldestAgeSeconds {
+			oldestAgeSeconds = age
+		}
+	}
+	return bytes, oldestAgeSeconds
 }
 
 func (p *webhookProducer) CreateGlobalQueues() error {

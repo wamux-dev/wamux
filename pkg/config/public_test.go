@@ -9,7 +9,6 @@ import (
 func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 	cfg := &Config{
 		GlobalApiKey:             "super-secret-global-key",
-		PostgresPassword:         "super-secret-db-password",
 		MinioSecretKey:           "super-secret-minio-key",
 		WebhookHmacGlobalKey:     "super-secret-hmac-key",
 		WebhookHmacEncryptionKey: []byte("secret-encryption-key-material"),
@@ -35,7 +34,7 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 	}
 	out := string(raw)
 	for _, secret := range []string{
-		"super-secret-global-key", "super-secret-db-password", "super-secret-minio-key",
+		"super-secret-global-key", "super-secret-minio-key",
 		"super-secret-hmac-key", "secret-encryption-key", "secret-data-key",
 		"super-secret-amqp", "sk-super-secret-openai", "super-secret-meta-app",
 	} {
@@ -46,7 +45,7 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 
 	// Only the explicit allowlist may appear in the response.
 	allowed := map[string]bool{
-		"GLOBAL_API_KEY": false, "POSTGRES_PASSWORD": false, "WEBHOOK_HMAC_KEY": false,
+		"GLOBAL_API_KEY": false, "POSTGRES_USERS_DB": false, "WEBHOOK_HMAC_KEY": false,
 		"OPENAI_API_KEY": false, "AMQP_URL": false, "MINIO_SECRET_KEY": false,
 	}
 	seen := map[string]PublicValue{}
@@ -64,6 +63,29 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 		seen["DASHBOARD_CACHE_TTL_SECONDS"].Value != "30" ||
 		seen["METRICS_AUTH"].Value != "admin" {
 		t.Fatalf("unexpected formatted values: %+v", seen)
+	}
+}
+
+func TestNormalizeLogOutput(t *testing.T) {
+	for raw, want := range map[string]string{
+		"": "file", "file": "file", " FILE ": "file",
+		"console": "console", "Console": "console",
+		"both": "both", "invalid": "file",
+	} {
+		cfg := &Config{LogOutput: raw}
+		if got := cfg.LogOutputMode(); got != want {
+			t.Errorf("LogOutputMode(%q) = %q, want %q", raw, got, want)
+		}
+		if got := cfg.LogsToFile(); got != (want == "file" || want == "both") {
+			t.Errorf("LogsToFile(%q) = %v", raw, got)
+		}
+		if got := cfg.LogsToConsole(); got != (want == "console" || want == "both") {
+			t.Errorf("LogsToConsole(%q) = %v", raw, got)
+		}
+	}
+	var nilCfg *Config
+	if nilCfg.LogOutputMode() != "file" || !nilCfg.LogsToFile() || nilCfg.LogsToConsole() {
+		t.Fatal("nil Config should default to file output")
 	}
 }
 

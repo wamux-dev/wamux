@@ -3,10 +3,12 @@ package webhook_producer
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
@@ -69,4 +71,44 @@ func TestProduceSignedEventFileStreamsTwoEndpointsAndCleansUp(t *testing.T) {
 		_, err := os.Stat(path2)
 		return os.IsNotExist(err)
 	}, "spool file not removed after a rejected delivery")
+}
+
+// Spooled deliveries are disk-backed, so enqueuing more logical bytes than
+// the RAM byte budget (maxEndpointQueueBytes) must not reject them: only the
+// count cap bounds them. In-memory payloads keep the byte budget (covered by
+// the queue-full tests using []byte deliveries).
+func TestSpoolBacklogExceedsRamByteBudget(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-time.After(20 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	p := newTestProducer(t, srv.URL)
+	dir := t.TempDir()
+	const n = 80 // 80 MiB logical > the 64 MiB RAM byte budget
+	const size = 1 << 20
+	for i := 0; i < n; i++ {
+		path := filepath.Join(dir, "spool-"+strconv.Itoa(i)+".json")
+		if err := os.WriteFile(path, bytes.Repeat([]byte{byte(i)}, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.ProduceSignedEventFile("q", path, size, "", "i1", nil, "evt-spool-"+strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Workers are stuck on the hanging endpoint, so every delivery is still
+	// pending: 8 in flight + 72 queued. None was rejected by the byte budget.
+	if got := p.QueueDepth(); got != n {
+		t.Fatalf("pending = %d, want %d (spooled deliveries must skip the RAM byte budget)", got, n)
+	}
+	queuedBytes, _ := p.BacklogStats()
+	if want := int64(72) << 20; queuedBytes != want {
+		t.Fatalf("queued logical bytes = %d, want %d (80 spooled minus 8 in flight)", queuedBytes, want)
+	}
 }

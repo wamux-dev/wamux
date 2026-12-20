@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wamux-dev/wamux/pkg/safemap"
@@ -13,6 +14,7 @@ import (
 	"github.com/polymorfa/hypermeow/appstate"
 	"github.com/polymorfa/hypermeow/proto/waCommon"
 	"github.com/polymorfa/hypermeow/types"
+	backgroundjobs "github.com/wamux-dev/wamux/pkg/backgroundjobs"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
@@ -32,6 +34,14 @@ type ChatService interface {
 	ChatUnmute(data *BodyStruct, instance *instance_model.Instance) (string, error)
 	SetEphemeralExpiration(data *EphemeralStruct, instance *instance_model.Instance) error
 	HistorySyncRequest(ctx context.Context, data *HistorySyncRequestStruct, instance *instance_model.Instance) (*whatsmeow.SendResponse, error)
+	CreateHistorySyncJob(data *HistorySyncRequestStruct, instance *instance_model.Instance) (*HistorySyncJob, error)
+	ListHistorySyncJobs(instance *instance_model.Instance) []HistorySyncJob
+	GetHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error)
+	CancelHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error)
+	ResumeHistorySyncJob(jobID string, instance *instance_model.Instance) (*HistorySyncJob, error)
+	SetHistorySyncObserver(observer HistorySyncObserver)
+	SetJobRuntime(store *backgroundjobs.Store, ownerID string, ownership backgroundjobs.OwnershipChecker)
+	StartBackgroundJobs()
 	LidMapping(ctx context.Context, data *LidMappingStruct, instance *instance_model.Instance) (*LidMappingResult, error)
 }
 
@@ -40,6 +50,22 @@ type chatService struct {
 	whatsmeowService  whatsmeow_service.WhatsmeowService
 	messageRepository message_repository.MessageRepository
 	loggerWrapper     *logger_wrapper.LoggerManager
+
+	jobsMu             sync.Mutex
+	historyJobs        map[string]*HistorySyncJob
+	historyJobCancels  map[string]context.CancelFunc
+	historyWorkers     map[string]bool
+	historyLastRequest map[string]time.Time
+	historyObserver    HistorySyncObserver
+	historyJobSender   func(context.Context, *HistorySyncRequestStruct, *instance_model.Instance) (*whatsmeow.SendResponse, error)
+	historyJobResponse func(instanceID, chat string) (time.Time, int)
+
+	runnerMu      sync.Mutex
+	jobStore      *backgroundjobs.Store
+	jobRunner     *backgroundjobs.Runner
+	jobOwnerID    string
+	jobOwnership  backgroundjobs.OwnershipChecker
+	runnerStarted bool
 }
 
 type BodyStruct struct {

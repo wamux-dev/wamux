@@ -12,6 +12,7 @@ import ChatwootSection from "@/components/instances/settings/ChatwootSection";
 import TypebotSection from "@/components/instances/settings/TypebotSection";
 import AISection from "@/components/instances/settings/AISection";
 import SecuritySection from "@/components/instances/settings/SecuritySection";
+import MediaRecoveryPanel from "@/components/instances/settings/MediaRecoveryPanel";
 import { sectionClass, UnsavedMark } from "@/components/instances/settings/shared";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -175,6 +176,7 @@ const SECTIONS = [
   { id: "ai", labelKey: "instanceSettings.nav.ai" },
   { id: "security", labelKey: "instanceSettings.nav.security" },
   { id: "behavior", labelKey: "instanceSettings.nav.behavior" },
+  { id: "mediaRecovery", labelKey: "instanceSettings.nav.mediaRecovery" },
   { id: "logs", labelKey: "instanceSettings.nav.logs" },
   { id: "danger", labelKey: "instanceSettings.nav.danger" },
 ] as const;
@@ -1400,6 +1402,9 @@ export default function InstanceSettings() {
               </div>
             </section>
           </form>
+
+          {/* Media recovery + background history-sync diagnostics */}
+          <MediaRecoveryPanel token={instance.apikey || ""} instanceId={instance.id} />
 
           {/* Instance Logs */}
           <section id="logs" className={sectionClass(false)}>

@@ -27,6 +27,23 @@ func TestGoRunsEveryJob(t *testing.T) {
 	}
 }
 
+// A panicking job must not kill the worker process; later jobs still run.
+func TestWorkerRecoversFromPanic(t *testing.T) {
+	p := New(1, 4)
+	done := make(chan struct{})
+	if !p.Submit(func() { panic("boom") }) {
+		t.Fatal("panic job not submitted")
+	}
+	if !p.Submit(func() { close(done) }) {
+		t.Fatal("follow-up job not submitted")
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not recover and run the next job")
+	}
+}
+
 // Go must run the job inline when the queue is full so nothing is lost.
 func TestGoFallsBackInlineWhenFull(t *testing.T) {
 	// No workers, tiny queue: the queue fills immediately and every later job

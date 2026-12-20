@@ -1,45 +1,53 @@
-# Bun + jsdom ≥ 30.1 incompatibility (frontend tests)
+# Bun + jsdom ≥ 30.1 (frontend tests) — resolved in Bun 1.5
 
-## Symptom
+## Histórico
 
-Running `bun run test` in `wamux-manager/` fails before any test executes:
+Entre Bun 1.4.2 e 1.4.4, `jsdom >= 30.1` quebrava o ambiente jsdom do Vitest:
 
 ```
-Error: [vitest-pool]: Failed to start forks worker for test files …
-Caused by: TypeError: 'addEventListener' called on an object that is not a valid instance of EventTarget.
-  ❯ catchWindowErrors node_modules/vitest/dist/chunks/index.*.js:1253:9
+TypeError: 'addEventListener' called on an object that is not a valid instance of EventTarget.
 ```
 
-The same suite passes under Node 24 (`npx vitest run` → 5/5 tests pass), so this is a Bun-specific environment bug, not a test failure.
+Causa: jsdom 30.1 passou a construir a janela com
+`vm.createContext(vm.constants.DONT_CONTEXTIFY)` e a marcar wrappers com campos
+privados. Nessas versões do Bun, `createContext(DONT_CONTEXTIFY)` devolvia um
+objeto diferente do `globalThis` do contexto, então a checagem de marca falhava
+no worker do Vitest. Por isso o projeto fixou `jsdom` em `30.0.0` e cogitou
+manter um fallback Node no CI.
 
-## Root cause
+Referências: oven-sh/bun #45198, #45102 e #43671.
 
-- jsdom 30.1 reworked its webidl wrappers to brand-check instances with private fields (`WrapperData`, checked via `in wrapper`).
-- jsdom 30.1 builds its window with `vm.createContext(vm.constants.DONT_CONTEXTIFY)`.
-- Under Bun 1.4.x, `vm.createContext(DONT_CONTEXTIFY)` returns a **different object** than the context's `globalThis`, so the private-field brand does not survive the worker-realm boundary. vitest's `catchWindowErrors(global)` then calls `global.addEventListener("error", …)` and Bun's brand check rejects it.
+## Estado atual
 
-## Upstream references
+**Resolvido no Bun 1.5** (#45102/#45198, ver as notas de lançamento: jsdom 30 e
+31 iniciam normalmente sob Vitest e `bun test`). O projeto agora usa
+`jsdom@31.3.0` sem pin, o Dockerfile e o workflow `manager-tests` usam Bun 1.5,
+e não há fallback Node no CI.
 
-- oven-sh/bun #45198 — "jsdom ≥ 30.1 breaks vitest jsdom environment: 'addEventListener' called on an object that is not a valid instance of EventTarget" (closed via PR #46021)
-- oven-sh/bun #45102 — "node:vm: createContext(DONT_CONTEXTIFY) returns a different object than the context's globalThis (breaks jsdom ≥ 30.1)" (confirmed bug)
-- oven-sh/bun #43671 — "vitest jsdom environment with jsdom 30.1.0: forks worker fails to start under bun" (confirmed bug)
-
-Node 24 is unaffected (`DONT_CONTEXTIFY` makes `createContext` return the global itself), and jsdom 30.0.x (symbol-keyed wrappers) is unaffected.
-
-## Fix applied
-
-- `wamux-manager/package.json`: pin `"jsdom": "30.0.0"` (exact, no `^`).
-- `wamux-manager/vitest.config.ts`: comment documenting the pin; do not bump without checking the linked Bun issues first.
-- The CI `manager-tests` job still uses Node 24 + `npm install --ignore-scripts` as a belt-and-braces fallback, since Bun ≥ 1.4.4 has not yet shipped the fix for #45102 at the time of writing.
-
-## Re-evaluating
-
-Before bumping jsdom past 30.0.0, run:
+Validação feita com Bun 1.5.0 em `wamux-manager/`:
 
 ```bash
-cd wamux-manager
 bun install --frozen-lockfile
+bun run lint
+bun run build
 bun run test
 ```
 
-If it still fails with the EventTarget error, keep the pin and check the upstream issues above for a fix release. If it passes, remove the pin (back to `^30.1.1`) and delete this note.
+Todos passam (388 testes).
+
+## Workaround restante (não é do Bun)
+
+`src/test/setup.ts` ainda substitui `URL.createObjectURL`/`revokeObjectURL` por
+um stub determinístico: nem o runner embutido do Bun 1.5 nem o Vitest 5
+conseguem ler os bytes de um `Blob` do jsdom 31 nessa função. O problema ocorre
+também no Bun 1.4 e em Node; é uma incompatibilidade do ambiente jsdom, não o
+bug de `node:vm`. Remover o stub exige uma versão do jsdom/runner que corrija
+essa leitura.
+
+O runner de testes agora é o `bun test --isolate` embutido (compatível com as
+importações `from 'vitest'` usadas pelos testes); `vitest` e
+`@vitest/coverage-v8` foram removidos, e `bun-types/vitest` fornece os tipos.
+`--isolate` é necessário para que stubs globais de um arquivo não vazem para
+outro. Testes que esperam queries assíncronas usam `waitForUI()` (em
+`src/test/render.tsx`), que roda `vi.waitFor` dentro de `act()`: sem isso o
+runner do Bun avisava que atualizações do React ocorriam fora de `act()`.

@@ -59,6 +59,32 @@ benchstat /tmp/before.txt /tmp/after.txt
 | `auth_test.go` | Token-hash lookup vs JWT HS256 (+RBAC) verification. | `TestAuthSemantics` |
 | `webhook_pool_test.go` | Event normalization and sequential vs pooled webhook delivery to a real receiver. | `TestWebhookDispatchDeliversAll` |
 | `redis_test.go` | Minimal RESP client backing the Redis comparisons (no production dependency). | — |
+| `ai_agent_eval_test.go` | Live agent-model comparison (baseline vs candidate) on synthetic WhatsApp support cases: deterministic pass/fail, critical-case gate, latency and token totals. | `TestAIAgentEvalScoring` (offline), `TestAIAgentModelEval` (`AI_EVAL_API_KEY`-gated) |
+
+### AI agent model evaluation (live, gated)
+
+Before switching the per-instance agent model, compare the current model against
+the candidate on the same synthetic conversations (identical system prompt,
+history and temperature):
+
+```bash
+AI_EVAL_API_KEY=sk-... \
+AI_EVAL_BASELINE_MODEL=<previous-model> AI_EVAL_CANDIDATE_MODEL=gpt-6-luna \
+  go test ./benchmarks/ -run '^TestAIAgentModelEval$' -v
+```
+
+Cases live in `ai_agent_eval_test.go`: PT/EN/ES WhatsApp support flows (hours,
+prices, returns, greeting/complaint handling, context follow-ups) plus
+no-invention and privacy guards (unknown shipping/stock must not be made up;
+personal data must not be echoed) and a short-answer length cap. Scoring is
+deterministic (required/forbidden folded substrings + length), pinned offline
+by `TestAIAgentEvalScoring`. Optional knobs: `AI_EVAL_BASE_URL` (or
+`OPENAI_BASE_URL`), `AI_EVAL_TEMPERATURE` (default `0.7`, the agent default),
+`AI_EVAL_REPEATS` (default 1, max 5) for variance, `AI_EVAL_VERBOSE=1` to log
+answers. **Gate:** the candidate must score at least the baseline overall and
+on critical cases, with zero upstream errors — otherwise the test fails and
+the model should not be switched. It skips without `AI_EVAL_API_KEY` (or
+`OPENAI_API_KEY`), so CI never calls a paid API implicitly.
 
 ## Baseline (indicative)
 

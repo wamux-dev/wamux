@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/lib/pq"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // Scenario: the cost of the Idempotency-Key layer apime ships and WaMux does
@@ -28,7 +28,7 @@ func benchIdempotencyDB(b *testing.B) *sql.DB {
 	if dsn == "" {
 		b.Skip("set EVO_BENCH_POSTGRES_DSN to run the idempotency benchmarks")
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		b.Fatalf("open sql: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestIdempotencySemantics(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set EVO_BENCH_POSTGRES_DSN for the Postgres half")
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

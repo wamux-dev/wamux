@@ -5,6 +5,7 @@ import (
 	"time"
 
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // startupConnectRunner owns the boot-time connection fan-out. It lives in its
@@ -96,10 +97,10 @@ func (r startupConnectRunner) run(instances []*instance_model.Instance) {
 		// own jitter independently, then starts.
 		for _, instance := range instances {
 			id := instance.Id
-			go func() {
+			safego.Go("startup-connect-jitter", func() {
 				r.waitJitter()
 				r.startOne(id, false)
-			}()
+			})
 		}
 		return
 	}
@@ -115,8 +116,11 @@ func (r startupConnectRunner) run(instances []*instance_model.Instance) {
 		go func() {
 			defer wg.Done()
 			for id := range jobs {
-				r.waitJitter()
-				r.startOne(id, true)
+				id := id
+				safego.Run("startup-connect-worker", func() {
+					r.waitJitter()
+					r.startOne(id, true)
+				})
 			}
 		}()
 	}

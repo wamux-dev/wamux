@@ -6,6 +6,7 @@ import (
 
 	producer_interfaces "github.com/wamux-dev/wamux/pkg/events/interfaces"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/webhooksign"
 )
 
@@ -74,7 +75,7 @@ func (w *whatsmeowService) CallWebhookStream(instance *instance_model.Instance, 
 		return
 	}
 	if global {
-		go w.SendToGlobalQueues(eventType, raw, instance.Id)
+		safego.Go("global-queue-dispatch", func() { w.SendToGlobalQueues(eventType, raw, instance.Id) })
 	}
 	w.sendToEventSinks(instance, queueName, raw, eventType, sinks)
 }

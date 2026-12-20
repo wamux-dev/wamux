@@ -1,9 +1,8 @@
 # ---- Manager (React frontend) ----
 # Builds the SPA from the source in wamux-manager/, using the committed
-# package-lock.json. Bun is used because it installs straight from
-# package-lock.json and is far
-# faster than npm; the toolchain only exists in this stage.
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS manager
+# bun.lock. Bun 1.5 runs the whole toolchain (install, lint, build and tests)
+# without Node; the toolchain only exists in this stage.
+FROM oven/bun:1.5-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS manager
 
 WORKDIR /manager
 COPY wamux-manager/package.json wamux-manager/bun.lock ./

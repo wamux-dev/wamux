@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lib/pq"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
 	"github.com/wamux-dev/wamux/pkg/config"
@@ -193,7 +193,7 @@ func openTempPostgres(t *testing.T) *sql.DB {
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		t.Skip("WAMUX_TEST_POSTGRES_DSN must be a postgres:// URL")
 	}
-	admin, err := sql.Open("postgres", adminDSN)
+	admin, err := sql.Open("pgx", adminDSN)
 	if err != nil {
 		t.Fatalf("open admin postgres: %v", err)
 	}
@@ -202,21 +202,22 @@ func openTempPostgres(t *testing.T) *sql.DB {
 		t.Fatalf("ping admin postgres: %v", err)
 	}
 	name := fmt.Sprintf("wamux_upgrade_test_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := admin.Exec(`CREATE DATABASE ` + pq.QuoteIdentifier(name)); err != nil {
+	quotedName := `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+	if _, err := admin.Exec(`CREATE DATABASE ` + quotedName); err != nil {
 		admin.Close()
 		t.Fatalf("create test database: %v", err)
 	}
 	testURL := *u
 	testURL.Path = "/" + name
-	db, err := sql.Open("postgres", testURL.String())
+	db, err := sql.Open("pgx", testURL.String())
 	if err != nil {
-		_, _ = admin.Exec(`DROP DATABASE ` + pq.QuoteIdentifier(name))
+		_, _ = admin.Exec(`DROP DATABASE ` + quotedName)
 		admin.Close()
 		t.Fatalf("open test database: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = db.Close()
-		_, _ = admin.Exec(`DROP DATABASE IF EXISTS ` + pq.QuoteIdentifier(name) + ` WITH (FORCE)`)
+		_, _ = admin.Exec(`DROP DATABASE IF EXISTS ` + quotedName + ` WITH (FORCE)`)
 		_ = admin.Close()
 	})
 	return db

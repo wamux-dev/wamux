@@ -2,13 +2,15 @@ package websocket_producer
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/coder/websocket"
 	"github.com/wamux-dev/wamux/pkg/config"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
 )
@@ -129,11 +131,12 @@ func dialSubscriber(t *testing.T, p *websocketProducer, instanceID string) *webs
 	}))
 	t.Cleanup(srv.Close)
 
-	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	conn, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	t.Cleanup(func() { _ = conn.Close() })
+	conn.SetReadLimit(-1) // coder defaults to 32768; frames carry base64 media
+	t.Cleanup(func() { _ = conn.CloseNow() })
 	return conn
 }
 
@@ -202,8 +205,10 @@ func TestHealthySubscriberKeepsReceivingNextToStalledOne(t *testing.T) {
 	go func() {
 		n := 0
 		for n < events {
-			_ = healthy.SetReadDeadline(time.Now().Add(5 * time.Second))
-			if _, _, err := healthy.ReadMessage(); err != nil {
+			rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_, _, err := healthy.Read(rctx)
+			cancel()
+			if err != nil {
 				break
 			}
 			n++
@@ -239,10 +244,15 @@ func TestFrameFormatIsUnchanged(t *testing.T) {
 	if err := p.Produce("Inst.Message", []byte(`{"event":"Message"}`), "inst", ""); err != nil {
 		t.Fatal(err)
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	var got map[string]string
-	if err := conn.ReadJSON(&got); err != nil {
+	rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	_, raw, err := conn.Read(rctx)
+	cancel()
+	if err != nil {
 		t.Fatalf("read: %v", err)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("decode frame: %v", err)
 	}
 	if got["queue"] != "inst.message" || got["payload"] != `{"event":"Message"}` {
 		t.Fatalf("frame = %v", got)

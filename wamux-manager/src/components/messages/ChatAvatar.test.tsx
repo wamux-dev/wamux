@@ -98,6 +98,16 @@ describe('ChatAvatar', () => {
     expect(ui.host.querySelector('img')).toBeNull();
   });
 
+  it('uses a status glyph for status broadcasts without fetching an avatar', async () => {
+    await act(async () => {
+      ui.render(<ChatAvatar jid="status@broadcast" token="tok" label="Status updates" />);
+    });
+    await flush();
+    expect(messagesApi.getAvatars).not.toHaveBeenCalled();
+    expect(ui.host.querySelector('img')).toBeNull();
+    expect(ui.host.querySelector('svg')).toBeTruthy();
+  });
+
   it('retries after a whole-batch rate-limit rejection instead of caching the failure', async () => {
     vi.useFakeTimers();
     try {

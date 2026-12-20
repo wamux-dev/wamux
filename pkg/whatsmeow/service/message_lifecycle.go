@@ -303,6 +303,11 @@ func (mycli *MyClient) storeHistorySync(data *waHistorySync.HistorySync) (messag
 		mycli.logHistoryBatch(data, skipped, report)
 		return report, skipped
 	}
+	if attached, aerr := mycli.messageRepository.AttachHistoryMediaRefs(rows); aerr != nil {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to attach history media references: %v", mycli.userID, aerr)
+	} else if attached > 0 {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Attached media reference to %d existing history row(s)", mycli.userID, attached)
+	}
 	mycli.logHistoryBatch(data, skipped, report)
 	mycli.markHistoryRead(rows)
 	return report, skipped
@@ -508,6 +513,44 @@ func (mycli *MyClient) historyRows(data *waHistorySync.HistorySync) ([]message_m
 
 // historyCutoff is the oldest message worth storing: the retention job would delete
 // anything older on its next run. Zero means messages are kept forever.
+func (mycli *MyClient) recordHistorySyncResults(data *waHistorySync.HistorySync) {
+	if data == nil {
+		return
+	}
+	ctx := context.Background()
+	now := time.Now()
+	mycli.historySyncMu.Lock()
+	defer mycli.historySyncMu.Unlock()
+	if mycli.historySyncSeen == nil {
+		mycli.historySyncSeen = make(map[string]historySyncResult)
+	}
+	for _, conv := range data.GetConversations() {
+		raw, err := types.ParseJID(conv.GetID())
+		if err != nil {
+			continue
+		}
+		chat := CanonicalChatJID(ctx, mycli.WAClient, raw).ToNonAD().String()
+		mycli.historySyncSeen[chat] = historySyncResult{
+			at:       now,
+			messages: len(conv.GetMessages()),
+		}
+	}
+}
+
+func (mycli *MyClient) lastHistorySyncForChat(chatJids ...string) (time.Time, int) {
+	mycli.historySyncMu.Lock()
+	defer mycli.historySyncMu.Unlock()
+	var latest time.Time
+	messages := 0
+	for _, chat := range chatJids {
+		if result, ok := mycli.historySyncSeen[chat]; ok && result.at.After(latest) {
+			latest = result.at
+			messages = result.messages
+		}
+	}
+	return latest, messages
+}
+
 func (mycli *MyClient) historyCutoff() time.Time {
 	if mycli.config.MessageRetentionDays <= 0 {
 		return time.Time{}
@@ -515,9 +558,24 @@ func (mycli *MyClient) historyCutoff() time.Time {
 	return time.Now().AddDate(0, 0, -mycli.config.MessageRetentionDays)
 }
 
+func historyMediaType(kind string) bool {
+	switch kind {
+	case "image", "video", "audio", "document", "sticker":
+		return true
+	}
+	return false
+}
+
 func historyRow(ctx context.Context, mycli *MyClient, chat types.JID, evt *events.Message, web *waWeb.WebMessageInfo) message_model.Message {
 	preview := message_content.Thumbnail(evt.Message)
 	summary := message_content.Summarize(evt.Message)
+	ref := message_content.MediaRefJSON(evt.Message)
+	if ref == nil && historyMediaType(summary.Type) {
+		// WhatsApp sometimes omits directPath/mediaKey from history-synced
+		// media (notably own images). Store an explicit marker so recovery can
+		// report it as unavailable instead of waiting forever.
+		ref = message_content.MediaRefUnavailableJSON()
+	}
 	sender := CanonicalChatJID(ctx, mycli.WAClient, evt.Info.Sender)
 	return message_model.Message{
 		MessageID:       evt.Info.ID,
@@ -531,6 +589,7 @@ func historyRow(ctx context.Context, mycli *MyClient, chat types.JID, evt *event
 		TextContent:     summary.Text,
 		QuotedMessageID: summary.QuotedID,
 		IsFromMe:        evt.Info.IsFromMe,
+		MediaRef:        ref,
 		FileName:        summary.FileName,
 		FileSize:        summary.FileSize,
 		IsForwarded:     summary.Forwarded,

@@ -101,6 +101,20 @@ func TestUploadGuardRefusesABrokenForm(t *testing.T) {
 	}
 }
 
+func TestUploadGuardCapsJSONBelowMultipartLimit(t *testing.T) {
+	var reached bool
+	req := httptest.NewRequest(http.MethodPost, "/media", strings.NewReader(`{}`))
+	req.ContentLength = MaxJSONUploadBodyBytes + 1
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	guardedEngine(2<<30, &reached).ServeHTTP(w, req)
+
+	if reached || w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "multipart/form-data") {
+		t.Fatalf("reached %v, status %d: %s", reached, w.Code, w.Body)
+	}
+}
+
 func TestUploadGuardLeavesJSONToTheHandler(t *testing.T) {
 	var reached bool
 	req := httptest.NewRequest(http.MethodPost, "/media", strings.NewReader(`{"url":"https://x.test"}`))

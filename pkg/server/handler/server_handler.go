@@ -17,6 +17,7 @@ import (
 	docmodels "github.com/wamux-dev/wamux/pkg/docmodels"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 	"github.com/wamux-dev/wamux/pkg/procstats"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	whatsmeow_service "github.com/wamux-dev/wamux/pkg/whatsmeow/service"
 )
 
@@ -464,7 +465,7 @@ func (s *serverHandler) InstanceOverviews(ctx *gin.Context) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
 		wg.Add(1)
-		go func(id string) {
+		safego.Go("instance-overviews", func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -484,7 +485,7 @@ func (s *serverHandler) InstanceOverviews(ctx *gin.Context) {
 				}
 			}
 			results <- result{id: id, overview: &out}
-		}(id)
+		})
 	}
 	wg.Wait()
 	close(results)

@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { mountUI, type MountedUI } from '@/test/render';
+import { mountUI, waitForUI, type MountedUI } from '@/test/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/i18n/I18nContext';
@@ -142,7 +142,7 @@ describe('ChatwootSection', () => {
     });
     expect(chatwootApi.updateChatwootConfig).not.toHaveBeenCalled();
     // After save the token field is cleared and shows the "stored" hint.
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(passwordInputs()[0].placeholder).toContain('Token already saved');
     });
   });

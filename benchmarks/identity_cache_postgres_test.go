@@ -2,10 +2,12 @@ package benchmarks
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"testing"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/polymorfa/hypermeow/proto/waAdv"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
@@ -21,6 +23,21 @@ import (
 //	  go test -run=^$ -bench='IdentityLookupPostgres' ./benchmarks/ -benchtime=5x
 
 const benchIdentityDevices = 600
+
+// openBenchSQLStore opens Postgres with pgx stdlib (lib/pq is no longer a
+// dependency) and upgrades the hypermeow schema, matching sqlstore.New's flow.
+func openBenchSQLStore(ctx context.Context, dsn string) (*sqlstore.Container, error) {
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, err
+	}
+	container := sqlstore.NewWithDB(db, "postgres", waLog.Noop)
+	if err := container.Upgrade(ctx); err != nil {
+		_ = container.Close()
+		return nil, err
+	}
+	return container, nil
+}
 
 func identityKey(i int) [32]byte {
 	var k [32]byte
@@ -67,7 +84,7 @@ func benchPostgresIdentityStore(b *testing.B) (store.IdentityStore, []string, fu
 		b.Skip("set EVO_BENCH_POSTGRES_DSN to run the real identity-cache comparison")
 	}
 	ctx := context.Background()
-	container, err := sqlstore.New(ctx, "postgres", dsn, waLog.Noop)
+	container, err := openBenchSQLStore(ctx, dsn)
 	if err != nil {
 		b.Fatalf("open sqlstore: %v", err)
 	}
@@ -139,7 +156,7 @@ func TestIdentityCachePostgres(t *testing.T) {
 		t.Skip("set EVO_BENCH_POSTGRES_DSN to run the real identity-cache validation")
 	}
 	ctx := context.Background()
-	container, err := sqlstore.New(ctx, "postgres", dsn, waLog.Noop)
+	container, err := openBenchSQLStore(ctx, dsn)
 	if err != nil {
 		t.Fatalf("open sqlstore: %v", err)
 	}

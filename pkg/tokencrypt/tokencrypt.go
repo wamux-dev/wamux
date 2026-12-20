@@ -26,9 +26,10 @@
 //
 // # KEY MANAGEMENT
 //
-// The key is derived (SHA-256) from DATA_ENCRYPTION_KEY, GLOBAL_ENCRYPTION_KEY,
-// or — last resort, for zero-config installs — GLOBAL_API_KEY. Same precedence
-// as the other secrets, so an operator who set one of those needs no new config.
+// The key is derived (SHA-256) from WEBHOOK_HMAC_ENCRYPTION_KEY (legacy
+// GLOBAL_ENCRYPTION_KEY fallback), or — last resort, for zero-config installs
+// — GLOBAL_API_KEY. Same precedence as the other secrets, so an operator who
+// set one of those needs no new config.
 package tokencrypt
 
 import (

@@ -9,7 +9,7 @@ provedor compatível serve via `OPENAI_BASE_URL`.
 ```env
 OPENAI_API_KEY=sk-...
 OPENAI_BASE_URL=https://api.openai.com/v1   # opcional
-OPENAI_TRANSCRIBE_MODEL=whisper-1          # opcional
+OPENAI_TRANSCRIBE_MODEL=gpt-transcribe     # opcional (padrão)
 ```
 
 Sem `OPENAI_API_KEY`, o endpoint responde `503`. A chave é do deployment

@@ -17,7 +17,7 @@ Configure the deployment:
 
 ```env
 CLOUD_API_ENABLED=true
-DATA_ENCRYPTION_KEY=<long-random-secret>
+WEBHOOK_HMAC_ENCRYPTION_KEY=<long-random-secret>
 CLOUD_API_APP_ID=<meta-app-id>
 CLOUD_API_APP_SECRET=<meta-app-secret>
 CLOUD_API_VERIFY_TOKEN=<webhook-verify-token>

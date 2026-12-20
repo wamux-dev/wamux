@@ -163,7 +163,6 @@ POSTGRES_USERS_DB=postgresql://postgres:postgres@localhost:5432/wamux_users?sslm
 DATABASE_SAVE_MESSAGES=false
 
 DEBUG_ENABLED=DEBUG
-LOG_TYPE=console
 CONNECT_ON_STARTUP=true
 WEBHOOK_FILES=true
 OS_NAME=Linux
@@ -422,7 +421,7 @@ docker service logs wamux_wamux -f
 docker service scale wamux_wamux=3
 
 # Atualizar
-docker service update --image ghcr.io/wamux-dev/wamux:1.5.1 wamux_wamux
+docker service update --image ghcr.io/wamux-dev/wamux:1.5.2 wamux_wamux
 
 # Remover
 docker stack rm wamux

@@ -19,8 +19,8 @@ func TestTranscribeAudioBase64(t *testing.T) {
 		gotAuth = r.Header.Get("Authorization")
 		body, _ := io.ReadAll(r.Body)
 		gotBody = string(body)
-		if strings.Contains(gotBody, `name="model"`) && strings.Contains(gotBody, "whisper-1") {
-			gotModel = "whisper-1"
+		if strings.Contains(gotBody, `name="model"`) && strings.Contains(gotBody, "gpt-transcribe") {
+			gotModel = "gpt-transcribe"
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"text":"olá mundo"}`))
@@ -30,7 +30,7 @@ func TestTranscribeAudioBase64(t *testing.T) {
 	s := &sendService{config: &config.Config{
 		OpenAIAPIKey:          "test-key",
 		OpenAIBaseURL:         srv.URL,
-		OpenAITranscribeModel: "whisper-1",
+		OpenAITranscribeModel: "gpt-transcribe",
 	}}
 	text, err := s.TranscribeAudio(&TranscribeStruct{
 		Base64:   base64.StdEncoding.EncodeToString([]byte("fakeoggbytes")),
@@ -45,7 +45,7 @@ func TestTranscribeAudioBase64(t *testing.T) {
 	if gotAuth != "Bearer test-key" {
 		t.Fatalf("authorization = %q", gotAuth)
 	}
-	if gotModel != "whisper-1" {
+	if gotModel != "gpt-transcribe" {
 		t.Fatalf("model field not found in multipart body: %s", gotBody)
 	}
 	if !strings.Contains(gotBody, "fakeoggbytes") {
@@ -62,7 +62,10 @@ func TestTranscribeAudioNotConfigured(t *testing.T) {
 }
 
 func TestTranscribeAudioUpstreamError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	var gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":"bad audio"}`))
 	}))
@@ -72,6 +75,48 @@ func TestTranscribeAudioUpstreamError(t *testing.T) {
 	_, err := s.TranscribeAudio(&TranscribeStruct{Base64: base64.StdEncoding.EncodeToString([]byte("x"))})
 	if err == nil || !strings.Contains(err.Error(), "400") {
 		t.Fatalf("err = %v, want upstream 400", err)
+	}
+	// Without an explicit model the service falls back to gpt-transcribe.
+	if !strings.Contains(gotBody, "gpt-transcribe") {
+		t.Fatalf("default model missing from multipart body: %s", gotBody)
+	}
+}
+
+func TestTranscribeAudioLanguageFieldByModel(t *testing.T) {
+	capture := func(t *testing.T, model string) string {
+		t.Helper()
+		var gotBody string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			gotBody = string(body)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"text":"ok"}`))
+		}))
+		defer srv.Close()
+
+		s := &sendService{config: &config.Config{
+			OpenAIAPIKey:          "k",
+			OpenAIBaseURL:         srv.URL,
+			OpenAITranscribeModel: model,
+		}}
+		if _, err := s.TranscribeAudio(&TranscribeStruct{
+			Base64:   base64.StdEncoding.EncodeToString([]byte("x")),
+			Language: "pt",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return gotBody
+	}
+
+	// gpt-transcribe takes languages[] and rejects the singular field.
+	body := capture(t, "gpt-transcribe")
+	if !strings.Contains(body, `name="languages[]"`) || strings.Contains(body, `name="language"`) {
+		t.Fatalf("gpt-transcribe body = %q, want languages[] only", body)
+	}
+	// Custom OpenAI-compatible endpoints keep the singular language field.
+	body = capture(t, "custom-stt-model")
+	if !strings.Contains(body, `name="language"`) || strings.Contains(body, `name="languages[]"`) {
+		t.Fatalf("custom model body = %q, want language only", body)
 	}
 }
 

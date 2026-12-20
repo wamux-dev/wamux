@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	message_router "github.com/wamux-dev/wamux/pkg/message/router"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	user_router "github.com/wamux-dev/wamux/pkg/user/router"
 	"log"
@@ -35,6 +36,7 @@ import (
 	aiagent_repository "github.com/wamux-dev/wamux/pkg/aiagent/repository"
 	aiagent_service "github.com/wamux-dev/wamux/pkg/aiagent/service"
 	"github.com/wamux-dev/wamux/pkg/avatarcache"
+	"github.com/wamux-dev/wamux/pkg/backgroundjobs"
 	call_handler "github.com/wamux-dev/wamux/pkg/call/handler"
 	call_recording "github.com/wamux-dev/wamux/pkg/call/recording"
 	call_service "github.com/wamux-dev/wamux/pkg/call/service"
@@ -225,11 +227,40 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	}
 	sqsProducer = sqs_producer.NewSQSProducer(config.SqsQueueURL, config.SqsRegion, config.AwsAccessKeyID, config.AwsSecretKey, config.AwsSessionToken, loggerWrapper)
 
+	// The dashboard's storage panel and default paths use the data dir (the
+	// parent of LOG_DIRECTORY, i.e. the mounted volume), falling back to the
+	// executable's directory when the logs path is relative.
+	dataDir := exPath
+	if config.LogDirectory != "" {
+		if parent := filepath.Dir(config.LogDirectory); parent != "" && parent != "." {
+			dataDir = parent
+		}
+	}
+
 	// Permanently failed webhooks go to a dead-letter queue, but only when
 	// RabbitMQ is configured (there is nowhere to publish them otherwise).
 	var webhookOpts []webhook_producer.Option
 	if config.AmqpUrl != "" {
 		webhookOpts = append(webhookOpts, webhook_producer.WithDeadLetterQueue(rabbitmqProducer, config.WebhookErrorQueueName))
+	}
+	if config.WebhookBacklogBackend == "sqlite" {
+		backlogPath := config.WebhookBacklogPath
+		if backlogPath == "" {
+			backlogPath = filepath.Join(dataDir, "dbdata", "webhook_backlog.db")
+		}
+		backlogStore, berr := webhook_producer.OpenSQLiteBacklog(
+			backlogPath,
+			config.DataEncryptionKey,
+			int64(config.WebhookBacklogMaxRows),
+			config.WebhookBacklogMaxBytes,
+		)
+		if berr != nil {
+			log.Fatalf("[WEBHOOK] could not open durable backlog at %s: %v", backlogPath, berr)
+		}
+		webhookOpts = append(webhookOpts, webhook_producer.WithSQLiteBacklog(backlogStore))
+		applog.Logger.LogInfo("[WEBHOOK] durable SQLite backlog enabled at %s (max rows %d, max bytes %d)", backlogPath, config.WebhookBacklogMaxRows, config.WebhookBacklogMaxBytes)
+	} else {
+		applog.Logger.LogInfo("[WEBHOOK] webhook backlog backend: memory")
 	}
 	webhookProducer := webhook_producer.NewWebhookProducer(config.WebhookUrl, loggerWrapper, webhookOpts...)
 	websocketProducer := websocket_producer.NewWebsocketProducer(loggerWrapper)
@@ -380,6 +411,13 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	userService := user_service.NewUserService(clientPointer, whatsmeowService, loggerWrapper)
 	messageService := message_service.NewMessageService(clientPointer, messageRepository, whatsmeowService, loggerWrapper, config)
 	chatService := chat_service.NewChatService(clientPointer, whatsmeowService, messageRepository, loggerWrapper)
+	messageService.SetRecoveryObserver(observability)
+	chatService.SetHistorySyncObserver(observability)
+	jobStore := backgroundjobs.NewStore(db)
+	messageService.SetJobRuntime(jobStore, config.NodeID, ownershipStore)
+	chatService.SetJobRuntime(jobStore, config.NodeID, ownershipStore)
+	messageService.StartBackgroundJobs()
+	chatService.StartBackgroundJobs()
 	groupService := group_service.NewGroupService(clientPointer, whatsmeowService, loggerWrapper)
 	callService := call_service.NewCallService(clientPointer, whatsmeowService, loggerWrapper)
 	callService.SetObserver(observability)
@@ -510,15 +548,8 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	r.GET("/license/activate", licenseStatus)
 
 	// The dashboard's storage panel reports the size of the app's data directory
-	// (the parent of LOG_DIRECTORY, i.e. the mounted volume) and of the disk that
-	// holds it. Fall back to the executable's directory when the logs path is
-	// relative, so the numbers stay meaningful outside Docker.
-	dataDir := exPath
-	if config.LogDirectory != "" {
-		if parent := filepath.Dir(config.LogDirectory); parent != "" && parent != "." {
-			dataDir = parent
-		}
-	}
+	// (dataDir is resolved before the event producers so the database and the
+	// durable webhook backlog share the same volume).
 	mediaBackend := ""
 	if config.MinioEnabled {
 		mediaBackend = "minio:" + config.MinioBucket
@@ -599,10 +630,10 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	router.SetProxyPool(proxy_pool_handler.NewHandler(proxyPoolService))
 	router.AssignRoutes(r)
 
-	go whatsmeowService.BackfillLIDMessages()
+	safego.Go("backfill-lid-messages", whatsmeowService.BackfillLIDMessages)
 
 	if config.ConnectOnStartup {
-		go whatsmeowService.ConnectOnStartup(config.ClientName)
+		safego.Go("connect-on-startup", func() { whatsmeowService.ConnectOnStartup(config.ClientName) })
 	}
 
 	r.POST("/ws/ticket", func(c *gin.Context) {
@@ -738,6 +769,7 @@ func migrate(db *gorm.DB) {
 		&aiagent_model.AISession{},
 		&proxy_pool_model.ProxyPoolEntry{},
 		&proxy_pool_model.ProxyPoolAssignment{},
+		&backgroundjobs.Job{},
 	)
 
 	if err != nil {
@@ -793,7 +825,7 @@ func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
 		applog.Logger.LogWarn("Auto-setup auth DB failed (will try connecting anyway): %v", err)
 	}
 
-	db, err := sql.Open("postgres", config.PostgresAuthDB)
+	db, err := sql.Open("pgx", config.PostgresAuthDB)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to AUTH PostgreSQL DB: %v", err)
 	}
@@ -957,10 +989,10 @@ func main() {
 	defer stopWorkers()
 
 	r, whatsmeowService, eventDrainers, observability, mediaStorage, cloudService := setupRouter(db, authDB, sqliteDB, cfg, conn, exPath, messageRepository)
-	go whatsmeowService.StartWatchdog(workersCtx)
-	go whatsmeowService.StartIdleEviction(workersCtx)
-	go cloudService.RunMediaWorker(workersCtx)
-	go cloudService.RunCleanup(workersCtx)
+	safego.Go("watchdog", func() { whatsmeowService.StartWatchdog(workersCtx) })
+	safego.Go("idle-eviction", func() { whatsmeowService.StartIdleEviction(workersCtx) })
+	safego.Go("cloud-media-worker", func() { cloudService.RunMediaWorker(workersCtx) })
+	safego.Go("cloud-cleanup", func() { cloudService.RunCleanup(workersCtx) })
 
 	// Retention for the auxiliary tables (0 keeps a table forever). The
 	// identifiers are constants here, never caller input.

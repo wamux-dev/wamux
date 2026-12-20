@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	"image"
 	"image/jpeg"
@@ -1507,6 +1508,13 @@ func (s *sendService) SendPollVote(data *PollVoteStruct, instance *instance_mode
 // animated WebP ("webpDecodeRGBA: failed") and would flatten a static WebP to a
 // single frame anyway.
 func convertBytesToWebP(data []byte) ([]byte, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode image header: %v", err)
+	}
+	if err := localmedia.ValidateImageDimensions(cfg.Width, cfg.Height); err != nil {
+		return nil, err
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode image: %v", err)
@@ -1524,6 +1532,13 @@ func convertBytesToWebP(data []byte) ([]byte, error) {
 func jpegFromWebP(data []byte) ([]byte, error) {
 	if isAnimatedWebP(data) {
 		return nil, errors.New("animated WebP cannot be sent as a still image; send it as a sticker")
+	}
+	cfg, err := webp.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode WebP header: %w", err)
+	}
+	if err := localmedia.ValidateImageDimensions(cfg.Width, cfg.Height); err != nil {
+		return nil, err
 	}
 	img, err := webp.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -2270,6 +2285,10 @@ func (s *sendService) SendButton(data *ButtonStruct, instance *instance_model.In
 func makeJPEGThumbnail(fileData []byte, maxWidth int) []byte {
 	if maxWidth < 1 {
 		maxWidth = 72
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(fileData))
+	if err != nil || localmedia.ValidateImageDimensions(cfg.Width, cfg.Height) != nil {
+		return nil
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(fileData))
@@ -3395,12 +3414,15 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 				// shape); animated ones keep their WebP bytes so the
 				// animation survives, matching stored history media.
 				if err == nil && !sticker.GetIsAnimated() && !isAnimatedWebP(mediaBytes) {
-					webpReader := bytes.NewReader(mediaBytes)
-					decoded, decErr := webp.Decode(webpReader)
-					if decErr == nil {
-						var pngBuffer bytes.Buffer
-						if encErr := png.Encode(&pngBuffer, decoded); encErr == nil {
-							mediaBytes = pngBuffer.Bytes()
+					if cfg, cfgErr := webp.DecodeConfig(bytes.NewReader(mediaBytes)); cfgErr == nil &&
+						localmedia.ValidateImageDimensions(cfg.Width, cfg.Height) == nil {
+						webpReader := bytes.NewReader(mediaBytes)
+						decoded, decErr := webp.Decode(webpReader)
+						if decErr == nil {
+							var pngBuffer bytes.Buffer
+							if encErr := png.Encode(&pngBuffer, decoded); encErr == nil {
+								mediaBytes = pngBuffer.Bytes()
+							}
 						}
 					}
 				}
@@ -3435,23 +3457,23 @@ func (s *sendService) sendMessageContext(ctx context.Context, instance *instance
 			return nil, serr
 		}
 		if streamer, ok := s.whatsmeowService.(whatsmeow_service.StreamWebhookService); ok {
-			go streamer.CallWebhookStream(instance, queueName, spoolPath, spoolSize, values)
+			safego.Go("webhook-stream-dispatch", func() { streamer.CallWebhookStream(instance, queueName, spoolPath, spoolSize, values) })
 		} else {
 			raw, rerr := os.ReadFile(spoolPath)
 			_ = os.Remove(spoolPath)
 			if rerr != nil {
 				return nil, rerr
 			}
-			go s.whatsmeowService.CallWebhook(instance, queueName, raw)
+			safego.Go("webhook-dispatch", func() { s.whatsmeowService.CallWebhook(instance, queueName, raw) })
 			if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
-				go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), raw, instance.Id)
+				safego.Go("global-queue-dispatch", func() { s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), raw, instance.Id) })
 			}
 		}
 	} else {
-		go s.whatsmeowService.CallWebhook(instance, queueName, values)
+		safego.Go("webhook-dispatch", func() { s.whatsmeowService.CallWebhook(instance, queueName, values) })
 
 		if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
-			go s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), values, instance.Id)
+			safego.Go("global-queue-dispatch", func() { s.whatsmeowService.SendToGlobalQueues(postMap["event"].(string), values, instance.Id) })
 		}
 	}
 
@@ -3978,9 +4000,9 @@ func (s *sendService) sendStatusWebhook(messageSent *MessageSendStruct, instance
 		s.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to marshal webhook payload: %v", instance.Id, err)
 		return
 	}
-	go s.whatsmeowService.CallWebhook(instance, "sendstatus", values)
+	safego.Go("webhook-dispatch", func() { s.whatsmeowService.CallWebhook(instance, "sendstatus", values) })
 	if s.config.AmqpGlobalEnabled || s.config.NatsGlobalEnabled {
-		go s.whatsmeowService.SendToGlobalQueues("SendStatus", values, instance.Id)
+		safego.Go("global-queue-dispatch", func() { s.whatsmeowService.SendToGlobalQueues("SendStatus", values, instance.Id) })
 	}
 	s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Status %s sent successfully", instance.Id, messageType)
 }
@@ -4122,11 +4144,11 @@ func (s *sendService) persistSentMessage(instanceId string, sent *MessageSendStr
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to store sent sticker audio locally for %s: %v", instanceId, sent.Info.ID, err)
 		}
 	}
-	go func() {
+	safego.Go("send-persist-sent", func() {
 		if err := s.messageRepository.InsertMessage(msg); err != nil {
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Failed to persist sent message %s: %v", instanceId, msg.MessageID, err)
 		}
-	}()
+	})
 }
 
 // detectMessageMimetype returns the content type of the media carried by an

@@ -24,6 +24,9 @@ export function usePolling(
     let interval: number | undefined;
     const tick = async () => {
       if (running.current) return;
+      // Background tabs have no visible UI to update; skip the request until
+      // the next tick after the operator returns.
+      if (typeof document !== 'undefined' && document.hidden) return;
       running.current = true;
       try {
         await fnRef.current();

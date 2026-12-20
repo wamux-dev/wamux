@@ -21,6 +21,8 @@ package bgpool
 
 import (
 	"sync/atomic"
+
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 // Defaults chosen to absorb a burst without letting memory grow without bound.
@@ -57,7 +59,8 @@ func New(workers, queueSize int) *Pool {
 	for i := 0; i < workers; i++ {
 		go func() {
 			for job := range p.queue {
-				job()
+				// A panic in one job must not kill the process (or the worker).
+				safego.Run("bgpool", job)
 			}
 		}()
 	}

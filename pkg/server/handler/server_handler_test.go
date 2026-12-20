@@ -63,6 +63,31 @@ func (fakeMessageRepo) InsertMessages([]message_model.Message) error { return ni
 func (fakeMessageRepo) InsertHistoryMessages([]message_model.Message) (message_repository.HistoryInsertReport, error) {
 	return message_repository.HistoryInsertReport{}, nil
 }
+func (fakeMessageRepo) AttachHistoryMediaRefs([]message_model.Message) (int64, error) {
+	return 0, nil
+}
+func (fakeMessageRepo) UpdateMessageMedia(string, string, string, string) (bool, error) {
+	return true, nil
+}
+func (fakeMessageRepo) MarkMediaRefUnavailable(string, string) (bool, error) { return true, nil }
+func (fakeMessageRepo) GetNextMessageInChat(string, string, string, string) (*message_model.Message, error) {
+	return nil, nil
+}
+func (fakeMessageRepo) ListMissingMediaMessages(string, string, int) ([]message_model.Message, error) {
+	return nil, nil
+}
+func (fakeMessageRepo) MediaRecoveryChatStats(string, string, int) ([]message_repository.MediaRecoveryChatStats, error) {
+	return nil, nil
+}
+func (fakeMessageRepo) ListStoredMediaMessages(string, string, int) ([]message_model.Message, error) {
+	return nil, nil
+}
+func (fakeMessageRepo) ListMessagesNewer(string, string, string, string, int) ([]message_model.Message, error) {
+	return nil, nil
+}
+func (fakeMessageRepo) ListGalleryMessages(string, string, message_repository.GalleryFilter) ([]message_model.Message, error) {
+	return nil, nil
+}
 func (fakeMessageRepo) MarkChatsRead(string, []string, string) error     { return nil }
 func (fakeMessageRepo) LIDJids() ([]string, error)                       { return nil, nil }
 func (fakeMessageRepo) RewriteJid(string, string, string) (int64, error) { return 0, nil }

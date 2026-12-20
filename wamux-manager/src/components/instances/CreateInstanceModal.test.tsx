@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { mountUI, type MountedUI } from '@/test/render';
+import { mountUI, waitForUI, type MountedUI } from '@/test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,7 +51,7 @@ describe('CreateInstanceModal', () => {
     await act(async () => {
       document.querySelector('form')?.requestSubmit();
     });
-    await vi.waitFor(() => expect(instancesApi.createInstance).toHaveBeenCalled());
+    await waitForUI(() => expect(instancesApi.createInstance).toHaveBeenCalled());
 
     expect(vi.mocked(instancesApi.createInstance).mock.calls[0][0]).toMatchObject({
       name: 'sales',

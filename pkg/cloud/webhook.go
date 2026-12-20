@@ -15,6 +15,7 @@ import (
 	cloud_model "github.com/wamux-dev/wamux/pkg/cloud/model"
 	instance_model "github.com/wamux-dev/wamux/pkg/instance/model"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
 
 var (
@@ -444,13 +445,13 @@ func (s *Service) processInboundMessage(inst *instance_model.Instance, creds *cl
 	// Typebot conversations are 1:1; a bot answering in a group is not wanted.
 	// An edit must not re-trigger the bot with the corrected text.
 	if s.typebot != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
-		go s.typebot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
+		safego.Go("cloud-typebot", func() { s.typebot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false) })
 	}
 	if s.chatwoot != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
-		go s.chatwoot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
+		safego.Go("cloud-chatwoot", func() { s.chatwoot.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false) })
 	}
 	if s.ai != nil && text != "" && msg.GroupID == "" && !isEditOrRevoke {
-		go s.ai.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false)
+		safego.Go("cloud-ai", func() { s.ai.ProcessMessage(inst, chatJID, contact.Profile.Name, text, false) })
 	}
 	s.markWebhook(inst.Id)
 	_ = s.repo.MarkWebhookProcessed(key)

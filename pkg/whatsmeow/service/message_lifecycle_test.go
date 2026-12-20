@@ -16,6 +16,7 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	message_repository "github.com/wamux-dev/wamux/pkg/message/repository"
 )
@@ -289,6 +290,82 @@ func TestHistorySyncKeepsEverythingWithoutRetention(t *testing.T) {
 
 	if len(h.messages.history) != 1 {
 		t.Fatalf("stored %+v", h.messages.history)
+	}
+}
+
+func TestHistorySyncMarksUnrecoverableMediaUnavailable(t *testing.T) {
+	h := newEventHarness(t)
+	h.cli.config.DatabaseSaveHistorySync = true
+	msg := webMessage("IMG-NOKEY", false, "")
+	msg.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Mimetype:      proto.String("image/jpeg"),
+		FileSHA256:    make([]byte, 32),
+		FileEncSHA256: make([]byte, 32),
+		FileLength:    proto.Uint64(1024),
+	}}
+	h.cli.processEvent(&events.HistorySync{Data: historyBatch(msg)})
+
+	if len(h.messages.history) != 1 {
+		t.Fatalf("history rows = %+v", h.messages.history)
+	}
+	row := h.messages.history[0]
+	if !message_content.IsMediaRefUnavailable(row.MediaRef) {
+		t.Fatalf("stored marker = %s, want unavailable", row.MediaRef)
+	}
+}
+
+func TestHistorySyncResultIsRecordedForRecoveryWatchers(t *testing.T) {
+	h := newEventHarness(t)
+	msg := webMessage("HIST-SEEN", false, "hello")
+	h.cli.recordHistorySyncResults(historyBatch(msg))
+	at, messages := h.cli.lastHistorySyncForChat(testContact)
+	if at.IsZero() || messages != 1 {
+		t.Fatalf("last history sync = %v, %d", at, messages)
+	}
+}
+
+func TestLiveMediaMessageKeepsMediaReference(t *testing.T) {
+	h := newEventHarness(t)
+	evt := inbound(t, "MEDIA-LIVE", "")
+	evt.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Mimetype:   proto.String("image/jpeg"),
+		DirectPath: proto.String("/direct/live"),
+		MediaKey:   []byte("live-key"),
+	}}
+	h.cli.processEvent(evt)
+
+	stored := h.messages.stored()
+	if len(stored) != 1 {
+		t.Fatalf("stored %d messages: %+v", len(stored), stored)
+	}
+	ref := message_content.ParseMediaRef(stored[0].MediaRef)
+	if ref == nil || ref.Type != "image" || ref.DirectPath != "/direct/live" || string(ref.MediaKey) != "live-key" {
+		t.Fatalf("media reference = %+v (raw %s)", ref, stored[0].MediaRef)
+	}
+}
+
+func TestHistorySyncStoresMediaReferenceForRecovery(t *testing.T) {
+	h := newEventHarness(t)
+	h.cli.config.DatabaseSaveHistorySync = true
+	msg := webMessage("MEDIA-HIST", false, "")
+	msg.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Mimetype:   proto.String("image/jpeg"),
+		DirectPath: proto.String("/direct/history"),
+		MediaKey:   []byte("history-key"),
+	}}
+
+	h.cli.processEvent(&events.HistorySync{Data: historyBatch(msg)})
+
+	if len(h.messages.history) != 1 {
+		t.Fatalf("history rows = %+v", h.messages.history)
+	}
+	row := h.messages.history[0]
+	ref := message_content.ParseMediaRef(row.MediaRef)
+	if ref == nil || ref.DirectPath != "/direct/history" || string(ref.MediaKey) != "history-key" {
+		t.Fatalf("history media reference = %+v (raw %s)", ref, row.MediaRef)
+	}
+	if len(h.messages.attached) != 1 || h.messages.attached[0].MessageID != "MEDIA-HIST" {
+		t.Fatalf("attached refs = %+v", h.messages.attached)
 	}
 }
 

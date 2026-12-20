@@ -24,6 +24,11 @@ type ChatHandler interface {
 	ChatUnmute(ctx *gin.Context)
 	SetEphemeralExpiration(ctx *gin.Context)
 	HistorySyncRequest(ctx *gin.Context)
+	CreateHistorySyncJob(ctx *gin.Context)
+	ListHistorySyncJobs(ctx *gin.Context)
+	GetHistorySyncJob(ctx *gin.Context)
+	CancelHistorySyncJob(ctx *gin.Context)
+	ResumeHistorySyncJob(ctx *gin.Context)
 	LidMapping(ctx *gin.Context)
 }
 

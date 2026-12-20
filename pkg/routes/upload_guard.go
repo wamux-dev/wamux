@@ -19,6 +19,13 @@ const uploadWindow = time.Hour
 
 const multipartMemory = 32 << 20
 
+// MaxJSONUploadBodyBytes caps JSON upload bodies (base64 media). The JSON
+// binder materializes the whole body plus the base64 string in memory before
+// the service streams it to disk, so allowing MAX_UPLOAD_BYTES (2 GiB default)
+// here lets a single request OOM the process. Larger media should use
+// multipart/form-data, which streams parts to disk.
+const MaxJSONUploadBodyBytes int64 = 128 << 20
+
 // uploadGuard refuses a file over maxBytes and gives the request time to finish.
 func uploadGuard(maxBytes int64) gin.HandlerFunc {
 	return bodyGuard(maxBytes, uploadWindow)
@@ -47,13 +54,31 @@ func bodyGuard(maxBytes int64, window time.Duration) gin.HandlerFunc {
 			_ = controller.SetWriteDeadline(deadline)
 		}
 
-		// Content-Length is only a claim: a chunked body has none. Every body
-		// is read through the cap, JSON (base64 media) as well as multipart.
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		if !strings.HasPrefix(c.ContentType(), "multipart/form-data") {
+			// JSON (base64 media) is bound in memory: keep it under the tighter
+			// JSON cap even when the multipart upload limit is larger.
+			limit := maxBytes
+			if limit > MaxJSONUploadBodyBytes {
+				limit = MaxJSONUploadBodyBytes
+			}
+			if c.Request.ContentLength > limit {
+				if maxBytes > MaxJSONUploadBodyBytes {
+					c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{
+						"error": fmt.Sprintf("JSON request body exceeds %d bytes; use multipart/form-data for larger files", MaxJSONUploadBodyBytes),
+					})
+				} else {
+					tooLarge()
+				}
+				return
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 			c.Next()
 			return
 		}
+
+		// Content-Length is only a claim: a chunked body has none. Every body
+		// is read through the cap, multipart parts spooling large files to disk.
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 
 		// The multipart parser spools large parts to the OS temp dir; refuse
 		// up front when that filesystem cannot hold the declared size

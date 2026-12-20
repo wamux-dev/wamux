@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
+
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -22,17 +24,11 @@ import (
 type Config struct {
 	PostgresAuthDB       string
 	postgresUsersDB      string
-	PostgresHost         string
-	PostgresPort         string
-	PostgresUser         string
-	PostgresPassword     string
-	PostgresDB           string
 	DatabaseSaveMessages bool
 	// DatabaseSaveHistorySync also stores the batches a history sync delivers.
 	DatabaseSaveHistorySync bool
 	GlobalApiKey            string
 	WaDebug                 string
-	LogType                 string
 	WebhookFiles            bool
 	// MediaLocalStore keeps attachment copies under <dataDir>/media for manager
 	// previews. Defaults to true; set MEDIA_LOCAL_STORE=false to disable.
@@ -109,6 +105,15 @@ type Config struct {
 	// WebhookErrorQueueName is the RabbitMQ queue for webhooks that failed
 	// permanently. Empty disables the dead-letter path.
 	WebhookErrorQueueName string
+	// WebhookBacklogBackend selects the webhook backlog: "memory" (default) or
+	// "sqlite" (durable across restarts/crashes).
+	WebhookBacklogBackend string
+	// WebhookBacklogPath is the SQLite file path (default resolved next to the
+	// data dir: <dataDir>/dbdata/webhook_backlog.db).
+	WebhookBacklogPath    string
+	WebhookBacklogMaxRows int
+	// WebhookBacklogMaxBytes bounds the durable backlog payload/spool bytes.
+	WebhookBacklogMaxBytes int64
 
 	// Typebot flood/loop protections. See pkg/typebot/service/protection.go.
 	TypebotContactRateLimit  int
@@ -171,7 +176,10 @@ type Config struct {
 	LogMaxBackups int
 	LogMaxAge     int
 	LogDirectory  string
-	LogCompress   bool
+	// LogOutput selects where per-instance logs are written: "file" (default),
+	// "console" (stderr) or "both". Process-level logs always go to stderr.
+	LogOutput   string
+	LogCompress bool
 	// LogLevel is the lowest level the per-instance logs keep: DEBUG, INFO,
 	// WARN or ERROR (LOG_LEVEL, default INFO).
 	LogLevel string
@@ -240,17 +248,13 @@ type Config struct {
 	CloudAPIAppSecret           string
 	CloudAPIVerifyToken         string
 	CloudAPIHTTPTimeout         time.Duration
-	CloudAPIHeaderTimeout       time.Duration
 	CloudAPIMediaTimeout        time.Duration
 	CloudAPIMaxWebhookBytes     int64
-	CloudAPIMaxResponseBytes    int64
 	CloudAPIMaxHeaderBytes      int64
 	CloudAPIMaxMediaBytes       int64
 	CloudAPIMediaWorkers        int
 	CloudAPIWindowHours         int
-	CloudAPIEnforceWindow       bool
 	CloudAPIRPS                 float64
-	CloudAPIRetryMax            int
 	CloudAPIEmbeddedConfigID    string
 	CloudAPIEmbeddedRedirectURI string
 	// Separate programs. Parsed and documented now so a deployment can reserve
@@ -334,7 +338,7 @@ func ensureDBExists(dsn string) error {
 		return err
 	}
 
-	db, err := sql.Open("postgres", adminDSN)
+	db, err := sql.Open("pgx", adminDSN)
 	if err != nil {
 		return fmt.Errorf("failed to connect to postgres for auto-setup: %v", err)
 	}
@@ -415,9 +419,8 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 	applog.Logger.LogDebug("Connecting to database on: %s", c.postgresUsersDB)
 
 	dbDSN := c.postgresUsersDB
-
-	if c.postgresUsersDB == "" {
-		dbDSN = fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", c.PostgresHost, c.PostgresPort, c.PostgresUser, c.PostgresPassword, c.PostgresDB)
+	if dbDSN == "" {
+		return nil, fmt.Errorf("POSTGRES_USERS_DB is required")
 	}
 
 	if err := ensureDBExists(dbDSN); err != nil {
@@ -451,15 +454,8 @@ func Load() *Config {
 	postgresAuthDB := os.Getenv(config_env.POSTGRES_AUTH_DB)
 
 	postgresUsersDB := os.Getenv(config_env.POSTGRES_USERS_DB)
-
-	postgresHost := os.Getenv(config_env.POSTGRES_HOST)
-	postgresPort := os.Getenv(config_env.POSTGRES_PORT)
-	postgresUser := os.Getenv(config_env.POSTGRES_USER)
-	postgresPassword := os.Getenv(config_env.POSTGRES_PASSWORD)
-	postgresDB := os.Getenv(config_env.POSTGRES_DB)
-
-	if postgresUsersDB == "" && (postgresHost == "" || postgresPort == "" || postgresUser == "" || postgresPassword == "" || postgresDB == "") {
-		applog.Logger.LogFatal("[CONFIG] required database configuration variables are missing. Please check your environment configuration.")
+	if postgresUsersDB == "" {
+		applog.Logger.LogFatal("[CONFIG] required database configuration variable POSTGRES_USERS_DB is missing. Please check your environment configuration.")
 	}
 
 	databaseSaveMessages := config_env.Bool(config_env.DATABASE_SAVE_MESSAGES, true)
@@ -472,8 +468,6 @@ func Load() *Config {
 	clientName := envOr(config_env.CLIENT_NAME, "wamux")
 
 	waDebug := whatsmeowLogLevel(os.Getenv(config_env.WA_DEBUG))
-
-	logType := os.Getenv(config_env.LOGTYPE)
 
 	webhookFiles := config_env.Bool(config_env.WEBHOOKFILES, true)
 
@@ -569,6 +563,18 @@ func Load() *Config {
 		webhookErrorQueueName = "webhook_errors"
 	}
 
+	webhookBacklogBackend := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.WEBHOOK_BACKLOG_BACKEND)))
+	if webhookBacklogBackend == "" {
+		webhookBacklogBackend = "memory"
+	}
+	if webhookBacklogBackend != "memory" && webhookBacklogBackend != "sqlite" {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q; using memory", config_env.WEBHOOK_BACKLOG_BACKEND, webhookBacklogBackend)
+		webhookBacklogBackend = "memory"
+	}
+	webhookBacklogPath := strings.TrimSpace(os.Getenv(config_env.WEBHOOK_BACKLOG_PATH))
+	webhookBacklogMaxRows := positiveIntOr(os.Getenv(config_env.WEBHOOK_BACKLOG_MAX_ROWS), 100000)
+	webhookBacklogMaxBytes := webhookBacklogMaxBytesEnv()
+
 	// Swagger is served by default; set SWAGGER_ENABLED=false to disable it. The
 	// docs are public (no apikey), so this is the switch for locking down /swagger
 	// on an internet-facing deployment.
@@ -635,6 +641,16 @@ func Load() *Config {
 	natsStream := strings.TrimSpace(os.Getenv(config_env.NATS_STREAM))
 	if natsStream == "" {
 		natsStream = "WAMUX_EVENTS"
+	}
+
+	logOutputRaw := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.LOG_OUTPUT)))
+	logOutput := "file"
+	if logOutputRaw != "" {
+		if mode, ok := normalizeLogOutput(logOutputRaw); ok {
+			logOutput = mode
+		} else {
+			applog.Logger.LogWarn("[CONFIG] invalid %s=%q; using file", config_env.LOG_OUTPUT, logOutputRaw)
+		}
 	}
 
 	// Logger configurations
@@ -826,22 +842,15 @@ func Load() *Config {
 		cloudGraphVersion = "v27.0"
 	}
 	cloudAPITimeout := envInt("CLOUD_API_HTTP_TIMEOUT_SECONDS", 30)
-	cloudAPIHeaderTimeout := envInt("CLOUD_API_RESPONSE_HEADER_TIMEOUT_SECONDS", 60)
 	cloudAPIMediaTimeout := envInt("CLOUD_API_MEDIA_TIMEOUT_SECONDS", 120)
 	cloudAPIMaxWebhookBytes := int64(envInt("CLOUD_API_MAX_WEBHOOK_BYTES", 4<<20))
-	cloudAPIMaxResponseBytes := int64(envInt("CLOUD_API_MAX_RESPONSE_BYTES", 10<<20))
 	cloudAPIMaxHeaderBytes := int64(envInt("CLOUD_API_MAX_RESPONSE_HEADER_BYTES", 1<<20))
 	cloudAPIMaxMediaBytes := int64(envInt("CLOUD_API_MAX_MEDIA_BYTES", 100<<20))
 	cloudAPIMediaWorkers := envInt("CLOUD_API_MEDIA_WORKERS", 2)
 	cloudAPIWindowHours := envInt("CLOUD_API_WINDOW_HOURS", 24)
-	cloudAPIEnforceWindow := config_env.Bool("CLOUD_API_ENFORCE_WINDOW", true)
 	cloudAPIRPS, _ := strconv.ParseFloat(strings.TrimSpace(os.Getenv("CLOUD_API_RPS")), 64)
 	if cloudAPIRPS <= 0 {
 		cloudAPIRPS = 8
-	}
-	cloudAPIRetryMax := envInt("CLOUD_API_RETRY_MAX", 3)
-	if cloudAPIRetryMax < 1 {
-		cloudAPIRetryMax = 3
 	}
 
 	// Auxiliary-table retention. Off unless configured; send operations get a
@@ -859,7 +868,6 @@ func Load() *Config {
 		DatabaseSaveHistorySync:     databaseSaveHistorySync,
 		GlobalApiKey:                globalApiKey,
 		WaDebug:                     waDebug,
-		LogType:                     logType,
 		WebhookFiles:                webhookFiles,
 		MediaLocalStore:             mediaLocalStore,
 		ConnectOnStartup:            connectOnStartup,
@@ -872,11 +880,6 @@ func Load() *Config {
 		ClientName:                  clientName,
 		ApiAudioConverter:           apiAudioConverter,
 		ApiAudioConverterKey:        apiAudioConverterKey,
-		PostgresHost:                postgresHost,
-		PostgresPort:                postgresPort,
-		PostgresUser:                postgresUser,
-		PostgresPassword:            postgresPassword,
-		PostgresDB:                  postgresDB,
 		WhatsappVersionMajor:        major,
 		WhatsappVersionMinor:        minor,
 		WhatsappVersionPatch:        patch,
@@ -938,10 +941,15 @@ func Load() *Config {
 		WebhookHmacEncryptionKey:    webhookHmacEncryptionKey,
 		DataEncryptionKey:           webhookHmacEncryptionKey,
 		WebhookErrorQueueName:       webhookErrorQueueName,
+		WebhookBacklogBackend:       webhookBacklogBackend,
+		WebhookBacklogPath:          webhookBacklogPath,
+		WebhookBacklogMaxRows:       webhookBacklogMaxRows,
+		WebhookBacklogMaxBytes:      webhookBacklogMaxBytes,
 		LogMaxSize:                  logMaxSize,
 		LogMaxBackups:               logMaxBackups,
 		LogMaxAge:                   logMaxAge,
 		LogDirectory:                logDirectory,
+		LogOutput:                   logOutput,
 		LogLevel:                    instanceLogLevel(os.Getenv(config_env.LOG_LEVEL)),
 		LogCompress:                 logCompress,
 		DashboardCacheTTL:           dashboardCacheTTL,
@@ -974,17 +982,13 @@ func Load() *Config {
 		CloudAPIAppSecret:           os.Getenv("CLOUD_API_APP_SECRET"),
 		CloudAPIVerifyToken:         os.Getenv("CLOUD_API_VERIFY_TOKEN"),
 		CloudAPIHTTPTimeout:         time.Duration(cloudAPITimeout) * time.Second,
-		CloudAPIHeaderTimeout:       time.Duration(cloudAPIHeaderTimeout) * time.Second,
 		CloudAPIMediaTimeout:        time.Duration(cloudAPIMediaTimeout) * time.Second,
 		CloudAPIMaxWebhookBytes:     cloudAPIMaxWebhookBytes,
-		CloudAPIMaxResponseBytes:    cloudAPIMaxResponseBytes,
 		CloudAPIMaxHeaderBytes:      cloudAPIMaxHeaderBytes,
 		CloudAPIMaxMediaBytes:       cloudAPIMaxMediaBytes,
 		CloudAPIMediaWorkers:        cloudAPIMediaWorkers,
 		CloudAPIWindowHours:         cloudAPIWindowHours,
-		CloudAPIEnforceWindow:       cloudAPIEnforceWindow,
 		CloudAPIRPS:                 cloudAPIRPS,
-		CloudAPIRetryMax:            cloudAPIRetryMax,
 		CloudAPIEmbeddedConfigID:    strings.TrimSpace(os.Getenv("CLOUD_API_EMBEDDED_CONFIG_ID")),
 		CloudAPIEmbeddedRedirectURI: strings.TrimSpace(os.Getenv("CLOUD_API_EMBEDDED_REDIRECT_URI")),
 		CloudGroupsEnabled:          config_env.Bool("CLOUD_GROUPS", false),
@@ -1100,6 +1104,21 @@ func webhookBase64MaxBytes() int64 {
 // DefaultMaxUploadBytes is the size usually quoted as WhatsApp's own limit.
 const DefaultMaxUploadBytes = 2 << 30
 
+// webhookBacklogMaxBytesEnv parses WEBHOOK_BACKLOG_MAX_BYTES (default 1 GiB).
+func webhookBacklogMaxBytesEnv() int64 {
+	const fallback = int64(1 << 30)
+	raw := strings.TrimSpace(os.Getenv(config_env.WEBHOOK_BACKLOG_MAX_BYTES))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		applog.Logger.LogWarn("[CONFIG] invalid %s=%q, using the default of %d", config_env.WEBHOOK_BACKLOG_MAX_BYTES, raw, fallback)
+		return fallback
+	}
+	return n
+}
+
 func maxUploadBytes() int64 {
 	raw := strings.TrimSpace(os.Getenv(config_env.MAX_UPLOAD_BYTES))
 	if raw == "" {
@@ -1161,12 +1180,12 @@ func openAIBaseURL() string {
 	return "https://api.openai.com/v1"
 }
 
-// openAITranscribeModel defaults to whisper-1.
+// openAITranscribeModel defaults to gpt-transcribe.
 func openAITranscribeModel() string {
 	if v := strings.TrimSpace(os.Getenv(config_env.OPENAI_TRANSCRIBE_MODEL)); v != "" {
 		return v
 	}
-	return "whisper-1"
+	return "gpt-transcribe"
 }
 
 // mediaConcurrency parses WAMUX_MEDIA_CONCURRENCY, defaulting to 2 so a
@@ -1214,6 +1233,47 @@ func tracingEndpoint() string {
 		return "localhost:4317"
 	}
 	return ep
+}
+
+// normalizeLogOutput accepts the three documented destinations. Empty is not
+// valid here; callers choose the default. Values are case-insensitive/trimmed.
+func normalizeLogOutput(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "file":
+		return "file", true
+	case "console":
+		return "console", true
+	case "both":
+		return "both", true
+	default:
+		return "", false
+	}
+}
+
+// LogOutputMode returns the normalized per-instance log destination. Empty or
+// unknown values fall back to "file" so tests and zero-value configs keep the
+// historical file-logging behaviour.
+func (c *Config) LogOutputMode() string {
+	if c == nil {
+		return "file"
+	}
+	if mode, ok := normalizeLogOutput(c.LogOutput); ok {
+		return mode
+	}
+	return "file"
+}
+
+// LogsToFile reports whether per-instance log lines are written to
+// <LOG_DIRECTORY>/<instanceId>/instance.log.
+func (c *Config) LogsToFile() bool {
+	mode := c.LogOutputMode()
+	return mode == "file" || mode == "both"
+}
+
+// LogsToConsole reports whether per-instance log lines are written to stderr.
+func (c *Config) LogsToConsole() bool {
+	mode := c.LogOutputMode()
+	return mode == "console" || mode == "both"
 }
 
 // instanceLogLevel normalises LOG_LEVEL. Anything unknown is the default, INFO,

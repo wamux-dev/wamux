@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,10 @@ import (
 	"github.com/wamux-dev/wamux/pkg/config"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
+
+// consoleOutput is where per-instance console lines go (stderr in production).
+// Tests swap it to capture output.
+var consoleOutput io.Writer = os.Stderr
 
 const (
 	// logQueueSize bounds how many formatted lines may wait for the writer.
@@ -45,20 +50,23 @@ type LoggerManager struct {
 	mu      sync.RWMutex
 }
 
-// Logger writes one instance's log lines to its own lumberjack file.
+// Logger writes one instance's log lines to its configured sinks (the
+// lumberjack file and/or stderr, per LOG_OUTPUT).
 //
 // Formatting and JSON encoding happen on the caller's goroutine; the encoded
 // line is then handed to a per-logger writer goroutine over a buffered channel.
-// This keeps the old behaviour (every line is persisted) while removing the
-// serialisation that used to make concurrent logging slower than sequential
-// logging, and while batching disk writes under load.
+// This keeps persistence while batching writes under load and, when console
+// output is selected, writes the same JSON line to stderr.
 type Logger struct {
 	config     *config.Config
 	instanceId string
-	writer     *lumberjack.Logger
+	// writer is nil when LOG_OUTPUT=console (no file sink).
+	writer *lumberjack.Logger
+	// console is nil when LOG_OUTPUT=file (no console sink).
+	console io.Writer
 
-	// writeMu serialises access to writer. It is held only for the duration of a
-	// write, never across formatting or JSON encoding.
+	// writeMu serialises access to the sinks. It is held only for the duration
+	// of a write, never across formatting or JSON encoding.
 	writeMu sync.Mutex
 
 	// queue carries encoded lines to the writer goroutine.
@@ -209,29 +217,39 @@ func safeLogID(id string) bool {
 }
 
 func newLogger(instanceId string, config *config.Config) *Logger {
-	// Garante que o diretório existe
-	logPath := filepath.Join(config.LogDirectory, instanceId)
-	// Belt and braces: even if a caller bypassed GetLogger, the directory must
-	// remain an immediate child of the configured root.
-	if filepath.Dir(filepath.Clean(logPath)) != filepath.Clean(config.LogDirectory) {
+	if !safeLogID(instanceId) {
 		return discardLogger
 	}
-	_ = os.MkdirAll(logPath, 0755) // Opening the file below reports any failure.
+	var writer *lumberjack.Logger
+	if config.LogsToFile() {
+		// Garante que o diretório existe
+		logPath := filepath.Join(config.LogDirectory, instanceId)
+		// Belt and braces: even if a caller bypassed GetLogger, the directory must
+		// remain an immediate child of the configured root.
+		if filepath.Dir(filepath.Clean(logPath)) != filepath.Clean(config.LogDirectory) {
+			return discardLogger
+		}
+		_ = os.MkdirAll(logPath, 0755) // Opening the file below reports any failure.
 
-	logFile := filepath.Join(logPath, "instance.log")
-
-	writer := &lumberjack.Logger{
-		Filename:   logFile,
-		MaxSize:    config.LogMaxSize,
-		MaxBackups: config.LogMaxBackups,
-		MaxAge:     config.LogMaxAge,
-		Compress:   config.LogCompress,
+		logFile := filepath.Join(logPath, "instance.log")
+		writer = &lumberjack.Logger{
+			Filename:   logFile,
+			MaxSize:    config.LogMaxSize,
+			MaxBackups: config.LogMaxBackups,
+			MaxAge:     config.LogMaxAge,
+			Compress:   config.LogCompress,
+		}
+	}
+	var console io.Writer
+	if config.LogsToConsole() {
+		console = consoleOutput
 	}
 
 	logger := &Logger{
 		config:     config,
 		instanceId: instanceId,
 		writer:     writer,
+		console:    console,
 		queue:      make(chan []byte, logQueueSize),
 		flush:      make(chan chan struct{}),
 		done:       make(chan struct{}),
@@ -247,22 +265,27 @@ func (l *Logger) LogInfo(format string, args ...interface{}) {
 	l.log("INFO", format, args...)
 }
 
-// LogError writes to the instance file and still surfaces on the process log
-// (stdout/stderr), so failures stay visible in `docker logs`. Info/debug lines
-// are file-only: forwarding every one of them to the process-wide logger was
-// the duplicate sink that made the hot path expensive.
+// LogError writes to the configured instance sinks and still surfaces on the
+// process log (stderr) when console output is not already selected, so failures
+// stay visible in `docker logs`. With LOG_OUTPUT=console|both the instance JSON
+// line is already on stderr, so the extra formatted mirror is omitted.
 func (l *Logger) LogError(format string, args ...interface{}) {
 	l.log("ERROR", format, args...)
-	applog.Logger.LogError(format, args...)
+	if l == nil || l.console == nil {
+		applog.Logger.LogError(format, args...)
+	}
 }
 
-// LogWarn also reaches the process log, unless LOG_LEVEL=ERROR filters it.
+// LogWarn also reaches the process log unless console output is already
+// selected, and unless LOG_LEVEL=ERROR filters it.
 func (l *Logger) LogWarn(format string, args ...interface{}) {
 	if l != nil && !l.Enabled("WARN") {
 		return
 	}
 	l.log("WARN", format, args...)
-	applog.Logger.LogWarn(format, args...)
+	if l == nil || l.console == nil {
+		applog.Logger.LogWarn(format, args...)
+	}
 }
 
 func (l *Logger) LogDebug(format string, args ...interface{}) {
@@ -278,7 +301,9 @@ func (l *Logger) LogInfoCtx(ctx context.Context, format string, args ...interfac
 
 func (l *Logger) LogErrorCtx(ctx context.Context, format string, args ...interface{}) {
 	l.logCtx(ctx, "ERROR", format, args...)
-	applog.Logger.LogErrorCtx(ctx, format, args...)
+	if l == nil || l.console == nil {
+		applog.Logger.LogErrorCtx(ctx, format, args...)
+	}
 }
 
 func (l *Logger) LogWarnCtx(ctx context.Context, format string, args ...interface{}) {
@@ -286,7 +311,9 @@ func (l *Logger) LogWarnCtx(ctx context.Context, format string, args ...interfac
 		return
 	}
 	l.logCtx(ctx, "WARN", format, args...)
-	applog.Logger.LogWarnCtx(ctx, format, args...)
+	if l == nil || l.console == nil {
+		applog.Logger.LogWarnCtx(ctx, format, args...)
+	}
 }
 
 func (l *Logger) LogDebugCtx(ctx context.Context, format string, args ...interface{}) {
@@ -338,10 +365,26 @@ func (l *Logger) logWithCorr(corr applog.Correlation, level string, format strin
 	}
 }
 
+// writeLocked writes p to every configured sink. The caller holds writeMu.
+func (l *Logger) writeLocked(p []byte) error {
+	var firstErr error
+	if l.writer != nil {
+		if _, err := l.writer.Write(p); err != nil {
+			firstErr = err
+		}
+	}
+	if l.console != nil {
+		if _, err := l.console.Write(p); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
 func (l *Logger) writeDirect(line []byte) {
 	l.writeMu.Lock()
 	defer l.writeMu.Unlock()
-	if _, err := l.writer.Write(line); err != nil {
+	if err := l.writeLocked(line); err != nil {
 		applog.Logger.LogError("Failed to write log: %v", err)
 	}
 }
@@ -358,7 +401,7 @@ func (l *Logger) run() {
 			return
 		}
 		l.writeMu.Lock()
-		_, err := l.writer.Write(buf)
+		err := l.writeLocked(buf)
 		l.writeMu.Unlock()
 		if err != nil {
 			applog.Logger.LogError("Failed to write log: %v", err)
@@ -425,7 +468,9 @@ func (l *Logger) Close() error {
 		close(l.done)
 		l.wg.Wait()
 		l.writeMu.Lock()
-		err = l.writer.Close()
+		if l.writer != nil {
+			err = l.writer.Close()
+		}
 		l.writeMu.Unlock()
 	})
 	return err

@@ -165,24 +165,10 @@ func TestValidateURL(t *testing.T) {
 }
 
 func TestDefaultAlwaysBlocksCallerURLs(t *testing.T) {
-	for _, setting := range []string{"", "false", "true"} {
-		t.Setenv("SSRF_PROTECTION", setting)
-		for _, target := range []string{"http://127.0.0.1/", "http://10.0.0.1/", "http://169.254.169.254/"} {
-			if err := Default().ValidateURL(target); err == nil {
-				t.Errorf("SSRF_PROTECTION=%q: Default accepted %s", setting, target)
-			}
+	for _, target := range []string{"http://127.0.0.1/", "http://10.0.0.1/", "http://169.254.169.254/"} {
+		if err := Default().ValidateURL(target); err == nil {
+			t.Errorf("Default accepted %s", target)
 		}
-	}
-}
-
-func TestConfiguredHonoursSSRFProtection(t *testing.T) {
-	t.Setenv("SSRF_PROTECTION", "")
-	if err := Configured().ValidateURL("http://127.0.0.1/"); err != nil {
-		t.Fatalf("unset SSRF_PROTECTION should allow configured internal services: %v", err)
-	}
-	t.Setenv("SSRF_PROTECTION", "true")
-	if err := Configured().ValidateURL("http://127.0.0.1/"); err == nil {
-		t.Fatal("SSRF_PROTECTION=true must block loopback")
 	}
 }
 

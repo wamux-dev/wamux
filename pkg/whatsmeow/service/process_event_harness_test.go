@@ -200,6 +200,7 @@ type fakeMessageRepo struct {
 	messages     []message_model.Message
 	history      []message_model.Message
 	existing     map[string]message_model.Message
+	attached     []message_model.Message
 	revoked      []revokedCall
 	reads        []string
 	refuseRevoke bool
@@ -232,6 +233,20 @@ func (r *fakeMessageRepo) InsertHistoryMessages(rows []message_model.Message) (m
 	defer r.mu.Unlock()
 	r.history = append(r.history, rows...)
 	return message_repository.HistoryInsertReport{Total: len(rows), Inserted: len(rows)}, nil
+}
+
+func (r *fakeMessageRepo) AttachHistoryMediaRefs(rows []message_model.Message) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var attached int64
+	for _, row := range rows {
+		if len(row.MediaRef) == 0 {
+			continue
+		}
+		r.attached = append(r.attached, row)
+		attached++
+	}
+	return attached, nil
 }
 
 func (r *fakeMessageRepo) MarkMessageDeleted(row message_model.Message, chats []string, direct bool) (bool, error) {

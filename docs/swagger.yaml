@@ -224,6 +224,37 @@ definitions:
         example: 86400
         type: integer
     type: object
+  github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob:
+    properties:
+      attempts:
+        type: integer
+      chat:
+        type: string
+      completed_at:
+        type: string
+      count:
+        type: integer
+      created_at:
+        type: string
+      error:
+        type: string
+      instance_id:
+        type: string
+      job_id:
+        type: string
+      messages:
+        type: integer
+      next_attempt_at:
+        type: string
+      sent_at:
+        type: string
+      started_at:
+        type: string
+      status:
+        type: string
+      updated_at:
+        type: string
+    type: object
   github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncRequestStruct:
     properties:
       chat:
@@ -2149,6 +2180,110 @@ definitions:
         example: 3EB0A1B2C3D4E5F6A7B8C9
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_message_model.Message:
+    properties:
+      album_id:
+        description: |-
+          AlbumID is the WhatsApp album container id; AlbumIndex is the item's
+          position. Both are empty/zero for non-album messages.
+        type: string
+      album_index:
+        type: integer
+      audio_media_url:
+        description: |-
+          AudioMediaUrl/AudioMimetype point at the clip embedded in a
+          sticker-with-sound message, stored separately from the sticker image.
+        type: string
+      audio_mimetype:
+        type: string
+      channel:
+        description: |-
+          Channel is "baileys" for the existing WhatsApp Web path and "cloud" for
+          the official Cloud API. Existing rows default to baileys.
+        type: string
+      chat_jid:
+        description: |-
+          ChatJid is the conversation (peer for a direct chat, the group JID for a
+          group). SenderJid is the author of the message. Both are canonical,
+          non-device JIDs, so they join with the history endpoint's `chat` filter.
+        type: string
+      contact_id:
+        description: ContactID is the Cloud BSUID-first identity key. It is empty
+          for Baileys.
+        type: string
+      file_name:
+        description: |-
+          FileName and FileSize describe an attachment as WhatsApp reports it, so they
+          are known even when the file itself was not stored.
+        type: string
+      file_size:
+        type: integer
+      file_thumbnail:
+        items:
+          type: integer
+        type: array
+      id:
+        type: string
+      instance_id:
+        type: string
+      is_forwarded:
+        type: boolean
+      is_from_me:
+        type: boolean
+      media_mimetype:
+        type: string
+      media_state:
+        description: |-
+          MediaState is computed on read (not persisted): stored, recoverable,
+          needs_history_sync or unavailable. It lets the manager filter the media
+          gallery without exposing the media descriptor itself.
+        type: string
+      media_url:
+        type: string
+      message_id:
+        description: |-
+          A WhatsApp message id is only unique per account: two instances on this
+          server in the same conversation receive the same id, each with its own view
+          of the message (direction, chat, status). Uniqueness is therefore per
+          instance, or one tenant's row would overwrite the other's.
+        type: string
+      message_type:
+        description: |-
+          MessageType is the coarse type (text/image/video/...). TextContent holds
+          the body or caption. MediaUrl/MediaMimetype are set when the media was
+          stored (e.g. MinIO). QuotedMessageID references a replied-to/reacted-to
+          message. IsFromMe distinguishes sent from received.
+        type: string
+      page_count:
+        description: |-
+          PageCount and FileThumbnail come with the message, so a document can show its
+          length and a preview without its file being downloaded.
+        type: integer
+      quoted_message_id:
+        type: string
+      recipient_user_id:
+        type: string
+      referral:
+        items:
+          type: integer
+        type: array
+      sender_jid:
+        type: string
+      sender_user_id:
+        type: string
+      source:
+        type: string
+      status:
+        type: string
+      text_content:
+        type: string
+      timestamp:
+        description: |-
+          Timestamp is "YYYY-MM-DD HH:MM:SS" text, so it sorts and compares
+          lexicographically. The index is what lets the retention job find the rows
+          to delete with a range scan instead of a full table scan per batch.
+        type: string
+    type: object
   github_com_wamux-dev_wamux_pkg_message_service.ChatPresenceStruct:
     properties:
       delay:
@@ -2175,6 +2310,19 @@ definitions:
         type: string
       timestamp:
         example: "2026-01-02 15:04:05"
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.ContactInfoResult:
+    properties:
+      chat_jid:
+        type: string
+      jid:
+        type: string
+      name:
+        type: string
+      number:
+        type: string
+      phone:
         type: string
     type: object
   github_com_wamux-dev_wamux_pkg_message_service.DownloadMediaStruct:
@@ -2238,6 +2386,41 @@ definitions:
         example: keyset
         type: string
     type: object
+  github_com_wamux-dev_wamux_pkg_message_service.HistoryContextResult:
+    properties:
+      has_newer:
+        type: boolean
+      has_older:
+        type: boolean
+      messages:
+        items:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_model.Message'
+        type: array
+      target_message_id:
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.HistoryCursor:
+    properties:
+      before:
+        example: "2026-05-09 10:00:00"
+        type: string
+      before_id:
+        example: 3EB0A1B2C3D4E5F6A7B8C9
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.HistoryPage:
+    properties:
+      contract_version:
+        type: string
+      has_more:
+        type: boolean
+      messages:
+        items:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_model.Message'
+        type: array
+      next_cursor:
+        $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryCursor'
+    type: object
   github_com_wamux-dev_wamux_pkg_message_service.MarkPlayedStruct:
     properties:
       id:
@@ -2260,6 +2443,159 @@ definitions:
         type: array
       number:
         example: "5511999999999"
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaAuditChatState:
+    properties:
+      chat_jid:
+        type: string
+      error:
+        type: string
+      errors:
+        type: integer
+      job_id:
+        type: string
+      needs_history_sync:
+        type: integer
+      pending:
+        type: integer
+      processed:
+        type: integer
+      recoverable:
+        type: integer
+      recovered:
+        type: integer
+      status:
+        type: string
+      total:
+        type: integer
+      unavailable:
+        type: integer
+      unavailable_result:
+        type: integer
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaAuditRequestStruct:
+    properties:
+      chat:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      limit:
+        example: 20
+        type: integer
+      recover:
+        example: true
+        type: boolean
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState:
+    properties:
+      chats:
+        items:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditChatState'
+        type: array
+      current_chat:
+        type: string
+      error:
+        type: string
+      errors:
+        type: integer
+      finished_at:
+        type: string
+      job_id:
+        type: string
+      limit:
+        type: integer
+      pending:
+        type: integer
+      processed:
+        type: integer
+      recover:
+        type: boolean
+      recovered:
+        type: integer
+      started_at:
+        type: string
+      status:
+        type: string
+      totals:
+        $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditTotals'
+      truncated:
+        type: boolean
+      unavailable:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaAuditTotals:
+    properties:
+      chats:
+        type: integer
+      needs_history_sync:
+        type: integer
+      recoverable:
+        type: integer
+      total:
+        type: integer
+      unavailable:
+        type: integer
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult:
+    properties:
+      job_id:
+        example: 8b1e...
+        type: string
+      pending:
+        example: 9
+        type: integer
+      recovered:
+        example: 2
+        type: integer
+      status:
+        example: pending
+        type: string
+      total:
+        example: 12
+        type: integer
+      unavailable:
+        example: 1
+        type: integer
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryJob:
+    properties:
+      chat_jid:
+        type: string
+      error:
+        type: string
+      errors:
+        type: integer
+      finished_at:
+        type: string
+      job_id:
+        type: string
+      pending:
+        type: integer
+      recovered:
+        type: integer
+      started_at:
+        type: string
+      status:
+        type: string
+      total:
+        type: integer
+      unavailable:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult:
+    properties:
+      media_mimetype:
+        example: image/jpeg
+        type: string
+      media_url:
+        example: /chat/media/3EB0...
+        type: string
+      status:
+        example: recovered
         type: string
     type: object
   github_com_wamux-dev_wamux_pkg_message_service.MessageStatusStruct:
@@ -2294,6 +2630,15 @@ definitions:
       reaction:
         example: "\U0001F44D"
         type: string
+    type: object
+  github_com_wamux-dev_wamux_pkg_message_service.RecoverChatMediaStruct:
+    properties:
+      chat:
+        example: 5511999999999@s.whatsapp.net
+        type: string
+      limit:
+        example: 50
+        type: integer
     type: object
   github_com_wamux-dev_wamux_pkg_message_service.SubscribePresenceStruct:
     properties:
@@ -11027,7 +11372,7 @@ info:
   contact: {}
   description: WaMux - whatsmeow
   title: WaMux
-  version: "1.5.1"
+  version: "1.5.2"
 paths:
   /:
     get:
@@ -11703,6 +12048,39 @@ paths:
       summary: List conversations
       tags:
       - Message
+  /chat/contact-info:
+    get:
+      description: Resolves a message author or quoted sender to its display name,
+        phone/number and canonical direct-chat JID for the manager contact sidebar.
+      parameters:
+      - description: Sender JID
+        in: query
+        name: jid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Contact info
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.ContactInfoResult'
+              type: object
+        "400":
+          description: Invalid JID
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Resolve a contact identity
+      tags:
+      - Message
   /chat/contacts:
     get:
       description: Known contacts and groups for the conversation picker, with best-effort
@@ -11848,6 +12226,148 @@ paths:
       summary: HistorySyncRequest a chat
       tags:
       - Chat
+  /chat/history-sync/jobs:
+    get:
+      description: Returns queued, waiting, completed, failed, timed-out and cancelled
+        history-sync jobs for this instance, newest first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: jobs
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob'
+                  type: array
+              type: object
+      summary: List background history-sync jobs
+      tags:
+      - Chat
+    post:
+      consumes:
+      - application/json
+      description: Enqueues a history-sync request for one conversation. Jobs run
+        one at a time per instance with a minimum send interval and can be polled,
+        cancelled or resumed.
+      parameters:
+      - description: History sync request
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncRequestStruct'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: queued
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Queue a background history-sync job
+      tags:
+      - Chat
+  /chat/history-sync/jobs/{jobId}:
+    delete:
+      description: Cancels a queued, running or waiting job. A later resume requeues
+        it.
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: cancelled job
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob'
+              type: object
+        "404":
+          description: Job not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Cancel a background history-sync job
+      tags:
+      - Chat
+    get:
+      description: Returns one job and its progress/outcome.
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: job
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob'
+              type: object
+        "404":
+          description: Job not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get a background history-sync job
+      tags:
+      - Chat
+  /chat/history-sync/jobs/{jobId}/resume:
+    post:
+      description: Requeues a cancelled, failed, timed-out or completed job so it
+        is sent again respecting the per-instance rate limit.
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: requeued job
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_chat_service.HistorySyncJob'
+              type: object
+        "404":
+          description: Job not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Resume a background history-sync job
+      tags:
+      - Chat
   /chat/history/capabilities:
     get:
       description: Returns the keyset cursor contract used by /chat/history and /chat/history/search.
@@ -11864,6 +12384,53 @@ paths:
                   $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryCapabilities'
               type: object
       summary: Message history pagination capabilities
+      tags:
+      - Message
+  /chat/history/context:
+    get:
+      description: Returns up to limit messages centered around message_id so a deep
+        search hit can be opened instantly instead of paging through every newer message.
+      parameters:
+      - description: Conversation JID
+        in: query
+        name: chat
+        required: true
+        type: string
+      - description: Target message id
+        in: query
+        name: message_id
+        required: true
+        type: string
+      - description: Window size (default 50, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: empty for centered window; older|newer loads adjacent page around
+          message_id
+        in: query
+        name: direction
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: context
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryContextResult'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Message not found in chat
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Get message context around a hit
       tags:
       - Message
   /chat/history/search:
@@ -11996,6 +12563,191 @@ paths:
       summary: Mark a chat as unread
       tags:
       - Chat
+  /chat/media-gallery:
+    get:
+      description: Returns stored/missing media rows for one conversation (newest
+        first), with date range, sender, media type and attachment-state filters and
+        a keyset cursor for infinite scrolling.
+      parameters:
+      - description: Conversation JID
+        in: query
+        name: chat
+        required: true
+        type: string
+      - description: Page size (default 60, max 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor timestamp of the last returned row
+        in: query
+        name: before
+        type: string
+      - description: Cursor id of the last returned row
+        in: query
+        name: before_id
+        type: string
+      - description: Start date (YYYY-MM-DD or stored timestamp)
+        in: query
+        name: from
+        type: string
+      - description: End date (YYYY-MM-DD or stored timestamp)
+        in: query
+        name: until
+        type: string
+      - description: image|video|audio|document|sticker
+        in: query
+        name: type
+        type: string
+      - description: Sender number or JID
+        in: query
+        name: sender
+        type: string
+      - description: stored|missing|recoverable|needs_history_sync|unavailable
+        in: query
+        name: state
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Gallery page
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.HistoryPage'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Paginated media gallery
+      tags:
+      - Message
+  /chat/media-recovery/archive:
+    get:
+      description: Streams a ZIP with locally stored attachments plus manifest.json
+        describing stored and missing media states.
+      parameters:
+      - description: Conversation JID
+        in: query
+        name: chat
+        required: true
+        type: string
+      produces:
+      - application/zip
+      responses:
+        "200":
+          description: ZIP archive
+          schema:
+            type: file
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Download conversation media archive
+      tags:
+      - Message
+  /chat/media-recovery/audit:
+    get:
+      description: Returns the current/last audit status, classification totals and
+        per-chat progress.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: audit state
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState'
+              type: object
+      summary: Get media recovery audit state
+      tags:
+      - Message
+    post:
+      consumes:
+      - application/json
+      description: Classifies missing attachments per conversation (recoverable, needs_history_sync,
+        unavailable) and, unless recover=false, recovers the newest missing rows of
+        up to 10 chats (or one specified chat). Poll GET /chat/media-recovery/audit
+        for progress.
+      parameters:
+      - description: Audit options
+        in: body
+        name: message
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditRequestStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: audit state
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Start a media recovery audit
+      tags:
+      - Message
+  /chat/media-recovery/audit/cancel:
+    post:
+      description: Cancels a running audit after its current chat; the partial report
+        remains available.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: audit state
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaAuditState'
+              type: object
+      summary: Cancel a media recovery audit
+      tags:
+      - Message
+  /chat/media-recovery/jobs:
+    get:
+      description: Returns progress counters for recent per-chat media recovery runs
+        (pending, recovered, unavailable, errors).
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: jobs
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryJob'
+                  type: array
+              type: object
+      summary: List recent media recovery jobs
+      tags:
+      - Message
   /chat/media/{messageId}:
     get:
       description: Streams the locally stored media for a message (used by the manager
@@ -12071,6 +12823,92 @@ paths:
           schema:
             $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
       summary: Get the preview of a stored PDF
+      tags:
+      - Message
+  /chat/media/{messageId}/retry:
+    post:
+      description: Downloads a stored message's attachment using its saved WhatsApp
+        media reference, or requests a small on-demand history sync when no reference
+        is stored yet. Returns data.status "recovered" when the file is now stored,
+        or "pending" when WhatsApp was asked and the caller should retry shortly.
+      parameters:
+      - description: Message ID
+        in: path
+        name: messageId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Recovery status
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaRecoveryResult'
+              type: object
+        "400":
+          description: Message has no recoverable media
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "404":
+          description: Message not found
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "413":
+          description: Media exceeds the upload limit
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Could not recover the media
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "503":
+          description: Media storage is not configured
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Recover a missing attachment
+      tags:
+      - Message
+  /chat/media/recover:
+    post:
+      consumes:
+      - application/json
+      description: Finds the newest missing media rows in a conversation, requests
+        one on-demand history batch that covers them, and downloads every attachment
+        whose media reference arrives in that batch in the background. Returns data.status
+        "pending" while the batch is being processed, or "recovered" when there is
+        nothing left to wait for.
+      parameters:
+      - description: Conversation to recover
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.RecoverChatMediaStruct'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Batch recovery status
+          schema:
+            allOf:
+            - $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_message_service.MediaBatchRecoveryResult'
+              type: object
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+        "500":
+          description: Could not request recovery
+          schema:
+            $ref: '#/definitions/github_com_wamux-dev_wamux_pkg_docmodels.ErrorResponse'
+      summary: Recover missing attachments in a conversation
       tags:
       - Message
   /chat/mute:

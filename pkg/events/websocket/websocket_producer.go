@@ -1,6 +1,7 @@
 package websocket_producer
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -8,18 +9,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/coder/websocket"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
 	logger_wrapper "github.com/wamux-dev/wamux/pkg/logger"
+	"github.com/wamux-dev/wamux/pkg/safego"
 )
-
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
-}
 
 const (
 	// writeWait bounds one frame. Without it a subscriber whose TCP window is
@@ -46,7 +40,7 @@ const (
 //
 // Produce runs in the goroutine that goes on to deliver the same event to the
 // webhook, so it must never wait on a socket. It only enqueues; writePump is the
-// sole writer, which also satisfies gorilla's one-concurrent-writer rule. A
+// sole writer, which also satisfies coder/websocket's one-concurrent-writer rule. A
 // subscriber that cannot keep up is disconnected rather than waited for, and a
 // browser reconnects.
 type client struct {
@@ -88,7 +82,7 @@ func (c *client) enqueue(msg []byte) bool {
 func (c *client) close() {
 	c.closeOnce.Do(func() {
 		close(c.done)
-		_ = c.conn.Close()
+		_ = c.conn.CloseNow()
 	})
 }
 
@@ -102,13 +96,17 @@ func (c *client) writePump() {
 		select {
 		case msg := <-c.send:
 			c.queued.Add(-int64(len(msg)))
-			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+			wctx, cancel := context.WithTimeout(context.Background(), writeWait)
+			err := c.conn.Write(wctx, websocket.MessageText, msg)
+			cancel()
+			if err != nil {
 				return
 			}
 		case <-ticker.C:
-			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+			wctx, cancel := context.WithTimeout(context.Background(), pongWait)
+			err := c.conn.Ping(wctx)
+			cancel()
+			if err != nil {
 				return
 			}
 		case <-c.done:
@@ -117,16 +115,13 @@ func (c *client) writePump() {
 	}
 }
 
-// readPump exists to notice a closed socket and to receive pongs; inbound frames
-// are ignored.
+// readPump exists to notice a closed socket; inbound frames are ignored.
+// coder/websocket answers pings internally during Read, and liveness is proven
+// by writePump's Ping: its failure closes the connection, which unblocks Read.
 func (c *client) readPump() {
 	c.conn.SetReadLimit(maxInboundBytes)
-	_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
-	c.conn.SetPongHandler(func(string) error {
-		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
-	})
 	for {
-		if _, _, err := c.conn.ReadMessage(); err != nil {
+		if _, _, err := c.conn.Read(context.Background()); err != nil {
 			return
 		}
 	}
@@ -154,7 +149,7 @@ func NewWebsocketProducer(loggerWrapper *logger_wrapper.LoggerManager) *websocke
 // ServeWs upgrades an HTTP request and registers it for the lifetime of the
 // connection. An empty instanceId subscribes to every instance's events.
 func ServeWs(w http.ResponseWriter, r *http.Request, instanceId string, producer *websocketProducer) {
-	conn, err := upgrader.Upgrade(w, r, nil)
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		applog.Logger.LogError("Erro ao fazer upgrade da conexão websocket: %v", err)
 		return
@@ -167,11 +162,11 @@ func ServeWs(w http.ResponseWriter, r *http.Request, instanceId string, producer
 		producer.addClient(instanceId, c)
 	}
 
-	go c.writePump()
+	safego.Go("websocket-write", c.writePump)
 
 	// Deregistration is keyed on this exact connection so sibling subscribers of
 	// the same instance keep receiving events.
-	go func() {
+	safego.Go("websocket-read", func() {
 		defer func() {
 			if instanceId == "" {
 				producer.removeBroadcastClient(c)
@@ -181,7 +176,7 @@ func ServeWs(w http.ResponseWriter, r *http.Request, instanceId string, producer
 			c.close()
 		}()
 		c.readPump()
-	}()
+	})
 }
 
 func (p *websocketProducer) addBroadcastClient(c *client) {

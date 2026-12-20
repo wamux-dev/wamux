@@ -1,6 +1,6 @@
 {
   "name": "@wamux/sdk",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "TypeScript client for the WaMux WhatsApp API (zero runtime dependencies, global fetch).",
   "type": "module",
   "main": "./dist/index.js",
@@ -15,17 +15,17 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/",
-    "gen:types": "node scripts/gen-types.mjs",
-    "check:types": "node scripts/gen-types.mjs --check"
+    "build": "bun x tsc -p tsconfig.json",
+    "test": "bun run build && bun test",
+    "gen:types": "bun scripts/gen-types.mjs",
+    "check:types": "bun scripts/gen-types.mjs --check"
   },
   "engines": {
-    "node": ">=20"
+    "bun": ">=1.5.0"
   },
   "license": "Apache-2.0",
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "typescript": "~6.0.3"
+    "typescript": "^7.1.2"
   }
 }

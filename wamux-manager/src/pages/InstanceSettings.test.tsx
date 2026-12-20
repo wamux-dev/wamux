@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { mountUI, type MountedUI } from '@/test/render';
+import { mountUI, waitForUI, type MountedUI } from '@/test/render';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,7 +114,7 @@ describe('Instance settings sections', () => {
     await render();
     // The page loads async (instance query); under CI load a single act
     // flush may leave it in the skeleton state. Wait for the sections.
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector('button[data-section="connection"]')).toBeTruthy();
     });
 
@@ -167,7 +167,7 @@ describe('Instance settings sections', () => {
     ]);
 
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.getElementById('logs')?.textContent).toContain('GetProfilePictureInfo failed');
     });
 
@@ -191,13 +191,13 @@ describe('Instance settings sections', () => {
       .spyOn(instancesApi, 'connectInstance')
       .mockResolvedValue({ jid: '', webhookUrl: '', eventString: '' });
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector('#producer-tab-kafka')).toBeTruthy();
     });
     await act(async () => {
       document.querySelector<HTMLButtonElement>('#producer-tab-kafka')?.click();
     });
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector<HTMLInputElement>('#kafkaEnable')).toBeTruthy();
     });
 
@@ -241,7 +241,7 @@ describe('Instance settings sections', () => {
       .spyOn(instancesApi, 'connectInstance')
       .mockResolvedValue({ jid: '', webhookUrl: '', eventString: '' });
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector('#producer-tab-rabbitmq')).toBeTruthy();
     });
 
@@ -314,7 +314,7 @@ describe('Instance settings sections', () => {
       .spyOn(instancesApi, 'connectInstance')
       .mockResolvedValue({ jid: '', webhookUrl: '', eventString: '' });
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector('#webhookEnabled')).toBeTruthy();
     });
 
@@ -344,7 +344,7 @@ describe('Instance settings sections', () => {
 
   it('shows all backend event types, including Passkey and sent messages', async () => {
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector('#events-webhook-MESSAGE')).toBeTruthy();
     });
     for (const event of [
@@ -365,7 +365,7 @@ describe('Instance settings sections', () => {
       .spyOn(instancesApi, 'updateAdvancedSettings')
       .mockResolvedValue(undefined);
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.querySelector('#webhookBase64')).toBeTruthy();
     });
     expect(document.querySelector<HTMLInputElement>('#webhookBase64')?.checked).toBe(true);

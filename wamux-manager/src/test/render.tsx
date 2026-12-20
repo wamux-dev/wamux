@@ -1,5 +1,6 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { vi } from 'vitest';
 
 export interface MountedUI {
   host: HTMLDivElement;
@@ -26,4 +27,15 @@ export function mountUI(): MountedUI {
       host.remove();
     },
   };
+}
+
+/**
+ * vi.waitFor polls until an assertion passes. Under Bun's Vitest-compatible
+ * runner the updates that satisfy it can land outside act(), so keep the whole
+ * wait inside an async act scope.
+ */
+export async function waitForUI(assertion: () => void): Promise<void> {
+  await act(async () => {
+    await vi.waitFor(assertion);
+  });
 }

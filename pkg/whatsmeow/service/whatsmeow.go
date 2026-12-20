@@ -12,6 +12,7 @@ import (
 	"github.com/wamux-dev/wamux/pkg/channel"
 	json "github.com/wamux-dev/wamux/pkg/jsonx"
 	"github.com/wamux-dev/wamux/pkg/killswitch"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"github.com/wamux-dev/wamux/pkg/safemap"
 	"image/png"
 	"io"
@@ -30,7 +31,7 @@ import (
 	"golang.org/x/image/webp"
 	"google.golang.org/protobuf/proto"
 
-	_ "github.com/lib/pq"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/patrickmn/go-cache"
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/appstate"
@@ -117,6 +118,11 @@ type WhatsmeowService interface {
 	RequestMediaRetry(instanceId string, info *types.MessageInfo, mediaKey []byte, media whatsmeow.DownloadableMessage) error
 	GetRetriedMedia(instanceId, messageID string) ([]byte, bool)
 	HandleMediaRetry(instanceId string, evt *events.MediaRetry)
+	// LastHistorySyncForChat reports when a history batch containing one of the
+	// given chats was processed and how many raw messages it carried. Media
+	// recovery watchers use it to end pending loops once the phone answered
+	// without returning a descriptor for the target row.
+	LastHistorySyncForChat(instanceId string, chatJids ...string) (time.Time, int)
 	CallWebhook(instance *instance_model.Instance, queueName string, jsonData []byte)
 	SendToGlobalQueues(event string, jsonData []byte, userId string)
 	ForceUpdateJid(instanceId string, number string) error
@@ -371,6 +377,11 @@ type sharedSQLStore struct {
 	err       error
 	sqliteDB  *sql.DB // kept alive when not using PostgresAuthDB
 }
+type historySyncResult struct {
+	at       time.Time
+	messages int
+}
+
 type MyClient struct {
 	service            WhatsmeowService
 	WAClient           *whatsmeow.Client
@@ -403,6 +414,8 @@ type MyClient struct {
 	websocketProducer producer_interfaces.Producer
 	mediaStorage      storage_interfaces.MediaStorage
 	processedMessages *cache.Cache
+	historySyncMu     sync.Mutex
+	historySyncSeen   map[string]historySyncResult
 	// presenceSubscribed tracks 1:1 peers (canonical JID) this session has
 	// already auto-subscribed to for presence/chatstate delivery. In-memory
 	// only: server subscriptions reset on reconnect, and the next inbound
@@ -410,7 +423,9 @@ type MyClient struct {
 	presenceSubscribed sync.Map
 	natsProducer       producer_interfaces.Producer
 	loggerWrapper      *logger_wrapper.LoggerManager
-	qrcodeCount        int
+	// qrcodeCount is updated from the QR-rotation goroutine and read from event
+	// dispatch/health paths; atomic avoids a data race.
+	qrcodeCount atomic.Int64
 	// qrLifetime replaces the code lifetimes below when set, for tests.
 	qrLifetime time.Duration
 	// editOriginalWait/Poll bound the deferred inbound-edit re-check (see
@@ -700,7 +715,7 @@ func newPersistPool(workers, size int) *persistPool {
 	for i := 0; i < workers; i++ {
 		go func() {
 			defer p.wg.Done()
-			p.worker()
+			safego.Run("persist-pool-worker", p.worker)
 		}()
 	}
 	return p
@@ -722,7 +737,7 @@ func (p *persistPool) worker() {
 		if len(batch) == 0 {
 			return
 		}
-		p.flush(batch)
+		safego.Run("persist-pool", func() { p.flush(batch) })
 		batch = batch[:0]
 	}
 
@@ -1699,7 +1714,6 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		processedMessages:  w.processedMessages,
 		natsProducer:       w.natsProducer,
 		loggerWrapper:      w.loggerWrapper,
-		qrcodeCount:        cd.QRCount,
 		passkeyCeremony:    w.passkeyCeremony,
 		persistPool:        w.persistPool,
 		events:             newEventTracker(),
@@ -1709,6 +1723,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		largeMediaPool:     w.largeMediaPool,
 	}
 
+	mycli.qrcodeCount.Store(int64(cd.QRCount))
 	mycli.eventHandlerID = mycli.WAClient.AddEventHandler(mycli.myEventHandler)
 
 	// Armazena o MyClient no map para permitir atualizações posteriores
@@ -1836,10 +1851,10 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	if err != nil {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to marshal JSON for queue", cd.Instance.Id)
 	} else {
-		go w.CallWebhook(cd.Instance, queueName, values)
+		safego.Go("webhook-dispatch", func() { w.CallWebhook(cd.Instance, queueName, values) })
 
 		if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
-			go mycli.service.SendToGlobalQueues("LoggedOut", values, mycli.userID)
+			safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues("LoggedOut", values, mycli.userID) })
 		}
 	}
 
@@ -1858,7 +1873,7 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Restarting client", cd.Instance.Id)
 	// A batch has fewer codes than a high QRCODE_MAX_COUNT, so the count has to survive
 	// the restart for the limit to be reached at all.
-	cd.QRCount = mycli.qrcodeCount
+	cd.QRCount = int(mycli.qrcodeCount.Load())
 	w.StartClient(cd)
 }
 
@@ -1945,7 +1960,7 @@ func processPresenceUpdates(mycli *MyClient) {
 // worker for minutes. It is naturally bounded to one per instance, which is the
 // same guarantee the pool would give.
 func (mycli *MyClient) handleQRCodes(codes []string) {
-	go func() {
+	safego.Go("qr-rotation", func() {
 		instanceID := mycli.userID
 		for i, code := range codes {
 			// A successful pair (Store.ID set) or an in-flight passkey ceremony
@@ -1961,17 +1976,17 @@ func (mycli *MyClient) handleQRCodes(codes []string) {
 				return
 			}
 
-			mycli.qrcodeCount++
+			count := mycli.qrcodeCount.Add(1)
 
 			if mycli.config.QrcodeMaxCount > 0 {
-				mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] QR code generated #%d (max: %d)", instanceID, mycli.qrcodeCount, mycli.config.QrcodeMaxCount)
+				mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] QR code generated #%d (max: %d)", instanceID, count, mycli.config.QrcodeMaxCount)
 			} else {
-				mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] QR code generated #%d (limit disabled)", instanceID, mycli.qrcodeCount)
+				mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] QR code generated #%d (limit disabled)", instanceID, count)
 			}
 
 			// Max-count reached: force logout + teardown + QRTimeout (0 = disabled).
 			// But never tear down while a passkey ceremony is in flight.
-			if mycli.config.QrcodeMaxCount > 0 && mycli.qrcodeCount >= mycli.config.QrcodeMaxCount {
+			if mycli.config.QrcodeMaxCount > 0 && count >= int64(mycli.config.QrcodeMaxCount) {
 				if mycli.passkeyCeremony != nil && mycli.passkeyCeremony.HasActiveByInstance(instanceID) {
 					mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] QR max-count reached but passkey ceremony active — not tearing down", instanceID)
 					return
@@ -2003,16 +2018,16 @@ func (mycli *MyClient) handleQRCodes(codes []string) {
 				"data": map[string]interface{}{
 					"qrcode":   base64qrcode,
 					"code":     code,
-					"count":    mycli.qrcodeCount,
+					"count":    count,
 					"maxCount": mycli.config.QrcodeMaxCount,
 				},
 			}
 			mycli.addInstanceIdentity(postMap)
 			queueName := strings.ToLower(fmt.Sprintf("%s.%s", instanceID, "QRCode"))
 			if values, err := json.Marshal(postMap); err == nil {
-				go mycli.service.CallWebhook(mycli.Instance, queueName, values)
+				safego.Go("webhook-dispatch", func() { mycli.service.CallWebhook(mycli.Instance, queueName, values) })
 				if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
-					go mycli.service.SendToGlobalQueues("QRCode", values, instanceID)
+					safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues("QRCode", values, instanceID) })
 				}
 			} else {
 				mycli.loggerWrapper.GetLogger(instanceID).LogError("[%s] Failed to marshal JSON for queue", instanceID)
@@ -2031,7 +2046,7 @@ func (mycli *MyClient) handleQRCodes(codes []string) {
 			}
 			mycli.teardownQR("", false, killswitch.Restart)
 		}
-	}()
+	})
 }
 
 // teardownQR clears the QR state and emits a QRTimeout event, then signals the
@@ -2056,7 +2071,7 @@ func (mycli *MyClient) teardownQR(reason string, forceLogout bool, mode killswit
 	data := map[string]interface{}{}
 	if reason != "" {
 		data["reason"] = reason
-		data["qrcount"] = mycli.qrcodeCount
+		data["qrcount"] = mycli.qrcodeCount.Load()
 		data["maxCount"] = mycli.config.QrcodeMaxCount
 		data["forceLogout"] = forceLogout
 	}
@@ -2067,9 +2082,9 @@ func (mycli *MyClient) teardownQR(reason string, forceLogout bool, mode killswit
 	mycli.addInstanceIdentity(postMap)
 	queueName := strings.ToLower(fmt.Sprintf("%s.%s", instanceID, "QRTimeout"))
 	if values, err := json.Marshal(postMap); err == nil {
-		go mycli.service.CallWebhook(mycli.Instance, queueName, values)
+		safego.Go("webhook-dispatch", func() { mycli.service.CallWebhook(mycli.Instance, queueName, values) })
 		if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
-			go mycli.service.SendToGlobalQueues("QRTimeout", values, instanceID)
+			safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues("QRTimeout", values, instanceID) })
 		}
 	}
 
@@ -2191,7 +2206,8 @@ func (mycli *MyClient) scheduleReconnect(reason string) {
 	}
 
 	if mycli.WAClient.Store.ID != nil {
-		go func(instanceID string) {
+		safego.Go("reconnect", func() {
+			instanceID := mycli.userID
 			mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] %s detected, restarting instance", instanceID, reason)
 
 			// Backoff: a logged-out device loops Disconnected -> reconnect ->
@@ -2219,7 +2235,7 @@ func (mycli *MyClient) scheduleReconnect(reason string) {
 			if err := mycli.service.ReconnectClient(instanceID); err != nil {
 				mycli.loggerWrapper.GetLogger(instanceID).LogError("[%s] Failed to restart instance: %v", instanceID, err)
 			}
-		}(mycli.userID)
+		})
 		return
 	}
 
@@ -2227,7 +2243,8 @@ func (mycli *MyClient) scheduleReconnect(reason string) {
 	// than ReconnectClient's teardown-and-mint-a-new-device path. This touches no
 	// shared instance maps or qrcodeCount, so it cannot reintroduce the race the
 	// Store.ID gate above removes.
-	go func(instanceID string) {
+	safego.Go("reconnect-qr-pairing", func() {
+		instanceID := mycli.userID
 		if mycli.WAClient.IsConnected() {
 			return // already recovered by the time this goroutine ran
 		}
@@ -2236,7 +2253,7 @@ func (mycli *MyClient) scheduleReconnect(reason string) {
 		} else {
 			mycli.loggerWrapper.GetLogger(instanceID).LogInfo("[%s] Reconnected during QR pairing (same session, no device reset)", instanceID)
 		}
-	}(mycli.userID)
+	})
 }
 
 // blockAutomaticReconnect stops the reconnect loop for this instance and persists
@@ -2259,7 +2276,7 @@ func (mycli *MyClient) blockAutomaticReconnect(reason string, autoReconnect bool
 	}); err != nil {
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to persist the reconnect block: %v", mycli.userID, err)
 	}
-	go mycli.service.StopClientRuntime(mycli.userID)
+	safego.Go("stop-client-runtime", func() { mycli.service.StopClientRuntime(mycli.userID) })
 }
 
 // nonRetryableCloseCode reports whether the server closed the stream for a reason
@@ -2296,6 +2313,7 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 // is full the job runs here, which is the old behaviour and acts as backpressure
 // on this instance alone.
 func (mycli *MyClient) routeEvent(rawEvt interface{}, process func(interface{})) {
+	// media handling runs on a pool worker; the pool itself also recovers.
 	evt, isMessage := rawEvt.(*events.Message)
 	if !isMessage || mycli.mediaPool == nil || !mycli.willDownloadMedia(evt) {
 		process(rawEvt)
@@ -2402,6 +2420,11 @@ func isAnimatedWebPBytes(data []byte) bool {
 func stickerStoredForm(data []byte, animated bool) (out []byte, ext, mime string, fellBack bool) {
 	if animated || isAnimatedWebPBytes(data) {
 		return data, ".webp", "image/webp", false
+	}
+	// Guard the full pixel decode against a tiny file declaring huge dimensions.
+	if cfg, cfgErr := webp.DecodeConfig(bytes.NewReader(data)); cfgErr != nil ||
+		localmedia.ValidateImageDimensions(cfg.Width, cfg.Height) != nil {
+		return data, ".webp", "image/webp", true
 	}
 	img, decErr := webp.Decode(bytes.NewReader(data))
 	if decErr != nil {
@@ -2519,7 +2542,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// Backfill the NCT salt for instances paired before v0.7.2, otherwise
 		// cold 1:1 sends keep failing with error 463 (issue #124). No-op when a
 		// salt is already stored; rate-limited per instance internally.
-		go mycli.ensureNctSaltSynced()
+		safego.Go("nct-salt-sync", mycli.ensureNctSaltSynced)
 		if len(mycli.WAClient.Store.PushName) > 0 {
 			doWebhook = true
 			postMap["event"] = "Connected"
@@ -2557,7 +2580,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			if mycli.Instance.AlwaysOnline {
 				// This case also runs for PushNameSetting; one loop per client.
 				if mycli.presenceStarted.CompareAndSwap(false, true) {
-					go schedulePresenceUpdates(mycli)
+					safego.Go("presence-updates", func() { schedulePresenceUpdates(mycli) })
 				}
 
 				err = mycli.WAClient.SendPresence(context.Background(), types.PresenceAvailable)
@@ -3615,6 +3638,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 				IsFromMe:        evt.Info.IsFromMe,
 				MediaUrl:        mediaURL,
 				MediaMimetype:   storedMediaMimetype,
+				MediaRef:        message_content.MediaRefJSON(evt.Message),
 				AudioMediaUrl:   storedAudioURL,
 				AudioMimetype:   storedAudioMimetype,
 				FileName:        summary.FileName,
@@ -3754,9 +3778,9 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			buttonClickJSON, err := json.Marshal(buttonClickMap)
 			if err == nil {
 				buttonClickQueue := strings.ToLower(fmt.Sprintf("%s.buttonclick", userID))
-				go mycli.service.CallWebhook(mycli.Instance, buttonClickQueue, buttonClickJSON)
+				safego.Go("webhook-dispatch", func() { mycli.service.CallWebhook(mycli.Instance, buttonClickQueue, buttonClickJSON) })
 				if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
-					go mycli.service.SendToGlobalQueues("ButtonClick", buttonClickJSON, mycli.userID)
+					safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues("ButtonClick", buttonClickJSON, mycli.userID) })
 				}
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] ===== BUTTON CLICK EVENT DISPATCHED ===== Type: %s, ButtonId: %s", mycli.userID, buttonClickData["type"], buttonClickData["buttonId"])
 			}
@@ -4004,6 +4028,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			postMap["skippedAlbum"] = skipped.Album
 			postMap["skippedInvalidChat"] = skipped.InvalidChat
 		}
+		mycli.recordHistorySyncResults(evt.Data)
 	case *events.AppState:
 		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] App state event received: %s", mycli.userID, appStateName(evt))
 	case *events.LoggedOut:
@@ -4062,11 +4087,11 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] ===== DISPATCHING LOGGEDOUT EVENT ===== Queue: %s", mycli.userID, queueName)
 
 			// Enviar para webhook/RabbitMQ
-			go mycli.service.CallWebhook(mycli.Instance, queueName, values)
+			safego.Go("webhook-dispatch", func() { mycli.service.CallWebhook(mycli.Instance, queueName, values) })
 
 			if mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Sending LoggedOut to global queues - AMQP: %v, NATS: %v", mycli.userID, mycli.config.AmqpGlobalEnabled, mycli.config.NatsGlobalEnabled)
-				go mycli.service.SendToGlobalQueues(postMap["event"].(string), values, mycli.userID)
+				safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues(postMap["event"].(string), values, mycli.userID) })
 			}
 		}
 
@@ -4074,7 +4099,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		// dispatched already; StopClientRuntime uses Detach, so it does not send
 		// a second LoggedOut webhook. Run it off the dispatch goroutine so a
 		// socket teardown can never block the event handler.
-		go mycli.service.StopClientRuntime(mycli.userID)
+		safego.Go("stop-client-runtime", func() { mycli.service.StopClientRuntime(mycli.userID) })
 		return
 	case *events.ChatPresence:
 		doWebhook = true
@@ -4413,7 +4438,7 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 		globalQueues := mycli.config.AmqpGlobalEnabled || mycli.config.NatsGlobalEnabled
 		if spoolPath != "" {
 			if streamer, ok := mycli.service.(StreamWebhookService); ok {
-				go streamer.CallWebhookStream(mycli.Instance, queueName, spoolPath, spoolSize, metaJSON)
+				safego.Go("webhook-stream-dispatch", func() { streamer.CallWebhookStream(mycli.Instance, queueName, spoolPath, spoolSize, metaJSON) })
 			} else {
 				spoolBytes, rerr := os.ReadFile(spoolPath)
 				_ = os.Remove(spoolPath)
@@ -4421,16 +4446,16 @@ func (mycli *MyClient) processEvent(rawEvt interface{}) {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogError("[%s] Failed to read spooled webhook payload: %v", mycli.userID, rerr)
 					return
 				}
-				go mycli.service.CallWebhook(mycli.Instance, queueName, spoolBytes)
+				safego.Go("webhook-dispatch", func() { mycli.service.CallWebhook(mycli.Instance, queueName, spoolBytes) })
 				if globalQueues {
-					go mycli.service.SendToGlobalQueues(eventType, spoolBytes, mycli.userID)
+					safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues(eventType, spoolBytes, mycli.userID) })
 				}
 			}
 		} else {
-			go mycli.service.CallWebhook(mycli.Instance, queueName, values)
+			safego.Go("webhook-dispatch", func() { mycli.service.CallWebhook(mycli.Instance, queueName, values) })
 			if globalQueues {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Sending to global queues - Event: %s, AMQP: %v, NATS: %v", mycli.userID, eventType, mycli.config.AmqpGlobalEnabled, mycli.config.NatsGlobalEnabled)
-				go mycli.service.SendToGlobalQueues(eventType, values, mycli.userID)
+				safego.Go("global-queue-dispatch", func() { mycli.service.SendToGlobalQueues(eventType, values, mycli.userID) })
 			}
 		}
 	} else {
@@ -4757,7 +4782,9 @@ func (w whatsmeowService) DispatchToTypebot(instance *instance_model.Instance, r
 	if w.typebotProcessor == nil || instance == nil {
 		return
 	}
-	go w.typebotProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+	safego.Go("typebot-process", func() {
+		w.typebotProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+	})
 }
 
 // SetChatwootService wires the Chatwoot processor. Same boot-time,
@@ -4778,7 +4805,9 @@ func (w whatsmeowService) DispatchToAI(instance *instance_model.Instance, remote
 	if w.aiProcessor == nil || instance == nil {
 		return
 	}
-	go w.aiProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+	safego.Go("ai-process", func() {
+		w.aiProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+	})
 }
 
 // DispatchToChatwoot forwards a received text message to Chatwoot in its
@@ -4787,7 +4816,9 @@ func (w whatsmeowService) DispatchToChatwoot(instance *instance_model.Instance, 
 	if w.chatwootProcessor == nil || instance == nil {
 		return
 	}
-	go w.chatwootProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+	safego.Go("chatwoot-process", func() {
+		w.chatwootProcessor.ProcessMessage(instance, remoteJid, pushName, content, fromMe)
+	})
 }
 
 // DispatchToChatwootMedia forwards downloaded inbound media bytes to
@@ -4796,7 +4827,9 @@ func (w whatsmeowService) DispatchToChatwootMedia(instance *instance_model.Insta
 	if w.chatwootProcessor == nil || instance == nil || len(data) == 0 {
 		return
 	}
-	go w.chatwootProcessor.ProcessMedia(instance, remoteJid, pushName, caption, mimeType, fileName, data, fromMe)
+	safego.Go("chatwoot-media", func() {
+		w.chatwootProcessor.ProcessMedia(instance, remoteJid, pushName, caption, mimeType, fileName, data, fromMe)
+	})
 }
 
 // SendOperationalEvent publishes an operational event (today only the Typebot
@@ -4824,7 +4857,7 @@ func (w *whatsmeowService) SendOperationalEvent(instance *instance_model.Instanc
 	}
 
 	queueName := strings.ToLower(fmt.Sprintf("%s.%s", instance.Id, event))
-	go w.sendToQueueOrWebhook(instance, queueName, values)
+	safego.Go("operational-event", func() { w.sendToQueueOrWebhook(instance, queueName, values) })
 }
 
 func (w *whatsmeowService) sendToQueueOrWebhook(instance *instance_model.Instance, queueName string, jsonData []byte) {
@@ -5307,7 +5340,7 @@ func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 	// StartInstance must return promptly (ConnectOnStartup starts many instances
 	// in a loop), and the ownership retry can block for a while when another node
 	// holds the instance.
-	go func() {
+	safego.Go("startup-connect", func() {
 		// Single-writer guard: claim before connecting, retrying with backoff so a
 		// stale lease (previous container hostname, crashed peer) is adopted as
 		// soon as it expires rather than leaving the instance offline.
@@ -5327,7 +5360,7 @@ func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 		}
 
 		w.StartClient(clientData)
-	}()
+	})
 
 	return nil
 }
@@ -5745,10 +5778,10 @@ func (w whatsmeowService) Shutdown(ctx context.Context) {
 		if c == nil || c.WAClient == nil {
 			continue
 		}
-		go func(id string, c *MyClient) {
+		safego.Go("shutdown-disconnect", func() {
 			c.WAClient.Disconnect()
 			w.loggerWrapper.GetLogger(id).LogInfo("[%s] Client disconnected for shutdown", id)
-		}(id, c)
+		})
 	}
 
 	for id, c := range clients {
@@ -6088,6 +6121,14 @@ func (w *whatsmeowService) GetRetriedMedia(instanceId, messageID string) ([]byte
 	return nil, false
 }
 
+func (w *whatsmeowService) LastHistorySyncForChat(instanceId string, chatJids ...string) (time.Time, int) {
+	mycli, ok := w.myClientPointer.Lookup(instanceId)
+	if !ok || mycli == nil {
+		return time.Time{}, 0
+	}
+	return mycli.lastHistorySyncForChat(chatJids...)
+}
+
 // HandleMediaRetry decrypts a media-retry response, re-downloads the media from
 // the refreshed direct path and caches the bytes.
 func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.MediaRetry) {
@@ -6101,14 +6142,24 @@ func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.Media
 	}
 	entry := v.(mediaRetryEntry)
 	logger := w.loggerWrapper.GetLogger(instanceId)
+	markUnavailable := func(reason string) {
+		if w.messageRepository != nil {
+			if ok, merr := w.messageRepository.MarkMediaRefUnavailable(instanceId, string(evt.MessageID)); merr == nil && ok {
+				logger.LogWarn("[%s] media retry for %s marked unavailable (%s)", instanceId, evt.MessageID, reason)
+			}
+		}
+		w.mediaRetryPending.Delete(key)
+	}
 
 	notif, err := whatsmeow.DecryptMediaRetryNotification(evt, entry.mediaKey)
 	if err != nil {
 		logger.LogWarn("[%s] media retry response for %s could not be decrypted: %v", instanceId, evt.MessageID, err)
+		markUnavailable("retry response could not be decrypted")
 		return
 	}
 	if notif.GetResult() != waMmsRetry.MediaRetryNotification_SUCCESS {
 		logger.LogWarn("[%s] media retry for %s was refused (result %v)", instanceId, evt.MessageID, notif.GetResult())
+		markUnavailable("phone refused media retry")
 		return
 	}
 
@@ -6118,23 +6169,182 @@ func (w *whatsmeowService) HandleMediaRetry(instanceId string, evt *events.Media
 	if !ok || client == nil {
 		return
 	}
-	data, err := client.Download(context.Background(), entry.media)
+
+	messageID := string(evt.MessageID)
+	var row *message_model.Message
+	if w.messageRepository != nil {
+		if r, rerr := w.messageRepository.GetMessageByIDForInstance(instanceId, messageID); rerr == nil {
+			row = r
+		}
+	}
+	declared := downloadableDeclaredLength(entry.media)
+	if err := localmedia.EnsureFreeSpace("", declared); err != nil {
+		logger.LogWarn("[%s] media retry for %s not downloaded: %v", instanceId, evt.MessageID, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	release, err := localmedia.AcquireMedia(ctx)
 	if err != nil {
-		logger.LogWarn("[%s] media re-download after retry failed for %s: %v", instanceId, evt.MessageID, err)
+		logger.LogWarn("[%s] media retry for %s media gate busy: %v", instanceId, evt.MessageID, err)
 		return
 	}
-	// Leave the pending entry in place when the media is too large to cache: a
-	// later GetRetriedMedia will simply miss and the caller re-downloads, rather
-	// than holding a large blob in RAM for 30 minutes (see mediaRetryMaxCacheBytes).
-	if len(data) > mediaRetryMaxCacheBytes {
-		logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; not caching",
-			instanceId, evt.MessageID, len(data))
+	defer release()
+
+	tmp, err := localmedia.CreateTemp()
+	if err != nil {
+		logger.LogWarn("[%s] media retry for %s could not create temp file: %v", instanceId, evt.MessageID, err)
+		return
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	defer tmp.Close()
+
+	maxBytes := int64(config.DefaultMaxUploadBytes)
+	if w.config != nil && w.config.MaxUploadBytes > 0 {
+		maxBytes = w.config.MaxUploadBytes
+	}
+	limited := localmedia.NewLimitedFile(tmp, maxBytes)
+	if err := client.DownloadToFile(ctx, entry.media, limited); err != nil {
+		if limited.Exceeded() || errors.Is(err, localmedia.ErrFileTooLarge) {
+			logger.LogWarn("[%s] media retry for %s exceeds the upload limit", instanceId, evt.MessageID)
+		} else {
+			logger.LogWarn("[%s] media re-download after retry failed for %s: %v", instanceId, evt.MessageID, err)
+			if errors.Is(err, whatsmeow.ErrInvalidMediaHMAC) || errors.Is(err, whatsmeow.ErrInvalidMediaEncSHA256) ||
+				errors.Is(err, whatsmeow.ErrInvalidMediaSHA256) || errors.Is(err, whatsmeow.ErrInvalidUnencryptedMediaSHA256) ||
+				errors.Is(err, whatsmeow.ErrNoURLPresent) {
+				markUnavailable("re-downloaded media failed integrity check")
+			}
+		}
+		return
+	}
+	if limited.Exceeded() {
+		logger.LogWarn("[%s] media retry for %s exceeds the upload limit", instanceId, evt.MessageID)
+		return
+	}
+	info, err := tmp.Stat()
+	if err != nil {
+		logger.LogWarn("[%s] media retry for %s could not stat download: %v", instanceId, evt.MessageID, err)
+		return
+	}
+
+	if info.Size() <= mediaRetryMaxCacheBytes {
+		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+			logger.LogWarn("[%s] media retry for %s could not rewind download: %v", instanceId, evt.MessageID, err)
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(tmp, mediaRetryMaxCacheBytes+1))
+		if err != nil || int64(len(data)) > mediaRetryMaxCacheBytes {
+			logger.LogWarn("[%s] media retry for %s could not read download: %v", instanceId, evt.MessageID, err)
+			return
+		}
+		w.mediaRetryBytes.Set(key, data, cache.DefaultExpiration)
 		w.mediaRetryPending.Delete(key)
+		logger.LogInfo("[%s] media retry succeeded for %s (%d bytes)", instanceId, evt.MessageID, len(data))
 		return
 	}
-	w.mediaRetryBytes.Set(key, data, cache.DefaultExpiration)
+
+	// Large attachments (videos, big documents) cannot sit in the in-memory
+	// cache. Save them directly to whichever store is configured (local and/or
+	// object storage) and point the history row at the file, so
+	// /chat/media/:id/retry does not loop on an expired direct path after the
+	// phone already re-uploaded the bytes.
+	mime := ""
+	if row != nil {
+		mime = row.MediaMimetype
+		if ref := message_content.ParseMediaRef(row.MediaRef); ref != nil && ref.Mimetype != "" {
+			mime = ref.Mimetype
+		}
+		if mime == "" {
+			mime = mediaMimeForType(row.MessageType)
+		}
+	}
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	extension := getExtensionFromMimeType(mime)
+	if extension == "" {
+		extension = ".bin"
+	}
+
+	toLocal := w.config != nil && w.config.MediaLocalStore && localmedia.Configured()
+	var storage storage_interfaces.MediaStorage
+	if w.instanceRepository != nil {
+		if instance, ierr := w.instanceRepository.GetInstanceByID(instanceId); ierr == nil {
+			storage, _ = w.MediaStorageFor(instance)
+		}
+	}
+	if storage == nil && w.config != nil && w.config.MinioEnabled && w.mediaStorage != nil {
+		storage = w.mediaStorage
+	}
+	mediaURL := ""
+	if storage != nil {
+		if _, err := tmp.Seek(0, io.SeekStart); err == nil {
+			author := ""
+			if row != nil {
+				author = row.ChatJid + "|" + row.SenderJid
+			}
+			fileName := localmedia.ObjectName(instanceId, author, messageID, extension)
+			url, serr := storage.StoreReader(ctx, tmp, info.Size(), fileName, mime)
+			if serr != nil {
+				logger.LogWarn("[%s] media retry for %s could not store in S3/Minio: %v", instanceId, evt.MessageID, serr)
+			} else {
+				mediaURL = url
+			}
+		}
+	}
+	localOK := false
+	if toLocal {
+		if Aerr := localmedia.AdoptNew(instanceId, messageID, tmpName); Aerr == nil || errors.Is(Aerr, localmedia.ErrExists) {
+			localOK = true
+		} else {
+			logger.LogWarn("[%s] media retry for %s local save failed: %v", instanceId, evt.MessageID, Aerr)
+		}
+	}
+	if mediaURL == "" && localOK {
+		mediaURL = localmedia.URLPath(messageID)
+	}
+	if mediaURL != "" && w.messageRepository != nil {
+		if _, uerr := w.messageRepository.UpdateMessageMedia(instanceId, messageID, mediaURL, mime); uerr == nil {
+			w.mediaRetryPending.Delete(key)
+			logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; saved",
+				instanceId, evt.MessageID, info.Size())
+			return
+		}
+	}
+	logger.LogInfo("[%s] media retry for %s is %d bytes, over the cache cap; not caching",
+		instanceId, evt.MessageID, info.Size())
 	w.mediaRetryPending.Delete(key)
-	logger.LogInfo("[%s] media retry succeeded for %s (%d bytes)", instanceId, evt.MessageID, len(data))
+}
+
+func downloadableDeclaredLength(media whatsmeow.DownloadableMessage) int64 {
+	switch m := media.(type) {
+	case *waE2E.ImageMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.VideoMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.AudioMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.DocumentMessage:
+		return int64(m.GetFileLength())
+	case *waE2E.StickerMessage:
+		return int64(m.GetFileLength())
+	}
+	return 0
+}
+
+func mediaMimeForType(messageType string) string {
+	switch messageType {
+	case "image":
+		return "image/jpeg"
+	case "video":
+		return "video/mp4"
+	case "audio":
+		return "audio/ogg"
+	case "sticker":
+		return "image/webp"
+	}
+	return ""
 }
 
 // setMediaDirectPath replaces the (expired) direct path on the cached media

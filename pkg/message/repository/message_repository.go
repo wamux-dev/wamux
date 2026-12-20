@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/patrickmn/go-cache"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
+	message_content "github.com/wamux-dev/wamux/pkg/message/content"
 	message_model "github.com/wamux-dev/wamux/pkg/message/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -29,6 +30,28 @@ type MessageRepository interface {
 	// already exists is left as it is. A failed chunk is retried once and then
 	// written row by row, so one poison row cannot drop the rest of the batch.
 	InsertHistoryMessages(messages []message_model.Message) (HistoryInsertReport, error)
+	// AttachHistoryMediaRefs fills a missing media descriptor on existing rows
+	// from a later history sync, without touching stored media or tombstones.
+	AttachHistoryMediaRefs(messages []message_model.Message) (int64, error)
+	// UpdateMessageMedia records a recovered attachment on an existing row.
+	UpdateMessageMedia(instanceId, messageID, mediaURL, mimetype string) (bool, error)
+	// MarkMediaRefUnavailable records that WhatsApp returned no recoverable
+	// media descriptor for an existing row, ending recovery pending loops.
+	MarkMediaRefUnavailable(instanceId, messageID string) (bool, error)
+	// GetNextMessageInChat returns the first message newer than the given
+	// (timestamp, id) in the same chat, used as a history-sync cursor.
+	GetNextMessageInChat(instanceId, chatJid, timestamp, id string) (*message_model.Message, error)
+	// ListMissingMediaMessages lists the newest media rows of a chat whose
+	// attachment is not stored locally yet, for per-chat recovery.
+	ListMissingMediaMessages(instanceId, chatJid string, limit int) ([]message_model.Message, error)
+	// MediaRecoveryChatStats classifies missing media rows per chat.
+	MediaRecoveryChatStats(instanceId, chatJid string, limit int) ([]MediaRecoveryChatStats, error)
+	// ListStoredMediaMessages lists stored attachments for a chat (newest
+	// first), used to build the media archive.
+	ListStoredMediaMessages(instanceId, chatJid string, limit int) ([]message_model.Message, error)
+	// ListMessagesNewer returns up to limit messages strictly newer than the
+	// (timestamp, id) cursor, nearest first, for instant search jumps.
+	ListMessagesNewer(instanceId, chatJid, timestamp, id string, limit int) ([]message_model.Message, error)
 	// MarkMessageDeleted turns a revoked message into a tombstone. See the method.
 	MarkMessageDeleted(row message_model.Message, chats []string, direct bool) (bool, error)
 	// LIDJids lists the LID-addressed chats and senders still stored.
@@ -63,6 +86,9 @@ type MessageRepository interface {
 	SearchMessagesPage(instanceId, chatJid, text, before, beforeID string, limit int) ([]message_model.Message, error)
 	// Filtered variants add timestamp range, message type and direction.
 	ListMessagesFiltered(instanceId, chatJid string, filter MessageFilter) ([]message_model.Message, error)
+	// ListGalleryMessages returns a keyset page of media rows for the manager
+	// gallery, with optional date range, sender, type and media-state filters.
+	ListGalleryMessages(instanceId, chatJid string, filter GalleryFilter) ([]message_model.Message, error)
 	// SearchMessagesFiltered searches one chat with filters.
 	SearchMessagesFiltered(instanceId, chatJid, text string, filter MessageFilter) ([]message_model.Message, error)
 	// SearchMessagesInstance searches every chat of one instance. It is the
@@ -145,6 +171,19 @@ func clampHistoryLimit(limit int) int {
 	return limit
 }
 
+// GalleryFilter narrows the conversation media gallery. State is one of
+// stored, missing, recoverable, needs_history_sync or unavailable.
+type GalleryFilter struct {
+	Before   string
+	BeforeID string
+	From     string
+	Until    string
+	Type     string
+	Sender   string
+	State    string
+	Limit    int
+}
+
 // StatKV is a label/count pair used by the dashboard aggregations.
 type StatKV struct {
 	Key   string `json:"key" gorm:"column:label"`
@@ -216,7 +255,7 @@ func messageUpdateColumns(message message_model.Message) []string {
 	updates := []string{
 		"timestamp", "status", "source",
 		"chat_jid", "sender_jid", "message_type", "text_content",
-		"media_url", "media_mimetype", "audio_media_url", "audio_mimetype", "quoted_message_id", "is_from_me",
+		"media_url", "media_mimetype", "media_ref", "audio_media_url", "audio_mimetype", "quoted_message_id", "is_from_me",
 		"file_name", "file_size", "is_forwarded", "page_count", "file_thumbnail",
 		"album_id", "album_index",
 	}
@@ -376,6 +415,7 @@ var tombstoneAssignments = clause.Set{
 	{Column: clause.Column{Name: "text_content"}, Value: ""},
 	{Column: clause.Column{Name: "media_url"}, Value: ""},
 	{Column: clause.Column{Name: "media_mimetype"}, Value: ""},
+	{Column: clause.Column{Name: "media_ref"}, Value: nil},
 	{Column: clause.Column{Name: "quoted_message_id"}, Value: ""},
 	{Column: clause.Column{Name: "file_name"}, Value: ""},
 	{Column: clause.Column{Name: "file_size"}, Value: 0},
@@ -617,6 +657,233 @@ func (m *messageRepository) InsertHistoryMessages(messages []message_model.Messa
 	return report, nil
 }
 
+// AttachHistoryMediaRefs backfills the media descriptor on rows that were
+// already stored by an older history import (which did not keep one) or by a
+// live delivery that failed before the descriptor could be stored. It only
+// writes an empty descriptor, never a stored media URL, a tombstone, or any
+// other content, so a live row's state stays untouched.
+func (m *messageRepository) MarkMediaRefUnavailable(instanceId, messageID string) (bool, error) {
+	if instanceId == "" || messageID == "" {
+		return false, nil
+	}
+	res := m.writer().Model(&message_model.Message{}).
+		Where(
+			"instance_id = ? AND message_id = ? AND message_type <> ? AND COALESCE(media_url, '') = ''",
+			instanceId, messageID, message_model.TypeDeleted,
+		).
+		Update("media_ref", message_content.MediaRefUnavailableJSON())
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
+func (m *messageRepository) AttachHistoryMediaRefs(messages []message_model.Message) (int64, error) {
+	candidates := make([]message_model.Message, 0, len(messages))
+	for _, row := range messages {
+		if row.InstanceId != "" && row.MessageID != "" && len(row.MediaRef) > 0 {
+			candidates = append(candidates, row)
+		}
+	}
+	if len(candidates) == 0 {
+		return 0, nil
+	}
+
+	attachOne := func(row message_model.Message) (int64, error) {
+		res := m.writer().Model(&message_model.Message{}).
+			Where(
+				"instance_id = ? AND message_id = ? AND message_type <> ? AND COALESCE(media_url, '') = '' AND media_ref IS NULL",
+				row.InstanceId, row.MessageID, message_model.TypeDeleted,
+			).
+			Update("media_ref", row.MediaRef)
+		return res.RowsAffected, res.Error
+	}
+
+	// One bulk statement keeps a large history sync from issuing hundreds of
+	// UPDATE round trips. SQLite (used only by focused unit tests) keeps the
+	// row-by-row path below.
+	if m.db.Dialector.Name() == "postgres" {
+		const chunkSize = 500
+		var total int64
+		for start := 0; start < len(candidates); start += chunkSize {
+			end := min(start+chunkSize, len(candidates))
+			chunk := candidates[start:end]
+			var sb strings.Builder
+			sb.WriteString("UPDATE messages AS m SET media_ref = v.media_ref FROM (VALUES ")
+			args := make([]any, 0, len(chunk)*3+1)
+			for i, row := range chunk {
+				if i > 0 {
+					sb.WriteByte(',')
+				}
+				n := len(args)
+				fmt.Fprintf(&sb, "($%d::text,$%d::text,$%d::text::jsonb)", n+1, n+2, n+3)
+				args = append(args, row.InstanceId, row.MessageID, string(row.MediaRef))
+			}
+			fmt.Fprintf(&sb, ") AS v(instance_id, message_id, media_ref) WHERE m.instance_id = v.instance_id AND m.message_id = v.message_id AND m.message_type <> $%d AND COALESCE(m.media_url, '') = '' AND m.media_ref IS NULL", len(args)+1)
+			args = append(args, message_model.TypeDeleted)
+			res := m.writer().Exec(sb.String(), args...)
+			if res.Error == nil {
+				total += res.RowsAffected
+				continue
+			}
+			// Fallback if the bulk form is unavailable: preserve the old
+			// per-row semantics and surface any real write error.
+			for _, row := range chunk {
+				affected, err := attachOne(row)
+				if err != nil {
+					return total, err
+				}
+				total += affected
+			}
+		}
+		return total, nil
+	}
+
+	var updated int64
+	for _, row := range candidates {
+		affected, err := attachOne(row)
+		if err != nil {
+			return updated, err
+		}
+		updated += affected
+	}
+	return updated, nil
+}
+
+// UpdateMessageMedia sets the stored media pointer for a message, skipping
+// tombstones so a late recovery cannot restore content of a revoked message.
+func (m *messageRepository) UpdateMessageMedia(instanceId, messageID, mediaURL, mimetype string) (bool, error) {
+	if instanceId == "" || messageID == "" {
+		return false, nil
+	}
+	res := m.writer().Model(&message_model.Message{}).
+		Where("instance_id = ? AND message_id = ? AND message_type <> ?", instanceId, messageID, message_model.TypeDeleted).
+		Updates(map[string]any{"media_url": mediaURL, "media_mimetype": mimetype})
+	return res.RowsAffected > 0, res.Error
+}
+
+// GetNextMessageInChat returns the first message strictly newer than
+// (timestamp, id) in the same chat. It lets media recovery ask WhatsApp for
+// history immediately before a known newer message, which includes the
+// missing row that would otherwise be the cursor's excluded predecessor.
+func (m *messageRepository) GetNextMessageInChat(instanceId, chatJid, timestamp, id string) (*message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return nil, nil
+	}
+	var message message_model.Message
+	err := m.db.Where(
+		`instance_id = ? AND chat_jid = ? AND ("timestamp" > ? OR ("timestamp" = ? AND id > ?))`,
+		instanceId, chatJid, timestamp, timestamp, id,
+	).Order(`"timestamp" ASC`).Order("id ASC").First(&message).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &message, nil
+}
+
+// ListMissingMediaMessages returns the newest media rows in a chat whose
+// attachment has not been stored yet. The retry path uses it to process all
+// visible placeholders after one history sync batch.
+func (m *messageRepository) ListMissingMediaMessages(instanceId, chatJid string, limit int) ([]message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return []message_model.Message{}, nil
+	}
+	limit = clampHistoryLimit(limit)
+	out := make([]message_model.Message, 0)
+	err := m.db.Where(
+		"instance_id = ? AND chat_jid = ? AND message_type IN ? AND COALESCE(media_url, '') = '' AND message_type <> ?",
+		instanceId, chatJid,
+		[]string{"image", "video", "audio", "document", "sticker"},
+		message_model.TypeDeleted,
+	).Order(`"timestamp" DESC`).Order("id DESC").Limit(limit).Find(&out).Error
+	return out, err
+}
+
+// MediaRecoveryChatStats is one chat's missing-media classification.
+type MediaRecoveryChatStats struct {
+	ChatJid          string `json:"chat_jid"`
+	Total            int64  `json:"total"`
+	Recoverable      int64  `json:"recoverable"`
+	NeedsHistorySync int64  `json:"needs_history_sync"`
+	Unavailable      int64  `json:"unavailable"`
+}
+
+// MediaRecoveryChatStats classifies missing attachments per conversation:
+// valid descriptors are recoverable, rows without a descriptor need history
+// sync, and internal unavailable markers are counted separately.
+func (m *messageRepository) MediaRecoveryChatStats(instanceId, chatJid string, limit int) ([]MediaRecoveryChatStats, error) {
+	if instanceId == "" {
+		return []MediaRecoveryChatStats{}, nil
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	query := `
+		SELECT chat_jid,
+		       COUNT(*) AS total,
+		       COALESCE(SUM(CASE WHEN media_ref IS NOT NULL AND COALESCE(media_ref->>'type', '') <> 'unavailable' THEN 1 ELSE 0 END), 0) AS recoverable,
+		       COALESCE(SUM(CASE WHEN media_ref IS NULL THEN 1 ELSE 0 END), 0) AS needs_history_sync,
+		       COALESCE(SUM(CASE WHEN COALESCE(media_ref->>'type', '') = 'unavailable' THEN 1 ELSE 0 END), 0) AS unavailable
+		FROM messages
+		WHERE instance_id = ? AND message_type IN ? AND message_type <> ?
+		  AND COALESCE(media_url, '') = ''`
+	args := []any{instanceId, []string{"image", "video", "audio", "document", "sticker"}, message_model.TypeDeleted}
+	if chatJid != "" {
+		query += " AND chat_jid = ?"
+		args = append(args, chatJid)
+	}
+	query += " GROUP BY chat_jid ORDER BY total DESC, chat_jid ASC LIMIT ?"
+	args = append(args, limit)
+	rows := make([]MediaRecoveryChatStats, 0)
+	if err := m.db.Raw(query, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ListStoredMediaMessages returns messages with a stored attachment in the
+// chat, newest first, capped to a bounded archive size.
+func (m *messageRepository) ListStoredMediaMessages(instanceId, chatJid string, limit int) ([]message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return []message_model.Message{}, nil
+	}
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	out := make([]message_model.Message, 0)
+	err := m.db.Where(
+		"instance_id = ? AND chat_jid = ? AND message_type IN ? AND message_type <> ? AND COALESCE(media_url, '') <> ''",
+		instanceId, chatJid,
+		[]string{"image", "video", "audio", "document", "sticker"},
+		message_model.TypeDeleted,
+	).Order(`"timestamp" DESC`).Order("id DESC").Limit(limit).Find(&out).Error
+	return out, err
+}
+
+// ListMessagesNewer returns messages strictly newer than the (timestamp, id)
+// cursor, ordered nearest first (ascending), for context windows around a hit.
+func (m *messageRepository) ListMessagesNewer(instanceId, chatJid, timestamp, id string, limit int) ([]message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return []message_model.Message{}, nil
+	}
+	limit = clampHistoryLimit(limit)
+	out := make([]message_model.Message, 0)
+	err := m.db.Where(
+		`instance_id = ? AND chat_jid = ? AND ("timestamp" > ? OR ("timestamp" = ? AND id > ?))`,
+		instanceId, chatJid, timestamp, timestamp, id,
+	).Order(`"timestamp" ASC`).Order("id ASC").Limit(limit).Find(&out).Error
+	return out, err
+}
+
 // ListMediaURLsOlderThan returns the distinct media URLs of rows that the
 // retention job is about to delete. Used by the S3 cleanup; the cleaner then
 // re-checks references after the rows are gone.
@@ -718,6 +985,59 @@ func (m *messageRepository) ListMessagesFiltered(instanceId, chatJid string, fil
 	return m.pageMessages(func() *gorm.DB {
 		return m.db.Where("instance_id = ? AND chat_jid = ?", instanceId, chatJid)
 	}, filter)
+}
+
+func (m *messageRepository) ListGalleryMessages(instanceId, chatJid string, filter GalleryFilter) ([]message_model.Message, error) {
+	if instanceId == "" || chatJid == "" {
+		return make([]message_model.Message, 0), nil
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 60
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	q := m.db.Where(
+		"instance_id = ? AND chat_jid = ? AND message_type IN ? AND message_type <> ?",
+		instanceId, chatJid,
+		[]string{"image", "video", "audio", "document", "sticker"},
+		message_model.TypeDeleted,
+	)
+	if filter.Type != "" {
+		q = q.Where("message_type = ?", filter.Type)
+	}
+	if filter.Before != "" {
+		if filter.BeforeID != "" {
+			q = q.Where(`("timestamp" < ? OR ("timestamp" = ? AND id < ?))`, filter.Before, filter.Before, filter.BeforeID)
+		} else {
+			q = q.Where(`"timestamp" < ?`, filter.Before)
+		}
+	}
+	if filter.From != "" {
+		q = q.Where(`"timestamp" >= ?`, filter.From)
+	}
+	if filter.Until != "" {
+		q = q.Where(`"timestamp" <= ?`, filter.Until)
+	}
+	if filter.Sender != "" {
+		q = q.Where("sender_jid LIKE ?", filter.Sender+"@%")
+	}
+	switch filter.State {
+	case "stored":
+		q = q.Where("COALESCE(media_url, '') <> ''")
+	case "missing":
+		q = q.Where("COALESCE(media_url, '') = ''")
+	case "unavailable":
+		q = q.Where("COALESCE(media_url, '') = '' AND CAST(media_ref AS TEXT) LIKE ?", "%unavailable%")
+	case "recoverable":
+		q = q.Where("COALESCE(media_url, '') = '' AND media_ref IS NOT NULL AND CAST(media_ref AS TEXT) NOT LIKE ?", "%unavailable%")
+	case "needs_history_sync":
+		q = q.Where("COALESCE(media_url, '') = '' AND media_ref IS NULL")
+	}
+	out := make([]message_model.Message, 0)
+	err := q.Order(`"timestamp" DESC`).Order("id DESC").Limit(limit).Find(&out).Error
+	return out, err
 }
 
 func (m *messageRepository) SearchMessagesFiltered(instanceId, chatJid, text string, filter MessageFilter) ([]message_model.Message, error) {

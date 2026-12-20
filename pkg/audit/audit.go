@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 	applog "github.com/wamux-dev/wamux/pkg/applog"
+	"github.com/wamux-dev/wamux/pkg/safego"
 	"gorm.io/gorm"
 )
 
@@ -118,7 +119,7 @@ func (l *Logger) duplicateRead(actor, target string) bool {
 
 func (l *Logger) worker() {
 	for entry := range l.queue {
-		l.insert(entry)
+		safego.Run("audit-worker", func() { l.insert(entry) })
 	}
 }
 

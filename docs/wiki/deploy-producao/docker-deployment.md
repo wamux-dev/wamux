@@ -84,7 +84,6 @@ services:
       DATABASE_SAVE_MESSAGES: "false"
 
       DEBUG_ENABLED: "INFO"
-      LOG_TYPE: "console"
       CONNECT_ON_STARTUP: "true"
       WEBHOOK_FILES: "true"
 
@@ -460,7 +459,6 @@ data:
   SERVER_PORT: "8080"
   CLIENT_NAME: "wamux"
   DEBUG_ENABLED: "INFO"
-  LOG_TYPE: "console"
   CONNECT_ON_STARTUP: "true"
   WEBHOOK_FILES: "true"
   DATABASE_SAVE_MESSAGES: "false"

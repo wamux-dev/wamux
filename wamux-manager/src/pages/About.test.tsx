@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { mountUI, type MountedUI } from '@/test/render';
+import { mountUI, waitForUI, type MountedUI } from '@/test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,7 +57,7 @@ describe('About page', () => {
 
   it('shows the build version, commit hash/date and safe effective config', async () => {
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.body.textContent).toContain('abcdef1');
     });
     const text = document.body.textContent ?? '';
@@ -76,7 +76,7 @@ describe('About page', () => {
   it('renders the translated About page in Spanish', async () => {
     localStorage.setItem('wamux-lang', 'es');
     await render();
-    await vi.waitFor(() => {
+    await waitForUI(() => {
       expect(document.body.textContent).toContain('Acerca de');
     });
     expect(document.body.textContent).toContain('Compilación en ejecución');

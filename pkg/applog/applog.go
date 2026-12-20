@@ -441,5 +441,8 @@ var Logger = NewLogger(
 )
 
 func debugEnabled() bool {
-	return config_env.Bool(config_env.WA_DEBUG, false)
+	if config_env.Bool(config_env.WA_DEBUG, false) {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(os.Getenv(config_env.WA_DEBUG)), "DEBUG")
 }

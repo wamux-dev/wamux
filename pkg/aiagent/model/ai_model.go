@@ -40,7 +40,7 @@ type AIConfig struct {
 	// APIKey is AES-GCM encrypted and never serialized.
 	APIKey string `json:"-" gorm:"column:api_key;type:text;not null;default:''"`
 
-	Model           string  `json:"model" gorm:"not null;default:''" example:"gpt-4o-mini"`
+	Model           string  `json:"model" gorm:"not null;default:''" example:"gpt-6-luna"`
 	SystemPrompt    string  `json:"systemPrompt" gorm:"column:system_prompt;type:text;not null;default:''"`
 	ContextMessages int     `json:"contextMessages" gorm:"column:context_messages;not null;default:12" example:"12"`
 	Temperature     float64 `json:"temperature" gorm:"not null;default:0.7" example:"0.7"`

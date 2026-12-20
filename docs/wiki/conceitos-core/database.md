@@ -425,3 +425,8 @@ ORDER BY pg_total_relation_size(tablename::text) DESC;
 ---
 
 **Documentação WaMux v1.0**
+
+
+## Fila durável de trabalhos em segundo plano
+
+A migração `0053_background_jobs` cria a tabela `background_jobs`, usada pelos trabalhos de sincronização de histórico, recuperação de mídia e auditoria de mídia. Cada linha guarda `kind`, `status`, `payload`/`state` (JSON), tentativas, `owner_id`, `lease_until`, `run_after` e timestamps; leases expirados ou pertencentes ao nó reiniciado são recolocados na fila e trabalhos finalizados são retidos por 7 dias.

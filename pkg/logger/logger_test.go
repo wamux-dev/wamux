@@ -2,6 +2,7 @@ package logger
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -64,6 +65,62 @@ func TestLoggerFlushPersistsAllLines(t *testing.T) {
 	}
 	if entries[0].Level != "INFO" || entries[0].InstanceId == "" {
 		t.Fatalf("unexpected first entry: %+v", entries[0])
+	}
+}
+
+func TestLogOutputSelectsFileConsoleOrBoth(t *testing.T) {
+	previous := consoleOutput
+	t.Cleanup(func() { consoleOutput = previous })
+
+	for _, tc := range []struct {
+		mode        string
+		wantFile    bool
+		wantConsole bool
+	}{
+		{"", true, false},
+		{"file", true, false},
+		{"console", false, true},
+		{"both", true, true},
+		{"bogus", true, false},
+	} {
+		t.Run("mode="+tc.mode, func(t *testing.T) {
+			var buf bytes.Buffer
+			consoleOutput = &buf
+			dir := t.TempDir()
+			cfg := &config.Config{
+				LogDirectory: dir, LogOutput: tc.mode,
+				LogMaxSize: 100, LogMaxBackups: 1, LogMaxAge: 1,
+			}
+			logger := newLogger("output-mode", cfg)
+			logger.LogInfo("hello %s", tc.mode)
+			logger.Flush()
+			_ = logger.Close()
+
+			path := filepath.Join(dir, "output-mode", "instance.log")
+			_, err := os.Stat(path)
+			fileExists := err == nil
+			if fileExists != tc.wantFile {
+				t.Fatalf("mode %q: file exists = %v, want %v (err=%v)", tc.mode, fileExists, tc.wantFile, err)
+			}
+			if (buf.Len() > 0) != tc.wantConsole {
+				t.Fatalf("mode %q: console bytes = %d, want output=%v", tc.mode, buf.Len(), tc.wantConsole)
+			}
+			if tc.wantFile {
+				entries := readLines(t, path)
+				if len(entries) != 1 || entries[0].Message != "hello "+tc.mode {
+					t.Fatalf("mode %q: file entries = %+v", tc.mode, entries)
+				}
+			}
+			if tc.wantConsole {
+				var entry LogEntry
+				if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry); err != nil {
+					t.Fatalf("mode %q: console output is not a JSON log line: %q: %v", tc.mode, buf.String(), err)
+				}
+				if entry.Message != "hello "+tc.mode || entry.InstanceId != "output-mode" {
+					t.Fatalf("mode %q: console entry = %+v", tc.mode, entry)
+				}
+			}
+		})
 	}
 }
 

@@ -224,7 +224,7 @@ docker compose logs -f wamux
 # Docker (container específico)
 docker logs -f wamux --tail=100
 
-# Arquivo (se LOG_TYPE=file)
+# Arquivo (por instância em LOG_DIRECTORY)
 tail -f logs/wamux.log
 ```
 

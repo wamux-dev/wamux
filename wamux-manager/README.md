@@ -39,9 +39,11 @@ locally with `make manager-build`, which syncs the build into `manager/dist`.
 
 ## Quick start
 
-> The production build (`tsc -b && vite build`) needs **Node.js ≥ 20** (Node 26
-> is tested); the bundler fails on older Node. The Docker image builds it with
-> bun, so this only affects local builds.
+> **Bun 1.5+** runs the whole toolchain (`install`, `lint`, `build`, `test`,
+> `i18n:check`) with no Node installation. Node.js ≥ 20 is only needed for the
+> optional npm/pnpm fallback in `make manager-*`; the Docker image and CI use
+> Bun. Tests use Bun's built-in Vitest-compatible runner (`bun test --isolate`):
+> no `vitest` package is installed, and jsdom 31 needs no pin.
 
 ```bash
 # Install (bun — bun.lock is the only lockfile; Docker and CI use bun)
@@ -52,6 +54,9 @@ bun run dev            # http://localhost:5174
 
 # Production build
 bun run build          # -> dist/
+
+# Tests (Bun's built-in Vitest-compatible runner, jsdom environment)
+bun run test           # 388 tests
 ```
 
 `make manager-build` from the repository root builds and copies `dist/` into
@@ -109,6 +114,7 @@ forgets.
 | Routing | React Router 7 |
 | Icons | Lucide React |
 | Notifications | Sonner |
+| Tests | Bun 1.5 built-in Vitest-compatible runner (jsdom) + fast-check |
 
 ## Integration with the API
 

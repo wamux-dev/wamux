@@ -143,14 +143,22 @@ quando o escopo não tiver exatamente uma instância.
 **Histórico salvo** (requer `DATABASE_SAVE_MESSAGES`; também no Cloud):
 - `GET /chat/history` — Mensagens de uma conversa
 - `GET /chat/history/search` — Busca em uma conversa
+- `GET /chat/history/context` — Janela de mensagens ao redor de um resultado de busca (`direction=older|newer` para páginas adjacentes)
 - `GET /chat/history/capabilities` — O que o histórico suporta
 - `GET /chat/chats` — Conversas (nome resolvido em `name`)
 - `POST /chat/read` — Marcar até onde a conversa foi lida (não envia nada ao WhatsApp)
 - `GET /chat/contacts` — Contatos e grupos conhecidos
-- `GET /chat/senders` — Autor → nome de exibição (grupos)
+- `GET /chat/senders` — Autor → nome de exibição (grupos/status)
+- `GET /chat/contact-info` — Nome, número e conversa direta de um remetente (WA Web)
+- `GET /chat/media-gallery` — Galeria paginada por keyset com filtros de data, remetente, tipo e estado da mídia
 - `GET /chat/media/:messageId` — Anexo armazenado
 - `GET /chat/media/:messageId/preview` — Miniatura do anexo
 - `POST /chat/media/:messageId/link` — Link de download assinado
+- `POST /chat/media/:messageId/retry` — Recuperar anexo ausente de uma mensagem salva (WA Web)
+- `POST /chat/media/recover` — Recuperar em lote as mídias ausentes de uma conversa com uma sincronização de histórico (WA Web)
+- `GET /chat/media-recovery/jobs` — Progresso das recuperações em lote recentes (WA Web)
+- `POST /chat/media-recovery/audit`, `GET /chat/media-recovery/audit`, `POST /chat/media-recovery/audit/cancel` — Auditoria e recuperação em segundo plano por instância (WA Web)
+- `GET /chat/media-recovery/archive` — ZIP com as mídias armazenadas e `manifest.json` da conversa (WA Web)
 
 **Ações** (WA Web):
 - `POST /chat/pin`, `/chat/unpin` — Fixar/desfixar
@@ -159,6 +167,7 @@ quando o escopo não tiver exatamente uma instância.
 - `POST /chat/markunread` — Marcar como não lida
 - `POST /chat/ephemeral` — Mensagens temporárias da conversa
 - `POST /chat/history-sync` — Pedir mais histórico ao celular
+- `POST /chat/history-sync/jobs` — Enfileirar sincronização em segundo plano persistida no PostgreSQL; `GET` lista, `GET /:jobId` consulta, `DELETE /:jobId` cancela e `POST /:jobId/resume` retoma
 - `POST /chat/lidMapping` — Traduzir LIDs em números
 
 [API de Chats](../guias-api/api-chats.md)

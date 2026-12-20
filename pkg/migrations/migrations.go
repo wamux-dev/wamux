@@ -1403,6 +1403,49 @@ var steps = []migration{
 			`ALTER TABLE rbac_users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		// WhatsApp media descriptor (direct path, media key, hashes, length)
+		// persisted at ingest so a missing attachment can be recovered later.
+		// SQLite gets the column from AutoMigrate first; Postgres makes the
+		// additive change explicit and idempotent.
+		Name: "0052_messages_media_ref",
+		Postgres: []string{
+			`ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_ref JSONB`,
+		},
+		SQLite: []string{},
+	},
+	{
+		// Durable background jobs: history-sync requests, media recovery jobs
+		// and media audit runs. The GORM model also participates in AutoMigrate
+		// for SQLite; Postgres gets the explicit idempotent table/indexes here.
+		Name: "0053_background_jobs",
+		Postgres: []string{
+			`CREATE TABLE IF NOT EXISTS background_jobs (
+				id TEXT PRIMARY KEY,
+				instance_id TEXT NOT NULL,
+				kind TEXT NOT NULL,
+				status TEXT NOT NULL DEFAULT 'queued',
+				payload TEXT NOT NULL DEFAULT '',
+				state TEXT NOT NULL DEFAULT '',
+				attempts INTEGER NOT NULL DEFAULT 0,
+				max_attempts INTEGER NOT NULL DEFAULT 3,
+				owner_id TEXT NOT NULL DEFAULT '',
+				lease_until TIMESTAMPTZ,
+				run_after TIMESTAMPTZ,
+				cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,
+				error TEXT NOT NULL DEFAULT '',
+				started_at TIMESTAMPTZ,
+				finished_at TIMESTAMPTZ,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_background_jobs_claim ON background_jobs (kind, status, run_after, created_at)`,
+			`CREATE INDEX IF NOT EXISTS idx_background_jobs_instance ON background_jobs (instance_id, kind, created_at DESC)`,
+			`CREATE INDEX IF NOT EXISTS idx_background_jobs_owner ON background_jobs (owner_id, status, lease_until)`,
+			`CREATE INDEX IF NOT EXISTS idx_background_jobs_finished ON background_jobs (finished_at)`,
+		},
+		SQLite: []string{},
+	},
 }
 
 const createMigrationsTable = `

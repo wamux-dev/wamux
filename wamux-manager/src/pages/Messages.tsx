@@ -1,7 +1,7 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,21 +9,10 @@ import {
   type CSSProperties,
   type DragEvent,
 } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  focusManager,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
-import {
-  Archive,
-  ArrowDown,
-  ArrowLeft,
-  BellOff,
+  AlertCircle,
   FlaskConical,
-  History,
-  Images,
   Loader2,
   Smile,
   MessageSquare,
@@ -31,11 +20,10 @@ import {
   Mic,
   Paperclip,
   Pause,
-  Pin,
   Play,
   RefreshCw,
-  Search,
   SendHorizontal,
+  Settings,
   Trash2,
   Wifi,
   WifiOff,
@@ -44,54 +32,57 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
-import { Button, ConfirmDialog, Input, Skeleton } from '@/components/ui';
+import { Button, ConfirmDialog, Input } from '@/components/ui';
+import ChatList from '@/components/messages/ChatList';
+import MessageList from '@/components/messages/MessageList';
+import ThreadHeader from '@/components/messages/ThreadHeader';
 import NewChatDialog from '@/components/messages/NewChatDialog';
 import MediaViewer from '@/components/messages/MediaViewer';
-import Bubble from '@/components/messages/Bubble';
 import VoiceWaveform from '@/components/messages/VoiceWaveform';
-import ChatAvatar from '@/components/messages/ChatAvatar';
 import FeatureNotice from '@/components/messages/FeatureNotice';
 import TestMessageModal from '@/components/instances/TestMessageModal';
 import { useI18n } from '@/i18n/I18nContext';
 import useInstances from '@/hooks/useInstances';
 import ThreadSearch from '@/components/messages/ThreadSearch';
 import MediaGallery from '@/components/messages/MediaGallery';
+import ContactInfoPanel, { type ContactTarget } from '@/components/messages/ContactInfoPanel';
 import EmojiPicker from '@/components/messages/EmojiPicker';
 import { loadDraft, saveDraft } from '@/utils/drafts';
-import useInstanceEvents from '@/hooks/useInstanceEvents';
+import { enqueueQueuedSend, isQueueableSendError, saveQueuedBlob } from '@/utils/sendQueue';
+import { useSendQueue } from '@/hooks/useSendQueue';
+import { useMessageThreadData } from '@/hooks/useMessageThreadData';
+import { useThreadView } from '@/hooks/useThreadView';
 import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
-import { usePolling } from '@/hooks/usePolling';
 import { PANE_MAX, PANE_MIN, useResizablePane } from '@/hooks/useResizablePane';
 import * as messagesApi from '@/services/api/messages';
-import type { HistoryCursor, HistoryPageArray } from '@/services/api/messages';
-import { fetchServerStats } from '@/services/api/server';
-import { toFeedEvent } from '@/utils/instanceEvents';
-import type { ChatSummary, HistoryMessage } from '@/types/messages';
+import { unreadMessages } from '@/utils/unread';
+import { chatHeading, chatKind, jidUser } from '@/utils/chatTitle';
+import { humanSize } from '@/utils/fileInfo';
 import { cn } from '@/utils/cn';
-import { applyEdits } from '@/utils/messageEdits';
-import { unreadLabel, unreadMessages } from '@/utils/unread';
-import { chatHeading, chatKind, jidUser, type ChatKind } from '@/utils/chatTitle';
-import { humanSize, showsInline } from '@/utils/fileInfo';
-import { mergeNewestPage } from '@/utils/threadMerge';
 import {
   addOptimisticMessage,
-  aggregateReactions,
   fileKind,
-  formatDay,
-  formatShort,
   nowDbTimestamp,
   optimisticReactionMessage,
+  patchThreadMessage,
   removeMessage,
   upsertChatSummary,
 } from '@/utils/chatThread';
+import {
+  MESSAGE_RENDER_CHUNK,
+  PAGE_SIZE,
+  messageKeys,
+  type JumpContext,
+} from '@/constants/messages';
+import type { ChatSummary, HistoryMessage } from '@/types/messages';
 import type { ThreadData } from '@/utils/chatThread';
 import '@/i18n/namespaces/messages';
 
-const PAGE_SIZE = 50;
 // When to look for what a history request brought in.
 const RECOVER_RELOAD_DELAYS_MS = [4000, 12000, 30000];
-
-type TabId = 'all' | ChatKind;
+// A media retry asks WhatsApp (or history sync) for the file and the phone
+// answers asynchronously; poll the recovery endpoint briefly before giving up.
+const MEDIA_RECOVERY_RETRY_DELAYS_MS = [0, 2500, 5000, 9000, 15000];
 
 interface SendVars {
   instanceId: string;
@@ -108,35 +99,12 @@ interface SendContext {
   tempId?: string;
 }
 
-// Feature flags reported by GET /server/stats. When mediaLocal/history are off
-// there is nothing stored to preview or read back, and the UI says so.
-interface FeatureFlags {
-  historyEnabled: boolean;
-  mediaLocal: boolean;
-  webhookFiles: boolean;
-  maxUploadBytes?: number;
-  loaded: boolean;
-}
-
-// How far back a search hit can be opened: 40 pages of history.
-const MAX_JUMP_PAGES = 40;
 const JUMP_HIGHLIGHT_MS = 2500;
-
-const messageKeys = {
-  chats: (instanceId: string) => ['message-chats', instanceId] as const,
-  thread: (instanceId: string, chat: string) =>
-    ['message-thread', instanceId, chat] as const,
-  senders: (instanceId: string, chat: string) =>
-    ['message-senders', instanceId, chat] as const,
-  // Share the sidebar's server-stats query rather than issuing a duplicate
-  // /server/stats request under a second key.
-  flags: ['server-stats'] as const,
-};
 
 // Larger files stream through the server, which only works for these two kinds.
 
 export default function Messages() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const {
@@ -168,8 +136,6 @@ export default function Messages() {
     instance?.websocketEnable === 'true';
 
   const [refreshing, setRefreshing] = useState(false);
-  const [chatQuery, setChatQuery] = useState('');
-  const [tab, setTab] = useState<TabId>('all');
 
   const [selectedChat, setSelectedChat] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -183,6 +149,11 @@ export default function Messages() {
   const [attachPreview, setAttachPreview] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
+  const [sendingStatus, setSendingStatus] = useState(false);
+  const [statusFile, setStatusFile] = useState<File | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const statusFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [recoveryJob, setRecoveryJob] = useState<messagesApi.MediaRecoveryJob | null>(null);
   const voice = useVoiceRecorder();
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   // The paused take's preview URL lives exactly as long as its blob.
@@ -242,7 +213,12 @@ export default function Messages() {
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [recoveringMissing, setRecoveringMissing] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [renderedCount, setRenderedCount] = useState(MESSAGE_RENDER_CHUNK);
+  const [focusMessageId, setFocusMessageId] = useState('');
+  const [jumpContext, setJumpContext] = useState<JumpContext | null>(null);
+  const [jumpContextLoading, setJumpContextLoading] = useState<'' | 'older' | 'newer'>('');
   const [viewer, setViewer] = useState<{
     items: HistoryMessage[];
     index: number;
@@ -257,6 +233,10 @@ export default function Messages() {
   const appliedChatRef = useRef('');
   const appliedJumpRef = useRef('');
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [contactTarget, setContactTarget] = useState<ContactTarget | null>(null);
+  const [contactChatName, setContactChatName] = useState<{ jid: string; name: string } | null>(null);
+  const senderRefreshRef = useRef('');
+  const statusSenderRefreshRef = useRef('');
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [announce, setAnnounce] = useState('');
   const scrollToUnreadRef = useRef(false);
@@ -266,9 +246,38 @@ export default function Messages() {
   const listPane = useResizablePane('wamux.messages.listWidth', panesRef);
   const prevChatRef = useRef('');
   const prevCountRef = useRef(0);
-  const refreshTimer = useRef<number | undefined>(undefined);
+  const batchRefreshTimers = useRef<number[]>([]);
+  const pendingPrependRef = useRef<{
+    height: number;
+    top: number;
+    minLength: number;
+  } | null>(null);
+  const pendingBottomRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef('');
+
+  const {
+    queue: queuedSends,
+    processing: queueProcessing,
+    retryItem: retryQueuedSend,
+    retryAll: retryAllQueued,
+    removeItem: removeQueuedSend,
+  } = useSendQueue({
+    instanceId,
+    token,
+    onDelivered: (item) => {
+      void queryClient.invalidateQueries({
+        queryKey: messageKeys.thread(instanceId, item.chat),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: messageKeys.chats(instanceId),
+      });
+    },
+  });
+  const queueForChat = useMemo(
+    () => queuedSends.filter((item) => item.chat === selectedChat),
+    [queuedSends, selectedChat]
+  );
 
   // Per-chat drafts: when the (instance, chat) pair changes, swap the
   // composer text for that chat's saved draft and drop reply/edit context.
@@ -307,6 +316,8 @@ export default function Messages() {
     if (attachChatRef.current !== selectedChat) {
       attachChatRef.current = selectedChat;
       setAttachment(null);
+      setStatusFile(null);
+      setStatusError(null);
     }
   }, [selectedChat, setAttachment]);
 
@@ -317,183 +328,64 @@ export default function Messages() {
     []
   );
 
-  // Fetch only the newest page and fold it into the loaded thread. Invalidating
-  // would refetch every loaded page in turn: one request per page for each
-  // message, receipt and poll. See utils/threadMerge.ts.
-  const refreshNewestPage = useCallback(
-    async (instId: string, chat: string, instanceToken: string) => {
-      const key = messageKeys.thread(instId, chat);
-      if (!queryClient.getQueryData(key)) {
-        await queryClient.invalidateQueries({ queryKey: key });
-        return;
-      }
-      try {
-        const fresh = await messagesApi.getHistory(instanceToken, chat, PAGE_SIZE);
-        queryClient.setQueryData<ThreadData>(key, (old) =>
-          mergeNewestPage(old, fresh, PAGE_SIZE, undefined)
-        );
-      } catch {
-        // A failed refresh keeps what is on screen; the next event or poll retries.
-      }
-    },
-    [queryClient]
-  );
-
-  const refreshThreadAndChats = useCallback(
-    (withChats: boolean) => {
-      if (!instanceId) return;
-      if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
-      refreshTimer.current = window.setTimeout(() => {
-        if (selectedChat && token) {
-          void refreshNewestPage(instanceId, selectedChat, token);
-        }
-        if (withChats) {
-          void queryClient.invalidateQueries({
-            queryKey: messageKeys.chats(instanceId),
-          });
-        }
-      }, 400);
-    },
-    [instanceId, queryClient, selectedChat, token, refreshNewestPage]
-  );
-
-  const wsStatus = useInstanceEvents(instance?.id, (event) => {
-    if (event.event === 'Message' || event.event === 'SendMessage') {
-      refreshThreadAndChats(true);
-      // Screen-reader announcement for messages arriving outside the open
-      // conversation (the thread refresh above is silent to AT users).
-      // selectedChat is read from the closure; useInstanceEvents keeps the
-      // latest callback, so it never goes stale.
-      if (event.event === 'Message') {
-        const info = (event.data as { Info?: { Chat?: unknown } } | undefined)?.Info;
-        const chat = typeof info?.Chat === 'string' ? info.Chat : '';
-        if (chat && chat !== selectedChat) {
-          const feed = toFeedEvent(event, Date.now(), Date.now());
-          setAnnounce(`${chat.split('@')[0]}: ${feed.summary}`);
-        }
-      }
-    } else if (event.event === 'Receipt') {
-      refreshThreadAndChats(false);
-    }
+  const {
+    wsStatus,
+    chatsQuery,
+    chats,
+    chatsLoading,
+    statusChatJid,
+    threadQuery,
+    senders,
+    statusSenders,
+    flags,
+    refreshNewestPage,
+    refreshThreadAndChats,
+  } = useMessageThreadData({
+    instanceId,
+    token,
+    selectedChat,
+    wsEnabled,
+    jumpOpen: Boolean(jumpContext && jumpContext.chat === selectedChat),
+    onAnnounce: setAnnounce,
   });
-  // An open socket proves nothing when the instance publishes no events to it.
-  const liveUpdates = wsEnabled && wsStatus === 'open';
 
   useEffect(
     () => () => {
-      if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+      for (const timer of batchRefreshTimers.current) window.clearTimeout(timer);
+      batchRefreshTimers.current = [];
     },
     []
   );
 
-  const chatsQuery = useQuery<ChatSummary[]>({
-    queryKey: messageKeys.chats(instanceId),
-    queryFn: () => messagesApi.listChats(token),
-    enabled: Boolean(token),
-    staleTime: 15_000,
-    refetchInterval: liveUpdates ? false : 15_000,
+  const activeJumpContext =
+    jumpContext && jumpContext.chat === selectedChat ? jumpContext : null;
+  const {
+    messages,
+    reactionsByTarget,
+    ordered,
+    visibleOrdered,
+    allGroups,
+    allGroupKeys,
+    focusGroupKey,
+    virtual,
+    virtualActive,
+    renderedGroups,
+    hiddenLoadedCount,
+    missingMediaCount,
+    messagesById,
+    mediaMessages,
+  } = useThreadView({
+    instanceId,
+    selectedChat,
+    threadData: threadQuery.data,
+    activeJumpContext,
+    renderedCount,
+    focusMessageId,
+    jumpTarget,
+    threadRef,
   });
-  const chats = useMemo(() => chatsQuery.data ?? [], [chatsQuery.data]);
-  const chatsLoading = chatsQuery.isLoading;
-
-  // Group subjects are resolved asynchronously after the fast list response.
-  // If the first page contained an unnamed group, follow up once shortly so
-  // its name appears without waiting for the regular poll/event refresh.
-  const nameRefreshRef = useRef<{ key: string; attempts: number }>({ key: '', attempts: 0 });
-  useEffect(() => {
-    const data = chatsQuery.data;
-    if (!data || !instanceId) return;
-    if (nameRefreshRef.current.key !== instanceId) {
-      nameRefreshRef.current = { key: instanceId, attempts: 0 };
-    }
-    const state = nameRefreshRef.current;
-    if (state.attempts >= 1) return;
-    if (!data.some((c) => c.chat_jid.endsWith('@g.us') && !c.name)) return;
-    const timer = window.setTimeout(() => {
-      state.attempts += 1;
-      void queryClient.refetchQueries({ queryKey: messageKeys.chats(instanceId) });
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [chatsQuery.data, instanceId, queryClient]);
-
-  const threadQuery = useInfiniteQuery({
-    queryKey: messageKeys.thread(instanceId, selectedChat),
-    queryFn: ({ pageParam }) =>
-      messagesApi.getHistory(
-        token,
-        selectedChat,
-        PAGE_SIZE,
-        pageParam as HistoryCursor | undefined
-      ),
-    initialPageParam: undefined as HistoryCursor | undefined,
-    getNextPageParam: (lastPage) => {
-      const page = lastPage as HistoryPageArray;
-      if (page.hasMore === false) return undefined;
-      if (page.length < PAGE_SIZE) return undefined;
-      const last = page[page.length - 1];
-      return last ? { before: last.timestamp, beforeId: last.id } : undefined;
-    },
-    enabled: Boolean(token && selectedChat),
-    staleTime: 10_000,
-    // Refreshes go through refreshNewestPage (events, the poll below), never a
-    // refetch of every loaded page.
-    refetchOnWindowFocus: false,
-  });
-
-  // Without live events, poll the newest page while the tab is in front.
-  usePolling(
-    () => {
-      if (focusManager.isFocused()) void refreshNewestPage(instanceId, selectedChat, token);
-    },
-    10_000,
-    Boolean(selectedChat && token && instanceId && !liveUpdates)
-  );
-
-  const sendersQuery = useQuery<Record<string, string>>({
-    queryKey: messageKeys.senders(instanceId, selectedChat),
-    queryFn: () => messagesApi.getSenderNames(token, selectedChat),
-    enabled:
-      Boolean(token && selectedChat) &&
-      chatKind(selectedChat) !== 'contact',
-    staleTime: 5 * 60_000,
-  });
-
-  const flagsQuery = useQuery({
-    queryKey: messageKeys.flags,
-    queryFn: fetchServerStats,
-    staleTime: 60_000,
-  });
-
-  const flags = useMemo<FeatureFlags>(() => {
-    const s = flagsQuery.data?.storage;
-    return {
-      historyEnabled: s?.historyEnabled ?? true,
-      mediaLocal: s?.mediaLocal ?? true,
-      webhookFiles: s?.webhookFiles ?? true,
-      maxUploadBytes: s?.maxUploadBytes,
-      loaded: flagsQuery.isFetched,
-    };
-  }, [flagsQuery.data, flagsQuery.isFetched]);
-
-  const messages = useMemo(() => {
-    const byId = new Map<string, HistoryMessage>();
-    for (const page of threadQuery.data?.pages ?? []) {
-      for (const message of page) byId.set(message.message_id, message);
-    }
-    const sorted = Array.from(byId.values()).sort((a, b) => {
-      if (a.timestamp !== b.timestamp) return a.timestamp < b.timestamp ? 1 : -1;
-      return a.id < b.id ? 1 : -1;
-    });
-    return applyEdits(sorted);
-  }, [threadQuery.data]);
-
-  // Reactions render as chips on their target bubble, not as thread rows.
-  const reactionsByTarget = useMemo(() => aggregateReactions(messages), [messages]);
-
-  const ordered = useMemo(
-    () => [...messages].reverse().filter((m) => m.message_type !== 'reaction'),
-    [messages]
-  );
+  const virtualScrollToKey = virtual.scrollToKey;
+  const virtualScrollTop = virtual.scrollTop;
   const hasMore = Boolean(threadQuery.hasNextPage);
   const messagesLoading = threadQuery.isLoading;
   const olderLoading = threadQuery.isFetchingNextPage;
@@ -504,19 +396,107 @@ export default function Messages() {
   );
   const activeKind = selectedChat ? chatKind(selectedChat) : 'contact';
   const showSenderNames = activeKind !== 'contact';
-  const namesForChat = sendersQuery.data ?? {};
-  const activeHeading = chatHeading(selectedChat, activeChat?.name, t);
-  const messagesById = useMemo(
-    () => new Map(messages.map((m) => [m.message_id, m])),
-    [messages]
-  );
-  const mediaMessages = useMemo(
+  const namesForChat = senders;
+  const statusNames = useMemo<Record<string, string>>(
     () =>
-      ordered.filter(
-        (m) => Boolean(m.media_url) && showsInline(m) && !m.media_mimetype.startsWith('audio/')
-      ),
-    [ordered]
+      statusChatJid && statusChatJid === selectedChat
+        ? namesForChat
+        : statusSenders,
+    [statusChatJid, selectedChat, namesForChat, statusSenders]
   );
+  const contactChatFallback =
+    contactChatName?.jid === selectedChat ? contactChatName.name : undefined;
+  const activeHeading = chatHeading(
+    selectedChat,
+    activeChat?.name || contactChatFallback,
+    t
+  );
+  const activeHeadingDetail = [
+    activeHeading.detail,
+    activeChat
+      ? t('messages.messageCount', { count: activeChat.message_count })
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const resolveSenderName = useCallback(
+    (jid: string) => {
+      if (!jid) return undefined;
+      const user = jidUser(jid);
+      return (
+        namesForChat[user] ||
+        (activeKind === 'contact' && activeChat?.name?.trim()
+          ? activeChat.name.trim()
+          : undefined)
+      );
+    },
+    [namesForChat, activeKind, activeChat]
+  );
+  const missingSenderKey = useMemo(() => {
+    const users = new Set<string>();
+    for (const message of messages) {
+      if (message.sender_jid) users.add(jidUser(message.sender_jid));
+    }
+    return [...users].filter((user) => user && !namesForChat[user]).sort().join(',');
+  }, [messages, namesForChat]);
+  useEffect(() => {
+    if (!token || !selectedChat || !missingSenderKey) {
+      senderRefreshRef.current = '';
+      return;
+    }
+    const key = `${instanceId}|${selectedChat}|${missingSenderKey}`;
+    if (senderRefreshRef.current === key) return;
+    senderRefreshRef.current = key;
+    const timer = window.setTimeout(() => {
+      void queryClient.refetchQueries({
+        queryKey: messageKeys.senders(instanceId, selectedChat),
+        exact: true,
+      });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [instanceId, selectedChat, token, missingSenderKey, queryClient]);
+  const statusLast = useMemo(
+    () => chats.find((c) => c.chat_jid === statusChatJid),
+    [chats, statusChatJid]
+  );
+  const missingStatusSender =
+    statusLast && !statusLast.last_from_me
+      ? jidUser(statusLast.last_sender_jid)
+      : '';
+  useEffect(() => {
+    if (
+      !token ||
+      !statusChatJid ||
+      statusChatJid === selectedChat ||
+      !missingStatusSender ||
+      statusNames[missingStatusSender]
+    ) {
+      statusSenderRefreshRef.current = '';
+      return;
+    }
+    const key = `${instanceId}|${statusChatJid}|${missingStatusSender}`;
+    if (statusSenderRefreshRef.current === key) return;
+    statusSenderRefreshRef.current = key;
+    const timer = window.setTimeout(() => {
+      void queryClient.refetchQueries({
+        queryKey: messageKeys.senders(instanceId, statusChatJid),
+        exact: true,
+      });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [
+    instanceId,
+    statusChatJid,
+    selectedChat,
+    token,
+    missingStatusSender,
+    statusNames,
+    queryClient,
+  ]);
+  const openContact = useCallback((jid: string, fallbackName?: string) => {
+    if (!jid) return;
+    setContactTarget({ jid, fallbackName });
+  }, [setContactTarget]);
 
   // Reset the conversation view when the selected instance changes, during
   // render rather than in an effect.
@@ -527,6 +507,9 @@ export default function Messages() {
     setMobileThread(false);
     setNewChatOpen(false);
     setViewer(null);
+    setRenderedCount(MESSAGE_RENDER_CHUNK);
+    setFocusMessageId('');
+    setJumpContext(null);
   }
 
   // Keep the thread scrolled to the newest message when the chat opens or when
@@ -558,7 +541,68 @@ export default function Messages() {
   const scrollToBottom = () => {
     const el = threadRef.current;
     if (!el) return;
+    if (activeJumpContext) {
+      setJumpContext(null);
+      setFocusMessageId('');
+      setJumpTarget('');
+      setRenderedCount(MESSAGE_RENDER_CHUNK);
+    }
+    if (virtualActive) {
+      const lastKey = allGroupKeys[allGroupKeys.length - 1];
+      if (lastKey) virtualScrollToKey(lastKey, 'end');
+      else el.scrollTop = el.scrollHeight;
+    } else if (!focusMessageId && ordered.length <= renderedCount) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      pendingBottomRef.current = true;
+      setFocusMessageId('');
+      setRenderedCount((n) => Math.max(n, MESSAGE_RENDER_CHUNK));
+    }
+    atBottomRef.current = true;
+    setAtBottom(true);
+  };
+
+  useLayoutEffect(() => {
+    const pending = pendingPrependRef.current;
+    const el = threadRef.current;
+    if (!pending || !el) return;
+    if (ordered.length < pending.minLength && visibleOrdered.length < pending.minLength) return;
+    pendingPrependRef.current = null;
+    const delta = el.scrollHeight - pending.height;
+    el.scrollTop = pending.top + Math.max(0, delta);
+  }, [visibleOrdered.length, ordered.length]);
+
+  useLayoutEffect(() => {
+    if (!pendingBottomRef.current) return;
+    pendingBottomRef.current = false;
+    const el = threadRef.current;
+    if (!el) return;
     el.scrollTop = el.scrollHeight;
+  }, [visibleOrdered.length, focusMessageId, ordered.length]);
+
+  useEffect(() => {
+    if (!virtualActive || !focusGroupKey) return;
+    virtualScrollToKey(focusGroupKey, 'center');
+  }, [focusGroupKey, virtualActive, virtualScrollToKey]);
+
+  const showEarlierLoaded = () => {
+    const el = threadRef.current;
+    if (!el) return;
+    pendingPrependRef.current = {
+      height: el.scrollHeight,
+      top: el.scrollTop,
+      minLength: visibleOrdered.length + 1,
+    };
+    setFocusMessageId('');
+    setRenderedCount((n) => Math.min(ordered.length, n + MESSAGE_RENDER_CHUNK));
+  };
+
+  const backToLatest = () => {
+    setJumpContext(null);
+    setFocusMessageId('');
+    setJumpTarget('');
+    setRenderedCount(MESSAGE_RENDER_CHUNK);
+    pendingBottomRef.current = true;
     atBottomRef.current = true;
     setAtBottom(true);
   };
@@ -627,37 +671,148 @@ export default function Messages() {
     queryClient,
   ]);
 
-  const openChat = useCallback((chat: string) => {
+  const openChat = useCallback((chat: string, contactName?: string) => {
     if (!chat) return;
+    setContactChatName(contactName ? { jid: chat, name: contactName } : null);
+    setContactTarget(null);
     justOpenedRef.current = true;
     setUnreadMark(null);
     setSelectedChat(chat);
     setSearchOpen(false);
     setJumpTarget('');
+    setRenderedCount(MESSAGE_RENDER_CHUNK);
+    setFocusMessageId('');
+    setJumpContext(null);
     setMobileThread(true);
     atBottomRef.current = true;
     setAtBottom(true);
     // Listed so the compiler keeps this callback; both setters are stable.
-  }, [setMobileThread, setSearchOpen]);
+  }, [
+    setContactChatName,
+    setContactTarget,
+    setSelectedChat,
+    setUnreadMark,
+    setSearchOpen,
+    setJumpTarget,
+    setRenderedCount,
+    setFocusMessageId,
+    setJumpContext,
+    setMobileThread,
+    setAtBottom,
+  ]);
 
-  // A hit can be older than what is loaded, so pages come in until it appears.
+  // A hit can be older than what is loaded. Ask the server for a small context
+  // window around it instead of fetching every page back to it.
   const jumpToMessage = useCallback(
     async (messageId: string) => {
       const isLoaded = (pages: HistoryMessage[][] | undefined) =>
         Boolean(pages?.some((page) => page.some((m) => m.message_id === messageId)));
-
-      let pages = threadQuery.data?.pages;
-      let more = threadQuery.hasNextPage;
-      for (let i = 0; i < MAX_JUMP_PAGES && more && !isLoaded(pages); i++) {
-        const next = await threadQuery.fetchNextPage();
-        pages = next.data?.pages;
-        more = next.hasNextPage;
+      if (isLoaded(threadQuery.data?.pages)) {
+        setJumpContext(null);
+        setFocusMessageId(messageId);
+        setJumpTarget(messageId);
+        return;
       }
-
-      if (isLoaded(pages)) setJumpTarget(messageId);
-      else toast.info(t('messages.searchTooOld'));
+      const baselineIds = (threadQuery.data?.pages?.[0] ?? []).map(
+        (message) => message.message_id
+      );
+      try {
+        const context = await messagesApi.getHistoryContext(
+          token,
+          selectedChat,
+          messageId,
+          PAGE_SIZE
+        );
+        if (context.messages.length > 0) {
+          const ascending = [...context.messages].sort((a, b) => {
+            if (a.timestamp !== b.timestamp) return a.timestamp < b.timestamp ? -1 : 1;
+            return a.id < b.id ? -1 : 1;
+          });
+          setJumpContext({
+            chat: selectedChat,
+            targetId: context.targetMessageId,
+            messages: context.messages,
+            hasOlder: context.hasOlder,
+            hasNewer: context.hasNewer,
+            oldestId: ascending[0]?.message_id ?? messageId,
+            newestId: ascending[ascending.length - 1]?.message_id ?? messageId,
+            baselineIds,
+          });
+          setFocusMessageId(messageId);
+          setJumpTarget(messageId);
+          return;
+        }
+      } catch {
+        // Fall through to the toast below.
+      }
+      toast.info(t('messages.searchTooOld'));
     },
-    [threadQuery, t]
+    [
+      threadQuery,
+      token,
+      selectedChat,
+      t,
+      setJumpContext,
+      setFocusMessageId,
+      setJumpTarget,
+    ]
+  );
+
+  const loadJumpContext = useCallback(
+    async (direction: 'older' | 'newer') => {
+      const context = jumpContext;
+      if (!context || context.chat !== selectedChat || jumpContextLoading) return;
+      setJumpContextLoading(direction);
+      try {
+        const page = await messagesApi.getHistoryContext(
+          token,
+          context.chat,
+          direction === 'older' ? context.oldestId : context.newestId,
+          PAGE_SIZE,
+          direction
+        );
+        setJumpContext((previous) => {
+          if (!previous || previous.chat !== context.chat) return previous;
+          const byId = new Map(
+            previous.messages.map((message) => [message.message_id, message])
+          );
+          for (const message of page.messages) byId.set(message.message_id, message);
+          const ascending = [...page.messages].sort((a, b) => {
+            if (a.timestamp !== b.timestamp) return a.timestamp < b.timestamp ? -1 : 1;
+            return a.id < b.id ? -1 : 1;
+          });
+          return {
+            ...previous,
+            messages: [...byId.values()],
+            hasOlder:
+              direction === 'older' ? page.hasOlder : previous.hasOlder,
+            hasNewer:
+              direction === 'newer' ? page.hasNewer : previous.hasNewer,
+            oldestId:
+              direction === 'older' && ascending.length > 0
+                ? ascending[0].message_id
+                : previous.oldestId,
+            newestId:
+              direction === 'newer' && ascending.length > 0
+                ? ascending[ascending.length - 1].message_id
+                : previous.newestId,
+          };
+        });
+      } catch {
+        toast.error(t('messages.contextLoadError'));
+      } finally {
+        setJumpContextLoading('');
+      }
+    },
+    [
+      jumpContext,
+      jumpContextLoading,
+      selectedChat,
+      token,
+      t,
+      setJumpContext,
+      setJumpContextLoading,
+    ]
   );
 
   useEffect(() => {
@@ -669,7 +824,7 @@ export default function Messages() {
     bubble.scrollIntoView({ block: 'center' });
     const timer = window.setTimeout(() => setJumpTarget(''), JUMP_HIGHLIGHT_MS);
     return () => window.clearTimeout(timer);
-  }, [jumpTarget, ordered.length]);
+  }, [jumpTarget, visibleOrdered.length]);
 
   // Deep links (palette search, notifications): ?chat= opens the
   // conversation, ?jump= then scrolls to the hit once it is selected.
@@ -688,11 +843,31 @@ export default function Messages() {
     void jumpToMessage(jumpParam);
   }, [jumpParam, chatParam, selectedChat, jumpToMessage]);
 
-  const loadOlder = () => {
-    if (threadQuery.hasNextPage && !threadQuery.isFetchingNextPage) {
-      void threadQuery.fetchNextPage();
+  const loadOlder = async () => {
+    if (!threadQuery.hasNextPage || threadQuery.isFetchingNextPage) return;
+    const el = threadRef.current;
+    if (el) {
+      pendingPrependRef.current = {
+        height: el.scrollHeight,
+        top: el.scrollTop,
+        minLength: virtualActive ? ordered.length + 1 : visibleOrdered.length + 1,
+      };
     }
+    setFocusMessageId('');
+    setRenderedCount((n) => n + PAGE_SIZE);
+    await threadQuery.fetchNextPage();
   };
+
+  useEffect(() => {
+    if (!virtualActive || activeJumpContext || !hasMore || olderLoading) return;
+    if (virtualScrollTop >= 120) return;
+    const timer = window.setTimeout(() => {
+      void loadOlder();
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // The virtual list scroll position drives automatic pagination.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [virtualActive, virtualScrollTop, activeJumpContext, hasMore, olderLoading]);
 
   const sendMutation = useMutation<unknown, unknown, SendVars, SendContext>({
     mutationFn: (vars) => {
@@ -777,6 +952,21 @@ export default function Messages() {
           messageKeys.chats(vars.instanceId),
           context.previousChats
         );
+      }
+      if (isQueueableSendError(error)) {
+        const queued = enqueueQueuedSend({
+          instanceId: vars.instanceId,
+          chat: vars.chat,
+          kind: vars.file ? 'media' : 'text',
+          text: vars.text,
+          quoted: vars.quoted,
+          fileName: vars.file?.name,
+          fileType: vars.file?.type,
+          fileSize: vars.file?.size,
+        });
+        if (vars.file) void saveQueuedBlob(queued.id, vars.file);
+        toast.info(t('messages.sendQueued'));
+        return;
       }
       const message =
         (error as { message?: string })?.message || t('messages.errorSend');
@@ -917,8 +1107,81 @@ export default function Messages() {
         setAttachment(null);
         setReplyTo(null);
       }
-    } catch {
-      // The mutation shows the error toast and restores the optimistic cache.
+    } catch (error) {
+      // A queued send already left the optimistic bubble; clear the composer so
+      // the user does not accidentally send the same text/file twice.
+      if (isQueueableSendError(error) && selectedChatRef.current === chatAtSend) {
+        setDraft((current) => (current === text ? '' : current));
+        setAttachment(null);
+        setReplyTo(null);
+      }
+    }
+  };
+
+  const postStatus = async () => {
+    const text = draft.trim();
+    if (!token || !selectedChat || sendingStatus) return;
+    if (!text && !statusFile) return;
+    if (statusFile) {
+      if (!statusFile.type.startsWith('image/') && !statusFile.type.startsWith('video/')) {
+        setStatusError(t('messages.statusMediaUnsupported'));
+        toast.error(t('messages.statusMediaUnsupported'));
+        return;
+      }
+    }
+    setSendingStatus(true);
+    setStatusError(null);
+    setUploadProgress(statusFile ? 0 : null);
+    const statusAtSend = selectedChat;
+    const fileAtSend = statusFile;
+    try {
+      if (fileAtSend) {
+        await messagesApi.sendStatusMedia(
+          token,
+          {
+            file: fileAtSend,
+            type: fileAtSend.type.startsWith('video/') ? 'video' : 'image',
+            caption: text || undefined,
+          },
+          (percent) => setUploadProgress(percent)
+        );
+        setStatusFile(null);
+      } else {
+        await messagesApi.sendStatusText(token, text);
+      }
+      setDraft('');
+      setStatusError(null);
+      toast.success(t('messages.statusPosted'));
+      void queryClient.invalidateQueries({ queryKey: messageKeys.chats(instanceId) });
+      void queryClient.invalidateQueries({
+        queryKey: messageKeys.thread(instanceId, statusAtSend),
+      });
+    } catch (error) {
+      if (isQueueableSendError(error)) {
+        const queued = enqueueQueuedSend({
+          instanceId,
+          chat: statusAtSend,
+          kind: fileAtSend ? 'media' : 'text',
+          text,
+          fileName: fileAtSend?.name,
+          fileType: fileAtSend?.type,
+          fileSize: fileAtSend?.size,
+          statusPost: true,
+        });
+        if (fileAtSend) void saveQueuedBlob(queued.id, fileAtSend);
+        setStatusFile(null);
+        setDraft('');
+        setStatusError(null);
+        toast.info(t('messages.statusQueued'));
+      } else {
+        const message =
+          (error as { message?: string })?.message || t('messages.statusError');
+        setStatusError(message);
+        toast.error(message);
+      }
+    } finally {
+      setSendingStatus(false);
+      setUploadProgress(null);
     }
   };
 
@@ -959,8 +1222,8 @@ export default function Messages() {
         quoted: replyTo ? buildQuoted(replyTo) : undefined,
       });
       setReplyTo(null);
-    } catch {
-      // The mutation shows the error toast and restores the optimistic cache.
+    } catch (error) {
+      if (isQueueableSendError(error)) setReplyTo(null);
     }
   };
 
@@ -1002,6 +1265,28 @@ export default function Messages() {
       );
     }
   };
+
+  // Stable dispatchers for memoized bubbles. The ref always carries the latest
+  // closures, so callbacks never go stale and never change identity per render.
+  const liveBubbleActions = useRef({ handleReact, startReply, startEdit });
+  useEffect(() => {
+    liveBubbleActions.current = { handleReact, startReply, startEdit };
+  });
+  const handleBubbleReact = useCallback((message: HistoryMessage, emoji: string) => {
+    void liveBubbleActions.current.handleReact(message, emoji);
+  }, []);
+  const handleBubbleReply = useCallback((message: HistoryMessage) => {
+    liveBubbleActions.current.startReply(message);
+  }, []);
+  const handleBubbleEdit = useCallback((message: HistoryMessage) => {
+    liveBubbleActions.current.startEdit(message);
+  }, []);
+  const handleBubbleDelete = useCallback(
+    (message: HistoryMessage) => {
+      setDeleteTarget(message);
+    },
+    [setDeleteTarget]
+  );
 
   const manualRefresh = async () => {
     if (refreshing) return;
@@ -1070,59 +1355,173 @@ export default function Messages() {
     }
   };
 
-  // Chats matching the text filter, then the active tab.
-  const filteredChats = useMemo(() => {
-    const q = chatQuery.trim().toLowerCase();
-    if (!q) return chats;
-    return chats.filter(
-      (c) =>
-        c.chat_jid.toLowerCase().includes(q) ||
-        (c.name ?? '').toLowerCase().includes(q)
-    );
-  }, [chats, chatQuery]);
-
-  // Tab counts reflect the text filter, so a badge always matches what the tab
-  // would show.
-  const counts = useMemo(() => {
-    const c = { all: filteredChats.length, contact: 0, group: 0, channel: 0 };
-    for (const chat of filteredChats) c[chatKind(chat.chat_jid)] += 1;
-    return c;
-  }, [filteredChats]);
-
-  const tabs = useMemo(
-    () =>
-      [
-        { id: 'all' as TabId, label: t('messages.tabAll'), count: counts.all },
-        {
-          id: 'contact' as TabId,
-          label: t('messages.sectionContacts'),
-          count: counts.contact,
-        },
-        {
-          id: 'group' as TabId,
-          label: t('messages.sectionGroups'),
-          count: counts.group,
-        },
-        {
-          id: 'channel' as TabId,
-          label: t('messages.sectionChannels'),
-          count: counts.channel,
-        },
-      ].filter((tabDef) => tabDef.id === 'all' || tabDef.count > 0),
-    [counts, t]
+  const recoverMedia = useCallback(
+    async (message: HistoryMessage) => {
+      if (!token || !instanceId) return;
+      try {
+        let recovered = false;
+        let mediaUrl = '';
+        let mediaMimetype = '';
+        for (const delay of MEDIA_RECOVERY_RETRY_DELAYS_MS) {
+          if (delay) {
+            await new Promise((resolve) => window.setTimeout(resolve, delay));
+          }
+          const result = await messagesApi.recoverMessageMedia(token, message.message_id);
+          if (result.status === 'recovered') {
+            recovered = true;
+            mediaUrl = result.media_url ?? '';
+            mediaMimetype = result.media_mimetype ?? '';
+            break;
+          }
+        }
+        if (recovered) {
+          if (mediaUrl) {
+            queryClient.setQueryData<ThreadData>(
+              messageKeys.thread(instanceId, selectedChat || message.chat_jid),
+              (old) =>
+                patchThreadMessage(old, message.message_id, {
+                  media_url: mediaUrl,
+                  media_mimetype: mediaMimetype || message.media_mimetype,
+                })
+            );
+          } else if (selectedChat) {
+            await refreshNewestPage(instanceId, selectedChat, token);
+          }
+          await queryClient.invalidateQueries({
+            queryKey: messageKeys.chats(instanceId),
+          });
+          toast.success(t('messages.mediaRecovered'));
+        } else {
+          toast.info(t('messages.mediaRecoveryPending'));
+          refreshThreadAndChats(true);
+          // Slow history syncs can finish after the foreground retries; the
+          // server watcher still completes the download, so refresh the thread
+          // once more in the background.
+          for (const delay of [15000, 30000, 60000]) {
+            const timer = window.setTimeout(() => {
+              refreshThreadAndChats(true);
+            }, delay);
+            batchRefreshTimers.current.push(timer);
+          }
+        }
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'media_reference_unavailable') {
+          toast.info(t('messages.mediaRecoveryUnavailable'));
+        } else {
+          toast.error(t('messages.mediaRecoveryError'));
+        }
+      }
+    },
+    [
+      token,
+      instanceId,
+      selectedChat,
+      refreshNewestPage,
+      refreshThreadAndChats,
+      queryClient,
+      t,
+    ]
   );
 
-  // The tab actually shown: if the active category has no rows (e.g. a filter
-  // excluded them all), fall back to "all" without a state write, so the list is
-  // never mysteriously empty.
-  const activeTab: TabId = tabs.some((tabDef) => tabDef.id === tab)
-    ? tab
-    : 'all';
+  const recoverMissingMedia = useCallback(async () => {
+    if (!token || !instanceId || !selectedChat || recoveringMissing) return;
+    setRecoveringMissing(true);
+    try {
+      const result = await messagesApi.recoverChatMedia(
+        token,
+        selectedChat,
+        PAGE_SIZE
+      );
+      if (result.total === 0 && (result.unavailable ?? 0) === 0) {
+        toast.info(t('messages.mediaBatchNone'));
+      } else if (result.pending > 0) {
+        const now = new Date().toISOString();
+        if (result.job_id) {
+          setRecoveryJob({
+            job_id: result.job_id,
+            chat_jid: selectedChat,
+            status: 'pending',
+            total: result.total,
+            recovered: result.recovered,
+            pending: result.pending,
+            unavailable: result.unavailable ?? 0,
+            errors: 0,
+            started_at: now,
+            updated_at: now,
+          });
+        } else {
+          toast.info(t('messages.mediaBatchRequested'));
+        }
+      } else if ((result.unavailable ?? 0) > 0) {
+        toast.info(
+          t('messages.mediaBatchSummary', {
+            recovered: result.recovered,
+            pending: result.pending,
+            unavailable: result.unavailable ?? 0,
+          })
+        );
+      } else {
+        toast.success(t('messages.mediaRecovered'));
+      }
+      if (result.recovered > 0 || result.pending === 0) {
+        void queryClient.refetchQueries({
+          queryKey: messageKeys.thread(instanceId, selectedChat),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: messageKeys.chats(instanceId),
+        });
+      }
+    } catch {
+      toast.error(t('messages.mediaRecoveryError'));
+    } finally {
+      setRecoveringMissing(false);
+    }
+  }, [token, instanceId, selectedChat, recoveringMissing, queryClient, t]);
 
-  const visibleChats = useMemo(() => {
-    if (activeTab === 'all') return filteredChats;
-    return filteredChats.filter((c) => chatKind(c.chat_jid) === activeTab);
-  }, [filteredChats, activeTab]);
+  const recoveryJobId = recoveryJob?.job_id ?? '';
+  const recoveryJobPending = recoveryJob?.status === 'pending';
+  useEffect(() => {
+    if (!token || !recoveryJobId || !recoveryJobPending) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const jobs = await messagesApi.listMediaRecoveryJobs(token);
+        const next = jobs.find((job) => job.job_id === recoveryJobId);
+        if (cancelled || !next) return;
+        setRecoveryJob(next);
+        if (next.status !== 'pending') {
+          if (next.recovered > 0 || next.unavailable > 0 || next.errors > 0) {
+            toast.info(
+              t('messages.mediaBatchSummary', {
+                recovered: next.recovered,
+                pending: next.pending,
+                unavailable: next.unavailable,
+              })
+            );
+          }
+          void queryClient.invalidateQueries({
+            queryKey: messageKeys.thread(instanceId, next.chat_jid),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: messageKeys.chats(instanceId),
+          });
+          window.setTimeout(() => {
+            setRecoveryJob((current) =>
+              current?.job_id === recoveryJobId ? null : current
+            );
+          }, 3500);
+        }
+      } catch {
+        // Polling retries on the next tick.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [token, recoveryJobId, recoveryJobPending, instanceId, queryClient, t]);
 
   const wsBadge = (
     <span
@@ -1154,32 +1553,47 @@ export default function Messages() {
     </span>
   );
 
-  const openMedia = (message: HistoryMessage) => {
-    const index = mediaMessages.findIndex(
-      (m) => m.message_id === message.message_id
-    );
-    // Gallery hits may be older than the loaded pages: show the item alone
-    // rather than pointing the viewer at the wrong message.
-    setViewer(
-      index >= 0
-        ? { items: mediaMessages, index }
-        : { items: [message], index: 0 }
-    );
+  const openMedia = useCallback(
+    (message: HistoryMessage) => {
+      const index = mediaMessages.findIndex(
+        (m) => m.message_id === message.message_id
+      );
+      // Gallery hits may be older than the loaded pages: show the item alone
+      // rather than pointing the viewer at the wrong message.
+      setViewer(
+        index >= 0
+          ? { items: mediaMessages, index }
+          : { items: [message], index: 0 }
+      );
+    },
+    [mediaMessages, setViewer]
+  );
+
+  const acceptStatusMedia = (file: File | null | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      toast.error(t('messages.statusMediaUnsupported'));
+      return;
+    }
+    setStatusFile(file);
+    setStatusError(null);
   };
 
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file) setAttachment(file);
+    if (!file) return;
+    if (activeKind === 'status') acceptStatusMedia(file);
+    else setAttachment(file);
   };
 
   const handlePaste = (e: ClipboardEvent) => {
     const file = e.clipboardData.files?.[0];
-    if (file) {
-      e.preventDefault();
-      setAttachment(file);
-    }
+    if (!file) return;
+    e.preventDefault();
+    if (activeKind === 'status') acceptStatusMedia(file);
+    else setAttachment(file);
   };
 
   if (instancesLoading && instances.length === 0) {
@@ -1228,6 +1642,24 @@ export default function Messages() {
             </option>
           ))}
         </select>
+        {instanceId && (
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            title={t('messages.instanceSettings')}
+          >
+            <Link
+              to={`/manager/instances/${instanceId}/settings`}
+              aria-label={t('messages.instanceSettings')}
+            >
+              <Settings />
+              <span className="hidden lg:inline">
+                {t('messages.instanceSettings')}
+              </span>
+            </Link>
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -1310,170 +1742,23 @@ export default function Messages() {
         />
 
         {/* Conversation list */}
-        <aside
-          className={`min-h-0 flex-col border-r border-border ${
-            mobileThread ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
-          <div className="space-y-2 border-b border-border p-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-8 pr-8"
-                placeholder={t('messages.filterPlaceholder')}
-                value={chatQuery}
-                onChange={(e) => setChatQuery(e.target.value)}
-              />
-              {chatQuery && (
-                <button
-                  type="button"
-                  onClick={() => setChatQuery('')}
-                  aria-label={t('messages.clearFilter')}
-                  title={t('messages.clearFilter')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Category tabs (contacts / groups / channels) with counts, like the
-              WhatsApp chat list. */}
-          <div className="flex flex-wrap gap-1 border-b border-border p-2">
-            {tabs.map((tabDef) => (
-              <button
-                key={tabDef.id}
-                type="button"
-                onClick={() => setTab(tabDef.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors',
-                  activeTab === tabDef.id
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-muted'
-                )}
-              >
-                {tabDef.label}
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 text-[10px] leading-4',
-                    activeTab === tabDef.id
-                      ? 'bg-primary-foreground/20'
-                      : 'bg-foreground/10'
-                  )}
-                >
-                  {tabDef.count}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {chatsLoading && chats.length === 0 ? (
-              <div className="space-y-2 p-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <Skeleton key={i} className="h-14 w-full" />
-                ))}
-              </div>
-            ) : chats.length === 0 ? (
-              <p className="p-4 text-sm text-muted-foreground">
-                {t('messages.noChats')}
-              </p>
-            ) : visibleChats.length === 0 ? (
-              <p className="p-4 text-sm text-muted-foreground">
-                {t('messages.noMessagesFiltered')}
-              </p>
-            ) : (
-              visibleChats.map((c) => {
-                const { title, detail } = chatHeading(c.chat_jid, c.name, t);
-                // The server clears this on unmute; a stale timestamp only keeps
-                // the icon until the next chat-state refresh, so avoid reading
-                // the clock during render.
-                const muted =
-                  c.muted_until === -1 ||
-                  (typeof c.muted_until === 'number' && c.muted_until > 0);
-                const state = [
-                  c.pinned ? 'pinned' : '',
-                  c.archived ? 'archived' : '',
-                  muted ? 'muted' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-                return (
-                  <button
-                    key={c.chat_jid}
-                    onClick={() => openChat(c.chat_jid)}
-                    className={`flex w-full items-center gap-3 border-b border-border px-3 py-2 text-left hover:bg-accent ${
-                      selectedChat === c.chat_jid ? 'bg-accent' : ''
-                    }`}
-                  >
-                    <ChatAvatar jid={c.chat_jid} token={token} label={title} />
-                    <div className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-1">
-                          <span className="truncate text-sm font-medium">
-                            {title}
-                          </span>
-                          {state && (
-                            <span
-                              data-chat-state={state}
-                              className="flex shrink-0 items-center gap-0.5 text-muted-foreground"
-                            >
-                              {c.pinned && <Pin className="h-3 w-3" aria-label="pinned" />}
-                              {c.archived && <Archive className="h-3 w-3" aria-label="archived" />}
-                              {muted && <BellOff className="h-3 w-3" aria-label="muted" />}
-                            </span>
-                          )}
-                        </span>
-                        <span
-                          className={`shrink-0 text-[11px] ${
-                            c.unread_count ? 'font-medium text-primary' : 'text-muted-foreground'
-                          }`}
-                        >
-                          {formatShort(c.last_timestamp, locale)}
-                        </span>
-                      </span>
-                      {detail && (
-                        <span className="block truncate text-[10px] text-muted-foreground">
-                          {detail}
-                        </span>
-                      )}
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs text-muted-foreground">
-                          {c.last_from_me ? t('messages.youPrefix') : ''}
-                          {['delete', 'deleted'].includes(c.last_message_type)
-                            ? t('messages.deleted')
-                            : c.last_text_content ||
-                              (c.last_message_type
-                                ? `[${c.last_message_type}]`
-                                : '')}
-                        </span>
-                        {c.unread_count ? (
-                          <span
-                            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground"
-                            aria-label={t('messages.unreadCount', { count: c.unread_count })}
-                          >
-                            {unreadLabel(c.unread_count)}
-                          </span>
-                        ) : (
-                          <span className="shrink-0 text-[10px] text-muted-foreground">
-                            {t('messages.messageCount', {
-                              count: c.message_count,
-                            })}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
+        <ChatList
+          chats={chats}
+          loading={chatsLoading}
+          token={token}
+          selectedChat={selectedChat}
+          statusNames={statusNames}
+          mobileThread={mobileThread}
+          onSelectChat={openChat}
+        />
 
         {/* Thread */}
         <section
-          className={`relative min-h-0 flex-col ${mobileThread ? 'flex' : 'hidden lg:flex'}`}
+          className={cn(
+            'relative min-h-0 flex-col',
+            mobileThread ? 'flex' : 'hidden lg:flex',
+            contactTarget && selectedChat && 'sm:pr-80'
+          )}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -1484,72 +1769,35 @@ export default function Messages() {
           }}
           onDrop={handleDrop}
         >
+          {selectedChat && (
+            <ContactInfoPanel
+              contact={contactTarget}
+              token={token}
+              onClose={() => setContactTarget(null)}
+              onOpenChat={(chatJid, name) => openChat(chatJid, name)}
+            />
+          )}
           {!selectedChat ? (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
               {t('messages.selectChat')}
             </div>
           ) : (
             <>
-              <div className="flex shrink-0 items-center gap-3 border-b border-border bg-background p-3">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="lg:hidden"
-                  onClick={() => setMobileThread(false)}
-                >
-                  <ArrowLeft />
-                </Button>
-                <ChatAvatar
-                  jid={selectedChat}
-                  token={token}
-                  label={activeHeading.title}
-                  size={36}
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{activeHeading.title}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {[
-                      activeHeading.detail,
-                      activeChat
-                        ? t('messages.messageCount', {
-                            count: activeChat.message_count,
-                          })
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setGalleryOpen(true)}
-                  title={t('messages.mediaGallery')}
-                  aria-label={t('messages.mediaGallery')}
-                >
-                  <Images />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setSearchOpen((open) => !open)}
-                  aria-pressed={searchOpen}
-                  title={t('messages.searchInChat')}
-                  aria-label={t('messages.searchInChat')}
-                >
-                  <Search />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => void recoverHistory()}
-                  disabled={syncing}
-                  title={t('messages.recoverTitle')}
-                  aria-label={t('messages.recoverTitle')}
-                >
-                  <History className={syncing ? 'animate-spin' : ''} />
-                </Button>
-              </div>
+              <ThreadHeader
+                selectedChat={selectedChat}
+                token={token}
+                title={activeHeading.title}
+                detail={activeHeadingDetail}
+                searchOpen={searchOpen}
+                onToggleSearch={() => setSearchOpen((open) => !open)}
+                missingMediaCount={missingMediaCount}
+                recoveringMissing={recoveringMissing}
+                onRecoverMissingMedia={() => void recoverMissingMedia()}
+                syncing={syncing}
+                onRecoverHistory={() => void recoverHistory()}
+                onOpenGallery={() => setGalleryOpen(true)}
+                onBack={() => setMobileThread(false)}
+              />
 
               {searchOpen && (
                 <ThreadSearch
@@ -1563,145 +1811,166 @@ export default function Messages() {
 
               {/* The jump button lives in here, so whatever opens below the thread
                   (a media preview, the composer) can never end up under it. */}
-              <div className="relative flex min-h-0 flex-1 flex-col">
-              <div
-                ref={threadRef}
+              <MessageList
+                threadRef={threadRef}
                 onScroll={handleScroll}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4"
-              >
-                {hasMore && messages.length > 0 && (
-                  <div className="mb-3 flex justify-center">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={loadOlder}
-                      disabled={olderLoading}
-                    >
-                      {olderLoading
-                        ? t('common.loading')
-                        : t('messages.loadOlder')}
-                    </Button>
-                  </div>
-                )}
-                {messagesLoading ? (
-                  <div className="space-y-2">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                      <Skeleton key={i} className="h-10 w-2/3" />
-                    ))}
-                  </div>
-                ) : ordered.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-muted-foreground">
-                    {t('messages.noMessages')}
-                  </p>
-                ) : (
-                  ordered.map((m, index) => {
-                    const prev = ordered[index - 1];
-                    const albumKey = m.album_id ?? '';
-                    // The group is rendered once, at its first item.
-                    if (albumKey && prev?.album_id === albumKey) return null;
-                    const albumItems = albumKey
-                      ? ordered
-                          .filter((item) => item.album_id === albumKey)
-                          .sort((a, b) => (a.album_index ?? 0) - (b.album_index ?? 0))
-                      : [m];
-                    const newDay =
-                      !prev || formatDay(prev.timestamp, locale) !== formatDay(m.timestamp, locale);
-                    const showSender =
-                      showSenderNames &&
-                      !m.is_from_me &&
-                      (newDay ||
-                        !prev ||
-                        prev.is_from_me ||
-                        prev.sender_jid !== m.sender_jid);
-                    const unreadInGroup = albumItems.some(
-                      (item) => item.message_id === firstUnreadId
-                    );
-                    return (
-                      <Fragment key={albumKey || m.message_id}>
-                        {newDay && (
-                          <div className="my-3 flex justify-center">
-                            <span className="rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground">
-                              {formatDay(m.timestamp, locale)}
-                            </span>
-                          </div>
-                        )}
-                        {unreadInGroup && (
-                          <div data-unread-divider className="my-3 flex justify-center">
-                            <span className="rounded-full bg-primary/15 px-3 py-1 text-[11px] font-medium text-primary">
-                              {t('messages.unreadCount', { count: unreadInThread.length })}
-                            </span>
-                          </div>
-                        )}
-                        <div
-                          data-album-id={albumKey || undefined}
-                          className={
-                            albumKey && albumItems.length > 1
-                              ? 'density-gap mb-3 rounded-xl border border-border/60 bg-background/50 p-1'
-                              : undefined
-                          }
-                        >
-                          {albumItems.map((item) => {
-                            const quoted = item.quoted_message_id
-                              ? messagesById.get(item.quoted_message_id)
-                              : undefined;
-                            return (
-                              <Bubble
-                                key={item.message_id}
-                                message={item}
-                                token={token}
-                                mediaLocal={flags.mediaLocal}
-                                senderName={namesForChat[jidUser(item.sender_jid)]}
-                                showSender={
-                                  albumItems.length === 1 ? showSender : false
-                                }
-                                quotedMessage={quoted}
-                                highlighted={item.message_id === jumpTarget}
-                                onOpenMedia={openMedia}
-                                reactions={reactionsByTarget.get(item.message_id)?.reactions}
-                                myReaction={reactionsByTarget.get(item.message_id)?.mine}
-                                onReact={(emoji) => void handleReact(item, emoji)}
-                                onReply={() => startReply(item)}
-                                onEdit={
-                                  item.is_from_me && item.message_type === 'text'
-                                    ? () => startEdit(item)
-                                    : undefined
-                                }
-                                onDeleteRequest={
-                                  item.is_from_me ? () => setDeleteTarget(item) : undefined
-                                }
-                              />
-                            );
-                          })}
-                        </div>
-                      </Fragment>
-                    );
-                  })
-                )}
-              </div>
-
-              {!atBottom && ordered.length > 0 && (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  onClick={scrollToBottom}
-                  className="absolute bottom-4 right-4 z-10 rounded-full shadow-md"
-                  title={t('messages.jumpToLatest')}
-                  aria-label={t('messages.jumpToLatest')}
-                >
-                  <ArrowDown className="h-4 w-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground">
-                      {unreadLabel(unreadCount)}
-                    </span>
-                  )}
-                </Button>
-              )}
-              </div>
+                activeJumpContext={activeJumpContext}
+                jumpContextLoading={jumpContextLoading}
+                onLoadJumpContext={(direction) => void loadJumpContext(direction)}
+                onBackToLatest={backToLatest}
+                virtual={virtual}
+                virtualActive={virtualActive}
+                hiddenLoadedCount={hiddenLoadedCount}
+                focusMessageId={focusMessageId}
+                hasMore={hasMore}
+                messagesLength={messages.length}
+                onShowEarlierLoaded={showEarlierLoaded}
+                onLoadOlder={() => void loadOlder()}
+                olderLoading={olderLoading}
+                messagesLoading={messagesLoading}
+                orderedLength={ordered.length}
+                renderedGroups={renderedGroups}
+                allGroups={allGroups}
+                showSenderNames={showSenderNames}
+                activeKind={activeKind}
+                selectedChat={selectedChat}
+                activeChatName={activeChat?.name}
+                token={token}
+                mediaLocal={flags.mediaLocal}
+                namesForChat={namesForChat}
+                messagesById={messagesById}
+                recoverMedia={recoverMedia}
+                resolveSenderName={resolveSenderName}
+                openContact={openContact}
+                jumpTarget={jumpTarget}
+                openMedia={openMedia}
+                reactionsByTarget={reactionsByTarget}
+                onReact={handleBubbleReact}
+                onReply={handleBubbleReply}
+                onEdit={handleBubbleEdit}
+                onDeleteRequest={handleBubbleDelete}
+                firstUnreadId={firstUnreadId}
+                unreadInThread={unreadInThread}
+                atBottom={atBottom}
+                onScrollToBottom={scrollToBottom}
+                unreadCount={unreadCount}
+              />
 
               {dragging && (
                 <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/80 text-sm font-medium text-primary">
-                  {t('messages.dropFile')}
+                  {activeKind === 'status' ? t('messages.statusDropFile') : t('messages.dropFile')}
+                </div>
+              )}
+
+              {recoveryJob && recoveryJob.status === 'pending' && (
+                <div
+                  data-testid="media-recovery-progress"
+                  className="shrink-0 border-t border-border bg-primary/5 px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span className="flex-1">
+                      {t('messages.mediaBatchProgress', {
+                        recovered: recoveryJob.recovered,
+                        total: recoveryJob.total,
+                        pending: recoveryJob.pending,
+                        unavailable: recoveryJob.unavailable,
+                      })}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full bg-primary transition-all"
+                      style={{
+                        width: `${
+                          recoveryJob.total > 0
+                            ? Math.round(
+                                ((recoveryJob.recovered + recoveryJob.unavailable) /
+                                  recoveryJob.total) *
+                                  100
+                              )
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {queuedSends.length > 0 && (
+                <div
+                  data-testid="send-queue"
+                  className="shrink-0 border-t border-border bg-muted/30 px-3 py-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <WifiOff className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="font-medium">
+                      {queueForChat.length > 0
+                        ? t('messages.sendQueueTitle', { count: queueForChat.length })
+                        : t('messages.sendQueueOtherChats', { count: queuedSends.length })}
+                    </span>
+                    {queueProcessing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {queueForChat.some((item) => item.status === 'failed') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void retryAllQueued()}
+                      >
+                        {t('messages.retryAll')}
+                      </Button>
+                    )}
+                  </div>
+                  {queueForChat.length > 0 && (
+                    <div className="mt-1.5 max-h-28 space-y-1 overflow-y-auto">
+                      {queueForChat.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-2 rounded border border-border/60 bg-background/60 px-2 py-1"
+                        >
+                          {item.status === 'sending' ? (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                          ) : item.kind === 'media' ? (
+                            <Paperclip className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          ) : (
+                            <SendHorizontal className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate">
+                              {item.text || item.fileName || t('messages.mediaFallback')}
+                            </p>
+                            <p className="truncate text-[10px] text-muted-foreground">
+                              {item.status === 'failed'
+                                ? item.error || t('messages.sendQueueFailed')
+                                : item.status === 'sending'
+                                  ? t('messages.sendQueueSending')
+                                  : t('messages.sendQueueWaiting')}
+                            </p>
+                          </div>
+                          {item.status !== 'sending' && (
+                            <button
+                              type="button"
+                              onClick={() => void retryQueuedSend(item.id)}
+                              title={t('messages.retrySend')}
+                              aria-label={t('messages.retrySend')}
+                              className="rounded p-1 text-muted-foreground hover:text-foreground"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeQueuedSend(item.id)}
+                            title={t('messages.removeQueuedSend')}
+                            aria-label={t('messages.removeQueuedSend')}
+                            className="rounded p-1 text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1789,6 +2058,7 @@ export default function Messages() {
                 </div>
               )}
 
+              {activeKind !== 'status' ? (
               <div className="flex shrink-0 items-end gap-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 {voice.status !== 'idle' ? (
                   <>
@@ -1970,6 +2240,112 @@ export default function Messages() {
                   </>
                 )}
               </div>
+              ) : (
+                <div className="shrink-0 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                  <input
+                    ref={statusFileInputRef}
+                    type="file"
+                    accept="image/*,video/mp4"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      acceptStatusMedia(file);
+                      event.target.value = '';
+                    }}
+                  />
+                  {statusFile && (
+                    <div className="mb-2 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs">
+                      {statusFile.type.startsWith('image/') ? (
+                        <span aria-hidden>🖼️</span>
+                      ) : (
+                        <span aria-hidden>🎬</span>
+                      )}
+                      <span className="min-w-0 flex-1 truncate">{statusFile.name}</span>
+                      <span className="text-muted-foreground">{humanSize(statusFile.size)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setStatusFile(null)}
+                        aria-label={t('messages.removeAttachment')}
+                        title={t('messages.removeAttachment')}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  {statusError && !sendingStatus && (
+                    <div
+                      data-testid="status-error"
+                      className="mb-2 flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1.5 text-xs text-destructive"
+                    >
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{statusError}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void postStatus()}
+                        disabled={sendingStatus}
+                      >
+                        {t('common.retry')}
+                      </Button>
+                    </div>
+                  )}
+                  {uploadProgress !== null && (
+                    <div className="mb-2">
+                      <div className="h-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full bg-primary transition-all"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                      <p className="mt-0.5 text-right text-[10px] text-muted-foreground">
+                        {uploadProgress}%
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex items-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => statusFileInputRef.current?.click()}
+                      title={t('messages.statusAddMedia')}
+                      aria-label={t('messages.statusAddMedia')}
+                      disabled={!token || sendingStatus}
+                    >
+                      <Paperclip />
+                    </Button>
+                    <Input
+                      ref={draftInputRef}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (!sendingStatus) void postStatus();
+                        }
+                      }}
+                      onPaste={handlePaste}
+                      placeholder={t('messages.statusPlaceholder')}
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => void postStatus()}
+                      disabled={sendingStatus || (!draft.trim() && !statusFile)}
+                    >
+                      {sendingStatus ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <SendHorizontal />
+                      )}
+                      <span className="hidden sm:inline">{t('messages.postStatus')}</span>
+                    </Button>
+                  </div>
+                  <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                    {t('messages.statusComposerHint')}
+                  </p>
+                </div>
+              )}
             </>
           )}
         </section>
@@ -2005,6 +2381,7 @@ export default function Messages() {
         token={token}
         chat={selectedChat}
         onOpen={openMedia}
+        onRecover={recoverMedia}
       />
 
       <MediaViewer

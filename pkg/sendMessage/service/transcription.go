@@ -47,7 +47,7 @@ func (s *sendService) TranscribeAudio(data *TranscribeStruct) (string, error) {
 
 	model := strings.TrimSpace(s.config.OpenAITranscribeModel)
 	if model == "" {
-		model = "whisper-1"
+		model = "gpt-transcribe"
 	}
 	base := strings.TrimRight(strings.TrimSpace(s.config.OpenAIBaseURL), "/")
 	if base == "" {
@@ -74,7 +74,13 @@ func (s *sendService) TranscribeAudio(data *TranscribeStruct) (string, error) {
 		return "", fmt.Errorf("failed to prepare transcription upload: %w", err)
 	}
 	if data.Language != "" {
-		if err := mw.WriteField("language", data.Language); err != nil {
+		// gpt-transcribe takes languages[] (a list) instead of the singular
+		// language field older models accept; sending both is rejected.
+		field := "language"
+		if model == "gpt-transcribe" {
+			field = "languages[]"
+		}
+		if err := mw.WriteField(field, data.Language); err != nil {
 			return "", fmt.Errorf("failed to prepare transcription upload: %w", err)
 		}
 	}

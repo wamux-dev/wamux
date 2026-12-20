@@ -1,10 +1,12 @@
 import { Fragment, useRef, useState } from 'react';
-import { AlertCircle, Check, CheckCheck, Copy, Forward, Maximize2, MoreVertical, Pencil, Reply, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, Copy, Download, Eye, Forward, Loader2, Maximize2, MoreVertical, Pencil, Reply, Share2, Smile, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { toast } from 'sonner';
 
+import ChatAvatar from '@/components/messages/ChatAvatar';
 import FileCard from '@/components/messages/FileCard';
 import { useI18n } from '@/i18n/I18nContext';
 import { useMediaSrc } from '@/hooks/useMediaSrc';
+import * as messagesApi from '@/services/api/messages';
 import type { HistoryMessage, ReactionSummary } from '@/types/messages';
 import { jidUser } from '@/utils/chatTitle';
 import { captionOf, showsInline } from '@/utils/fileInfo';
@@ -50,16 +52,29 @@ function MediaContent({
   mediaLocal,
   mine,
   onOpenMedia,
+  onRecoverMedia,
 }: {
   message: HistoryMessage;
   token: string;
   mediaLocal: boolean;
   mine: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
+  onRecoverMedia?: (message: HistoryMessage) => Promise<void>;
 }) {
   const { t } = useI18n();
+  const [recovering, setRecovering] = useState(false);
+  const [reload, setReload] = useState(0);
   const inline = showsInline(message);
-  const { src, loading, failed } = useMediaSrc(inline ? message.media_url : '', token);
+  // A failed inline fetch is not cached, but its key does not change when the
+  // retry stores the same `/chat/media/<id>` path again; bump a query param so
+  // useMediaSrc retries the request after recovery.
+  const mediaPath =
+    inline && message.media_url
+      ? reload > 0 && message.media_url.startsWith('/')
+        ? `${message.media_url}${message.media_url.includes('?') ? '&' : '?'}retry=${reload}`
+        : message.media_url
+      : '';
+  const { src, loading, failed } = useMediaSrc(mediaPath, token);
   // A sticker-with-sound carries its clip beside the image; fetch it the
   // same authenticated way. Stickers play it from the corner badge
   // (WhatsApp-style); other media keep the plain controls below.
@@ -74,24 +89,55 @@ function MediaContent({
     else void el.play()?.catch(() => undefined);
   };
 
+  const recover = async () => {
+    if (!onRecoverMedia || recovering) return;
+    setRecovering(true);
+    try {
+      await onRecoverMedia(message);
+      setReload((n) => n + 1);
+    } finally {
+      setRecovering(false);
+    }
+  };
+  const recoverButton = onRecoverMedia ? (
+    <button
+      type="button"
+      onClick={() => void recover()}
+      disabled={recovering}
+      title={t('messages.getFile')}
+      className="inline-flex items-center gap-1 rounded-md border border-current/30 px-2 py-0.5 text-xs font-medium not-italic transition-colors hover:bg-black/10 disabled:opacity-60"
+    >
+      {recovering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+      {recovering ? t('messages.mediaRecovering') : t('messages.getFile')}
+    </button>
+  ) : null;
+
   if (!inline && (message.media_url || message.file_name)) {
-    return <FileCard message={message} token={token} mine={mine} />;
+    return (
+      <FileCard
+        message={message}
+        token={token}
+        mine={mine}
+        onRecoverMedia={onRecoverMedia}
+      />
+    );
   }
 
   if (!message.media_url) {
     const label = message.message_type || t('messages.mediaFallback');
     return (
-      <p className="italic opacity-80">
-        [{label}]
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <span className="italic opacity-80">[{label}]</span>
         {!mediaLocal && (
           <span
-            className="ml-1 not-italic opacity-70"
+            className="text-[11px] not-italic opacity-70"
             title="MEDIA_LOCAL_STORE=false"
           >
             {t('messages.mediaNotStored')}
           </span>
         )}
-      </p>
+        {recoverButton}
+      </div>
     );
   }
   if (loading) {
@@ -101,10 +147,13 @@ function MediaContent({
   }
   if (failed || !src) {
     return (
-      <p className="mb-1 flex items-center gap-1.5 italic opacity-80">
-        <AlertCircle className="h-4 w-4" />
-        {t('messages.mediaUnavailable')}
-      </p>
+      <div className="mb-1 flex flex-wrap items-center gap-2 italic opacity-80">
+        <span className="flex items-center gap-1.5">
+          <AlertCircle className="h-4 w-4" />
+          {t('messages.mediaUnavailable')}
+        </span>
+        {recoverButton}
+      </div>
     );
   }
 
@@ -197,14 +246,19 @@ export default function Bubble({
   senderName,
   showSender,
   quotedMessage,
+  quotedSenderName,
   highlighted = false,
   onOpenMedia,
+  onRecoverMedia,
+  onOpenContact,
   reactions,
   myReaction,
   onReact,
   onReply,
   onEdit,
   onDeleteRequest,
+  isStatus = false,
+  showStatusAuthor = true,
 }: {
   message: HistoryMessage;
   token: string;
@@ -212,8 +266,15 @@ export default function Bubble({
   senderName?: string;
   showSender: boolean;
   quotedMessage?: HistoryMessage;
+  quotedSenderName?: string;
   highlighted?: boolean;
   onOpenMedia?: (message: HistoryMessage) => void;
+  onRecoverMedia?: (message: HistoryMessage) => Promise<void>;
+  onOpenContact?: (jid: string, fallbackName?: string) => void;
+  /** Whether this is a WhatsApp Status story shown in the aggregated feed. */
+  isStatus?: boolean;
+  /** Whether to draw the poster header; false keeps a grouped author run compact. */
+  showStatusAuthor?: boolean;
   /** Message actions, wired by the thread page when available. */
   /** Active reactions on this message with sender counts (from reaction rows). */
   onReply?: () => void;
@@ -238,6 +299,8 @@ export default function Bubble({
     jidUser(message.sender_jid) ||
     t('messages.unknownSender');
   const caption = captionOf(message);
+  const canShare = Boolean(caption || message.media_url || message.text_content);
+  const hasActions = Boolean(onReply || onEdit || onDeleteRequest || canShare);
   const hasBody = Boolean(caption) || isMedia;
   const isSticker = message.message_type === 'sticker';
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -245,6 +308,41 @@ export default function Bubble({
   const pickReaction = (emoji: string) => {
     setPickerOpen(false);
     onReact?.(emoji === myReaction ? '' : emoji);
+  };
+  const shareMessage = async () => {
+    const text = caption || message.text_content || '';
+    let sharedUrl = '';
+    if (message.media_url) {
+      try {
+        sharedUrl = await messagesApi.getMediaDownloadUrl(token, message);
+      } catch {
+        sharedUrl = '';
+      }
+    }
+    const title = t('messages.shareTitle');
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title,
+          ...(text ? { text } : {}),
+          ...(sharedUrl ? { url: sharedUrl } : {}),
+        });
+        return;
+      } catch (error) {
+        if ((error as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+    const payload = [text, sharedUrl].filter(Boolean).join('\n');
+    if (payload && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(payload);
+        toast.success(t('messages.sharedCopied'));
+        return;
+      } catch {
+        // Fall through to the error toast.
+      }
+    }
+    toast.error(t('messages.shareError'));
   };
 
   return (
@@ -261,9 +359,9 @@ export default function Bubble({
               }`
         } ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
       >
-        {onReact && (
+        {(onReact || hasActions) && (
           <>
-            {pickerOpen && (
+            {onReact && pickerOpen && (
               <button
                 type="button"
                 aria-label={t('messages.react')}
@@ -274,18 +372,20 @@ export default function Bubble({
             <div
               className={`absolute -top-2.5 z-30 flex items-center gap-1 ${mine ? 'right-1' : 'left-1'}`}
             >
-              <button
-                type="button"
-                data-testid="reaction-toggle"
-                onClick={() => setPickerOpen((open) => !open)}
-                title={t('messages.react')}
-                aria-label={t('messages.react')}
-                aria-expanded={pickerOpen}
-                className={`flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 ${pickerOpen ? 'opacity-100' : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100'}`}
-              >
-                <Smile className="h-3.5 w-3.5" />
-              </button>
-              {(onReply || onEdit || onDeleteRequest || caption) && (
+              {onReact && (
+                <button
+                  type="button"
+                  data-testid="reaction-toggle"
+                  onClick={() => setPickerOpen((open) => !open)}
+                  title={t('messages.react')}
+                  aria-label={t('messages.react')}
+                  aria-expanded={pickerOpen}
+                  className={`flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 ${pickerOpen ? 'opacity-100' : 'opacity-70 sm:opacity-0 sm:group-hover:opacity-100'}`}
+                >
+                  <Smile className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {hasActions && (
                 <>
                   {menuOpen && (
                     <button
@@ -309,7 +409,7 @@ export default function Bubble({
                   {menuOpen && (
                     <div
                       role="menu"
-                      className={`absolute top-8 z-40 w-44 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md ${mine ? 'right-0' : 'left-0'}`}
+                      className={`absolute top-8 z-40 w-48 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md ${mine ? 'right-0' : 'left-0'}`}
                     >
                       {onReply && (
                         <button
@@ -339,6 +439,20 @@ export default function Bubble({
                           {t('messages.editMessage')}
                         </button>
                       )}
+                      {canShare && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void shareMessage();
+                          }}
+                        >
+                          <Share2 className="mr-2 h-4 w-4" />
+                          {t('messages.shareMessage')}
+                        </button>
+                      )}
                       {caption && (
                         <button
                           type="button"
@@ -355,6 +469,27 @@ export default function Bubble({
                           <Copy className="mr-2 h-4 w-4" />
                           {t('messages.copyText')}
                         </button>
+                      )}
+                      {isStatus && (
+                        <>
+                          <div
+                            role="menuitem"
+                            aria-disabled="true"
+                            title={t('messages.statusInsightsUnavailable')}
+                            className="flex cursor-not-allowed items-center rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground opacity-60"
+                          >
+                            <Eye className="mr-2 h-4 w-4" />
+                            {t('messages.statusInsightsUnavailable')}
+                          </div>
+                          <p
+                            role="note"
+                            className="border-t border-border px-2 py-1.5 text-[11px] leading-snug text-muted-foreground"
+                          >
+                            {mine
+                              ? t('messages.statusOwnActionsUnsupported')
+                              : t('messages.statusActionsUnsupported')}
+                          </p>
+                        </>
                       )}
                       {onDeleteRequest && (
                         <>
@@ -378,7 +513,7 @@ export default function Bubble({
                 </>
               )}
             </div>
-            {pickerOpen && (
+            {onReact && pickerOpen && (
               <div
                 className={`absolute -top-10 z-30 flex items-center gap-0.5 rounded-full border border-border bg-popover px-1.5 py-1 text-popover-foreground shadow-md ${mine ? 'right-0' : 'left-0'}`}
               >
@@ -399,11 +534,49 @@ export default function Bubble({
           </>
         )}
 
-        {showSender && !mine && (
+        {isStatus ? (
+          showStatusAuthor ? (
+            <div className="mb-1.5 flex items-center gap-2">
+              <ChatAvatar
+                jid={message.sender_jid || message.chat_jid}
+                token={token}
+                label={mine ? t('messages.you') : label}
+                size={22}
+              />
+              {!mine && message.sender_jid && onOpenContact ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenContact(message.sender_jid, label)}
+                  title={t('messages.openContactInfo')}
+                  className={`text-[11px] font-semibold underline-offset-2 hover:underline ${senderColor(label)}`}
+                >
+                  {label}
+                </button>
+              ) : (
+                <span
+                  className={`text-[11px] font-semibold ${mine ? 'text-primary-foreground' : senderColor(label)}`}
+                >
+                  {mine ? t('messages.you') : label}
+                </span>
+              )}
+            </div>
+          ) : null
+        ) : showSender && !mine ? (
           <p className={`mb-0.5 text-[11px] font-semibold ${senderColor(label)}`}>
-            {label}
+            {message.sender_jid && onOpenContact ? (
+              <button
+                type="button"
+                onClick={() => onOpenContact(message.sender_jid, label)}
+                title={t('messages.openContactInfo')}
+                className="underline-offset-2 hover:underline"
+              >
+                {label}
+              </button>
+            ) : (
+              label
+            )}
           </p>
-        )}
+        ) : null}
 
         {message.is_forwarded && (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] italic opacity-70">
@@ -421,18 +594,42 @@ export default function Bubble({
             }`}
           >
             {quotedMessage ? (
-              <>
-                <p className="truncate font-medium opacity-90">
-                  {quotedMessage.is_from_me
-                    ? t('messages.you')
-                    : jidUser(quotedMessage.sender_jid) ||
-                      t('messages.unknownSender')}
-                </p>
-                <p className="truncate opacity-70">
-                  {quotedMessage.text_content ||
-                    `[${quotedMessage.message_type}]`}
-                </p>
-              </>
+              (() => {
+                const quotedLabel = quotedMessage.is_from_me
+                  ? t('messages.you')
+                  : quotedSenderName?.trim() ||
+                    jidUser(quotedMessage.sender_jid) ||
+                    t('messages.unknownSender');
+                return (
+                  <>
+                    <p className="truncate font-medium opacity-90">
+                      {quotedMessage.is_from_me ||
+                      !onOpenContact ||
+                      !quotedMessage.sender_jid ? (
+                        quotedLabel
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenContact?.(
+                              quotedMessage.sender_jid,
+                              quotedLabel
+                            )
+                          }
+                          title={t('messages.openContactInfo')}
+                          className="max-w-full truncate underline-offset-2 hover:underline"
+                        >
+                          {quotedLabel}
+                        </button>
+                      )}
+                    </p>
+                    <p className="truncate opacity-70">
+                      {quotedMessage.text_content ||
+                        `[${quotedMessage.message_type}]`}
+                    </p>
+                  </>
+                );
+              })()
             ) : (
               <p className="italic opacity-70">
                 {t('messages.quotedUnavailable')}
@@ -448,6 +645,7 @@ export default function Bubble({
             mediaLocal={mediaLocal}
             mine={mine}
             onOpenMedia={onOpenMedia}
+            onRecoverMedia={onRecoverMedia}
           />
         )}
         {caption ? (
