@@ -86,20 +86,22 @@ func TestDurableMediaAuditRunsAndPersistsState(t *testing.T) {
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	var finished *MediaAuditState
+	var finalRow *backgroundjobs.Job
 	for time.Now().Before(deadline) {
 		got, err := svc.GetMediaAudit(inst)
-		if err == nil && got.Status == MediaAuditCompleted {
+		row, rowErr := store.Get(context.Background(), started.JobID)
+		// The handler marks the state completed before the runner finalizes
+		// the durable row, so wait for both under the race detector.
+		if err == nil && rowErr == nil && got.Status == MediaAuditCompleted &&
+			row.Status == backgroundjobs.StatusCompleted {
 			finished = got
+			finalRow = row
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	if finished == nil || len(finished.Chats) != 1 || finished.Chats[0].Status != "classified" || finished.Processed == 0 {
-		t.Fatalf("finished = %+v", finished)
-	}
-	row, err := store.Get(context.Background(), started.JobID)
-	if err != nil || row.Status != backgroundjobs.StatusCompleted {
-		t.Fatalf("audit row = %+v, err=%v", row, err)
+		t.Fatalf("finished = %+v, row = %+v", finished, finalRow)
 	}
 
 	// Cancel a queued audit row from another instance without letting the
