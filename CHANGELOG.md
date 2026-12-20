@@ -1,6 +1,10 @@
 # WaMux - Changelog
 
-## Unreleased
+## 1.5.2 — faster manager, durable webhooks, and Bun 1.5
+
+Read [the release notes](.github/release-notes/1.5.2.md) first: durable webhook backlog,
+restart-safe jobs, richer messages/media UI, a faster manager and the Bun 1.5
+toolchain for both the manager and the TypeScript SDK.
 
 ### ✨ Features
 - **Durable SQLite webhook backlog (phase 2).** `WEBHOOK_BACKLOG_BACKEND=sqlite` persists every accepted webhook delivery before it enters the in-memory work queue and replays pending rows on startup, so a restart/deploy/crash no longer drops the backlog. The store uses SQLite WAL (`synchronous=NORMAL`) with group-committed inserts (concurrent producers share one transaction; a lone event commits immediately), encrypts per-delivery HMAC keys at rest with the deployment encryption key, spills payloads larger than 64 KiB to shared temp files (streamed over HTTP on delivery), stores logical row/byte quotas (`WEBHOOK_BACKLOG_MAX_ROWS`/`_MAX_BYTES`, default 100k / 1 GiB) with `queue_full` dead-lettering on overflow, persists attempt counts/next eligible time before retry sleeps, and deletes spool files only after the last referencing row is finalized. The in-memory queue keeps only lightweight metadata while queued; payloads load per delivery, so heap stays flat behind dead endpoints. `WEBHOOK_BACKLOG_BACKEND` defaults to `memory` (unchanged behavior); path defaults to `<dataDir>/dbdata/webhook_backlog.db`. Benchmarks for 1.4 KiB events (SQLite WAL, modernc): ~160 µs/enqueue serial and ~60 µs/enqueue with concurrent producers sharing group-committed transactions (~23 MB/s). Tests cover encrypted-at-rest keys, quota rejection, restart replay with signature verification, and shared spool cleanup.
@@ -39,6 +43,8 @@
 - **True paginated gallery and richer filters.** `GET /chat/media-gallery` adds keyset pagination with date range, sender, media-type and attachment-state filters; the manager gallery uses `useInfiniteQuery` with auto/button load-more and server-side filters instead of a capped per-type fetch.
 - **Album-aware virtualization and context navigation.** Thread virtualization now groups album items into measured rows instead of disabling itself whenever an album is present, observes row resizes for dynamic media heights with scroll anchoring, and the jump-context window can load older/newer pages around a search hit and streams live messages into the open context.
 - **Status composer polish and offline status posts.** Status media supports drag/drop and paste, shows upload percent and retry on failure, and queues offline/network-failed text or media statuses through the persistent offline send queue with retry controls. Status conversation previews and story headers also refresh when newly discovered senders post.
+
+## Unreleased
 
 ## 1.5.1 — build metadata in images
 
