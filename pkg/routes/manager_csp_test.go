@@ -9,6 +9,35 @@ import (
 	"testing"
 )
 
+func TestManagerAssetPathAllowsOnlyKnownFiles(t *testing.T) {
+	allowed := map[string]string{
+		"sw.js":                "./manager/dist/sw.js",
+		"manifest.webmanifest": "./manager/dist/manifest.webmanifest",
+		"icons/icon-192.png":   "./manager/dist/icons/icon-192.png",
+		"icons/icon-512.png":   "./manager/dist/icons/icon-512.png",
+	}
+	for input, want := range allowed {
+		got, ok := managerAssetPath(input)
+		if !ok || got != want {
+			t.Errorf("managerAssetPath(%q) = %q, %v; want %q, true", input, got, ok, want)
+		}
+	}
+
+	for _, input := range []string{
+		"",
+		"../index.html",
+		"icons/",
+		"icons/../index.html",
+		"icons/icon-192.png/../../secret",
+		`icons\..\index.html`,
+		"icons/other.png",
+	} {
+		if got, ok := managerAssetPath(input); ok || got != "" {
+			t.Errorf("managerAssetPath(%q) = %q, true; want rejected", input, got)
+		}
+	}
+}
+
 func TestManagerCSPHashesInlineScripts(t *testing.T) {
 	inline := "\n      (function () { document.documentElement.classList.add('dark'); })();\n    "
 	html := "<html><head><script>" + inline + "</script>" +

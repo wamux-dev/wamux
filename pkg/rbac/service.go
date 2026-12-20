@@ -29,6 +29,10 @@ func NewService(db *gorm.DB) *Service {
 	return &Service{db: db, now: time.Now}
 }
 
+// hashToken stores a lookup digest for a 256-bit random bearer token, not a
+// user-chosen password. A fast deterministic hash is required to find the token
+// row by index; brute-forcing the 256-bit value is infeasible. Password login
+// uses bcrypt (see CreateUserWithPassword/Login), never this function.
 func hashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])

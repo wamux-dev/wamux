@@ -59,7 +59,11 @@ export class WaMux {
     if (!token) {
       throw new Error('WaMux: pass apiKey (admin) or instanceToken (per-instance)');
     }
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    let baseUrl = options.baseUrl;
+    while (baseUrl.endsWith('/')) {
+      baseUrl = baseUrl.slice(0, -1);
+    }
+    this.baseUrl = baseUrl;
     this.defaultToken = token;
     this.fetchImpl = options.fetch ?? fetch;
   }
