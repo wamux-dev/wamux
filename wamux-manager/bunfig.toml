@@ -1,0 +1,7 @@
+[test]
+# Bun 1.5 has a built-in Vitest-compatible runner: tests keep importing from
+# "vitest", but no vitest package is installed.
+environment = "jsdom"
+preload = ["./src/test/setup.ts"]
+# Per-file isolation is supplied by the package script (`bun test --isolate`);
+# without it one file's global stubs leak into another under Bun.

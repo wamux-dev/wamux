@@ -85,8 +85,8 @@ Notas de uso:
 ## Tipos gerados e `raw()`
 
 Endpoints fora do núcleo não têm métodos dedicados, mas têm tipos: o
-SDK gera `ApiTypes` (631 definições do OpenAPI como interfaces/enums
-TypeScript, via `npm run gen:types` a partir de `docs/swagger.json`) e
+SDK gera `ApiTypes` (683 definições do OpenAPI como interfaces/enums
+TypeScript, via `bun run gen:types` a partir de `docs/swagger.json`) e
 expõe `client.raw<T>(método, caminho, corpo?)` com o mesmo unwrap de
 envelope e `WaMuxError` dos métodos dedicados:
 
@@ -103,10 +103,13 @@ const group = await wa.raw<unknown>(
 
 ```bash
 cd sdk/typescript
-npm install
-npm run build   # tsc → dist/
-npm test        # build + node --test com fetch mockado (sem servidor)
+bun install --frozen-lockfile
+bun run build   # bun x tsc (TypeScript 7) → dist/
+bun test        # build + runner do Bun, com fetch mockado (sem servidor)
+bun run check:types
 ```
 
-A publicação é manual (`scripts/publish-sdk.sh` na raiz do repo):
-carimba a versão a partir do arquivo `VERSION`, compila e publica.
+O toolchain é Bun 1.5 (sem Node); o pacote publicado continua funcionando em
+Node ≥ 20, Bun, Deno e browsers. A publicação é manual
+(`scripts/publish-sdk.sh` na raiz do repo): carimba a versão a partir do
+arquivo `VERSION`, compila e publica com `bun publish`.

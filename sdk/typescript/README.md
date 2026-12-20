@@ -62,8 +62,8 @@ stable machine-readable `code` (e.g. `AVATAR_RATE_LIMITED`) and the raw `body`.
 Long-tail endpoints (groups, newsletters, labels, Cloud API, integrations)
 have no dedicated methods yet — reach them with the typed escape hatch
 `client.raw<T>(method, path, body?)`, using the generated `ApiTypes`
-namespace (all 631 OpenAPI definitions as TypeScript interfaces/enums,
-regenerated from `docs/swagger.json` by `npm run gen:types`; `npm run
+namespace (all 683 OpenAPI definitions as TypeScript interfaces/enums,
+regenerated from `docs/swagger.json` by `bun run gen:types`; `bun run
 check:types` fails when the committed file is stale):
 
 ```ts
@@ -83,11 +83,15 @@ in-repo TypeScript client for reference.
 ## Development
 
 ```bash
-npm install
-npm run build   # tsc → dist/
-npm test        # build + node --test (mocked fetch, no server needed)
+bun install --frozen-lockfile
+bun run build      # bun x tsc (TypeScript 7) → dist/
+bun test           # build + Bun's test runner (mocked fetch, no server needed)
+bun run gen:types  # regenerate src/generated/types.ts from docs/swagger.json
+bun run check:types
 ```
 
+Bun 1.5 runs the whole toolchain; Node is not needed to develop or publish the
+SDK (the built package still runs on Node ≥ 20, Bun, Deno and browsers).
 The SDK version tracks the server `VERSION` file. Publishing is manual:
 `scripts/publish-sdk.sh` at the repo root stamps the version from `VERSION`,
-builds, and runs `npm publish`.
+builds, and runs `bun publish --access public`.

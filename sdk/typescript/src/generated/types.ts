@@ -1,5 +1,5 @@
 // GENERATED from docs/swagger.json by scripts/gen-types.mjs — do not edit by hand.
-// Regenerate with: npm run gen:types   (fails CI freshness when stale: npm run check:types)
+// Regenerate with: bun run gen:types   (fails CI freshness when stale: bun run check:types)
 
 export interface AiagentModelAIConfigRequest {
   apiKey?: string;
@@ -54,17 +54,52 @@ export interface AuditEntry {
   target?: string;
 }
 
+export interface CallRecordingInfo {
+  audioBytes?: number;
+  audioFile?: string;
+  callId?: string;
+  durationSeconds?: number;
+  endedAt?: string;
+  id?: string;
+  instanceId?: string;
+  startedAt?: string;
+  videoBytes?: number;
+  videoFile?: string;
+}
+
 export interface CallServiceCallIDStruct {
   callId?: string;
 }
 
 export interface CallServiceCallInfo {
   callId?: string;
+  group?: boolean;
+  groupId?: string;
   incoming?: boolean;
   peer?: string;
   startedAt?: string;
   state?: string;
   video?: boolean;
+}
+
+export interface CallServiceGroupCallActionStruct {
+  callId?: string;
+  raised?: boolean;
+  target?: string;
+}
+
+export interface CallServiceGroupParticipantInfo {
+  handRaised?: boolean;
+  jid?: string;
+  pn?: string;
+  state?: string;
+}
+
+export interface CallServiceGroupStateInfo {
+  callId?: string;
+  participants?: Array<CallServiceGroupParticipantInfo>;
+  rekeyRequested?: boolean;
+  transactionId?: number;
 }
 
 export interface CallServiceRejectCallStruct {
@@ -77,6 +112,12 @@ export interface CallServiceStartCallStruct {
   video?: boolean;
 }
 
+export interface CallServiceStartGroupCallStruct {
+  groupId?: string;
+  targets?: Array<string>;
+  video?: boolean;
+}
+
 export interface ChatServiceBodyStruct {
   chat?: string;
 }
@@ -85,6 +126,23 @@ export interface ChatServiceEphemeralStruct {
   chat?: string;
   /** Expiration is the disappearing-messages timer in SECONDS (0 disables it). Official clients use 0, 86400 (24h), 604800 (7d) or 7776000 (90d). */
   expiration?: number;
+}
+
+export interface ChatServiceHistorySyncJob {
+  attempts?: number;
+  chat?: string;
+  completed_at?: string;
+  count?: number;
+  created_at?: string;
+  error?: string;
+  instance_id?: string;
+  job_id?: string;
+  messages?: number;
+  next_attempt_at?: string;
+  sent_at?: string;
+  started_at?: string;
+  status?: string;
+  updated_at?: string;
 }
 
 export interface ChatServiceHistorySyncRequestStruct {
@@ -1000,6 +1058,49 @@ export interface LabelServiceMessageLabelStruct {
   messageId?: string;
 }
 
+export interface MessageModelMessage {
+  /** AlbumID is the WhatsApp album container id; AlbumIndex is the item's position. Both are empty/zero for non-album messages. */
+  album_id?: string;
+  album_index?: number;
+  /** AudioMediaUrl/AudioMimetype point at the clip embedded in a sticker-with-sound message, stored separately from the sticker image. */
+  audio_media_url?: string;
+  audio_mimetype?: string;
+  /** Channel is "baileys" for the existing WhatsApp Web path and "cloud" for the official Cloud API. Existing rows default to baileys. */
+  channel?: string;
+  /** ChatJid is the conversation (peer for a direct chat, the group JID for a group). SenderJid is the author of the message. Both are canonical, non-device JIDs, so they join with the history endpoint's ` */
+  chat_jid?: string;
+  /** ContactID is the Cloud BSUID-first identity key. It is empty for Baileys. */
+  contact_id?: string;
+  /** FileName and FileSize describe an attachment as WhatsApp reports it, so they are known even when the file itself was not stored. */
+  file_name?: string;
+  file_size?: number;
+  file_thumbnail?: Array<number>;
+  id?: string;
+  instance_id?: string;
+  is_forwarded?: boolean;
+  is_from_me?: boolean;
+  media_mimetype?: string;
+  /** MediaState is computed on read (not persisted): stored, recoverable, needs_history_sync or unavailable. It lets the manager filter the media gallery without exposing the media descriptor itself. */
+  media_state?: string;
+  media_url?: string;
+  /** A WhatsApp message id is only unique per account: two instances on this server in the same conversation receive the same id, each with its own view of the message (direction, chat, status). Uniqueness */
+  message_id?: string;
+  /** MessageType is the coarse type (text/image/video/...). TextContent holds the body or caption. MediaUrl/MediaMimetype are set when the media was stored (e.g. MinIO). QuotedMessageID references a replie */
+  message_type?: string;
+  /** PageCount and FileThumbnail come with the message, so a document can show its length and a preview without its file being downloaded. */
+  page_count?: number;
+  quoted_message_id?: string;
+  recipient_user_id?: string;
+  referral?: Array<number>;
+  sender_jid?: string;
+  sender_user_id?: string;
+  source?: string;
+  status?: string;
+  text_content?: string;
+  /** Timestamp is "YYYY-MM-DD HH:MM:SS" text, so it sorts and compares lexicographically. The index is what lets the retention job find the rows to delete with a range scan instead of a full table scan per */
+  timestamp?: string;
+}
+
 export interface MessageServiceChatPresenceStruct {
   /** Delay, in milliseconds, keeps the "composing"/"recording" indicator alive for the given duration (re-sending it periodically) and then sends "paused". Only applies when State is "composing". 0 = singl */
   delay?: number;
@@ -1011,6 +1112,14 @@ export interface MessageServiceChatPresenceStruct {
 export interface MessageServiceChatReadStruct {
   chat?: string;
   timestamp?: string;
+}
+
+export interface MessageServiceContactInfoResult {
+  chat_jid?: string;
+  jid?: string;
+  name?: string;
+  number?: string;
+  phone?: string;
 }
 
 export interface MessageServiceDownloadMediaStruct {
@@ -1038,6 +1147,25 @@ export interface MessageServiceHistoryCapabilities {
   pagination?: string;
 }
 
+export interface MessageServiceHistoryContextResult {
+  has_newer?: boolean;
+  has_older?: boolean;
+  messages?: Array<MessageModelMessage>;
+  target_message_id?: string;
+}
+
+export interface MessageServiceHistoryCursor {
+  before?: string;
+  before_id?: string;
+}
+
+export interface MessageServiceHistoryPage {
+  contract_version?: string;
+  has_more?: boolean;
+  messages?: Array<MessageModelMessage>;
+  next_cursor?: MessageServiceHistoryCursor;
+}
+
 export interface MessageServiceMarkPlayedStruct {
   id?: Array<string>;
   number?: string;
@@ -1046,6 +1174,86 @@ export interface MessageServiceMarkPlayedStruct {
 export interface MessageServiceMarkReadStruct {
   id?: Array<string>;
   number?: string;
+}
+
+export interface MessageServiceMediaAuditChatState {
+  chat_jid?: string;
+  error?: string;
+  errors?: number;
+  job_id?: string;
+  needs_history_sync?: number;
+  pending?: number;
+  processed?: number;
+  recoverable?: number;
+  recovered?: number;
+  status?: string;
+  total?: number;
+  unavailable?: number;
+  unavailable_result?: number;
+}
+
+export interface MessageServiceMediaAuditRequestStruct {
+  chat?: string;
+  limit?: number;
+  recover?: boolean;
+}
+
+export interface MessageServiceMediaAuditState {
+  chats?: Array<MessageServiceMediaAuditChatState>;
+  current_chat?: string;
+  error?: string;
+  errors?: number;
+  finished_at?: string;
+  job_id?: string;
+  limit?: number;
+  pending?: number;
+  processed?: number;
+  recover?: boolean;
+  recovered?: number;
+  started_at?: string;
+  status?: string;
+  totals?: MessageServiceMediaAuditTotals;
+  truncated?: boolean;
+  unavailable?: number;
+  updated_at?: string;
+}
+
+export interface MessageServiceMediaAuditTotals {
+  chats?: number;
+  needs_history_sync?: number;
+  recoverable?: number;
+  total?: number;
+  unavailable?: number;
+}
+
+export interface MessageServiceMediaBatchRecoveryResult {
+  job_id?: string;
+  pending?: number;
+  recovered?: number;
+  status?: string;
+  total?: number;
+  unavailable?: number;
+}
+
+export interface MessageServiceMediaRecoveryJob {
+  chat_jid?: string;
+  error?: string;
+  errors?: number;
+  finished_at?: string;
+  job_id?: string;
+  pending?: number;
+  recovered?: number;
+  started_at?: string;
+  status?: string;
+  total?: number;
+  unavailable?: number;
+  updated_at?: string;
+}
+
+export interface MessageServiceMediaRecoveryResult {
+  media_mimetype?: string;
+  media_url?: string;
+  status?: string;
 }
 
 export interface MessageServiceMessageStatusStruct {
@@ -1063,6 +1271,11 @@ export interface MessageServiceReactStruct {
   number?: string;
   participant?: string;
   reaction?: string;
+}
+
+export interface MessageServiceRecoverChatMediaStruct {
+  chat?: string;
+  limit?: number;
 }
 
 export interface MessageServiceSubscribePresenceStruct {
@@ -1156,6 +1369,30 @@ export interface ProxypoolServiceUpdateInput {
   protocol?: string;
   proxy_url?: string;
   username?: string;
+}
+
+export interface RbacTokenView {
+  active?: boolean;
+  createdAt?: string;
+  expiresAt?: string;
+  id?: string;
+  instanceIds?: Array<string>;
+  lastUsedAt?: string;
+  name?: string;
+  revokedAt?: string;
+  tokenPrefix?: string;
+  userId?: string;
+  userName?: string;
+  userRole?: string;
+}
+
+export interface RbacUser {
+  createdAt?: string;
+  email?: string;
+  id?: string;
+  name?: string;
+  role?: string;
+  updatedAt?: string;
 }
 
 export interface SendMessageServiceAddressMessageStruct {
@@ -1839,6 +2076,36 @@ export interface PkgInstanceHandlerInventoryItem {
   instanceId?: string;
   instanceName?: string;
   ownerFingerprint?: string;
+}
+
+export interface PkgRbacHandlerLoginRequest {
+  email?: string;
+  password?: string;
+}
+
+export interface PkgRbacHandlerLoginResponse {
+  token?: string;
+  tokenInfo?: RbacTokenView;
+}
+
+export interface PkgRbacHandlerTokenCreatedResponse {
+  token?: string;
+  tokenInfo?: RbacTokenView;
+}
+
+export interface PkgRbacHandlerTokenRequest {
+  expiresAt?: string;
+  instanceIds?: Array<string>;
+  name?: string;
+  userId?: string;
+}
+
+export interface PkgRbacHandlerUserRequest {
+  email?: string;
+  name?: string;
+  /** optional, min 8 chars, for POST /rbac/login */
+  password?: string;
+  role?: "admin" | "operator" | "viewer";
 }
 
 export type TypesAddressingMode = "pn" | "lid";

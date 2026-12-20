@@ -3,8 +3,8 @@
 // no runtime code; the hand-written client in src/client.ts stays the
 // ergonomic surface and the generated types cover the long tail.
 //
-//   node scripts/gen-types.mjs           rewrite src/generated/types.ts
-//   node scripts/gen-types.mjs --check   exit 1 when the committed file is stale
+//   bun scripts/gen-types.mjs            rewrite src/generated/types.ts
+//   bun scripts/gen-types.mjs --check    exit 1 when the committed file is stale
 //
 // Name mapping: definition keys are flattened Go package paths
 // (github_com_wamux-dev_wamux_pkg_call_service.CallInfo). The wamux
@@ -149,7 +149,7 @@ function definitionType(key, schema) {
 }
 
 const header = `// GENERATED from docs/swagger.json by scripts/gen-types.mjs — do not edit by hand.
-// Regenerate with: npm run gen:types   (fails CI freshness when stale: npm run check:types)
+// Regenerate with: bun run gen:types   (fails CI freshness when stale: bun run check:types)
 
 `;
 
@@ -165,7 +165,7 @@ if (process.argv.includes('--check')) {
   if (current !== output) {
     console.error(
       `src/generated/types.ts is stale (docs/swagger.json has ${Object.keys(definitions).length} definitions). ` +
-        'Run: npm run gen:types'
+        'Run: bun run gen:types'
     );
     process.exit(1);
   }
