@@ -3,7 +3,7 @@ import { useMountLoad } from '@/hooks/useMountLoad';
 // Raw axios on purpose: the tester targets arbitrary servers entered by the
 // user, so the shared client's stored-credential interceptor and 30s timeout
 // must not apply to spec fetches or executed requests.
-import axios, { AxiosHeaders } from 'axios';
+import axios from 'axios';
 import { toast } from 'sonner';
 import {
   Play,
@@ -22,6 +22,7 @@ import {
 import useAuth from '@/hooks/useAuth';
 import useInstances from '@/hooks/useInstances';
 import { useI18n } from '@/i18n/I18nContext';
+import { buildRequestPath, headersToRecord, pathParamNames } from '@/utils/apiTester';
 import { toCurl } from '@/utils/curl';
 import '@/i18n/namespaces/apiTester';
 
@@ -162,7 +163,9 @@ function buildExampleFromDefinition(
  */
 function pretty(v: unknown): string {
   try {
-    return typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+    if (typeof v === 'string') return v;
+    const rendered = JSON.stringify(v, null, 2);
+    return rendered ?? String(v);
   } catch {
     return String(v);
   }
@@ -339,6 +342,11 @@ function ApiTester() {
     const queryInit: Record<string, string> = {};
     let bodyInit: unknown = null;
 
+    // Seed from the path itself as well as the operation parameters: a spec
+    // that omits a path parameter declaration must still get an input field,
+    // otherwise the placeholder could never be filled.
+    for (const name of pathParamNames(selected.path)) pathInit[name] = '';
+
     for (const p of selected.operation.parameters || []) {
       if (p.in === 'path') pathInit[p.name] = '';
       else if (p.in === 'query') queryInit[p.name] = '';
@@ -390,20 +398,6 @@ function ApiTester() {
   const pathHasParam = (name: string) =>
     selected && selected.path.includes(`{${name}}`);
 
-  const buildFinalPath = useCallback(() => {
-    if (!selected) return '';
-    let p = selected.path;
-    for (const [k, v] of Object.entries(pathParams)) {
-      p = p.replace(`{${k}}`, encodeURIComponent(v));
-    }
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(queryParams)) {
-      if (v !== '') qs.append(k, v);
-    }
-    const qsStr = qs.toString();
-    return qsStr ? `${p}?${qsStr}` : p;
-  }, [selected, pathParams, queryParams]);
-
   const parseCustomHeaders = (raw: string): Record<string, string> => {
     const out: Record<string, string> = {};
     if (!raw.trim()) return out;
@@ -435,19 +429,25 @@ function ApiTester() {
       return;
     }
 
-    setExecuting(true);
-    setResult(null);
-    setResultError(null);
+    const { path: finalPath, missing: missingPathParams } = buildRequestPath(
+      selected.path,
+      pathParams,
+      queryParams,
+    );
+    if (missingPathParams.length > 0) {
+      setResult(null);
+      setResultError(
+        t('apiTester.missingPathParams', { params: missingPathParams.join(', ') }),
+      );
+      return;
+    }
 
-    const base = apiUrl.replace(/\/$/, '');
-    const finalPath = buildFinalPath();
-    const url = `${base}${finalPath}`;
+    let bodyParsed: unknown = undefined;
     const headers: Record<string, string> = {
       ...parseCustomHeaders(customHeaders),
     };
     if (resolvedApikey) headers['apikey'] = resolvedApikey;
 
-    let bodyParsed: unknown = undefined;
     const hasBody = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(
       selected.method,
     );
@@ -456,12 +456,18 @@ function ApiTester() {
         bodyParsed = JSON.parse(bodyText);
         headers['Content-Type'] = headers['Content-Type'] || 'application/json';
       } catch {
+        setResult(null);
         setResultError(t('apiTester.invalidJsonBody'));
-        setExecuting(false);
         return;
       }
     }
 
+    setExecuting(true);
+    setResult(null);
+    setResultError(null);
+
+    const base = apiUrl.replace(/\/$/, '');
+    const url = `${base}${finalPath}`;
     const started = performance.now();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -485,17 +491,7 @@ function ApiTester() {
         durationMs,
       });
 
-      const hdrs: Record<string, string> = {};
-      const rawHeaders = res.headers;
-      if (rawHeaders instanceof AxiosHeaders) {
-        rawHeaders.forEach((val: unknown, key: string) => {
-          hdrs[key] = String(val);
-        });
-      } else if (rawHeaders && typeof rawHeaders === 'object') {
-        for (const [k, v] of Object.entries(rawHeaders)) {
-          hdrs[k] = String(v);
-        }
-      }
+      const hdrs = headersToRecord(res.headers);
 
       setResult({
         status: res.status,
@@ -770,6 +766,7 @@ function ApiTester() {
                             </span>
                             <input
                               type="text"
+                              aria-label={name}
                               value={pathParams[name]}
                               onChange={(e) =>
                                 setPathParams({
