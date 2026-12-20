@@ -8,6 +8,8 @@ export const apiTesterNs: Namespace = {
     'apiTester.otherTag': 'Outros',
     'apiTester.apiUrlMissing': 'apiUrl não definida no store',
     'apiTester.invalidJsonBody': 'Body não é um JSON válido.',
+    'apiTester.missingPathParams':
+      'Preencha os parâmetros de path obrigatórios: {params}.',
     'apiTester.unknownNetworkError': 'Erro de rede desconhecido',
     'apiTester.networkErrorWithDuration': '{message} (em {ms}ms)',
     'apiTester.endpoints': 'Endpoints',
@@ -55,6 +57,8 @@ export const apiTesterNs: Namespace = {
     'apiTester.otherTag': 'Others',
     'apiTester.apiUrlMissing': 'apiUrl not set in the store',
     'apiTester.invalidJsonBody': 'Body is not valid JSON.',
+    'apiTester.missingPathParams':
+      'Fill in the required path parameters: {params}.',
     'apiTester.unknownNetworkError': 'Unknown network error',
     'apiTester.networkErrorWithDuration': '{message} (in {ms}ms)',
     'apiTester.endpoints': 'Endpoints',
@@ -100,6 +104,7 @@ export const apiTesterNs: Namespace = {
     "apiTester.otherTag": "Otros",
     "apiTester.apiUrlMissing": "apiUrl no definido en la tienda",
     "apiTester.invalidJsonBody": "El cuerpo no es un JSON válido.",
+    "apiTester.missingPathParams": "Complete los parámetros de ruta obligatorios: {params}.",
     "apiTester.unknownNetworkError": "Error de red desconocido",
     "apiTester.networkErrorWithDuration": "{message} (en {ms}ms)",
     "apiTester.endpoints": "Puntos finales",
@@ -145,6 +150,7 @@ export const apiTesterNs: Namespace = {
     "apiTester.otherTag": "Autres",
     "apiTester.apiUrlMissing": "apiUrl non défini en magasin",
     "apiTester.invalidJsonBody": "Le corps n’est pas un JSON valide.",
+    "apiTester.missingPathParams": "Renseignez les paramètres de chemin obligatoires : {params}.",
     "apiTester.unknownNetworkError": "Erreur réseau inconnue",
     "apiTester.networkErrorWithDuration": "{message} (en {ms}ms)",
     "apiTester.endpoints": "Points de terminaison",
