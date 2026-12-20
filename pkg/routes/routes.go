@@ -51,6 +51,24 @@ func servePage(file string) gin.HandlerFunc {
 	}
 }
 
+// managerAssetPath maps the manager's known PWA files to fixed paths under
+// dist. Keeping this as an allowlist means no part of the request path is ever
+// joined into a filesystem path.
+func managerAssetPath(rest string) (string, bool) {
+	switch rest {
+	case "sw.js":
+		return "./manager/dist/sw.js", true
+	case "manifest.webmanifest":
+		return "./manager/dist/manifest.webmanifest", true
+	case "icons/icon-192.png":
+		return "./manager/dist/icons/icon-192.png", true
+	case "icons/icon-512.png":
+		return "./manager/dist/icons/icon-512.png", true
+	default:
+		return "", false
+	}
+}
+
 // serveManager serves the manager SPA plus its PWA files (service worker,
 // manifest, icons). Those live beside index.html in dist but must be
 // reachable under /manager/ (the worker's scope), which the /assets static
@@ -59,21 +77,19 @@ func servePage(file string) gin.HandlerFunc {
 func serveManager() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rest := strings.TrimPrefix(c.Request.URL.Path, "/manager/")
-		switch {
-		case rest == "sw.js":
-			// Never cache the worker itself, or updates would never arrive.
-			c.Header("Cache-Control", "no-cache")
-			c.File("./manager/dist/sw.js")
-			return
-		case rest == "manifest.webmanifest":
-			// Go's mime table has no .webmanifest entry (serves text/plain);
-			// installability checks want the manifest type explicitly.
-			c.Header("Content-Type", "application/manifest+json")
-			c.File("./manager/dist/manifest.webmanifest")
-			return
-		case strings.HasPrefix(rest, "icons/") && !strings.Contains(rest, ".."):
-			c.Header("Cache-Control", "public, max-age=86400")
-			c.File("./manager/dist/" + rest)
+		if file, ok := managerAssetPath(rest); ok {
+			switch {
+			case rest == "sw.js":
+				// Never cache the worker itself, or updates would never arrive.
+				c.Header("Cache-Control", "no-cache")
+			case rest == "manifest.webmanifest":
+				// Go's mime table has no .webmanifest entry (serves text/plain);
+				// installability checks want the manifest type explicitly.
+				c.Header("Content-Type", "application/manifest+json")
+			case strings.HasPrefix(rest, "icons/"):
+				c.Header("Cache-Control", "public, max-age=86400")
+			}
+			c.File(file)
 			return
 		}
 		c.Header("Cache-Control", "no-cache")

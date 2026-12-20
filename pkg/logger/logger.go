@@ -226,10 +226,21 @@ func newLogger(instanceId string, config *config.Config) *Logger {
 		logPath := filepath.Join(config.LogDirectory, instanceId)
 		// Belt and braces: even if a caller bypassed GetLogger, the directory must
 		// remain an immediate child of the configured root.
-		if filepath.Dir(filepath.Clean(logPath)) != filepath.Clean(config.LogDirectory) {
+		rootDir := filepath.Clean(config.LogDirectory)
+		if config.LogDirectory == "" {
+			rootDir = "."
+		}
+		if filepath.Dir(filepath.Clean(logPath)) != rootDir {
 			return discardLogger
 		}
-		_ = os.MkdirAll(logPath, 0755) // Opening the file below reports any failure.
+		if err := os.MkdirAll(rootDir, 0755); err == nil {
+			if root, err := os.OpenRoot(rootDir); err == nil {
+				// Root.MkdirAll confines the directory creation to the log root even
+				// if instanceId were ever passed without GetLogger's validation.
+				_ = root.MkdirAll(instanceId, 0755)
+				_ = root.Close()
+			}
+		}
 
 		logFile := filepath.Join(logPath, "instance.log")
 		writer = &lumberjack.Logger{

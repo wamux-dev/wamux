@@ -108,7 +108,7 @@ describe('i18n namespaces', () => {
         // A real side-effect import at the start of a line, not a mention in a comment.
         const imports = new RegExp(`^import '@/i18n/namespaces/${ns}';`, 'm').test(code);
         if (uses && !imports) {
-          problems.push(`${file.replace('../', '')} uses ${ns}.* without importing '@/i18n/namespaces/${ns}'`);
+          problems.push(`${file.replaceAll('../', '')} uses ${ns}.* without importing '@/i18n/namespaces/${ns}'`);
         }
       }
     }

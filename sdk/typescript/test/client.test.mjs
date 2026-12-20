@@ -35,6 +35,15 @@ describe('WaMux client', () => {
     assert.equal(headerOf(calls[0], 'apikey'), 'adm');
   });
 
+  it('strips trailing slashes from the base URL', async () => {
+    const { calls, fetchImpl } = mockFetch(() => ({
+      body: { message: 'success', data: [] },
+    }));
+    const client = new WaMux({ baseUrl: 'http://x///', apiKey: 'adm', fetch: fetchImpl });
+    await client.instances.list();
+    assert.equal(calls[0].url, 'http://x/instance/all');
+  });
+
   it('passes bare (unenveloped) payloads through', async () => {
     const { fetchImpl } = mockFetch(() => ({ body: { id: 'i2', name: 'loja' } }));
     const client = new WaMux({ baseUrl: 'http://x', apiKey: 'adm', fetch: fetchImpl });

@@ -154,7 +154,7 @@ func Verify(key, payload []byte, signature string) bool {
 // request body they received.
 func EventSigningInput(timestamp int64, eventID string, attempt int, body []byte) []byte {
 	prefix := strconv.FormatInt(timestamp, 10) + "." + eventID + "." + strconv.Itoa(attempt) + "."
-	out := make([]byte, 0, len(prefix)+len(body))
+	out := make([]byte, 0, len(prefix))
 	out = append(out, prefix...)
 	out = append(out, body...)
 	return out
