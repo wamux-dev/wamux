@@ -421,7 +421,7 @@ docker service logs wamux_wamux -f
 docker service scale wamux_wamux=3
 
 # Atualizar
-docker service update --image ghcr.io/wamux-dev/wamux:1.5.2 wamux_wamux
+docker service update --image ghcr.io/wamux-dev/wamux:1.5.3 wamux_wamux
 
 # Remover
 docker stack rm wamux
