@@ -503,7 +503,7 @@ func TestStatsIncludesBuildInfoAndSafeConfig(t *testing.T) {
 	h.SetBuildInfo("abc1234def", "2026-12-17T02:00:00Z")
 	h.SetConfigSnapshot([]config.PublicValue{
 		{Key: "DATABASE_SAVE_MESSAGES", Value: "true"},
-		{Key: "HISTORY_SYNC_DAYS", Value: "3650"},
+		{Key: "HISTORY_SYNC_DAYS", Value: "365"},
 	})
 
 	w := httptest.NewRecorder()

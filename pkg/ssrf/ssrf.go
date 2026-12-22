@@ -26,8 +26,9 @@
 // The default guard always blocks private destinations. Every caller-supplied
 // media/link/avatar URL goes through it, so a tenant cannot use an endpoint as a
 // proxy into the server's network. Tenant-configured integration endpoints
-// (webhook URLs, Typebot/S3 destinations) use Integrations(), which requires
-// INTEGRATIONS_ALLOW_PRIVATE=true to reach private addresses.
+// (webhook URLs, Typebot/Chatwoot/AI URLs, per-instance S3 destinations) use
+// Integrations(), which requires INTEGRATIONS_ALLOW_PRIVATE=true to reach
+// private addresses.
 package ssrf
 
 import (
@@ -79,7 +80,7 @@ func New(opts ...Option) *Guard {
 func Default() *Guard { return New() }
 
 // Integrations returns the guard for tenant-configured integration endpoints
-// (webhook URLs, Typebot URLs, per-instance S3). Those destinations are chosen
+// (webhook URLs, Typebot/Chatwoot/AI URLs, per-instance S3). Those destinations are chosen
 // by an instance token, so they are as untrusted as a caller-supplied URL.
 // Private destinations require an explicit opt-in:
 // INTEGRATIONS_ALLOW_PRIVATE=true.

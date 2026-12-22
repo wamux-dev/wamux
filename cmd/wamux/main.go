@@ -150,7 +150,7 @@ func init() {
 	}
 }
 
-func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.Config, conn *amqp.Connection, exPath string, messageRepository message_repository.MessageRepository) (*gin.Engine, whatsmeow_service.WhatsmeowService, []producer_interfaces.Drainer, *server_handler.Observability, storage_interfaces.MediaStorage, *cloud_service.Service) {
+func setupRouter(db *gorm.DB, authDB *sql.DB, ownershipDB *sql.DB, sqliteDB *sql.DB, config *config.Config, conn *amqp.Connection, exPath string, messageRepository message_repository.MessageRepository) (*gin.Engine, whatsmeow_service.WhatsmeowService, []producer_interfaces.Drainer, *server_handler.Observability, storage_interfaces.MediaStorage, *cloud_service.Service) {
 	killChannel := safemap.New[*killswitch.Switch]()
 	clientPointer := safemap.New[*whatsmeow.Client]()
 
@@ -319,9 +319,12 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 	if config.PostgresAuthDB != "" {
 		ownershipDriver = "postgres"
 	}
-	ownershipGuard := ownership.NewGuard(authDB, ownershipDriver)
-	// The lease store records who owns each instance (routing/failover). It needs
-	// a database; the Postgres auth handle is used for both the lock and the row.
+	// Advisory-lock sessions are held for the lifetime of each connected
+	// instance. Keep them on their own small pool so they can never starve the
+	// auth/whatsmeow pool when many instances are connected.
+	ownershipGuard := ownership.NewGuard(ownershipDB, ownershipDriver)
+	// The lease store records who owns each instance (routing/failover). Lease
+	// writes stay on the pooled auth handle; only the session locks use ownershipDB.
 	ownershipStore := ownership.NewStore(authDB, config.NodeID, time.Duration(config.OwnershipLeaseTTLSeconds)*time.Second)
 
 	// Ownership heartbeat: renew this node's leases so they do not expire while
@@ -988,7 +991,26 @@ func main() {
 	workersCtx, stopWorkers := context.WithCancel(context.Background())
 	defer stopWorkers()
 
-	r, whatsmeowService, eventDrainers, observability, mediaStorage, cloudService := setupRouter(db, authDB, sqliteDB, cfg, conn, exPath, messageRepository)
+	// Separate pool for the per-instance advisory-lock sessions (one connection
+	// per connected instance, held for its lifetime). 64 is ample for a single
+	// node and keeps those pinned connections away from authDB's query pool.
+	var ownershipDB *sql.DB
+	if cfg.PostgresAuthDB != "" {
+		ownershipDB, err = sql.Open("pgx", cfg.PostgresAuthDB)
+		if err != nil {
+			log.Fatalf("failed to open ownership Postgres pool: %v", err)
+		}
+		ownershipDB.SetMaxOpenConns(64)
+		ownershipDB.SetMaxIdleConns(4)
+		// Deliberately no ConnMaxLifetime: a checked-out session advisory lock
+		// must stay on the same physical connection for its whole lifetime.
+		if err := ownershipDB.Ping(); err != nil {
+			log.Fatalf("failed to ping ownership Postgres pool: %v", err)
+		}
+		defer ownershipDB.Close()
+	}
+
+	r, whatsmeowService, eventDrainers, observability, mediaStorage, cloudService := setupRouter(db, authDB, ownershipDB, sqliteDB, cfg, conn, exPath, messageRepository)
 	safego.Go("watchdog", func() { whatsmeowService.StartWatchdog(workersCtx) })
 	safego.Go("idle-eviction", func() { whatsmeowService.StartIdleEviction(workersCtx) })
 	safego.Go("cloud-media-worker", func() { cloudService.RunMediaWorker(workersCtx) })

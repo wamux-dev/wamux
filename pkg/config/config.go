@@ -155,7 +155,7 @@ type Config struct {
 	// InstanceIdleEvictMinutes evicts a disconnected instance's runtime client
 	// after N minutes (0 = disabled). The DB row and session are kept.
 	InstanceIdleEvictMinutes int
-	// IntegrationsAllowPrivate permits tenant-configured webhook/Typebot/S3
+	// IntegrationsAllowPrivate permits tenant-configured webhook/Typebot/Chatwoot/AI/per-instance S3
 	// endpoints to resolve to private addresses. Off by default.
 	IntegrationsAllowPrivate bool
 	// S3PublicRead grants public s3:GetObject on the global bucket. Off by
@@ -276,7 +276,7 @@ type Config struct {
 	// DBPoolBudgetPerNode and DBNodeCount let the pool sizing account for a
 	// cluster: Postgres max_connections is shared, and this process opens THREE
 	// pools (auth, users, whatsmeow key store). DBPoolBudgetPerNode (when > 0)
-	// caps the TOTAL connections this node may open across the three pools;
+	// caps the TOTAL connections this node may open across the two query pools (users and auth; the whatsmeow store shares auth);
 	// DBNodeCount is how many nodes share the database, so the effective budget
 	// is budget/nodeCount and each pool gets a third. 0 keeps the raw
 	// DB_MAX_OPEN_CONNS values (backwards compatible).
@@ -704,8 +704,9 @@ func Load() *Config {
 	// Cluster-aware pool budget. This process opens THREE Postgres pools (auth,
 	// users, whatsmeow key store), so on a multi-node deployment a fixed 25 each
 	// quickly exhausts Postgres max_connections: N nodes ask for 75*N. When
-	// DB_POOL_BUDGET_PER_NODE is set, cap the total across the node's pools and
-	// divide it by the node count; each pool then gets a third. Unset (0) keeps
+	// DB_POOL_BUDGET_PER_NODE is set, cap the total across the node's two query
+	// pools and divide it by the node count; each pool then gets half. The
+	// ownership advisory-lock pool is separate and not part of this budget. Unset (0) keeps
 	// the historical behaviour.
 	dbPoolBudget := 0
 	nodeCount := 1
@@ -724,12 +725,12 @@ func Load() *Config {
 		if perNode < 3 {
 			perNode = 3 // at least one connection per pool
 		}
-		perPool := perNode / 3
+		perPool := perNode / 2
 		if perPool < 1 {
 			perPool = 1
 		}
 		if perPool < dbMaxOpen {
-			applog.Logger.LogWarn("[CONFIG] DB pool capped by budget: DB_MAX_OPEN_CONNS=%d -> %d (budget %d/node over %d node(s), 3 pools)", dbMaxOpen, perPool, dbPoolBudget, nodeCount)
+			applog.Logger.LogWarn("[CONFIG] DB pool capped by budget: DB_MAX_OPEN_CONNS=%d -> %d (budget %d/node over %d node(s), 2 pools)", dbMaxOpen, perPool, dbPoolBudget, nodeCount)
 			dbMaxOpen = perPool
 		}
 		if dbMaxIdle > dbMaxOpen {
@@ -808,9 +809,12 @@ func Load() *Config {
 
 	// Reconnect and session hygiene.
 	reconnectConflictLimit := envInt(config_env.RECONNECT_CONFLICT_LIMIT, 10)
-	historySyncDays := envInt(config_env.HISTORY_SYNC_DAYS, 3650)
-	historySyncMaxMB := envInt(config_env.HISTORY_SYNC_MAX_MB, 10240)
-	historyStorageQuotaMB := envInt(config_env.HISTORY_STORAGE_QUOTA_MB, 10240)
+	// Full history request limits. 0 disables RequireFullSync (StartClient
+	// treats a zero limit as "do not request the deep backfill"). The defaults
+	// match the 1-year message retention and cap each link at 1 GiB.
+	historySyncDays := envInt(config_env.HISTORY_SYNC_DAYS, 365)
+	historySyncMaxMB := envInt(config_env.HISTORY_SYNC_MAX_MB, 1024)
+	historyStorageQuotaMB := envInt(config_env.HISTORY_STORAGE_QUOTA_MB, 1024)
 	watchdogMode := strings.ToLower(strings.TrimSpace(os.Getenv(config_env.WATCHDOG_MODE)))
 	switch watchdogMode {
 	case "off", "report", "on":

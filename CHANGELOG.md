@@ -1,5 +1,13 @@
 # WaMux - Changelog
 
+## Unreleased
+
+### 🐛 Fixes
+- **Ownership locks no longer starve the Postgres auth pool.** `cmd/wamux/main.go` now opens a dedicated Postgres pool for the per-instance session advisory locks (separate from `authDB` and its whatsmeow key store), bounds claim/lease calls with deadlines, fails/releases cleanly on lease errors, and releases holders on instance delete/cache clear/shutdown and early `StartClient` exits. `/instance/connect` and force-reconnect now go through `StartInstance` so they acquire ownership instead of bypassing the single-writer guard. `DB_POOL_BUDGET_PER_NODE` now accounts for the two actual query pools (users + auth) instead of three.
+- **Full history sync and media downloads have safer defaults.** New links request at most 365 days / 1 GiB / 1 GiB instead of 10 years / 10 GiB, `HISTORY_SYNC_* = 0` now disables `RequireFullSync` instead of silently falling back to the old maximum, and messages excluded by `IgnoreStatus`/`IgnoreGroups`/`EVENT_IGNORE_*` are no longer routed to media download workers.
+- **Durable webhook backlog shutdown race fixed.** If `Drain` starts between the durable producer's closing check and its in-memory enqueue, the committed SQLite row and spool file are now retained for replay on the next start instead of being deleted and dead-lettered.
+- **Deployment config/template drift fixed.** The root compose forwards `.env` through `env_file` and maps `INTEGRATIONS_ALLOW_PRIVATE` instead of the obsolete `SSRF_PROTECTION`, defaults `DATABASE_SAVE_MESSAGES` to true, raises the default memory limit to 2g, updates logging variables and Postgres `max_connections`, and the templates/docs now document the missing history/startup/disk/token settings and corrected defaults.
+
 ## 1.5.2 — faster manager, durable webhooks, and Bun 1.5
 
 Read [the release notes](.github/release-notes/1.5.2.md) first: durable webhook backlog,
@@ -45,8 +53,6 @@ toolchain for both the manager and the TypeScript SDK.
 - **True paginated gallery and richer filters.** `GET /chat/media-gallery` adds keyset pagination with date range, sender, media-type and attachment-state filters; the manager gallery uses `useInfiniteQuery` with auto/button load-more and server-side filters instead of a capped per-type fetch.
 - **Album-aware virtualization and context navigation.** Thread virtualization now groups album items into measured rows instead of disabling itself whenever an album is present, observes row resizes for dynamic media heights with scroll anchoring, and the jump-context window can load older/newer pages around a search hit and streams live messages into the open context.
 - **Status composer polish and offline status posts.** Status media supports drag/drop and paste, shows upload percent and retry on failure, and queues offline/network-failed text or media statuses through the persistent offline send queue with retry controls. Status conversation previews and story headers also refresh when newly discovered senders post.
-
-## Unreleased
 
 ## 1.5.1 — build metadata in images
 

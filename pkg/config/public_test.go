@@ -19,7 +19,7 @@ func TestPublicValuesAllowlistAndNoSecretLeak(t *testing.T) {
 		DatabaseSaveMessages:     true,
 		WebhookFiles:             true,
 		WebhookBase64MaxBytes:    5 << 20,
-		HistorySyncDays:          3650,
+		HistorySyncDays:          365,
 		DashboardCacheTTL:        30_000_000_000,
 		MetricsAuth:              "admin",
 		HttpAccessLog:            "errors",
