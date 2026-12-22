@@ -7,7 +7,7 @@ const (
 	DATABASE_SAVE_HISTORY_SYNC = "DATABASE_SAVE_HISTORY_SYNC"
 	GLOBAL_API_KEY             = "GLOBAL_API_KEY"
 	WA_DEBUG                   = "DEBUG_ENABLED"
-	// INTEGRATIONS_ALLOW_PRIVATE lets tenant-configured webhook/Typebot/S3
+	// INTEGRATIONS_ALLOW_PRIVATE lets tenant-configured webhook/Typebot/Chatwoot/AI/per-instance S3
 	// destinations reach private addresses. Off by default.
 	INTEGRATIONS_ALLOW_PRIVATE = "INTEGRATIONS_ALLOW_PRIVATE"
 	WEBHOOKFILES               = "WEBHOOK_FILES"

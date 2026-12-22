@@ -176,18 +176,19 @@ func TestCreateRollsBackWhenPoolIsExhausted(t *testing.T) {
 
 type proxyPoolWhatsm struct {
 	whatsmeow_service.WhatsmeowService
-	startData chan *whatsmeow_service.ClientData
+	started chan string
 }
 
 func (p *proxyPoolWhatsm) UpdateInstanceSettings(string) error {
 	return errors.New("not running")
 }
 
-func (p *proxyPoolWhatsm) StartClient(data *whatsmeow_service.ClientData) {
+func (p *proxyPoolWhatsm) StartInstance(id string) error {
 	select {
-	case p.startData <- data:
+	case p.started <- id:
 	default:
 	}
+	return nil
 }
 
 func (p *proxyPoolWhatsm) ClearInstanceCache(string, string) error   { return nil }
@@ -198,7 +199,7 @@ func TestConnectAssignsPoolProxyBeforeStart(t *testing.T) {
 		ProxyID: "p1", ProxyJSON: `{"protocol":"socks5","port":"1080","host":"203.0.113.1","password_enc":"enc"}`, Assigned: true,
 	}}
 	svc, repo, logs := newProxyPoolService(t, pool)
-	whatsm := &proxyPoolWhatsm{startData: make(chan *whatsmeow_service.ClientData, 1)}
+	whatsm := &proxyPoolWhatsm{started: make(chan string, 1)}
 	svc.whatsmeowService = whatsm
 	svc.clientPointer = safemap.New[*whatsmeow.Client]()
 	svc.killChannel = safemap.New[*killswitch.Switch]()
@@ -216,12 +217,12 @@ func TestConnectAssignsPoolProxyBeforeStart(t *testing.T) {
 		t.Fatalf("proxy = %q, want pool proxy", got.Proxy)
 	}
 	select {
-	case data := <-whatsm.startData:
-		if !data.IsProxy || data.Instance.Proxy != pool.ensureResult.ProxyJSON {
-			t.Fatalf("StartClient data = %+v", data)
+	case id := <-whatsm.started:
+		if id != "inst-1" {
+			t.Fatalf("StartInstance id = %q, want inst-1", id)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("StartClient was not called")
+		t.Fatal("StartInstance was not called")
 	}
 	_ = logs
 }

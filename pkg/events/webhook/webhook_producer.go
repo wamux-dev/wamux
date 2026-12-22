@@ -474,11 +474,12 @@ func (p *webhookProducer) deliverDurable(url string, payload []byte, spoolPath s
 		dbID:         id,
 	}
 	if !p.enqueue(d) {
-		body := deadLetterBody()
-		_ = p.backlog.Delete(id)
-		logger.LogWarn("[%s] webhook produced during shutdown - url: %s", userID, url)
-		p.publishDeadLetter(url, body, userID, 0, nil, errShuttingDown, deadLetterMetadata{eventID: eventID, timestamp: p.nowUnix()})
-		return false
+		// Drain began between the closing pre-check and enqueue. The row is
+		// already committed to SQLite; keep it (and its spool file) so
+		// restoreBacklog delivers it after the next start instead of losing it.
+		// Returning true keeps the shared spool alive for that row.
+		logger.LogWarn("[%s] webhook produced during shutdown; left durable row %d for restart - url: %s", userID, id, url)
+		return true
 	}
 	return true
 }

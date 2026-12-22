@@ -1472,29 +1472,23 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	}
 
 	store.DeviceProps.Os = &cd.Instance.OsName
-	if cd.Instance.SyncFullHistoryEnabled() {
+	if cd.Instance.SyncFullHistoryEnabled() &&
+		w.config.HistorySyncDays > 0 &&
+		w.config.HistorySyncMaxMB > 0 &&
+		w.config.HistoryStorageQuotaMB > 0 {
 		store.DeviceProps.RequireFullSync = proto.Bool(true)
 		// RequireFullSync alone still yields a shallow/uneven backfill because the phone falls back to
-		// conservative defaults. Explicitly request a deep on-link HistorySync window so newly linked
-		// devices receive the full available message history. The defaults are generous; operators can
-		// tune them with HISTORY_SYNC_DAYS / HISTORY_SYNC_MAX_MB / HISTORY_STORAGE_QUOTA_MB.
+		// conservative defaults. Explicitly request the configured on-link HistorySync window. A zero
+		// limit disables the deep request instead of silently falling back to multi-year defaults.
 		historyDays := w.config.HistorySyncDays
-		if historyDays <= 0 {
-			historyDays = 3650
-		}
 		historyMaxMB := w.config.HistorySyncMaxMB
-		if historyMaxMB <= 0 {
-			historyMaxMB = 10240
-		}
 		historyQuotaMB := w.config.HistoryStorageQuotaMB
-		if historyQuotaMB <= 0 {
-			historyQuotaMB = 10240
-		}
 		store.DeviceProps.HistorySyncConfig = &waCompanionReg.DeviceProps_HistorySyncConfig{
 			FullSyncDaysLimit:   proto.Uint32(clampUint32(historyDays)),
 			FullSyncSizeMbLimit: proto.Uint32(clampUint32(historyMaxMB)),
 			StorageQuotaMb:      proto.Uint32(clampUint32(historyQuotaMB)),
 		}
+		w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Full history sync request: %d days, %d MB max, %d MB storage quota", cd.Instance.Id, historyDays, historyMaxMB, historyQuotaMB)
 	} else {
 		// Per-instance "Sync Full History" off: do not ask for the full backfill
 		// when linking; the phone may still send WhatsApp's default recent batch.
@@ -2312,10 +2306,20 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 // already unordered (each is sent from its own goroutine). When the pool's queue
 // is full the job runs here, which is the old behaviour and acts as backpressure
 // on this instance alone.
+func (mycli *MyClient) ignoresMessage(evt *events.Message) bool {
+	if evt == nil || mycli == nil || mycli.config == nil || mycli.Instance == nil {
+		return false
+	}
+	isStatus := isStatusMessage(evt)
+	isGroup := strings.Contains(evt.Info.Chat.String(), "@g.us")
+	return (mycli.Instance.IgnoreStatus || mycli.config.EventIgnoreStatus) && isStatus ||
+		(mycli.Instance.IgnoreGroups || mycli.config.EventIgnoreGroup) && isGroup
+}
+
 func (mycli *MyClient) routeEvent(rawEvt interface{}, process func(interface{})) {
 	// media handling runs on a pool worker; the pool itself also recovers.
 	evt, isMessage := rawEvt.(*events.Message)
-	if !isMessage || mycli.mediaPool == nil || !mycli.willDownloadMedia(evt) {
+	if !isMessage || mycli.ignoresMessage(evt) || mycli.mediaPool == nil || !mycli.willDownloadMedia(evt) {
 		process(rawEvt)
 		return
 	}
@@ -5186,7 +5190,9 @@ func (w *whatsmeowService) claimInstance(instanceID string) (ownership.Held, *ow
 	var lastHeld ownership.Held
 
 	for attempt := 1; attempt <= ownershipRetryMaxAttempts; attempt++ {
-		held, holder, err := w.ownershipGuard.Claim(context.Background(), instanceID)
+		claimCtx, claimCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		held, holder, err := w.ownershipGuard.Claim(claimCtx, instanceID)
+		claimCancel()
 		if err != nil {
 			w.loggerWrapper.GetLogger(instanceID).LogError("[%s] Ownership check failed: %v", instanceID, err)
 			return ownership.Held{}, nil, err
@@ -5207,11 +5213,15 @@ func (w *whatsmeowService) claimInstance(instanceID string) (ownership.Held, *ow
 		// Lock acquired. Record the visible lease; if the lease row still points
 		// at another node it will become claimable when it expires, so retry.
 		if w.ownershipStore != nil {
-			ok, err := w.ownershipStore.Claim(context.Background(), instanceID)
-			if err != nil {
-				w.loggerWrapper.GetLogger(instanceID).LogWarn("[%s] Could not record ownership lease: %v", instanceID, err)
-			} else if !ok {
-				w.loggerWrapper.GetLogger(instanceID).LogWarn("[%s] Ownership lease held by another node; retry %d/%d in %s", instanceID, attempt, ownershipRetryMaxAttempts, delay)
+			leaseCtx, leaseCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ok, err := w.ownershipStore.Claim(leaseCtx, instanceID)
+			leaseCancel()
+			if err != nil || !ok {
+				if err != nil {
+					w.loggerWrapper.GetLogger(instanceID).LogWarn("[%s] Could not record ownership lease: %v", instanceID, err)
+				} else {
+					w.loggerWrapper.GetLogger(instanceID).LogWarn("[%s] Ownership lease held by another node; retry %d/%d in %s", instanceID, attempt, ownershipRetryMaxAttempts, delay)
+				}
 				_ = holder.Release(context.Background())
 				lastHeld = ownership.Held{Held: false, LockKey: held.LockKey}
 				time.Sleep(delay)
@@ -5344,6 +5354,7 @@ func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 		// Single-writer guard: claim before connecting, retrying with backoff so a
 		// stale lease (previous container hostname, crashed peer) is adopted as
 		// soon as it expires rather than leaving the instance offline.
+		var claimedHolder *ownership.Holder
 		if w.ownershipGuard != nil {
 			held, holder, err := w.claimInstance(instance.Id)
 			if err != nil {
@@ -5356,10 +5367,20 @@ func (w whatsmeowService) startInstance(instanceId string, ready func()) error {
 				notifyReady()
 				return
 			}
+			claimedHolder = holder
 			w.ownershipHolders.Set(instance.Id, holder)
 		}
 
 		w.StartClient(clientData)
+
+		// StartClient blocks for the client's lifetime on success. If it returned
+		// early (already connected, store/device failure, detached), release the
+		// holder only when it is still the one this start claimed.
+		if claimedHolder != nil {
+			if current, ok := w.ownershipHolders.Lookup(instance.Id); ok && current == claimedHolder {
+				w.releaseOwnership(instance.Id)
+			}
+		}
 	})
 
 	return nil
@@ -5799,6 +5820,9 @@ func (w whatsmeowService) Shutdown(ctx context.Context) {
 	for id := range clients {
 		w.releaseOwnership(id)
 	}
+	for id := range w.ownershipHolders.Snapshot() {
+		w.releaseOwnership(id)
+	}
 }
 
 // StopPersistence flushes and stops the message-persistence pool.
@@ -5967,6 +5991,7 @@ func (w whatsmeowService) UpdateInstanceAdvancedSettings(instanceId string) erro
 
 func (w whatsmeowService) ClearInstanceCache(instanceId string, token string) error {
 	w.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Clearing instance cache", instanceId)
+	w.releaseOwnership(instanceId)
 
 	// Limpar userInfoCache
 	w.userInfoCache.Delete(token)

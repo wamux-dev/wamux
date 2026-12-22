@@ -552,7 +552,6 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 		i.invalidateAuthCache()
 	}
 
-	subscribedEvents := splitSubscribedEvents(instance.Events)
 	eventString := instance.Events
 
 	// Sincroniza as configurações na instância em execução (se já estiver conectada)
@@ -582,31 +581,24 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 		}
 	}
 
-	// Se a instância não estiver rodando, inicia uma nova
+	// Se a instância não estiver rodando, inicia uma nova pelo caminho único
+	// StartInstance (que adquire o lock/lease de ownership antes de conectar).
 	if !isInstanceRunning {
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Starting new client instance", instance.Id)
 
-		clientData := &whatsmeow_service.ClientData{
-			Instance:      instance,
-			Subscriptions: subscribedEvents,
-			Phone:         data.Phone,
-			IsProxy:       false,
-		}
-
 		if instance.Proxy != "" || i.config.ProxyHost != "" {
 			var proxyConfig ProxyConfig
-			err := json.Unmarshal([]byte(instance.Proxy), &proxyConfig)
-			if err != nil {
+			if err := json.Unmarshal([]byte(instance.Proxy), &proxyConfig); err != nil {
 				i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error unmarshalling proxy config: %v", instance.Id, err)
 				return nil, "", "", err
 			}
-
-			if proxyConfig.Host != "" || i.config.ProxyHost != "" {
-				clientData.IsProxy = true
-			}
 		}
 
-		safego.Go("instance-start-client", func() { i.whatsmeowService.StartClient(clientData) })
+		safego.Go("instance-start-client", func() {
+			if err := i.whatsmeowService.StartInstance(instance.Id); err != nil {
+				i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to start instance: %v", instance.Id, err)
+			}
+		})
 	} else {
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance already running, settings updated without restarting client", instance.Id)
 	}
@@ -1420,40 +1412,20 @@ func (i instances) ForceReconnect(instanceId string, number string) error {
 		return err
 	}
 
-	subscribedEvents := strings.Split(instance.Events, ",")
-
-	clientData := &whatsmeow_service.ClientData{
-		Instance:      instance,
-		Subscriptions: subscribedEvents,
-		Phone:         "",
-		IsProxy:       false,
-	}
-
-	if instance.Proxy != "" || i.config.ProxyHost != "" {
-		var proxyConfig ProxyConfig
-		err := json.Unmarshal([]byte(instance.Proxy), &proxyConfig)
-		if err != nil {
-			i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error unmarshalling proxy config: %v", instance.Id, err)
-			return err
-		}
-
-		if proxyConfig.Host != "" || i.config.ProxyHost != "" {
-			clientData.IsProxy = true
-		}
-	}
-
-	if i.clientPointer.Get(instance.Id) != nil {
-		client := i.clientPointer.Get(instance.Id)
+	if client := i.clientPointer.Get(instance.Id); client != nil {
 		client.Disconnect()
-
-		// Detach: the StartClient below replaces this client.
-		i.killChannel.Get(instance.Id).Fire(killswitch.Detach)
-
-		i.clientPointer.Delete(instance.Id)
-		i.killChannel.Delete(instance.Id)
+	}
+	// Detach/cleanup also releases the old ownership lock, then StartInstance
+	// re-claims it before connecting.
+	if err := i.whatsmeowService.ClearInstanceCache(instance.Id, instance.Token); err != nil {
+		return err
 	}
 
-	safego.Go("instance-start-client", func() { i.whatsmeowService.StartClient(clientData) })
+	safego.Go("instance-start-client", func() {
+		if err := i.whatsmeowService.StartInstance(instance.Id); err != nil {
+			i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to start instance: %v", instance.Id, err)
+		}
+	})
 
 	// Wait for the client to actually connect and log in instead of guessing
 	// with a fixed sleep. StartClient runs asynchronously, so this first waits

@@ -125,9 +125,9 @@ Além das séries por instância e Cloud, o `/metrics` expõe
 | `SEND_RECONNECT_WAIT_SECONDS` | `45` | Inteiro positivo (s) | Janela compartilhada de espera por um cliente conectado quando a instância está desconectada/reconectando; o ponteiro do client é atualizado após reconectar. Respeita o deadline do envio |
 | `AUTH_STORE_UPGRADE_TIMEOUT_SECONDS` | `60` | Inteiro positivo (s) | Deadline do upgrade único do auth store do whatsmeow enquanto o mutex compartilhado está retido; em timeout o mutex é liberado e a próxima chamada tenta novamente |
 | `WEBHOOK_FILES` | `true` | Enviar URLs de mídia em webhooks |
-| `HISTORY_SYNC_DAYS` | `3650` | Janela de histórico pedida ao celular no pareamento (~10 anos) |
-| `HISTORY_SYNC_MAX_MB` | `10240` | Tamanho máximo do histórico pedido ao celular (MB) |
-| `HISTORY_STORAGE_QUOTA_MB` | `10240` | Cota de armazenamento declarada ao celular (MB) |
+| `HISTORY_SYNC_DAYS` | `365` | Janela de histórico pedida ao celular no pareamento (0 desliga o pedido de histórico completo) |
+| `HISTORY_SYNC_MAX_MB` | `1024` | Tamanho máximo do histórico pedido ao celular (MB) |
+| `HISTORY_STORAGE_QUOTA_MB` | `1024` | Cota de armazenamento declarada ao celular (MB) |
 | `RECONNECT_CONFLICT_LIMIT` | `10` | Fechamentos 440 consecutivos antes de bloquear a reconexão automática; `0` = ilimitado. A sessão é mantida para um connect manual |
 | `WATCHDOG_MODE` | `report` | `off`, `report` (só registra o que faria) ou `on` (reconstrói o socket travado sem logout) |
 | `WATCHDOG_MAX_REBUILDS` | `5` | Reconstruções consecutivas sem socket saudável antes de desistir daquela instância |
@@ -143,7 +143,7 @@ Além das séries por instância e Cloud, o `/metrics` expõe
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `EVENT_IGNORE_GROUP` | `false` | Ignorar eventos de grupos |
-| `EVENT_IGNORE_STATUS` | `true` | Ignorar eventos de status/stories |
+| `EVENT_IGNORE_STATUS` | `false` | Ignorar eventos de status/stories |
 | `WEBHOOK_URL` | - | URL para callbacks HTTP |
 | `WEBHOOK_INCLUDE_TOKEN` | `true` | Inclui o token da instância no payload de eventos. `false` remove o token de webhooks, RabbitMQ, NATS e WebSocket; `instanceId`/`instanceName` continuam |
 | `WEBHOOK_BACKLOG_BACKEND` | `memory` | Backend do backlog de webhooks: `memory` (atual, em RAM) ou `sqlite` (durável em disco; sobrevive a restart/crash e faz replay no boot) |
@@ -208,7 +208,7 @@ NATS_GLOBAL_EVENTS=messages.upsert,connection.update
 | `MINIO_USE_SSL` | Utilizar HTTPS |
 | `MINIO_REGION` | Região do bucket (AWS) |
 | `S3_PUBLIC_READ` | Concede leitura pública (`s3:GetObject`) no bucket global. Padrão `false`: as URLs são presignadas e expiram |
-| `INTEGRATIONS_ALLOW_PRIVATE` | Permite que webhooks, Typebot e S3 por instância alcancem endereços privados/loopback/metadata. Padrão `false`; habilite apenas para um n8n/MinIO interno |
+| `INTEGRATIONS_ALLOW_PRIVATE` | Permite que webhooks, Typebot, Chatwoot, AI e S3 por instância alcancem endereços privados/loopback/metadata. Padrão `false`; habilite apenas para um n8n/MinIO interno |
 
 **Exemplo:**
 ```env
